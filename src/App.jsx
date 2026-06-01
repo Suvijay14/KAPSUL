@@ -5,11 +5,15 @@ import { AuthScreen } from './kapsul/screens-auth.jsx';
 import { ChatScreen } from './kapsul/screens-student.jsx';
 import {
   StudioScreen, PulseScreen, StoreScreen, RagScreen, PlaceholderScreen,
+  LicenseScreen, ApiKeysScreen,
 } from './kapsul/screens-admin.jsx';
 import { ProfessorClasses } from './kapsul/professor/ProfessorClasses.jsx';
 import { ProfessorRadar } from './kapsul/professor/ProfessorRadar.jsx';
+import { ProfessorToolScreen } from './kapsul/professor/ProfessorTools.jsx';
 import { AdminLibrary } from './kapsul/chat-mvp/AdminLibrary.jsx';
 import { StudentLibrary } from './kapsul/chat-mvp/StudentLibrary.jsx';
+import { CreativeStudio } from './kapsul/student/CreativeStudio.jsx';
+import { OrganiserScreen } from './kapsul/student/OrganiserScreen.jsx';
 import { DevTweaks } from './DevTweaks.jsx';
 
 const TWEAK_DEFAULTS = {
@@ -94,9 +98,14 @@ function AppShell() {
     studio: StudioScreen,
     classes: ProfessorClasses,
     radar: ProfessorRadar,
+    grader: () => <ProfessorToolScreen tool="grader" />,
+    synth: () => <ProfessorToolScreen tool="synth" />,
+    translator: () => <ProfessorToolScreen tool="translator" />,
     pulse: PulseScreen,
     store: StoreScreen,
     rag: role === 'admin' ? AdminLibrary : RagScreen,
+    license: LicenseScreen,
+    apikeys: ApiKeysScreen,
   };
   const Screen = screens[screen] || (() => <PlaceholderScreen label={screen} />);
 
@@ -117,6 +126,16 @@ function AppShell() {
   };
   const isStudent = role === 'student';
 
+  const studentScreens = {
+    dashboard: StudentDashboardScreen,
+    chat: StudentLibrary,
+    word: () => <CreativeStudio tool="word" />,
+    ppt: () => <CreativeStudio tool="ppt" />,
+    excel: () => <CreativeStudio tool="excel" />,
+    todo: () => <OrganiserScreen view="todo" />,
+    collab: () => <OrganiserScreen view="collab" />,
+  };
+
   return (
     <div style={{
       width: '100%', height: '100%', display: 'flex',
@@ -133,17 +152,14 @@ function AppShell() {
         )}
         {isStudent ? (
           <>
-            <div className="kapsul-screen" style={{ ...screenShellStyle, display: screen === 'dashboard' ? 'flex' : 'none' }}>
-              <ScreenErrorBoundary key={`${version}-student-dashboard`}>
-                <StudentDashboardScreen />
-              </ScreenErrorBoundary>
-            </div>
-            <div className="kapsul-screen" style={{ ...screenShellStyle, display: screen === 'chat' ? 'flex' : 'none' }}>
-              <ScreenErrorBoundary key={`${version}-student-chat`}>
-                <StudentLibrary />
-              </ScreenErrorBoundary>
-            </div>
-            {!['dashboard', 'chat'].includes(screen) && (
+            {Object.entries(studentScreens).map(([id, Comp]) => (
+              <div key={id} className="kapsul-screen" style={{ ...screenShellStyle, display: screen === id ? 'flex' : 'none' }}>
+                <ScreenErrorBoundary key={`${version}-student-${id}`}>
+                  <Comp />
+                </ScreenErrorBoundary>
+              </div>
+            ))}
+            {!Object.keys(studentScreens).includes(screen) && (
               <ScreenErrorBoundary key={`${version}-${role}-${screen}`}>
                 <div className="kapsul-screen" style={screenShellStyle}>
                   <PlaceholderScreen label={screen} />

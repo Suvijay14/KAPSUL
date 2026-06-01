@@ -7,7 +7,9 @@ import { ChatMessage, TypingIndicator } from './ChatMessage.jsx';
 import { ChatInputMvp } from './ChatInputMvp.jsx';
 import { EditorPanel } from './EditorPanel.jsx';
 import { useLibraryChat } from './useLibraryChat.js';
-import { Pill } from '../primitives.jsx';
+import { Pill, SegmentedControl } from '../primitives.jsx';
+import { ChatMvp } from './ChatMvp.jsx';
+import { ChatEmptyDemo } from './ChatEmptyDemo.jsx';
 
 const MODE_SUGGESTIONS = {
   explication: {
@@ -42,10 +44,12 @@ const MODE_TITLES = {
 
 
 export function StudentLibrary() {
-  const { version, lang } = useKapsul();
+  const { version, lang, t } = useKapsul();
   const k = KAPSUL_THEME[version];
   const isV2 = version === 'v2';
   const fr = lang === 'fr';
+
+  const [ragMode, setRagMode] = useState('library');
 
   const [documents, setDocuments] = useState([]);
   const [selected, setSelected] = useState([]);
@@ -171,11 +175,55 @@ export function StudentLibrary() {
   const suggests = MODE_SUGGESTIONS[activeMode]?.[fr ? 'fr' : 'en'] || MODE_SUGGESTIONS.explication.fr;
   const emptyTitle = MODE_TITLES[activeMode]?.[fr ? 'fr' : 'en'] || MODE_TITLES.explication.fr;
 
+  if (ragMode === 'personal') {
+    return (
+      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0, minWidth: 0 }}>
+        <div style={{
+          padding: '12px 20px', borderBottom: `1px solid ${k.border}`, flexShrink: 0,
+          display: 'flex', alignItems: 'center', gap: 16, background: isV2 ? k.bg : '#fff',
+        }}>
+          <div style={{ maxWidth: 360 }}>
+            <SegmentedControl
+              k={k} isV2={isV2} value={ragMode} onChange={setRagMode}
+              options={[
+                { id: 'library', label: fr ? 'Bibliothèque' : 'Library' },
+                { id: 'personal', label: fr ? 'Mes fichiers' : 'My files' },
+              ]}
+            />
+          </div>
+          <span style={{ fontSize: 16, fontWeight: 700, background: 'var(--kp-gradient-energy)', WebkitBackgroundClip: 'text', backgroundClip: 'text', color: 'transparent' }}>
+            {t.aiChat}
+          </span>
+          <Pill tone="purple" k={k} isV2={isV2}>{t.aiChatSub}</Pill>
+        </div>
+        <ChatMvp />
+      </div>
+    );
+  }
+
   return (
     <div style={{
       flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0, minWidth: 0,
       background: k.bg, color: k.text, fontFamily: k.fontUI, position: 'relative',
     }}>
+      {!inChat && (
+        <div style={{
+          padding: '16px 40px 0', flexShrink: 0,
+          display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap',
+        }}>
+          <div style={{ maxWidth: 360 }}>
+            <SegmentedControl
+              k={k} isV2={isV2} value={ragMode} onChange={setRagMode}
+              options={[
+                { id: 'library', label: fr ? 'Bibliothèque institutionnelle' : 'Institutional library' },
+                { id: 'personal', label: fr ? 'Mes fichiers' : 'My files' },
+              ]}
+            />
+          </div>
+          <span style={{ fontSize: 18, fontWeight: 700, letterSpacing: '-0.02em' }} className="kp-text-gradient">{t.aiChat}</span>
+          <Pill tone="blue" k={k} isV2={isV2}>RAG</Pill>
+        </div>
+      )}
       {inChat ? (
         <div style={{ flex: 1, display: 'flex', minHeight: 0, minWidth: 0 }}>
         <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0, maxWidth: showPreview ? '50%' : '100%' }}>
@@ -212,18 +260,19 @@ export function StudentLibrary() {
           {/* Messages */}
           <div style={{ flex: 1, overflowY: 'auto', padding: '20px 24px' }}>
             {messages.length === 0 && !loadingChat ? (
-              <div style={{ maxWidth: 560, margin: '48px auto 0', textAlign: 'center' }}>
-                <h2 style={{ margin: '0 0 8px', fontSize: 20, fontWeight: 600 }}>
-                  {emptyTitle}
-                </h2>
-                <p style={{ margin: '0 0 24px', fontSize: 14, color: k.textMuted }}>
-                  {fr ? 'Posez n\'importe quelle question sur vos documents.' : 'Ask anything about your documents.'}
-                </p>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, justifyContent: 'center' }}>
+              <div style={{ maxWidth: 720, margin: '0 auto' }}>
+                <div style={{ textAlign: 'center', marginBottom: 24 }}>
+                  <h2 style={{ margin: '0 0 8px', fontSize: 20, fontWeight: 600 }}>{emptyTitle}</h2>
+                  <p style={{ margin: '0 0 16px', fontSize: 14, color: k.textMuted }}>
+                    {fr ? 'Exemple de réponse pédagogique — posez votre question ci-dessous.' : 'Pedagogical response example — ask your question below.'}
+                  </p>
+                </div>
+                <ChatEmptyDemo activeMode={activeMode} lang={lang} k={k} isV2={isV2} onSuggest={handleSend} />
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, justifyContent: 'center', marginTop: 20 }}>
                   {suggests.map((s) => (
                     <button key={s} type="button" onClick={() => handleSend(s.replace(/\s*→$/, ''))}
                       style={{
-                        padding: '8px 16px', background: '#fff',
+                        padding: '8px 16px', background: isV2 ? k.surface : '#fff',
                         border: `1px solid ${k.border}`, borderRadius: 999,
                         color: k.text, fontFamily: 'inherit', fontSize: 13, fontWeight: 500, cursor: 'pointer',
                       }}>{s}</button>

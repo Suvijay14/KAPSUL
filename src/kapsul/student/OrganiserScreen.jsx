@@ -1,0 +1,146 @@
+import { useState } from 'react';
+import { KapsulIcons as Icons } from '../icons.jsx';
+import { Card, Button, Pill, SegmentedControl } from '../primitives.jsx';
+import { useKapsul, KAPSUL_THEME } from '../shell.jsx';
+
+const TODO_ITEMS = [
+  { id: 1, text: 'Relire les notes du CM3', src: 'Moodle', done: false, due: 'Aujourd\'hui' },
+  { id: 2, text: 'Terminer l\'exercice de micro-économie', src: 'Google Docs', done: false, due: 'Demain' },
+  { id: 3, text: 'Préparer la fiche d\'arrêt — TD Civil', src: 'Notion', done: true, due: 'Hier' },
+  { id: 4, text: 'Quiz Contrôle de gestion — chapitre 4', src: 'Kapsul', done: false, due: 'Dans 2 jours' },
+];
+
+const AGENDA = [
+  { day: 'today', time: '09:00', title: 'CM Droit Constitutionnel', loc: 'Amphi B' },
+  { day: 'today', time: '14:00', title: 'TD Statistiques', loc: 'Salle 204' },
+  { day: 'tomorrow', time: '10:00', title: 'Examen Macroéconomie', loc: 'Amphi A' },
+];
+
+const COLLAB_SPACES = [
+  { name: 'Groupe TD — Contrôle de gestion', members: 6, activity: 'Il y a 2h', docs: 3 },
+  { name: 'Projet Marketing L3', members: 4, activity: 'Hier', docs: 7 },
+  { name: 'Révisions Finance', members: 8, activity: 'Aujourd\'hui', docs: 12 },
+];
+
+export function OrganiserScreen({ view = 'todo' }) {
+  const { version, lang, t } = useKapsul();
+  const k = KAPSUL_THEME[version];
+  const isV2 = version === 'v2';
+  const fr = lang === 'fr';
+  const [items, setItems] = useState(TODO_ITEMS);
+  const [tab, setTab] = view === 'collab' ? 'collab' : 'todo';
+
+  const toggle = (id) => setItems((prev) => prev.map((it) => (it.id === id ? { ...it, done: !it.done } : it)));
+
+  const bgStyle = isV2 ? { background: k.bg } : {
+    background: 'radial-gradient(#e5e7eb 1px, transparent 1px) 0 0/20px 20px, #fafafa',
+  };
+
+  return (
+    <div className="kp-hub-pad" style={{ flex: 1, overflowY: 'auto', padding: '28px 36px', ...bgStyle, fontFamily: k.fontUI, color: k.text }}>
+      <div style={{ maxWidth: 1000, margin: '0 auto' }}>
+        <div style={{ marginBottom: 24 }}>
+          <h1 style={{ margin: '0 0 6px', fontSize: 26, fontWeight: 800 }}>
+            {tab === 'todo' ? t.todo : t.collab}
+          </h1>
+          <p style={{ margin: 0, fontSize: 14, color: k.textMuted }}>
+            {tab === 'todo'
+              ? (fr ? 'Agenda LMS connecté · tâches synchronisées' : 'LMS-connected agenda · synced tasks')
+              : (fr ? 'Espaces de travail partagés avec ton équipe' : 'Shared workspaces with your team')}
+          </p>
+        </div>
+
+        <div style={{ maxWidth: 400, marginBottom: 24 }}>
+          <SegmentedControl
+            k={k} isV2={isV2} value={tab} onChange={setTab}
+            options={[
+              { id: 'todo', label: t.todo },
+              { id: 'agenda', label: t.agenda },
+              { id: 'collab', label: t.collab },
+            ]}
+          />
+        </div>
+
+        {tab === 'todo' && (
+          <Card k={k} isV2={isV2}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 16 }}>
+              <Icons.Check size={18} style={{ color: k.primary }} />
+              <span style={{ fontWeight: 700, fontSize: 16 }}>{t.todoLabel}</span>
+              <Pill tone="blue" k={k} isV2={isV2}>LMS</Pill>
+            </div>
+            {items.map((it) => (
+              <div key={it.id} style={{
+                display: 'flex', alignItems: 'center', gap: 12, padding: '12px 0',
+                borderTop: `1px solid ${k.border}`, opacity: it.done ? 0.55 : 1,
+              }}>
+                <button type="button" onClick={() => toggle(it.id)} style={{
+                  width: 22, height: 22, borderRadius: 6, flexShrink: 0,
+                  border: `2px solid ${it.done ? k.success : k.border}`,
+                  background: it.done ? k.success : 'transparent', color: '#fff',
+                  cursor: 'pointer', fontSize: 12, fontWeight: 700,
+                }}>{it.done ? '✓' : ''}</button>
+                <div style={{ flex: 1 }}>
+                  <div style={{ fontSize: 14, fontWeight: 600, textDecoration: it.done ? 'line-through' : 'none' }}>{it.text}</div>
+                  <div style={{ fontSize: 11, color: k.textMuted }}>{it.src} · {it.due}</div>
+                </div>
+                <Pill tone="slate" k={k} isV2={isV2}>{it.due}</Pill>
+              </div>
+            ))}
+            <Button variant="secondary" size="sm" icon={Icons.Plus} k={k} isV2={isV2} style={{ marginTop: 12 }}>
+              {fr ? 'Ajouter une tâche' : 'Add task'}
+            </Button>
+          </Card>
+        )}
+
+        {tab === 'agenda' && (
+          <Card k={k} isV2={isV2}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 16 }}>
+              <Icons.Calendar size={18} style={{ color: k.primary }} />
+              <span style={{ fontWeight: 700, fontSize: 16 }}>{t.agenda}</span>
+              <Pill tone="blue" k={k} isV2={isV2}>Outlook</Pill>
+            </div>
+            {AGENDA.map((ev, i) => (
+              <div key={i} style={{
+                display: 'flex', gap: 16, padding: '14px 0', borderTop: i ? `1px solid ${k.border}` : 'none',
+              }}>
+                <div style={{ width: 56, textAlign: 'center', flexShrink: 0 }}>
+                  <div style={{ fontSize: 11, fontWeight: 700, color: k.primary }}>{ev.time}</div>
+                  <div style={{ fontSize: 10, color: k.textFaint }}>{ev.day === 'today' ? t.today : t.tomorrow}</div>
+                </div>
+                <div>
+                  <div style={{ fontWeight: 600, fontSize: 14 }}>{ev.title}</div>
+                  <div style={{ fontSize: 12, color: k.textMuted }}>{ev.loc}</div>
+                </div>
+              </div>
+            ))}
+          </Card>
+        )}
+
+        {tab === 'collab' && (
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 16 }}>
+            {COLLAB_SPACES.map((space) => (
+              <Card key={space.name} k={k} isV2={isV2}>
+                <div style={{ fontWeight: 700, fontSize: 15, marginBottom: 8 }}>{space.name}</div>
+                <div style={{ display: 'flex', gap: 8, marginBottom: 12, flexWrap: 'wrap' }}>
+                  <Pill tone="blue" k={k} isV2={isV2}>{space.members} {fr ? 'membres' : 'members'}</Pill>
+                  <Pill tone="green" k={k} isV2={isV2}>{space.docs} docs</Pill>
+                </div>
+                <div style={{ fontSize: 12, color: k.textMuted, marginBottom: 14 }}>{fr ? 'Dernière activité' : 'Last activity'} : {space.activity}</div>
+                <Button variant="secondary" size="sm" k={k} isV2={isV2}>{fr ? 'Ouvrir l\'espace' : 'Open space'}</Button>
+              </Card>
+            ))}
+            <Card k={k} isV2={isV2} style={{
+              border: `2px dashed ${k.border}`, display: 'flex', alignItems: 'center', justifyContent: 'center',
+              minHeight: 160, cursor: 'pointer',
+            }}>
+              <div style={{ textAlign: 'center', color: k.textMuted }}>
+                <Icons.Plus size={24} style={{ marginBottom: 8 }} />
+                <div style={{ fontWeight: 600 }}>{fr ? 'Nouvel espace' : 'New space'}</div>
+              </div>
+            </Card>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

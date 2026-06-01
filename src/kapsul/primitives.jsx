@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { KapsulIcons as Icons } from './icons.jsx';
 
 export const GRADIENT_ENERGY = 'linear-gradient(90deg, #2563eb 0%, #06b6d4 50%, #f97316 100%)';
@@ -227,5 +228,103 @@ export function EmptyState({ icon, title, description, action, actionLabel, k, i
         <Button variant="primary" onClick={action} k={k} isV2={isV2}>{actionLabel}</Button>
       )}
     </Card>
+  );
+}
+
+export function masteryTheme(pct) {
+  if (pct >= 80) return { fg: '#059669', bg: '#ecfdf5', bd: '#a7f3d0', label: 'Maîtrisé', tone: 'green' };
+  if (pct >= 60) return { fg: '#2563eb', bg: '#eff6ff', bd: '#bfdbfe', label: 'Bonne base', tone: 'blue' };
+  if (pct >= 40) return { fg: '#ea580c', bg: '#fff7ed', bd: '#fed7aa', label: 'À consolider', tone: 'orange' };
+  return { fg: '#dc2626', bg: '#fef2f2', bd: '#fecaca', label: 'Urgent', tone: 'red' };
+}
+
+export function SparkLine({ data, color = '#2563eb' }) {
+  const max = Math.max(...data);
+  const min = Math.min(...data);
+  const pts = data.map((v, i) => {
+    const x = (i / (data.length - 1)) * 100;
+    const y = 28 - ((v - min) / (max - min || 1)) * 24;
+    return `${x},${y}`;
+  }).join(' ');
+  return (
+    <svg width="80" height="32" viewBox="0 0 100 32" preserveAspectRatio="none">
+      <polyline points={pts} fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+export function MiniRing({ pct, size = 48, color = '#2563eb' }) {
+  const r = 18;
+  const circ = 2 * Math.PI * r;
+  return (
+    <svg width={size} height={size} viewBox="0 0 48 48">
+      <circle cx="24" cy="24" r={r} fill="none" stroke="#f1f5f9" strokeWidth="6" />
+      <circle cx="24" cy="24" r={r} fill="none" stroke={color} strokeWidth="6"
+        strokeDasharray={circ} strokeDashoffset={circ * (1 - pct / 100)}
+        strokeLinecap="round" transform="rotate(-90 24 24)" />
+      <text x="24" y="28" textAnchor="middle" fill="#0f172a" fontSize="11" fontWeight="800" fontFamily="Inter,sans-serif">{pct}%</text>
+    </svg>
+  );
+}
+
+export function SectionHeader({ icon: IconComp, title, badge, right, k, isV2, children }) {
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14 }}>
+      {IconComp && <IconComp size={18} style={{ color: k.primary }} />}
+      <span style={{ fontWeight: 700, fontSize: 16, color: k.text, letterSpacing: '-0.01em' }}>{title}</span>
+      {badge && <Pill tone="blue" k={k} isV2={isV2}>{badge}</Pill>}
+      {children}
+      {right && <div style={{ marginLeft: 'auto' }}>{right}</div>}
+    </div>
+  );
+}
+
+export function NotifCard({ type, text, actionLabel, onAction, k, isV2 }) {
+  const themes = {
+    reminder: { bd: '#2563eb', bg: isV2 ? k.surfaceAlt : '#eff6ff', ic: '#2563eb', icon: Icons.Bell },
+    error: { bd: '#ea580c', bg: isV2 ? k.surfaceAlt : '#fff7ed', ic: '#ea580c', icon: Icons.Check },
+    exam: { bd: '#9333ea', bg: isV2 ? k.surfaceAlt : '#faf5ff', ic: '#9333ea', icon: Icons.Calendar },
+    progress: { bd: '#059669', bg: isV2 ? k.surfaceAlt : '#ecfdf5', ic: '#059669', icon: Icons.Pulse },
+  };
+  const t = themes[type] || themes.reminder;
+  const IconC = t.icon;
+  return (
+    <div style={{
+      display: 'flex', gap: 12, padding: '12px 14px', borderRadius: 12,
+      background: t.bg, borderLeft: `3px solid ${t.bd}`,
+    }}>
+      <div style={{
+        width: 30, height: 30, borderRadius: 8, background: isV2 ? k.surface : '#fff',
+        display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
+      }}>
+        <IconC size={15} style={{ color: t.ic }} />
+      </div>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ fontSize: 13, color: k.text, lineHeight: 1.5, marginBottom: actionLabel ? 8 : 0 }}>{text}</div>
+        {actionLabel && (
+          <button type="button" onClick={onAction} style={{
+            display: 'inline-flex', alignItems: 'center', gap: 6, background: isV2 ? k.surface : '#fff',
+            border: `1px solid ${t.bd}33`, color: t.bd, padding: '5px 10px', borderRadius: 7,
+            fontSize: 12, fontWeight: 600, fontFamily: 'inherit', cursor: 'pointer',
+          }}>
+            <Icons.Arrow size={12} />{actionLabel}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function Toast({ message, onDone, k }) {
+  useEffect(() => {
+    const id = setTimeout(onDone, 2600);
+    return () => clearTimeout(id);
+  }, [onDone]);
+  return (
+    <div style={{
+      position: 'fixed', bottom: 32, left: '50%', transform: 'translateX(-50%)',
+      background: '#111827', color: '#fff', padding: '10px 18px', borderRadius: 9999,
+      fontSize: 13, fontWeight: 600, zIndex: 1000, boxShadow: '0 8px 24px rgba(0,0,0,.18)',
+    }}>{message}</div>
   );
 }

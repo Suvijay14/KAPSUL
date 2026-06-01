@@ -31,3 +31,13 @@
   overflow-y: auto;
   overflow-x: hidden;
 }
+
+@media (max-width: 1024px) {
+  .kp-landing-inner { flex-direction: column !important; }
+  .kp-landing-hero-col { max-width: 100% !important; }
+}
+
+@media (max-width: 768px) {
+  .kp-landing-nav { padding: 12px 16px !important; }
+  .kp-landing-hero { padding: 24px 16px !important; }
+}

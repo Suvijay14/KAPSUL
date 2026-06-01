@@ -1,12 +1,15 @@
 :root {
   --kp-blue-50: #eff6ff;
   --kp-blue-100: #dbeafe;
+  --kp-blue-200: #bfdbfe;
   --kp-blue-600: #2563eb;
   --kp-blue-700: #1d4ed8;
   --kp-cyan-500: #06b6d4;
   --kp-cyan-600: #0891b2;
+  --kp-orange-50: #fff7ed;
   --kp-orange-500: #f97316;
   --kp-orange-600: #ea580c;
+  --kp-purple-600: #9333ea;
   --kp-white: #ffffff;
   --kp-off-white: #fefefe;
   --kp-sidebar: #f8faff;
@@ -19,9 +22,17 @@
   --kp-slate-600: #475569;
   --kp-slate-700: #334155;
   --kp-slate-900: #0f172a;
+  --kp-success-50: #ecfdf5;
   --kp-success-500: #10b981;
   --kp-success-600: #059669;
+  --kp-danger-50: #fef2f2;
   --kp-danger-500: #ef4444;
+  --kp-danger-600: #dc2626;
+  --kp-warn-50: #fff7ed;
+  --kp-info-50: #eff6ff;
+  --kp-tool-word: #1e40af;
+  --kp-tool-ppt: #ea580c;
+  --kp-tool-excel: #16a34a;
   --kp-gradient-energy: linear-gradient(90deg, #2563eb 0%, #06b6d4 50%, #f97316 100%);
   --kp-radius-sm: 6px;
   --kp-radius-md: 8px;
@@ -32,6 +43,7 @@
   --kp-shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.04), 0 1px 3px rgba(15, 23, 42, 0.06);
   --kp-shadow-md: 0 4px 8px -2px rgba(15, 23, 42, 0.05), 0 2px 4px -2px rgba(15, 23, 42, 0.05);
   --kp-shadow-lg: 0 8px 30px rgba(0, 0, 0, 0.04);
+  --kp-shadow-card: 0 4px 14px rgba(15, 23, 42, 0.06);
   --kp-font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
   --kp-sidebar-width: 232px;
   --kp-header-height: 52px;

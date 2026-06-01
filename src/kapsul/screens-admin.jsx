@@ -104,7 +104,7 @@ export function StoreScreen() {
           {!isV2 && <LangToggle v={version} lang={lang} setLang={setLang}/>}
         </div>
 
-        <div style={{
+        <div className="kp-store-grid" style={{
           display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)',
           gap: isV2 ? 16 : 20,
         }}>
@@ -304,6 +304,107 @@ export function RagScreen() {
     </div>
   );
 };
+
+// ═══════════════════════════════════════════════════════════
+// LICENSE COCKPIT
+// ═══════════════════════════════════════════════════════════
+export function LicenseScreen() {
+  const { version, lang, t } = useKapsul();
+  const k = KAPSUL_THEME[version];
+  const isV2 = version === 'v2';
+  const fr = lang === 'fr';
+
+  const plans = [
+    { name: 'Éducation', seats: 2400, used: 1847, renew: '31 août 2026', status: 'active' },
+    { name: 'Recherche', seats: 120, used: 89, renew: '31 août 2026', status: 'active' },
+    { name: 'Admin', seats: 12, used: 8, renew: '31 août 2026', status: 'active' },
+  ];
+
+  return (
+    <div className="kp-hub-pad" style={{ flex: 1, overflowY: 'auto', padding: '32px 40px', background: k.bg, fontFamily: k.fontUI, color: k.text }}>
+      <div style={{ maxWidth: 1100, margin: '0 auto' }}>
+        <h1 style={{ margin: '0 0 8px', fontSize: 28, fontWeight: 700 }}>{t.licenseCockpit}</h1>
+        <p style={{ margin: '0 0 28px', color: k.textMuted, fontSize: 14 }}>
+          {fr ? 'Gestion des licences institutionnelles et quotas.' : 'Institutional license and quota management.'}
+        </p>
+        <div className="kp-prof-grid-4" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 14, marginBottom: 24 }}>
+          {[
+            { l: fr ? 'Sièges totaux' : 'Total seats', v: '2 532' },
+            { l: fr ? 'Sièges actifs' : 'Active seats', v: '1 944' },
+            { l: fr ? 'Taux d\'utilisation' : 'Utilization', v: '77%' },
+            { l: fr ? 'Renouvellement' : 'Renewal', v: 'Aug 2026' },
+          ].map((s) => (
+            <div key={s.l} style={{ ...cardStyle(k, isV2), padding: 16 }}>
+              <div style={{ fontSize: 12, color: k.textMuted, marginBottom: 6 }}>{s.l}</div>
+              <div style={{ fontSize: 24, fontWeight: 800 }}>{s.v}</div>
+            </div>
+          ))}
+        </div>
+        {plans.map((p) => (
+          <div key={p.name} style={{ ...cardStyle(k, isV2), padding: 20, marginBottom: 12 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+              <div style={{ fontWeight: 700, fontSize: 16 }}>{p.name}</div>
+              <Badge v={version} tone="success">{p.status}</Badge>
+            </div>
+            <div style={{ fontSize: 13, color: k.textMuted, marginBottom: 8 }}>{p.used} / {p.seats} {fr ? 'sièges utilisés' : 'seats used'}</div>
+            <div style={{ height: 8, background: k.border, borderRadius: 4, overflow: 'hidden', marginBottom: 8 }}>
+              <div style={{ width: `${Math.round(p.used / p.seats * 100)}%`, height: '100%', background: k.primary, borderRadius: 4 }} />
+            </div>
+            <div style={{ fontSize: 12, color: k.textFaint }}>{fr ? 'Renouvellement' : 'Renewal'} : {p.renew}</div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ═══════════════════════════════════════════════════════════
+// API KEYS
+// ═══════════════════════════════════════════════════════════
+export function ApiKeysScreen() {
+  const { version, lang, t } = useKapsul();
+  const k = KAPSUL_THEME[version];
+  const isV2 = version === 'v2';
+  const fr = lang === 'fr';
+
+  const keys = [
+    { name: 'Production — LMS Bridge', prefix: 'kps_live_••••7f3a', created: '12 jan 2026', last: 'Il y a 2h', scopes: ['rag.read', 'chat.write'] },
+    { name: 'Staging — Dev Team', prefix: 'kps_test_••••9b2c', created: '3 fév 2026', last: 'Hier', scopes: ['rag.read'] },
+  ];
+
+  return (
+    <div className="kp-hub-pad" style={{ flex: 1, overflowY: 'auto', padding: '32px 40px', background: k.bg, fontFamily: k.fontUI, color: k.text }}>
+      <div style={{ maxWidth: 900, margin: '0 auto' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 28, flexWrap: 'wrap', gap: 12 }}>
+          <div>
+            <h1 style={{ margin: '0 0 8px', fontSize: 28, fontWeight: 700 }}>{t.apiKeys}</h1>
+            <p style={{ margin: 0, color: k.textMuted, fontSize: 14 }}>
+              {fr ? 'Clés d\'API pour intégrations institutionnelles.' : 'API keys for institutional integrations.'}
+            </p>
+          </div>
+          <button type="button" style={{
+            padding: '10px 18px', background: k.primary, color: '#fff', border: 'none',
+            borderRadius: isV2 ? 4 : 8, fontWeight: 600, fontFamily: 'inherit', cursor: 'pointer',
+          }}>{fr ? '+ Nouvelle clé' : '+ New key'}</button>
+        </div>
+        {keys.map((key) => (
+          <div key={key.name} style={{ ...cardStyle(k, isV2), padding: 20, marginBottom: 12 }}>
+            <div style={{ fontWeight: 700, fontSize: 15, marginBottom: 6 }}>{key.name}</div>
+            <div style={{ fontFamily: k.fontMono, fontSize: 13, color: k.textMuted, marginBottom: 10 }}>{key.prefix}</div>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
+              {key.scopes.map((s) => (
+                <Badge key={s} v={version} tone="primary">{s}</Badge>
+              ))}
+            </div>
+            <div style={{ fontSize: 12, color: k.textFaint }}>
+              {fr ? 'Créée' : 'Created'} {key.created} · {fr ? 'Dernière utilisation' : 'Last used'} {key.last}
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 // ═══════════════════════════════════════════════════════════
 // PLACEHOLDER (for screens not built — Settings, etc.)

@@ -102,8 +102,13 @@ export function ChatInputMvp({
   const [appliedPillIds, setAppliedPillIds] = useState(new Set());
   const [selectedMode, setSelectedMode] = useState(activeMode);
   const [hoveredMode, setHoveredMode] = useState(null);
+  const [showSlash, setShowSlash] = useState(false);
   const fileRef = useRef(null);
   const fr = lang === 'fr';
+
+  useEffect(() => {
+    setShowSlash(inputValue.trim().startsWith('/'));
+  }, [inputValue]);
 
   useEffect(() => {
     setSelectedMode(activeMode);
@@ -365,7 +370,34 @@ export function ChatInputMvp({
           )}
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'flex-end', gap: 10, padding: '10px 12px' }}>
+        <div style={{ display: 'flex', alignItems: 'flex-end', gap: 10, padding: '10px 12px', position: 'relative' }}>
+          {showSlash && (
+            <div style={{
+              position: 'absolute', bottom: '100%', left: 0, right: 0, marginBottom: 8,
+              background: isV2 ? k.surface : '#fff', border: `1px solid ${k.border}`, borderRadius: 16,
+              padding: 8, boxShadow: '0 8px 30px rgba(0,0,0,.08)', zIndex: 5,
+            }}>
+              <div className="kp-eyebrow" style={{ padding: '5px 10px 3px' }}>
+                {fr ? 'Modes pédagogiques' : 'Pedagogical modes'}
+              </div>
+              {MODE_ORDER.map((modeId) => {
+                const mode = MODE_CONFIG[modeId];
+                return (
+                  <button key={modeId} type="button"
+                    onClick={() => { selectMode(modeId); setInputValue(''); setShowSlash(false); }}
+                    style={{
+                      display: 'flex', alignItems: 'center', gap: 10, width: '100%', textAlign: 'left',
+                      padding: '8px 10px', borderRadius: 8, cursor: 'pointer', border: 'none',
+                      background: 'transparent', fontFamily: 'inherit',
+                    }}>
+                    <span style={{ fontSize: 13 }}>{mode.icon}</span>
+                    <span style={{ fontWeight: 700, color: mode.color, fontSize: 13 }}>/{mode.label}</span>
+                    <span style={{ fontSize: 12, color: k.textMuted }}>{mode.desc}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
           <input
             ref={fileRef}
             type="file"
