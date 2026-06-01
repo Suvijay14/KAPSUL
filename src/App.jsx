@@ -50,6 +50,12 @@ class ScreenErrorBoundary extends Component {
     return { error };
   }
 
+  componentDidUpdate(prevProps) {
+    if (!prevProps.active && this.props.active && this.state.error) {
+      this.setState({ error: null });
+    }
+  }
+
   render() {
     if (this.state.error) {
       return (
@@ -60,16 +66,28 @@ class ScreenErrorBoundary extends Component {
           <div>
             <p style={{ margin: '0 0 12px', fontWeight: 600 }}>Something went wrong in this screen.</p>
             <p style={{ margin: 0, opacity: 0.8 }}>{this.state.error.message}</p>
-            <button
-              type="button"
-              onClick={() => { this.setState({ error: null }); location.reload(); }}
-              style={{
-                marginTop: 16, padding: '8px 16px', borderRadius: 6, border: 'none',
-                background: '#7C3AED', color: '#fff', cursor: 'pointer', fontFamily: 'inherit',
-              }}
-            >
-              Reload page
-            </button>
+            <div style={{ display: 'flex', gap: 10, marginTop: 16 }}>
+              <button
+                type="button"
+                onClick={() => this.setState({ error: null })}
+                style={{
+                  padding: '8px 16px', borderRadius: 6, border: 'none',
+                  background: '#2563EB', color: '#fff', cursor: 'pointer', fontFamily: 'inherit',
+                }}
+              >
+                Try again
+              </button>
+              <button
+                type="button"
+                onClick={() => location.reload()}
+                style={{
+                  padding: '8px 16px', borderRadius: 6, border: '1px solid #E5E7EB',
+                  background: '#fff', color: '#374151', cursor: 'pointer', fontFamily: 'inherit',
+                }}
+              >
+                Reload page
+              </button>
+            </div>
           </div>
         </div>
       );
@@ -154,13 +172,13 @@ function AppShell() {
           <>
             {Object.entries(studentScreens).map(([id, Comp]) => (
               <div key={id} className="kapsul-screen" style={{ ...screenShellStyle, display: screen === id ? 'flex' : 'none' }}>
-                <ScreenErrorBoundary key={`${version}-student-${id}`}>
+                <ScreenErrorBoundary key={`${version}-student-${id}`} active={screen === id}>
                   <Comp />
                 </ScreenErrorBoundary>
               </div>
             ))}
             {!Object.keys(studentScreens).includes(screen) && (
-              <ScreenErrorBoundary key={`${version}-${role}-${screen}`}>
+              <ScreenErrorBoundary key={`${version}-${role}-${screen}`} active>
                 <div className="kapsul-screen" style={screenShellStyle}>
                   <PlaceholderScreen label={screen} />
                 </div>
@@ -168,7 +186,7 @@ function AppShell() {
             )}
           </>
         ) : (
-          <ScreenErrorBoundary key={`${version}-${role}-${screen}`}>
+          <ScreenErrorBoundary key={`${version}-${role}-${screen}`} active>
             <div className="kapsul-screen" style={screenShellStyle}>
               <Screen />
             </div>

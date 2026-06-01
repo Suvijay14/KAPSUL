@@ -31,16 +31,22 @@ function dropEmptyAssistantTail(messages) {
   return messages.filter((_, i) => i !== idx);
 }
 
-export function useLibraryChat(sessionId) {
+export function useLibraryChat(sessionId, isActive = true) {
   const [messages, setMessages] = useState([]);
   const [streaming, setStreaming] = useState(false);
   const [loadingChat, setLoadingChat] = useState(false);
   const streamAbortRef = useRef(null);
+  const activeRef = useRef(isActive);
+  activeRef.current = isActive;
 
   useEffect(() => () => {
     streamAbortRef.current?.();
     streamAbortRef.current = null;
   }, []);
+
+  useEffect(() => {
+    if (!isActive) streamAbortRef.current?.();
+  }, [isActive]);
 
   const sendMessage = useCallback((text, activeMode, enabledSources = []) => {
     if (!sessionId || streaming) return;
@@ -60,30 +66,32 @@ export function useLibraryChat(sessionId) {
 
     streamLibraryChat(sessionId, text, history, {
       onToken: (token) => {
-        if (cancelled) return;
+        if (cancelled || !activeRef.current) return;
         assistantText += token;
         if (!tokenFlushScheduled) {
           tokenFlushScheduled = true;
           requestAnimationFrame(() => {
             tokenFlushScheduled = false;
-            if (cancelled) return;
+            if (cancelled || !activeRef.current) return;
             setMessages((m) => patchLastAssistant(m, { content: assistantText }));
           });
         }
         setLoadingChat(false);
       },
       onSources: (srcs) => {
-        if (cancelled) return;
+        if (cancelled || !activeRef.current) return;
         messageSources = srcs;
         setMessages((m) => patchLastAssistant(m, { sources: srcs }));
       },
       onDone: () => {
         if (cancelled) return;
         tokenFlushScheduled = false;
-        setMessages((m) => patchLastAssistant(m, {
-          content: assistantText,
-          sources: messageSources.length ? messageSources : undefined,
-        }));
+        if (activeRef.current) {
+          setMessages((m) => patchLastAssistant(m, {
+            content: assistantText,
+            sources: messageSources.length ? messageSources : undefined,
+          }));
+        }
         setStreaming(false);
         setLoadingChat(false);
         streamAbortRef.current = null;

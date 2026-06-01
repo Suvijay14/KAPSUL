@@ -1,0 +1,327 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { KMark } from '../primitives.jsx';
+import { KapsulIcons as Icons } from '../icons.jsx';
+import { STUDENT_MODES, getModeById, MODE_SUGGESTIONS } from './studentChatModes.js';
+import {
+  ModePicker, AIResponse, Toast,
+} from './ChatTemplates.jsx';
+import { StudentChatIcon } from './StudentChatIcon.jsx';
+
+function AssistantAnswerCard({ content, streaming, sources, modeObj, onAddDoc, fr }) {
+  return (
+    <div style={{
+      background: '#fff', border: '1px solid #E5E7EB', borderRadius: 20, overflow: 'hidden',
+      boxShadow: '0 1px 3px rgba(15,23,42,.05)',
+    }}>
+      <div style={{
+        padding: '10px 16px', display: 'flex', alignItems: 'center', gap: 8,
+        borderBottom: '1px solid #F1F5F9', background: modeObj.bg,
+      }}>
+        <span style={{
+          display: 'inline-flex', alignItems: 'center', gap: 5, background: '#fff',
+          color: modeObj.color, border: `1px solid ${modeObj.bd}`, padding: '3px 9px',
+          borderRadius: 9999, fontSize: 11, fontWeight: 700,
+        }}>
+          <StudentChatIcon name={modeObj.icon} size={11} color={modeObj.color} />
+          {modeObj.label}
+        </span>
+        {streaming && (
+          <span style={{ fontSize: 11, color: '#9CA3AF', marginLeft: 'auto' }}>
+            {fr ? 'Réponse en cours…' : 'Generating…'}
+          </span>
+        )}
+      </div>
+      <div style={{ padding: '14px 18px' }}>
+        <div style={{
+          fontSize: 14, color: '#374151', lineHeight: 1.75, whiteSpace: 'pre-wrap',
+          minHeight: streaming && !content ? 24 : undefined,
+        }}>
+          {content || (streaming ? '▍' : '')}
+        </div>
+        {sources?.length > 0 && (
+          <div style={{ marginTop: 12, display: 'flex', flexDirection: 'column', gap: 5 }}>
+            {sources.slice(0, 5).map((s, i) => (
+              <div key={i} style={{
+                display: 'flex', alignItems: 'center', gap: 10, padding: '7px 10px',
+                borderRadius: 8, background: '#F8FAFC', border: '1px solid #F1F5F9', fontSize: 12,
+              }}>
+                <span style={{
+                  fontFamily: 'ui-monospace,monospace', color: '#0891B2', fontWeight: 700,
+                  background: '#ECFEFF', padding: '2px 6px', borderRadius: 4, fontSize: 10,
+                }}>
+                  #{i + 1}
+                </span>
+                <span style={{ flex: 1, color: '#111827', fontWeight: 500 }}>
+                  {s.title || s.filename || s.source || `Source ${i + 1}`}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+        {content && !streaming && onAddDoc && (
+          <div style={{ display: 'flex', gap: 8, paddingTop: 12, marginTop: 12, borderTop: '1px solid #F1F5F9' }}>
+            <button type="button" onClick={onAddDoc} style={{
+              display: 'inline-flex', alignItems: 'center', gap: 7,
+              background: '#2563EB', color: '#fff', border: 'none', padding: '9px 14px', borderRadius: 10,
+              fontWeight: 600, fontSize: 13, fontFamily: 'inherit', cursor: 'pointer',
+              boxShadow: '0 4px 12px -2px rgba(37,99,235,.3)',
+            }}>
+              <StudentChatIcon name="file-plus" size={14} color="#fff" />
+              {fr ? 'Ajouter au document' : 'Add to document'}
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function StudentChatPanel({
+  mode,
+  onModeChange,
+  onSend,
+  disabled = false,
+  streaming = false,
+  apiMessages = [],
+  hasDemo = true,
+  onAddToDoc,
+  sourceCount = 0,
+  onOpenSources,
+  fr = true,
+  bottomRef,
+}) {
+  const [val, setVal] = useState('');
+  const [showSlash, setShowSlash] = useState(false);
+  const [toast, setToast] = useState(null);
+  const inputRef = useRef(null);
+  const modeObj = getModeById(mode);
+
+  const showToast = useCallback((msg, icon, tone) => setToast({ msg, icon, tone }), []);
+
+  const submit = useCallback((override) => {
+    const text = (override ?? val).trim();
+    if (!text || disabled) return;
+    onSend(text, mode);
+    setVal('');
+    setShowSlash(false);
+  }, [val, disabled, onSend, mode]);
+
+  const onKey = (e) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      submit();
+    }
+  };
+
+  useEffect(() => {
+    setShowSlash(val.trim().startsWith('/'));
+  }, [val]);
+
+  const demoUserQ = modeObj.demoQ;
+  const suggestions = MODE_SUGGESTIONS[mode] || [];
+
+  return (
+    <div style={{ flex: 1, display: 'flex', flexDirection: 'column', background: '#fefefe', minWidth: 0 }}>
+      {toast && <Toast message={toast.msg} icon={toast.icon} tone={toast.tone} onDone={() => setToast(null)} />}
+
+      <div style={{ padding: '12px 24px 0', flexShrink: 0 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 8 }}>
+          <ModePicker mode={mode} setMode={onModeChange} />
+          <button type="button" onClick={onOpenSources} style={{
+            display: 'inline-flex', alignItems: 'center', gap: 6, marginLeft: 'auto',
+            background: '#F0FDFA', color: '#0891B2', border: '1px solid #A5F3FC',
+            padding: '5px 11px', borderRadius: 9999, fontSize: 11, fontWeight: 700,
+            fontFamily: 'inherit', cursor: 'pointer',
+          }}>
+            <span style={{ width: 5, height: 5, borderRadius: '50%', background: '#22C55E' }} />
+            RAG · {sourceCount} {fr ? 'cours' : 'courses'}
+          </button>
+        </div>
+        <div style={{ fontSize: 12, color: '#6B7280', padding: '0 2px 6px', lineHeight: 1.4 }}>{modeObj.sub}</div>
+      </div>
+
+      <div style={{ flex: 1, overflow: 'auto', padding: '16px 28px' }}>
+        <div style={{ maxWidth: 720, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 16 }}>
+          {hasDemo && apiMessages.length === 0 && (
+            <>
+              <div style={{ display: 'flex', gap: 11, flexDirection: 'row-reverse' }}>
+                <div style={{
+                  width: 28, height: 28, borderRadius: '50%', background: '#CBD5E1', flexShrink: 0,
+                  color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center',
+                  fontSize: 11, fontWeight: 700,
+                }}>CD</div>
+                <div style={{ maxWidth: '78%' }}>
+                  <div style={{
+                    background: '#F1F5F9', borderRadius: 16, padding: '11px 15px',
+                    fontSize: 14, lineHeight: 1.6, color: '#1E293B',
+                  }}>{demoUserQ}</div>
+                </div>
+              </div>
+              <div style={{ display: 'flex', gap: 11 }}>
+                <KMark size={28} />
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <AIResponse
+                    modeId={mode}
+                    modeObj={modeObj}
+                    onAddDoc={() => { onAddToDoc?.(); showToast(fr ? 'Ajouté au document' : 'Added to document', 'file-check', 'blue'); }}
+                    onFlashcard={() => showToast(fr ? 'Flashcard créée · Révision dans 3 jours' : 'Flashcard created', 'layers', 'violet')}
+                    onTest={() => showToast(fr ? 'Session de test lancée' : 'Test session started', 'check-circle', 'green')}
+                  />
+                </div>
+              </div>
+            </>
+          )}
+
+          {!hasDemo && apiMessages.length === 0 && (
+            <div style={{ textAlign: 'center', padding: '24px 0' }}>
+              <p style={{ margin: '0 0 16px', fontSize: 14, color: '#6B7280' }}>
+                {fr ? 'Pose ta question ci-dessous pour commencer.' : 'Ask your question below to get started.'}
+              </p>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, justifyContent: 'center' }}>
+                {suggestions.map((s) => (
+                  <button key={s} type="button" onClick={() => submit(s)} style={{
+                    padding: '8px 14px', background: '#fff', border: '1px solid #E5E7EB',
+                    borderRadius: 999, fontSize: 13, fontWeight: 500, cursor: 'pointer', fontFamily: 'inherit',
+                  }}>{s}</button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {apiMessages.map((m, i) => {
+            const isUser = m.role === 'user';
+            const isLastAssistant = !isUser && i === apiMessages.length - 1;
+            const isStreamingThis = streaming && isLastAssistant;
+            return (
+              <div key={m.id ?? `msg-${i}`} style={{
+                display: 'flex', gap: 11, flexDirection: isUser ? 'row-reverse' : 'row',
+              }}>
+                {isUser ? (
+                  <div style={{
+                    width: 28, height: 28, borderRadius: '50%', background: '#CBD5E1', flexShrink: 0,
+                    color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center',
+                    fontSize: 11, fontWeight: 700,
+                  }}>CD</div>
+                ) : (
+                  <KMark size={28} />
+                )}
+                <div style={{
+                  maxWidth: isUser ? '78%' : '92%', flex: isUser ? 'unset' : 1, minWidth: 0,
+                }}>
+                  {isUser ? (
+                    <div style={{
+                      background: '#F1F5F9', borderRadius: 16, padding: '11px 15px',
+                      fontSize: 14, lineHeight: 1.6, color: '#1E293B',
+                    }}>{m.content}</div>
+                  ) : (
+                    <AssistantAnswerCard
+                      content={m.content}
+                      streaming={isStreamingThis}
+                      sources={m.sources}
+                      modeObj={modeObj}
+                      fr={fr}
+                      onAddDoc={m.content ? () => {
+                        onAddToDoc?.(m.content);
+                        showToast(fr ? 'Ajouté au document' : 'Added to document', 'file-check', 'blue');
+                      } : undefined}
+                    />
+                  )}
+                </div>
+              </div>
+            );
+          })}
+          <div ref={bottomRef} />
+        </div>
+      </div>
+
+      <div style={{ padding: '0 28px 22px', flexShrink: 0 }}>
+        <div style={{ maxWidth: 720, margin: '0 auto', position: 'relative' }}>
+          {showSlash && (
+            <div style={{
+              position: 'absolute', bottom: '100%', left: 0, right: 0, marginBottom: 8,
+              background: '#fff', border: '1px solid #F1F5F9', borderRadius: 16, padding: 8,
+              boxShadow: '0 8px 30px rgba(0,0,0,.08)', zIndex: 5,
+            }}>
+              <div style={{
+                padding: '5px 10px 3px', fontSize: 10, fontWeight: 700, textTransform: 'uppercase',
+                letterSpacing: '0.1em', color: '#9CA3AF',
+              }}>
+                {fr ? 'Modes pédagogiques' : 'Pedagogical modes'}
+              </div>
+              {STUDENT_MODES.map((m) => (
+                <button key={m.id} type="button" onClick={() => { onModeChange(m.id); setVal(''); inputRef.current?.focus(); }} style={{
+                  display: 'flex', alignItems: 'center', gap: 10, padding: '8px 10px', borderRadius: 8,
+                  cursor: 'pointer', width: '100%', border: 'none', background: 'transparent', fontFamily: 'inherit', textAlign: 'left',
+                }}>
+                  <StudentChatIcon name={m.icon} size={14} color={m.color} />
+                  <span style={{ fontWeight: 700, color: m.color, fontSize: 13, fontFamily: 'ui-monospace,monospace' }}>/{m.label}</span>
+                  <span style={{ fontSize: 12, color: '#6B7280' }}>{m.sub}</span>
+                </button>
+              ))}
+            </div>
+          )}
+          <div style={{
+            background: '#fff', border: '1px solid #E5E7EB', borderRadius: 22,
+            boxShadow: '0 4px 24px rgba(15,23,42,.06)',
+          }}>
+            <div style={{ padding: '14px 18px 0' }}>
+              <textarea
+                ref={inputRef}
+                value={val}
+                onChange={(e) => setVal(e.target.value)}
+                onKeyDown={onKey}
+                disabled={disabled}
+                placeholder={fr
+                  ? `Mode ${modeObj.label} — pose ta question ou colle un passage de cours…`
+                  : `Mode ${modeObj.label} — ask your question or paste course text…`}
+                rows={1}
+                style={{
+                  width: '100%', border: 'none', outline: 'none', resize: 'none',
+                  fontFamily: 'inherit', fontSize: 14, color: '#111827', background: 'transparent',
+                  minHeight: 24, lineHeight: 1.5, opacity: disabled ? 0.6 : 1,
+                }}
+              />
+            </div>
+            <div style={{ padding: '8px 14px 14px', display: 'flex', alignItems: 'center', gap: 7 }}>
+              <button type="button" title={fr ? 'Joindre un fichier' : 'Attach file'} style={{
+                width: 32, height: 32, display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+                background: 'transparent', border: 'none', borderRadius: 8, cursor: 'pointer', color: '#6B7280',
+              }}>
+                <Icons.Upload size={18} />
+              </button>
+              <span style={{
+                display: 'inline-flex', alignItems: 'center', gap: 5, background: modeObj.bg,
+                color: modeObj.color, border: `1px solid ${modeObj.bd}`, padding: '4px 9px',
+                borderRadius: 9999, fontSize: 11, fontWeight: 700,
+              }}>
+                <StudentChatIcon name={modeObj.icon} size={11} color={modeObj.color} />
+                {modeObj.label}
+              </span>
+              <span style={{
+                display: 'inline-flex', alignItems: 'center', gap: 5, background: '#F0FDFA',
+                color: '#0891B2', border: '1px solid #A5F3FC', padding: '4px 9px',
+                borderRadius: 9999, fontSize: 11, fontWeight: 700,
+              }}>
+                <span style={{ width: 5, height: 5, borderRadius: '50%', background: '#22C55E' }} />
+                RAG
+              </span>
+              <div style={{ flex: 1 }} />
+              <button type="button" onClick={() => submit()} disabled={disabled || !val.trim()} style={{
+                display: 'inline-flex', alignItems: 'center', gap: 8,
+                background: val.trim() && !disabled ? '#2563EB' : '#F1F5F9',
+                color: val.trim() && !disabled ? '#fff' : '#9CA3AF',
+                border: 'none', padding: '9px 16px', borderRadius: 12, fontWeight: 700, fontSize: 13,
+                fontFamily: 'inherit', cursor: disabled || !val.trim() ? 'not-allowed' : 'pointer',
+                boxShadow: val.trim() && !disabled ? '0 4px 12px -2px rgba(37,99,235,.35)' : 'none',
+                transition: 'all 200ms',
+              }}>
+                <StudentChatIcon name="arrow-up" size={14} color={val.trim() && !disabled ? '#fff' : '#9CA3AF'} />
+                {fr ? 'Demander à Kapsul' : 'Ask Kapsul'}
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
