@@ -10,59 +10,71 @@ import { EditorPanel } from './EditorPanel.jsx';
 import { LibrarySourcesModal } from './LibrarySourcesModal.jsx';
 import { MODE_TO_API } from './studentChatModes.js';
 import { StudentChatIcon } from './StudentChatIcon.jsx';
+import { chatPersist } from './chatPersist.js';
 import './chat-mvp.css';
 
-function isVisible(el) {
-  if (!el?.isConnected) return false;
-  let node = el;
-  while (node) {
-    if (node instanceof HTMLElement && getComputedStyle(node).display === 'none') return false;
-    node = node.parentElement;
-  }
-  return true;
-}
-
 export function StudentLibrary() {
-  const { lang, screen } = useKapsul();
+  const { lang } = useKapsul();
   const fr = lang === 'fr';
-  const isChatVisible = screen === 'chat';
 
   const [documents, setDocuments] = useState([]);
-  const [selected, setSelected] = useState([]);
-  const [loadingDocs, setLoadingDocs] = useState(true);
+  const [selected, setSelected] = useState(() => [...chatPersist.selected]);
+  const [loadingDocs, setLoadingDocs] = useState(!chatPersist.documentsLoaded);
   const [sourceSearch, setSourceSearch] = useState('');
   const [sourcesModalOpen, setSourcesModalOpen] = useState(false);
   const [startingSession, setStartingSession] = useState(false);
 
-  const [sessionId, setSessionId] = useState(null);
-  const [mode, setMode] = useState('explain');
-  const [hasDemo, setHasDemo] = useState(true);
-  const [editorOpen, setEditorOpen] = useState(() => typeof window !== 'undefined' && window.innerWidth >= 768);
+  const [sessionId, setSessionId] = useState(() => chatPersist.sessionId);
+  const [mode, setMode] = useState(() => chatPersist.mode);
+  const [hasDemo, setHasDemo] = useState(() => chatPersist.hasDemo);
+  const [editorOpen, setEditorOpen] = useState(() => chatPersist.editorOpen);
   const [editorHighlight, setEditorHighlight] = useState(false);
-  const bottomRef = useRef(null);
+  const [uiReady, setUiReady] = useState(false);
+  const modeInitRef = useRef(false);
 
-  const { messages, setMessages, streaming, loadingChat, sendMessage } = useLibraryChat(sessionId, isChatVisible);
+  const { messages, setMessages, streaming, loadingChat, sendMessage } = useLibraryChat(sessionId, true);
 
   useEffect(() => {
-    getStudentLibrary()
-      .then((data) => {
-        const docs = data.documents || [];
-        setDocuments(docs);
-        setSelected(docs.map((d) => d.id));
-      })
-      .catch((e) => console.error('[StudentLibrary] fetch failed:', e))
-      .finally(() => setLoadingDocs(false));
+    chatPersist.sessionId = sessionId;
+    chatPersist.mode = mode;
+    chatPersist.hasDemo = hasDemo;
+    chatPersist.selected = selected;
+    chatPersist.editorOpen = editorOpen;
+  }, [sessionId, mode, hasDemo, selected, editorOpen]);
+
+  useEffect(() => {
+    const id = requestAnimationFrame(() => setUiReady(true));
+    return () => {
+      cancelAnimationFrame(id);
+      setUiReady(false);
+    };
   }, []);
 
   useEffect(() => {
-    if (!isChatVisible) return undefined;
+    if (chatPersist.documentsLoaded && documents.length) return undefined;
+    let cancelled = false;
+    getStudentLibrary()
+      .then((data) => {
+        if (cancelled) return;
+        const docs = data.documents || [];
+        setDocuments(docs);
+        chatPersist.documentsLoaded = true;
+        setSelected((prev) => (prev.length ? prev : docs.map((d) => d.id)));
+      })
+      .catch((e) => console.error('[StudentLibrary] fetch failed:', e))
+      .finally(() => { if (!cancelled) setLoadingDocs(false); });
+    return () => { cancelled = true; };
+  }, [documents.length]);
+
+  useEffect(() => {
     const saved = sessionStorage.getItem(LIBRARY_SESSION_KEY);
-    if (!saved) return undefined;
+    if (!saved || sessionId) return undefined;
     let cancelled = false;
     getLibrarySession(saved)
       .then((data) => {
         if (cancelled) return;
         setSessionId(data.session_id);
+        chatPersist.sessionId = data.session_id;
         if (data.document_ids?.length) setSelected(data.document_ids);
         if (data.messages?.length) {
           setMessages(data.messages.map((m, i) => ({
@@ -77,10 +89,9 @@ export function StudentLibrary() {
         sessionStorage.removeItem(LIBRARY_SESSION_KEY);
       });
     return () => { cancelled = true; };
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- restore when chat becomes visible
-  }, [isChatVisible]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- restore once per mount
+  }, []);
 
-  const modeInitRef = useRef(false);
   useEffect(() => {
     if (!modeInitRef.current) {
       modeInitRef.current = true;
@@ -89,22 +100,6 @@ export function StudentLibrary() {
     setHasDemo(true);
     setMessages([]);
   }, [mode, setMessages]);
-
-  useEffect(() => {
-    if (!isChatVisible) return undefined;
-    const el = bottomRef.current;
-    if (!isVisible(el)) return undefined;
-    const id = requestAnimationFrame(() => {
-      try {
-        if (isVisible(bottomRef.current)) {
-          bottomRef.current.scrollIntoView({ behavior: 'auto', block: 'end' });
-        }
-      } catch {
-        /* Safari detach */
-      }
-    });
-    return () => cancelAnimationFrame(id);
-  }, [messages.length, streaming, loadingChat, hasDemo, mode, isChatVisible]);
 
   const ensureSession = useCallback(async (docIds) => {
     if (sessionId) return sessionId;
@@ -117,6 +112,7 @@ export function StudentLibrary() {
     try {
       const data = await startLibrarySession(ids);
       setSessionId(data.session_id);
+      chatPersist.sessionId = data.session_id;
       sessionStorage.setItem(LIBRARY_SESSION_KEY, data.session_id);
       return data.session_id;
     } finally {
@@ -154,10 +150,12 @@ export function StudentLibrary() {
     try {
       sessionStorage.removeItem(LIBRARY_SESSION_KEY);
       setSessionId(null);
+      chatPersist.sessionId = null;
       setMessages([]);
       setHasDemo(true);
       const data = await startLibrarySession(selected);
       setSessionId(data.session_id);
+      chatPersist.sessionId = data.session_id;
       sessionStorage.setItem(LIBRARY_SESSION_KEY, data.session_id);
       setSourcesModalOpen(false);
     } catch (e) {
@@ -168,6 +166,19 @@ export function StudentLibrary() {
   };
 
   const busy = streaming || loadingChat || startingSession;
+
+  if (!uiReady) {
+    return (
+      <div style={{
+        flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0, background: '#F8FAFC',
+      }}>
+        <StudentChatHeader title={fr ? 'Chat IA' : 'AI Chat'} fr={fr} />
+        <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#94A3B8', fontSize: 14 }}>
+          {fr ? 'Chargement du chat…' : 'Loading chat…'}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div style={{
@@ -189,7 +200,6 @@ export function StudentLibrary() {
           sourceCount={selected.length}
           onOpenSources={() => setSourcesModalOpen(true)}
           fr={fr}
-          bottomRef={bottomRef}
         />
 
         {editorOpen ? (

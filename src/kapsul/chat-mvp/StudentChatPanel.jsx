@@ -88,12 +88,12 @@ export function StudentChatPanel({
   sourceCount = 0,
   onOpenSources,
   fr = true,
-  bottomRef,
 }) {
   const [val, setVal] = useState('');
   const [showSlash, setShowSlash] = useState(false);
   const [toast, setToast] = useState(null);
   const inputRef = useRef(null);
+  const scrollRef = useRef(null);
   const modeObj = getModeById(mode);
 
   const showToast = useCallback((msg, icon, tone) => setToast({ msg, icon, tone }), []);
@@ -116,6 +116,19 @@ export function StudentChatPanel({
   useEffect(() => {
     setShowSlash(val.trim().startsWith('/'));
   }, [val]);
+
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return undefined;
+    const id = requestAnimationFrame(() => {
+      try {
+        el.scrollTop = el.scrollHeight;
+      } catch {
+        /* ignore scroll errors */
+      }
+    });
+    return () => cancelAnimationFrame(id);
+  }, [apiMessages.length, streaming, hasDemo, mode]);
 
   const demoUserQ = modeObj.demoQ;
   const suggestions = MODE_SUGGESTIONS[mode] || [];
@@ -140,7 +153,7 @@ export function StudentChatPanel({
         <div style={{ fontSize: 12, color: '#6B7280', padding: '0 2px 6px', lineHeight: 1.4 }}>{modeObj.sub}</div>
       </div>
 
-      <div style={{ flex: 1, overflow: 'auto', padding: '16px 28px' }}>
+      <div ref={scrollRef} style={{ flex: 1, overflow: 'auto', padding: '16px 28px' }}>
         <div style={{ maxWidth: 720, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 16 }}>
           {hasDemo && apiMessages.length === 0 && (
             <>
@@ -230,7 +243,6 @@ export function StudentChatPanel({
               </div>
             );
           })}
-          <div ref={bottomRef} />
         </div>
       </div>
 

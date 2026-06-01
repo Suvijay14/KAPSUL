@@ -50,6 +50,10 @@ class ScreenErrorBoundary extends Component {
     return { error };
   }
 
+  componentDidCatch(error, info) {
+    console.error('[ScreenErrorBoundary]', error, info.componentStack);
+  }
+
   componentDidUpdate(prevProps) {
     if (!prevProps.active && this.props.active && this.state.error) {
       this.setState({ error: null });
@@ -154,6 +158,8 @@ function AppShell() {
     collab: () => <OrganiserScreen view="collab" />,
   };
 
+  const StudentScreen = studentScreens[screen];
+
   return (
     <div style={{
       width: '100%', height: '100%', display: 'flex',
@@ -169,22 +175,19 @@ function AppShell() {
           <AppHeader title={headerTitleMap[screen] || ''} k={k} isV2={isV2} />
         )}
         {isStudent ? (
-          <>
-            {Object.entries(studentScreens).map(([id, Comp]) => (
-              <div key={id} className="kapsul-screen" style={{ ...screenShellStyle, display: screen === id ? 'flex' : 'none' }}>
-                <ScreenErrorBoundary key={`${version}-student-${id}`} active={screen === id}>
-                  <Comp />
-                </ScreenErrorBoundary>
-              </div>
-            ))}
-            {!Object.keys(studentScreens).includes(screen) && (
-              <ScreenErrorBoundary key={`${version}-${role}-${screen}`} active>
-                <div className="kapsul-screen" style={screenShellStyle}>
-                  <PlaceholderScreen label={screen} />
-                </div>
+          Object.keys(studentScreens).includes(screen) ? (
+            <div className="kapsul-screen" style={screenShellStyle}>
+              <ScreenErrorBoundary key={`${version}-student-${screen}`} active>
+                <StudentScreen />
               </ScreenErrorBoundary>
-            )}
-          </>
+            </div>
+          ) : (
+            <ScreenErrorBoundary key={`${version}-${role}-${screen}`} active>
+              <div className="kapsul-screen" style={screenShellStyle}>
+                <PlaceholderScreen label={screen} />
+              </div>
+            </ScreenErrorBoundary>
+          )
         ) : (
           <ScreenErrorBoundary key={`${version}-${role}-${screen}`} active>
             <div className="kapsul-screen" style={screenShellStyle}>
