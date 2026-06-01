@@ -1,27 +1,30 @@
 import { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { StudentChatIcon } from './StudentChatIcon.jsx';
 import { STUDENT_MODES, getModeById } from './studentChatModes.js';
 
 // ── Toast ────────────────────────────────────────────────────────────────────
 export function Toast({ message, icon, tone, onDone }) {
   const c = { blue:'#2563EB', green:'#22C55E', cyan:'#06B6D4', violet:'#7C3AED', orange:'#F97316' }[tone] || '#2563EB';
-  useEffect(() => { const t = setTimeout(onDone, 2600); return () => clearTimeout(t); }, []);
-  return (
+  useEffect(() => { const t = setTimeout(onDone, 2600); return () => clearTimeout(t); }, [onDone]);
+  if (typeof document === 'undefined') return null;
+  return createPortal(
     <div style={{ position:'fixed', bottom:32, left:'50%', transform:'translateX(-50%)',
       background:'#111827', color:'#fff', padding:'10px 18px', borderRadius:9999,
-      fontSize:13, fontWeight:600, display:'flex', alignItems:'center', gap:9, zIndex:100,
+      fontSize:13, fontWeight:600, display:'flex', alignItems:'center', gap:9, zIndex:10000,
       boxShadow:'0 8px 24px rgba(0,0,0,.18)', animation:'toastIn 280ms cubic-bezier(.34,1.56,.64,1)' }}>
       <StudentChatIcon name={icon} size={15} color={c} />{message}
-    </div>
+    </div>,
+    document.body,
   );
-};
+}
 
 // ── Mode picker ──────────────────────────────────────────────────────────────
 export function ModePicker({ mode, setMode }) {
   return (
   <div style={{ display:'flex', gap:4, padding:3, background:'#F8FAFC', borderRadius:12, border:'1px solid #E5E7EB' }}>
     {STUDENT_MODES.map(m => { const a = mode === m.id; return (
-      <button key={m.id} onClick={() => setMode(m.id)} title={m.sub} style={{
+      <button type="button" key={m.id} onClick={() => setMode(m.id)} title={m.sub} style={{
         display:'inline-flex', alignItems:'center', gap:6, padding:'6px 11px', borderRadius:8,
         background: a?'#fff':'transparent', color: a?m.color:'#6B7280',
         border: a?`1px solid ${m.bd}`:'1px solid transparent',
@@ -105,7 +108,7 @@ const TemplateExplain = ({ modeObj, onAddDoc, onFlashcard, onTest }) => {
             );
           })}
         </div>
-        <button onClick={() => setSrcOpen(o=>!o)} style={{ display:'flex', alignItems:'center', gap:6,
+        <button type="button" onClick={() => setSrcOpen(o=>!o)} style={{ display:'flex', alignItems:'center', gap:6,
           background:'transparent', border:'none', color:'#6B7280', fontSize:12, fontWeight:600,
           fontFamily:'inherit', cursor:'pointer', padding:'0 0 10px', marginBottom: srcOpen?8:0 }}>
           <StudentChatIcon name="link" size={13} color="#9CA3AF" />
@@ -127,17 +130,17 @@ const TemplateExplain = ({ modeObj, onAddDoc, onFlashcard, onTest }) => {
           </div>
         )}
         <div style={{ display:'flex', gap:8, paddingTop:12, borderTop:'1px solid #F1F5F9', flexWrap:'wrap', alignItems:'center' }}>
-          <button onClick={onAddDoc} style={{ display:'inline-flex', alignItems:'center', gap:7,
+          <button type="button" onClick={onAddDoc} style={{ display:'inline-flex', alignItems:'center', gap:7,
             background:'#2563EB', color:'#fff', border:'none', padding:'9px 14px', borderRadius:10,
             fontWeight:600, fontSize:13, fontFamily:'inherit', cursor:'pointer', boxShadow:'0 4px 12px -2px rgba(37,99,235,.3)' }}>
             <StudentChatIcon name="file-plus" size={14} color="#fff" />Ajouter au document
           </button>
-          <button onClick={onFlashcard} style={{ display:'inline-flex', alignItems:'center', gap:7,
+          <button type="button" onClick={onFlashcard} style={{ display:'inline-flex', alignItems:'center', gap:7,
             background:'#F5F3FF', color:'#7C3AED', border:'1px solid #DDD6FE', padding:'9px 14px',
             borderRadius:10, fontWeight:600, fontSize:13, fontFamily:'inherit', cursor:'pointer' }}>
             <StudentChatIcon name="layers" size={14} color="#7C3AED" />Créer une flashcard
           </button>
-          <button onClick={onTest} style={{ display:'inline-flex', alignItems:'center', gap:7,
+          <button type="button" onClick={onTest} style={{ display:'inline-flex', alignItems:'center', gap:7,
             background:'#F0FDF4', color:'#22C55E', border:'1px solid #BBF7D0', padding:'9px 14px',
             borderRadius:10, fontWeight:600, fontSize:13, fontFamily:'inherit', cursor:'pointer' }}>
             <StudentChatIcon name="check-circle" size={14} color="#22C55E" />Me tester
@@ -217,7 +220,7 @@ const TemplateSocratic = ({ modeObj }) => {
                 Le seuil de rentabilité = <strong>Coûts fixes ÷ Taux de marge/CV</strong>. C'est le niveau de CA à partir duquel l'entreprise cesse d'être en perte. Ici : 60 000 ÷ 0,40 = <strong>150 000 €</strong>.
               </div>
             </div>
-            <button style={{ display:'inline-flex', alignItems:'center', gap:7, background:'#7C3AED', color:'#fff',
+            <button type="button" style={{ display:'inline-flex', alignItems:'center', gap:7, background:'#7C3AED', color:'#fff',
               border:'none', padding:'10px 18px', borderRadius:10, fontWeight:600, fontSize:13,
               fontFamily:'inherit', cursor:'pointer' }}>
               <StudentChatIcon name="layers" size={14} color="#fff" />Créer une flashcard sur cette notion
@@ -257,7 +260,7 @@ const TemplateSocratic = ({ modeObj }) => {
                 style={{ flex:1, padding:'9px 14px', border:'1px solid #E5E7EB', borderRadius:10,
                   fontFamily:'inherit', fontSize:13, outline:'none', color:'#111827', background:'#F8FAFC' }}
               />
-              <button onClick={submit} style={{ background:'#7C3AED', color:'#fff', border:'none',
+              <button type="button" onClick={submit} style={{ background:'#7C3AED', color:'#fff', border:'none',
                 padding:'9px 14px', borderRadius:10, fontWeight:600, fontSize:13,
                 fontFamily:'inherit', cursor:'pointer', display:'inline-flex', alignItems:'center', gap:6 }}>
                 <StudentChatIcon name="arrow-right" size={14} color="#fff" />Répondre
@@ -327,14 +330,14 @@ const TemplatePractice = ({ modeObj }) => {
         </div>
         {!showCorrection ? (
           <div style={{ display:'flex', gap:8 }}>
-            <button onClick={() => setShowCorrection(true)} style={{
+            <button type="button" onClick={() => setShowCorrection(true)} style={{
               flex:1, display:'inline-flex', alignItems:'center', justifyContent:'center', gap:7,
               background:'#F97316', color:'#fff', border:'none', padding:'10px 16px', borderRadius:10,
               fontWeight:600, fontSize:13, fontFamily:'inherit', cursor:'pointer',
               boxShadow:'0 4px 12px -2px rgba(249,115,22,.3)' }}>
               <StudentChatIcon name="eye" size={14} color="#fff" />Voir la correction pas à pas
             </button>
-            <button style={{ background:'#FFF7ED', color:'#F97316', border:'1px solid #FED7AA',
+            <button type="button" style={{ background:'#FFF7ED', color:'#F97316', border:'1px solid #FED7AA',
               padding:'10px 14px', borderRadius:10, fontWeight:600, fontSize:13,
               fontFamily:'inherit', cursor:'pointer', display:'inline-flex', alignItems:'center', gap:6 }}>
               <StudentChatIcon name="lightbulb" size={14} color="#F97316" />Indice
@@ -358,7 +361,7 @@ const TemplatePractice = ({ modeObj }) => {
                   </span>
                   <span style={{ fontSize:13, fontWeight:600, color:'#111827' }}>{c.label}</span>
                   {i === step && (
-                    <button onClick={() => setStep(s => Math.min(s+1, correction.length-1))} style={{
+                    <button type="button" onClick={() => setStep(s => Math.min(s+1, correction.length-1))} style={{
                       marginLeft:'auto', fontSize:11, fontWeight:600, color:'#2563EB',
                       background:'#EFF6FF', border:'1px solid #DBEAFE', padding:'3px 8px',
                       borderRadius:6, fontFamily:'inherit', cursor:'pointer' }}>Suivant →</button>
@@ -369,7 +372,7 @@ const TemplatePractice = ({ modeObj }) => {
             ))}
             {step >= correction.length - 1 && (
               <div style={{ display:'flex', gap:8, marginTop:10 }}>
-                <button style={{ flex:1, display:'inline-flex', alignItems:'center', justifyContent:'center', gap:6,
+                <button type="button" style={{ flex:1, display:'inline-flex', alignItems:'center', justifyContent:'center', gap:6,
                   background:'#F97316', color:'#fff', border:'none', padding:'9px', borderRadius:10,
                   fontWeight:600, fontSize:13, fontFamily:'inherit', cursor:'pointer' }}>
                   <StudentChatIcon name="arrow-right" size={14} color="#fff" />Exercice suivant · Niveau moyen
@@ -501,13 +504,13 @@ const TemplateCheck = ({ modeObj }) => {
               </div>
             )}
             <div style={{ display:'flex', gap:8 }}>
-              <button onClick={() => { setAnswers({}); setSubmitted(false); }} style={{
+              <button type="button" onClick={() => { setAnswers({}); setSubmitted(false); }} style={{
                 flex:1, display:'inline-flex', alignItems:'center', justifyContent:'center', gap:6,
                 background:'#fff', color:'#374151', border:'1px solid #E5E7EB',
                 padding:'9px', borderRadius:10, fontWeight:600, fontSize:13, fontFamily:'inherit', cursor:'pointer' }}>
                 <StudentChatIcon name="repeat" size={14} color="#6B7280" />Recommencer
               </button>
-              <button style={{ flex:1, display:'inline-flex', alignItems:'center', justifyContent:'center', gap:6,
+              <button type="button" style={{ flex:1, display:'inline-flex', alignItems:'center', justifyContent:'center', gap:6,
                 background:'#22C55E', color:'#fff', border:'none',
                 padding:'9px', borderRadius:10, fontWeight:600, fontSize:13, fontFamily:'inherit', cursor:'pointer',
                 boxShadow:'0 4px 12px -2px rgba(34,197,94,.3)' }}>
@@ -619,18 +622,18 @@ const TemplateRecall = ({ modeObj }) => {
             </div>
             {flipped ? (
               <div style={{ display:'flex', gap:8 }}>
-                <button onClick={() => rate('again')} style={{ flex:1, padding:'9px 6px', borderRadius:10, fontWeight:600, fontSize:13, fontFamily:'inherit', cursor:'pointer', border:'1px solid #FECACA', background:'#FEF2F2', color:'#DC2626', display:'inline-flex', alignItems:'center', justifyContent:'center', gap:5 }}>
+                <button type="button" onClick={() => rate('again')} style={{ flex:1, padding:'9px 6px', borderRadius:10, fontWeight:600, fontSize:13, fontFamily:'inherit', cursor:'pointer', border:'1px solid #FECACA', background:'#FEF2F2', color:'#DC2626', display:'inline-flex', alignItems:'center', justifyContent:'center', gap:5 }}>
                   <StudentChatIcon name="repeat-2" size={14} color="#DC2626" />À revoir
                 </button>
-                <button onClick={() => rate('hard')} style={{ flex:1, padding:'9px 6px', borderRadius:10, fontWeight:600, fontSize:13, fontFamily:'inherit', cursor:'pointer', border:'1px solid #FED7AA', background:'#FFF7ED', color:'#F97316', display:'inline-flex', alignItems:'center', justifyContent:'center', gap:5 }}>
+                <button type="button" onClick={() => rate('hard')} style={{ flex:1, padding:'9px 6px', borderRadius:10, fontWeight:600, fontSize:13, fontFamily:'inherit', cursor:'pointer', border:'1px solid #FED7AA', background:'#FFF7ED', color:'#F97316', display:'inline-flex', alignItems:'center', justifyContent:'center', gap:5 }}>
                   <StudentChatIcon name="alert-circle" size={14} color="#F97316" />Difficile
                 </button>
-                <button onClick={() => rate('easy')} style={{ flex:1, padding:'9px 6px', borderRadius:10, fontWeight:600, fontSize:13, fontFamily:'inherit', cursor:'pointer', border:'1px solid #BBF7D0', background:'#F0FDF4', color:'#22C55E', display:'inline-flex', alignItems:'center', justifyContent:'center', gap:5 }}>
+                <button type="button" onClick={() => rate('easy')} style={{ flex:1, padding:'9px 6px', borderRadius:10, fontWeight:600, fontSize:13, fontFamily:'inherit', cursor:'pointer', border:'1px solid #BBF7D0', background:'#F0FDF4', color:'#22C55E', display:'inline-flex', alignItems:'center', justifyContent:'center', gap:5 }}>
                   <StudentChatIcon name="check" size={14} color="#22C55E" />Facile
                 </button>
               </div>
             ) : (
-              <button onClick={() => setFlipped(true)} style={{
+              <button type="button" onClick={() => setFlipped(true)} style={{
                 width:'100%', padding:'10px', borderRadius:10, fontWeight:600, fontSize:13,
                 fontFamily:'inherit', cursor:'pointer', border:'1px solid #DDD6FE',
                 background:'#F5F3FF', color:'#7C3AED', display:'inline-flex', alignItems:'center', justifyContent:'center', gap:6 }}>

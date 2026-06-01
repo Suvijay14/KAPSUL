@@ -1,6 +1,9 @@
 /** Survives StudentLibrary unmount when switching sidebar screens. */
 export const chatPersist = {
   sessionId: null,
+  chatActive: false,
+  masterMD: '',
+  editorContent: '',
   mode: 'explain',
   hasDemo: true,
   selected: [],

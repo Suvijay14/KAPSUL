@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useKapsul } from '../shell.jsx';
 import {
   getStudentLibrary, startLibrarySession, getLibrarySession, LIBRARY_SESSION_KEY,
@@ -8,6 +8,7 @@ import { StudentChatHeader } from './StudentChatHeader.jsx';
 import { StudentChatPanel } from './StudentChatPanel.jsx';
 import { EditorPanel } from './EditorPanel.jsx';
 import { LibrarySourcesModal } from './LibrarySourcesModal.jsx';
+import { DocumentPicker } from './DocumentPicker.jsx';
 import { MODE_TO_API } from './studentChatModes.js';
 import { StudentChatIcon } from './StudentChatIcon.jsx';
 import { chatPersist } from './chatPersist.js';
@@ -19,28 +20,34 @@ export function StudentLibrary() {
 
   const [documents, setDocuments] = useState([]);
   const [selected, setSelected] = useState(() => [...chatPersist.selected]);
-  const [loadingDocs, setLoadingDocs] = useState(!chatPersist.documentsLoaded);
+  const [pickerSearch, setPickerSearch] = useState('');
   const [sourceSearch, setSourceSearch] = useState('');
+  const [loadingDocs, setLoadingDocs] = useState(!chatPersist.documentsLoaded);
   const [sourcesModalOpen, setSourcesModalOpen] = useState(false);
   const [startingSession, setStartingSession] = useState(false);
 
+  const [chatActive, setChatActive] = useState(() => chatPersist.chatActive);
   const [sessionId, setSessionId] = useState(() => chatPersist.sessionId);
+  const [masterMD, setMasterMD] = useState(() => chatPersist.masterMD);
+  const [editorContent, setEditorContent] = useState(() => chatPersist.editorContent);
   const [mode, setMode] = useState(() => chatPersist.mode);
   const [hasDemo, setHasDemo] = useState(() => chatPersist.hasDemo);
   const [editorOpen, setEditorOpen] = useState(() => chatPersist.editorOpen);
   const [editorHighlight, setEditorHighlight] = useState(false);
   const [uiReady, setUiReady] = useState(false);
-  const modeInitRef = useRef(false);
 
   const { messages, setMessages, streaming, loadingChat, sendMessage } = useLibraryChat(sessionId, true);
 
   useEffect(() => {
     chatPersist.sessionId = sessionId;
+    chatPersist.chatActive = chatActive;
+    chatPersist.masterMD = masterMD;
+    chatPersist.editorContent = editorContent;
     chatPersist.mode = mode;
     chatPersist.hasDemo = hasDemo;
     chatPersist.selected = selected;
     chatPersist.editorOpen = editorOpen;
-  }, [sessionId, mode, hasDemo, selected, editorOpen]);
+  }, [sessionId, chatActive, masterMD, editorContent, mode, hasDemo, selected, editorOpen]);
 
   useEffect(() => {
     const id = requestAnimationFrame(() => setUiReady(true));
@@ -59,7 +66,6 @@ export function StudentLibrary() {
         const docs = data.documents || [];
         setDocuments(docs);
         chatPersist.documentsLoaded = true;
-        setSelected((prev) => (prev.length ? prev : docs.map((d) => d.id)));
       })
       .catch((e) => console.error('[StudentLibrary] fetch failed:', e))
       .finally(() => { if (!cancelled) setLoadingDocs(false); });
@@ -74,7 +80,11 @@ export function StudentLibrary() {
       .then((data) => {
         if (cancelled) return;
         setSessionId(data.session_id);
+        setMasterMD(data.master_md || '');
+        setEditorContent(data.master_md || '');
         chatPersist.sessionId = data.session_id;
+        chatPersist.masterMD = data.master_md || '';
+        chatPersist.editorContent = data.master_md || '';
         if (data.document_ids?.length) setSelected(data.document_ids);
         if (data.messages?.length) {
           setMessages(data.messages.map((m, i) => ({
@@ -84,6 +94,8 @@ export function StudentLibrary() {
           })));
           setHasDemo(false);
         }
+        setChatActive(true);
+        chatPersist.chatActive = true;
       })
       .catch(() => {
         sessionStorage.removeItem(LIBRARY_SESSION_KEY);
@@ -92,47 +104,51 @@ export function StudentLibrary() {
   // eslint-disable-next-line react-hooks/exhaustive-deps -- restore once per mount
   }, []);
 
-  useEffect(() => {
-    if (!modeInitRef.current) {
-      modeInitRef.current = true;
-      return;
-    }
-    setHasDemo(true);
-    setMessages([]);
-  }, [mode, setMessages]);
-
-  const ensureSession = useCallback(async (docIds) => {
-    if (sessionId) return sessionId;
+  const startSession = useCallback(async (docIds) => {
     const ids = docIds?.length ? docIds : selected;
-    if (!ids.length) {
-      setSourcesModalOpen(true);
-      throw new Error('no-docs');
-    }
+    if (!ids.length) return null;
     setStartingSession(true);
     try {
       const data = await startLibrarySession(ids);
       setSessionId(data.session_id);
+      setMasterMD(data.master_md || '');
+      setEditorContent(data.master_md || '');
       chatPersist.sessionId = data.session_id;
+      chatPersist.masterMD = data.master_md || '';
+      chatPersist.editorContent = data.master_md || '';
       sessionStorage.setItem(LIBRARY_SESSION_KEY, data.session_id);
+      setChatActive(true);
+      chatPersist.chatActive = true;
       return data.session_id;
     } finally {
       setStartingSession(false);
     }
-  }, [sessionId, selected]);
+  }, [selected]);
+
+  const handleStartChat = useCallback(async () => {
+    if (!selected.length) return;
+    await startSession(selected);
+  }, [selected, startSession]);
+
+  const handleModeChange = useCallback((newMode) => {
+    setMode(newMode);
+    if (messages.length === 0) setHasDemo(true);
+  }, [messages.length]);
 
   const handleSend = useCallback(async (text, modeId) => {
     try {
-      await ensureSession(selected);
+      if (!sessionId) await startSession(selected);
       setHasDemo(false);
       sendMessage(text, MODE_TO_API[modeId] || 'explication', []);
     } catch (e) {
-      if (e.message !== 'no-docs') {
-        alert(e.message || 'Failed to start session');
-      }
+      alert(e.message || 'Failed to start session');
     }
-  }, [ensureSession, selected, sendMessage]);
+  }, [sessionId, selected, startSession, sendMessage]);
 
-  const handleAddToDoc = useCallback(() => {
+  const handleAddToDoc = useCallback((text) => {
+    if (text) {
+      setEditorContent((c) => (c ? `${c}\n\n${text}` : text));
+    }
     setEditorHighlight(true);
     if (!editorOpen) setEditorOpen(true);
     setTimeout(() => setEditorHighlight(false), 1200);
@@ -150,13 +166,10 @@ export function StudentLibrary() {
     try {
       sessionStorage.removeItem(LIBRARY_SESSION_KEY);
       setSessionId(null);
-      chatPersist.sessionId = null;
       setMessages([]);
       setHasDemo(true);
-      const data = await startLibrarySession(selected);
-      setSessionId(data.session_id);
-      chatPersist.sessionId = data.session_id;
-      sessionStorage.setItem(LIBRARY_SESSION_KEY, data.session_id);
+      chatPersist.sessionId = null;
+      await startSession(selected);
       setSourcesModalOpen(false);
     } catch (e) {
       alert(e.message || 'Failed to update sources');
@@ -165,16 +178,24 @@ export function StudentLibrary() {
     }
   };
 
+  const handleChangeSources = () => {
+    setSourcesModalOpen(true);
+  };
+
+  const selectedDocs = documents.filter((d) => selected.includes(d.id));
+  const docTitle = selectedDocs.length === 1
+    ? (selectedDocs[0].display_name || selectedDocs[0].filename)
+    : (fr ? `${selectedDocs.length} cours sélectionnés` : `${selectedDocs.length} selected courses`);
+  const docMeta = selectedDocs.map((d) => d.subject || d.display_name).filter(Boolean).slice(0, 3).join(' · ');
+
   const busy = streaming || loadingChat || startingSession;
 
   if (!uiReady) {
     return (
-      <div style={{
-        flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0, background: '#F8FAFC',
-      }}>
+      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0, background: '#F8FAFC' }}>
         <StudentChatHeader title={fr ? 'Chat IA' : 'AI Chat'} fr={fr} />
         <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#94A3B8', fontSize: 14 }}>
-          {fr ? 'Chargement du chat…' : 'Loading chat…'}
+          {fr ? 'Chargement…' : 'Loading…'}
         </div>
       </div>
     );
@@ -187,40 +208,60 @@ export function StudentLibrary() {
     }}>
       <StudentChatHeader title={fr ? 'Chat IA' : 'AI Chat'} fr={fr} />
 
-      <div style={{ flex: 1, display: 'flex', minHeight: 0, minWidth: 0 }}>
-        <StudentChatPanel
-          mode={mode}
-          onModeChange={setMode}
-          onSend={handleSend}
-          disabled={busy || loadingDocs}
-          streaming={streaming}
-          apiMessages={messages}
-          hasDemo={hasDemo}
-          onAddToDoc={handleAddToDoc}
-          sourceCount={selected.length}
-          onOpenSources={() => setSourcesModalOpen(true)}
+      {!chatActive ? (
+        <DocumentPicker
           fr={fr}
+          documents={documents}
+          selected={selected}
+          loading={loadingDocs}
+          search={pickerSearch}
+          onSearchChange={setPickerSearch}
+          onToggle={toggleSelect}
+          onSelectAll={() => setSelected(documents.map((d) => d.id))}
+          onClear={() => setSelected([])}
+          onStart={handleStartChat}
+          starting={startingSession}
         />
-
-        {editorOpen ? (
-          <EditorPanel
-            lang={lang}
-            highlight={editorHighlight}
-            onClose={() => setEditorOpen(false)}
+      ) : (
+        <div style={{ flex: 1, display: 'flex', minHeight: 0, minWidth: 0 }}>
+          <StudentChatPanel
+            mode={mode}
+            onModeChange={handleModeChange}
+            onSend={handleSend}
+            disabled={busy || loadingDocs}
+            streaming={streaming}
+            apiMessages={messages}
+            hasDemo={hasDemo}
+            onAddToDoc={handleAddToDoc}
+            sourceCount={selected.length}
+            onOpenSources={handleChangeSources}
+            fr={fr}
           />
-        ) : (
-          <button type="button" onClick={() => setEditorOpen(true)} style={{
-            width: 36, alignSelf: 'center', margin: '0 8px', flexShrink: 0,
-            background: '#F1F5F9', border: '1px solid #E5E7EB', borderRadius: 10,
-            padding: '12px 6px', cursor: 'pointer', color: '#6B7280',
-            display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6,
-            fontSize: 10, fontWeight: 600, fontFamily: 'inherit',
-          }}>
-            <StudentChatIcon name="panel-right" size={16} color="#6B7280" />
-            Doc
-          </button>
-        )}
-      </div>
+
+          {editorOpen ? (
+            <EditorPanel
+              lang={lang}
+              highlight={editorHighlight}
+              onClose={() => setEditorOpen(false)}
+              content={editorContent || masterMD}
+              onContentChange={setEditorContent}
+              docTitle={docTitle}
+              docMeta={docMeta}
+            />
+          ) : (
+            <button type="button" onClick={() => setEditorOpen(true)} style={{
+              width: 36, alignSelf: 'center', margin: '0 8px', flexShrink: 0,
+              background: '#F1F5F9', border: '1px solid #E5E7EB', borderRadius: 10,
+              padding: '12px 6px', cursor: 'pointer', color: '#6B7280',
+              display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6,
+              fontSize: 10, fontWeight: 600, fontFamily: 'inherit',
+            }}>
+              <StudentChatIcon name="panel-right" size={16} color="#6B7280" />
+              Doc
+            </button>
+          )}
+        </div>
+      )}
 
       {sourcesModalOpen && (
         <LibrarySourcesModal

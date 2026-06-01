@@ -128,7 +128,7 @@ export function StudentChatPanel({
       }
     });
     return () => cancelAnimationFrame(id);
-  }, [apiMessages.length, streaming, hasDemo, mode]);
+  }, [apiMessages.length, streaming]);
 
   const demoUserQ = modeObj.demoQ;
   const suggestions = MODE_SUGGESTIONS[mode] || [];
@@ -156,8 +156,8 @@ export function StudentChatPanel({
       <div ref={scrollRef} style={{ flex: 1, overflow: 'auto', padding: '16px 28px' }}>
         <div style={{ maxWidth: 720, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 16 }}>
           {hasDemo && apiMessages.length === 0 && (
-            <>
-              <div style={{ display: 'flex', gap: 11, flexDirection: 'row-reverse' }}>
+            <div key={`demo-${mode}`}>
+              <div style={{ display: 'flex', gap: 11, flexDirection: 'row-reverse', marginBottom: 16 }}>
                 <div style={{
                   width: 28, height: 28, borderRadius: '50%', background: '#CBD5E1', flexShrink: 0,
                   color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center',
@@ -174,6 +174,7 @@ export function StudentChatPanel({
                 <KMark size={28} />
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <AIResponse
+                    key={mode}
                     modeId={mode}
                     modeObj={modeObj}
                     onAddDoc={() => { onAddToDoc?.(); showToast(fr ? 'Ajouté au document' : 'Added to document', 'file-check', 'blue'); }}
@@ -182,7 +183,7 @@ export function StudentChatPanel({
                   />
                 </div>
               </div>
-            </>
+            </div>
           )}
 
           {!hasDemo && apiMessages.length === 0 && (
