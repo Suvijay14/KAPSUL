@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { KAPSUL_THEME, useKapsul } from '../shell.jsx';
 import {
-  getStudentLibrary, startLibrarySession, streamLibraryChat, LIBRARY_SESSION_KEY,
+  getStudentLibrary, startLibrarySession, LIBRARY_SESSION_KEY,
 } from './api.js';
 import { ChatMessage, TypingIndicator } from './ChatMessage.jsx';
 import { ChatInputMvp } from './ChatInputMvp.jsx';
-import { MasterMDPreview } from './MasterMDPreview.jsx';
+import { EditorPanel } from './EditorPanel.jsx';
+import { useLibraryChat } from './useLibraryChat.js';
+import { Pill } from '../primitives.jsx';
 
 const MODE_SUGGESTIONS = {
-  tuteur: {
+  explication: {
     fr: ['Explique ce concept pas à pas →', 'Qu\'est-ce que signifie... ?', 'Donne-moi un exemple du cours'],
     en: ['Explain this concept step by step →', 'What does this mean?', 'Give me an example from the course'],
   },
@@ -16,50 +18,28 @@ const MODE_SUGGESTIONS = {
     fr: ['Je ne comprends pas ce concept', 'Comment fonctionne... ?', 'Aide-moi à réfléchir sur...'],
     en: ['I don\'t understand this concept', 'How does this work?', 'Help me think through...'],
   },
-  coach: {
+  entrainement: {
     fr: ['J\'ai un examen dans 2 jours', 'Crée mon plan de révision', 'Motive-moi pour réviser'],
     en: ['I have an exam in 2 days', 'Create my revision plan', 'Help me get motivated'],
   },
-  verificateur: {
+  verification: {
     fr: ['Teste ma compréhension', 'Génère un quiz sur ce chapitre', 'Évalue ma réponse :'],
     en: ['Test my understanding', 'Generate a quiz on this chapter', 'Evaluate my answer:'],
   },
-  recall: {
+  revision: {
     fr: ['Lance les flashcards', 'Révise les concepts clés', 'Mode flashcard sur ce cours'],
     en: ['Start flashcards', 'Revise key concepts', 'Flashcard mode for this course'],
   },
 };
 
 const MODE_TITLES = {
-  tuteur:       { fr: 'Que souhaitez-vous apprendre ?',    en: 'What would you like to learn?' },
-  socratique:   { fr: 'Posez votre question.',              en: 'Ask your question.' },
-  coach:        { fr: 'Prêt à réviser ?',                  en: 'Ready to revise?' },
-  verificateur: { fr: 'Prêt à être testé ?',               en: 'Ready to be tested?' },
-  recall:       { fr: 'Mode Flashcards activé.',           en: 'Flashcard mode active.' },
+  explication: { fr: 'Que souhaitez-vous apprendre ?', en: 'What would you like to learn?' },
+  socratique: { fr: 'Posez votre question.', en: 'Ask your question.' },
+  entrainement: { fr: 'Prêt à réviser ?', en: 'Ready to revise?' },
+  verification: { fr: 'Prêt à être testé ?', en: 'Ready to be tested?' },
+  revision: { fr: 'Mode Flashcards activé.', en: 'Flashcard mode active.' },
 };
 
-function newMsgId() {
-  return typeof crypto !== 'undefined' && crypto.randomUUID
-    ? crypto.randomUUID()
-    : `m-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
-}
-
-function patchLastAssistant(messages, patch) {
-  const idx = messages.findLastIndex((m) => m.role === 'assistant');
-  if (idx < 0) {
-    return [...messages, { id: newMsgId(), role: 'assistant', content: '', ...patch }];
-  }
-  const copy = [...messages];
-  copy[idx] = { ...copy[idx], ...patch };
-  return copy;
-}
-
-function dropEmptyAssistantTail(messages) {
-  const idx = messages.findLastIndex((m) => m.role === 'assistant');
-  if (idx < 0) return messages;
-  if (messages[idx].content) return messages;
-  return messages.filter((_, i) => i !== idx);
-}
 
 export function StudentLibrary() {
   const { version, lang } = useKapsul();
@@ -77,13 +57,14 @@ export function StudentLibrary() {
   const [chatActive, setChatActive] = useState(false);
   const [sessionId, setSessionId] = useState(null);
   const [masterMD, setMasterMD] = useState('');
-  const [messages, setMessages] = useState([]);
-  const [streaming, setStreaming] = useState(false);
-  const [loadingChat, setLoadingChat] = useState(false);
   const [showPreview, setShowPreview] = useState(() => typeof window !== 'undefined' && window.innerWidth >= 768);
   const [mobilePreview, setMobilePreview] = useState(false);
-  const [activeMode, setActiveMode] = useState('tuteur');
+  const [activeMode, setActiveMode] = useState('explication');
+  const [editorContent, setEditorContent] = useState('');
+  const [editorHighlight, setEditorHighlight] = useState(false);
   const bottomRef = useRef(null);
+
+  const { messages, setMessages, streaming, loadingChat, sendMessage } = useLibraryChat(sessionId);
 
   useEffect(() => {
     getStudentLibrary()
@@ -134,99 +115,59 @@ export function StudentLibrary() {
     setSessionId(null);
     setMasterMD('');
     setMessages([]);
+    setEditorContent('');
     setSelected([]);
   };
 
-  const sendMessage = useCallback((text) => {
-    if (!sessionId || streaming) return;
-    const userMsg = { id: newMsgId(), role: 'user', content: text };
-    const assistantPlaceholder = { id: newMsgId(), role: 'assistant', content: '' };
-    const history = messages.map((m) => ({ role: m.role, content: m.content }));
-    setMessages((m) => [...m, userMsg, assistantPlaceholder]);
-    setStreaming(true);
-    setLoadingChat(true);
+  const handleSend = useCallback((text) => {
+    sendMessage(text, activeMode, []);
+  }, [sendMessage, activeMode]);
 
-    let assistantText = '';
-    let messageSources = [];
-    let tokenFlushScheduled = false;
-
-    streamLibraryChat(sessionId, text, history, {
-      onToken: (token) => {
-        assistantText += token;
-        if (!tokenFlushScheduled) {
-          tokenFlushScheduled = true;
-          requestAnimationFrame(() => {
-            tokenFlushScheduled = false;
-            setMessages((m) => patchLastAssistant(m, { content: assistantText }));
-          });
-        }
-        setLoadingChat(false);
-      },
-      onSources: (srcs) => {
-        messageSources = srcs;
-        setMessages((m) => patchLastAssistant(m, { sources: srcs }));
-      },
-      onDone: () => {
-        tokenFlushScheduled = false;
-        setMessages((m) => patchLastAssistant(m, {
-          content: assistantText,
-          sources: messageSources.length ? messageSources : undefined,
-        }));
-        setStreaming(false);
-        setLoadingChat(false);
-      },
-      onError: (e) => {
-        setStreaming(false);
-        setLoadingChat(false);
-        alert(e.message || 'Chat error');
-        setMessages((m) => dropEmptyAssistantTail(m));
-      },
-    }, [], activeMode);
-  }, [sessionId, messages, streaming, activeMode]);
+  const appendToEditor = useCallback((text) => {
+    setEditorContent((c) => (c ? `${c}\n\n${text}` : text));
+    setEditorHighlight(true);
+    setShowPreview(true);
+    setTimeout(() => setEditorHighlight(false), 800);
+  }, []);
 
   // ── Chat phase ──
   if (chatActive && sessionId) {
-    const suggests = fr
-      ? MODE_SUGGESTIONS[activeMode]?.fr || MODE_SUGGESTIONS.tuteur.fr
-      : MODE_SUGGESTIONS[activeMode]?.en || MODE_SUGGESTIONS.tuteur.en;
-    const emptyTitle = fr
-      ? MODE_TITLES[activeMode]?.fr || MODE_TITLES.tuteur.fr
-      : MODE_TITLES[activeMode]?.en || MODE_TITLES.tuteur.en;
+    const suggests = MODE_SUGGESTIONS[activeMode]?.[fr ? 'fr' : 'en'] || MODE_SUGGESTIONS.explication.fr;
+    const emptyTitle = MODE_TITLES[activeMode]?.[fr ? 'fr' : 'en'] || MODE_TITLES.explication.fr;
+    const modeLabel = MODE_CONFIG[activeMode]?.label || activeMode;
     return (
       <div style={{
         flex: 1, display: 'flex', minHeight: 0, minWidth: 0,
         background: k.bg, color: k.text, fontFamily: k.fontUI, position: 'relative',
       }}>
-        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-          {/* Chat header */}
+        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0, maxWidth: showPreview ? '50%' : '100%' }}>
           <div style={{
             padding: '12px 20px', borderBottom: `1px solid ${k.border}`,
             display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0,
           }}>
-            <button onClick={handleBackToLibrary} style={{
+            <button type="button" onClick={handleBackToLibrary} style={{
               background: 'none', border: `1px solid ${k.border}`, borderRadius: 6,
               padding: '5px 12px', fontSize: 12, color: k.textMuted, cursor: 'pointer',
               fontFamily: 'inherit', fontWeight: 500,
             }}>
-              ← {fr ? 'Retour à la bibliothèque' : 'Back to library'}
+              ← {fr ? 'Bibliothèque' : 'Library'}
             </button>
-            <span style={{
-              fontSize: 16, fontWeight: 600, color: k.primary, flexShrink: 0,
-            }}>Kapsul AI</span>
+            <span style={{ fontSize: 16, fontWeight: 600, color: k.primary }}>Chat IA</span>
+            <Pill tone="blue" k={k} isV2={isV2}>RAG</Pill>
             <span style={{
               fontSize: 11, padding: '3px 10px', borderRadius: 999,
-              background: '#EFF6FF', color: '#2563EB', fontWeight: 500,
+              background: k.primarySoft, color: k.primary, fontWeight: 500,
             }}>
               {selected.length} {fr ? 'cours' : 'courses'}
             </span>
             <div style={{ flex: 1 }} />
-            <button
+            <button type="button"
               onClick={() => (window.innerWidth < 768 ? setMobilePreview(true) : setShowPreview((s) => !s))}
               style={{
                 background: 'none', border: 'none', color: k.textMuted, cursor: 'pointer',
                 fontSize: 13, textDecoration: 'underline', fontFamily: 'inherit',
               }}>
-              {fr ? 'Voir la référence →' : 'View reference →'}
+              {showPreview ? (fr ? 'Masquer éditeur' : 'Hide editor') : (fr ? 'Ouvrir éditeur →' : 'Open editor →')}
             </button>
           </div>
 
@@ -242,7 +183,7 @@ export function StudentLibrary() {
                 </p>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, justifyContent: 'center' }}>
                   {suggests.map((s) => (
-                    <button key={s} type="button" onClick={() => sendMessage(s.replace(/\s*→$/, ''))}
+                    <button key={s} type="button" onClick={() => handleSend(s.replace(/\s*→$/, ''))}
                       style={{
                         padding: '8px 16px', background: '#fff',
                         border: `1px solid ${k.border}`, borderRadius: 999,
@@ -261,6 +202,7 @@ export function StudentLibrary() {
                     lang={lang}
                     msg={msg}
                     streaming={streaming && i === messages.length - 1 && msg.role === 'assistant'}
+                    onAddToDoc={msg.role === 'assistant' && msg.content ? () => appendToEditor(msg.content) : undefined}
                   />
                 ))}
                 <div ref={bottomRef} />
@@ -276,7 +218,7 @@ export function StudentLibrary() {
             disabled={streaming || loadingChat}
             attachDisabled={true}
             placeholder={fr ? 'Posez votre question...' : 'Ask your question...'}
-            onSend={sendMessage}
+            onSend={handleSend}
             onAddFiles={() => {}}
             enabledSources={[]}
             onSourceToggle={() => {}}
@@ -286,10 +228,21 @@ export function StudentLibrary() {
         </div>
 
         {showPreview && !mobilePreview && typeof window !== 'undefined' && window.innerWidth >= 768 && (
-          <MasterMDPreview k={k} isV2={isV2} masterMD={masterMD} lang={lang} />
+          <EditorPanel
+            k={k} isV2={isV2} lang={lang}
+            content={editorContent || masterMD}
+            onContentChange={setEditorContent}
+            highlight={editorHighlight}
+            onClose={() => setShowPreview(false)}
+          />
         )}
         {mobilePreview && (
-          <MasterMDPreview k={k} isV2={isV2} masterMD={masterMD} lang={lang} mobile onClose={() => setMobilePreview(false)} />
+          <EditorPanel
+            k={k} isV2={isV2} lang={lang}
+            content={editorContent || masterMD}
+            onContentChange={setEditorContent}
+            onClose={() => setMobilePreview(false)}
+          />
         )}
       </div>
     );

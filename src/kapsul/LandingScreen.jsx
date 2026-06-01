@@ -104,7 +104,7 @@ export function LandingScreen() {
   const { lang, setLang, t, role, setRole, setScreen } = useKapsul();
 
   const enterApp = () => {
-    setScreen(role === 'student' ? 'hub' : role === 'professor' ? 'studio' : 'pulse');
+    setScreen(role === 'student' ? 'dashboard' : role === 'professor' ? 'studio' : 'pulse');
   };
 
   const navItems = [t.landingNavPlatform, t.landingNavSecurity, t.landingNavPricing, t.landingNavInstitutions];

@@ -592,8 +592,7 @@ function LoadingSkeleton() {
 }
 
 export function LearningPulse({ k, isV2 }) {
-  void k;
-  void isV2;
+  const isDark = isV2;
 
   const [kpis, setKpis] = useState(null);
   const [heatmap, setHeatmap] = useState(null);

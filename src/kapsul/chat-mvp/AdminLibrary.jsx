@@ -91,7 +91,7 @@ export function AdminLibrary() {
   };
 
   return (
-    <div style={{
+    <div data-screen-label="07 Brain Sync" style={{
       flex: 1, overflowY: 'auto', background: k.bg, color: k.text, fontFamily: k.fontUI,
     }}>
       <div style={{ maxWidth: 960, margin: '0 auto', padding: '32px 40px' }}>
@@ -99,12 +99,12 @@ export function AdminLibrary() {
         <div style={{ display: 'flex', alignItems: 'center', gap: 16, marginBottom: 28 }}>
           <div style={{ flex: 1 }}>
             <h1 style={{ margin: 0, fontSize: 24, fontWeight: 700 }}>
-              {fr ? 'Bibliothèque de cours' : 'Course Library'}
+              {fr ? 'Brain Sync — Hub RAG' : 'Brain Sync — RAG Hub'}
             </h1>
             <p style={{ margin: '4px 0 0', fontSize: 14, color: k.textMuted }}>
               {fr
-                ? 'Uploadez des documents pour les rendre disponibles aux étudiants.'
-                : 'Upload documents to make them available to students.'}
+                ? 'Corpus souverain : uploadez, indexez et synchronisez les documents institutionnels.'
+                : 'Sovereign corpus: upload, index and sync institutional documents.'}
             </p>
           </div>
           <span style={{

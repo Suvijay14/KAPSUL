@@ -217,7 +217,7 @@ function AssistantBody({ content, streaming, textColor }) {
   );
 }
 
-export function ChatMessage({ k, isV2, msg, streaming, lang = 'fr' }) {
+export function ChatMessage({ k, isV2, msg, streaming, lang = 'fr', onAddToDoc }) {
   const user = msg.role === 'user';
   const fr = lang === 'fr';
   const showCitations = !streaming && msg.role === 'assistant' && msg.sources?.length > 0;
@@ -337,14 +337,14 @@ export function ChatMessage({ k, isV2, msg, streaming, lang = 'fr' }) {
               flexWrap: 'wrap',
             }}>
               {[
-                { label: 'Ajouter au document', color: '#2563EB', bg: '#EFF6FF' },
-                { label: 'Créer flashcard', color: '#6D28D9', bg: '#F5F3FF' },
-                { label: 'Me tester', color: '#22C55E', bg: '#F0FDF4' },
+                { label: 'Ajouter au document', color: '#2563EB', bg: '#EFF6FF', action: onAddToDoc },
+                { label: 'Créer flashcard', color: '#6D28D9', bg: '#F5F3FF', action: null },
+                { label: 'Me tester', color: '#22C55E', bg: '#F0FDF4', action: null },
               ].map((btn) => (
                 <button
                   key={btn.label}
                   type="button"
-                  onClick={() => console.log(`${btn.label} clicked`)}
+                  onClick={() => btn.action?.()}
                   style={{
                     fontSize: 11,
                     fontWeight: 600,

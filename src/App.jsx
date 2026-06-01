@@ -1,10 +1,13 @@
 import { Component } from 'react';
-import { KapsulProvider, useKapsul, SidebarV1, SidebarV2, HeaderV1, KAPSUL_THEME, StudentDashboardScreen } from './kapsul/shell.jsx';
+import { KapsulProvider, useKapsul, SidebarV1, SidebarV2, KAPSUL_THEME, StudentDashboardScreen } from './kapsul/shell.jsx';
+import { AppHeader } from './kapsul/AppHeader.jsx';
 import { AuthScreen } from './kapsul/screens-auth.jsx';
-import { HubScreen, ChatScreen } from './kapsul/screens-student.jsx';
+import { ChatScreen } from './kapsul/screens-student.jsx';
 import {
   StudioScreen, PulseScreen, StoreScreen, RagScreen, PlaceholderScreen,
 } from './kapsul/screens-admin.jsx';
+import { ProfessorClasses } from './kapsul/professor/ProfessorClasses.jsx';
+import { ProfessorRadar } from './kapsul/professor/ProfessorRadar.jsx';
 import { AdminLibrary } from './kapsul/chat-mvp/AdminLibrary.jsx';
 import { StudentLibrary } from './kapsul/chat-mvp/StudentLibrary.jsx';
 import { DevTweaks } from './DevTweaks.jsx';
@@ -86,10 +89,11 @@ function AppShell() {
 
   const Sidebar = isV2 ? SidebarV2 : SidebarV1;
   const screens = {
-    hub: HubScreen,
     dashboard: StudentDashboardScreen,
     chat: role === 'student' ? StudentLibrary : ChatScreen,
     studio: StudioScreen,
+    classes: ProfessorClasses,
+    radar: ProfessorRadar,
     pulse: PulseScreen,
     store: StoreScreen,
     rag: role === 'admin' ? AdminLibrary : RagScreen,
@@ -97,13 +101,17 @@ function AppShell() {
   const Screen = screens[screen] || (() => <PlaceholderScreen label={screen} />);
 
   const headerTitleMap = {
-    hub: t.kapsulHub,
-    chat: 'Kapsul AI',
+    dashboard: t.kapsulHub,
+    chat: t.aiChat,
     studio: t.studioLabel,
+    classes: t.myClasses,
+    radar: t.radar,
     pulse: t.pulseTitle,
     store: t.storeTitle,
     rag: t.ragTitle,
   };
+
+  const showAppHeader = !isV2 && screen !== 'chat' && screen !== 'pulse';
 
   return (
     <div style={{
@@ -116,8 +124,8 @@ function AppShell() {
         flex: 1, display: 'flex', flexDirection: 'column',
         minWidth: 0, minHeight: 0, position: 'relative',
       }}>
-        {!isV2 && screen !== 'chat' && screen !== 'pulse' && screen !== 'dashboard' && (
-          <HeaderV1 title={headerTitleMap[screen] || ''} />
+        {showAppHeader && (
+          <AppHeader title={headerTitleMap[screen] || ''} k={k} isV2={isV2} />
         )}
         <ScreenErrorBoundary key={`${version}-${role}-${screen}`}>
           <div className="kapsul-screen"

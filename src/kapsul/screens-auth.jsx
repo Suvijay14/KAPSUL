@@ -76,7 +76,7 @@ function AuthScreenV2() {
   const roleDesc = { student: t.studentDesc, professor: t.professorDesc, admin: t.adminDesc }[role];
 
   const enterApp = () => {
-    setScreen(role === 'student' ? 'hub' : role === 'professor' ? 'studio' : 'pulse');
+    setScreen(role === 'student' ? 'dashboard' : role === 'professor' ? 'studio' : 'pulse');
   };
 
   return (

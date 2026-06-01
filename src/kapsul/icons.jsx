@@ -10,14 +10,16 @@ export const KapsulIcons = (() => {
   return {
     K: ({size = 28, v = 'v1'}) => (
       <div style={{
-        width: size, height: size, borderRadius: v === 'v2' ? 6 : 7,
+        width: size, height: size,
+        borderRadius: v === 'v2' ? 6 : size * 0.3,
         display: 'flex', alignItems: 'center', justifyContent: 'center',
         background: v === 'v2'
           ? 'linear-gradient(135deg, #7C3AED 0%, #06B6D4 100%)'
-          : '#2563EB',
-        color: '#fff', fontWeight: 700, fontSize: size * 0.5,
+          : 'linear-gradient(90deg, #2563eb 0%, #06b6d4 50%, #f97316 100%)',
+        color: '#fff', fontWeight: v === 'v2' ? 700 : 900, fontSize: size * (v === 'v2' ? 0.5 : 0.55),
         fontFamily: v === 'v2' ? '"Space Grotesk", sans-serif' : 'Inter, sans-serif',
-        letterSpacing: v === 'v2' ? 0 : -0.5, flexShrink: 0,
+        letterSpacing: v === 'v2' ? 0 : '-0.02em', flexShrink: 0,
+        boxShadow: v === 'v2' ? 'none' : '0 4px 16px rgba(37,99,235,0.18)',
       }}>K</div>
     ),
     Grid: I(<><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></>),

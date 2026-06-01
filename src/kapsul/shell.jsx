@@ -34,10 +34,12 @@ export const KAPSUL_THEME = {
     primary: '#2563EB', primaryHover: '#1D4ED8', primarySoft: '#EFF6FF',
     success: '#16A34A', warning: '#EA580C', danger: '#DC2626',
     accent2: '#06B6D4',
-    sidebarBg: '#F8FAFC', sidebarActive: '#EFF6FF',
-    radius: { card: 8, input: 6, modal: 12, badge: 999 },
-    fontUI: '"DM Sans", system-ui, sans-serif',
-    fontDisplay: '"DM Sans", system-ui, sans-serif',
+    sidebarBg: '#F1F5F9', sidebarActive: '#E0F2FE',
+    gradientEnergy: 'linear-gradient(90deg, #2563eb 0%, #06b6d4 50%, #f97316 100%)',
+    sidebarWidth: 232, headerHeight: 52,
+    radius: { card: 16, input: 8, modal: 12, badge: 999 },
+    fontUI: '"Inter", system-ui, sans-serif',
+    fontDisplay: '"Inter", system-ui, sans-serif',
     fontMono: '"JetBrains Mono", ui-monospace, monospace',
   },
   v2: {
@@ -48,7 +50,9 @@ export const KAPSUL_THEME = {
     success: '#10B981', warning: '#F59E0B', danger: '#7F1D1D',
     accent2: '#06B6D4',
     sidebarBg: '#111118', sidebarActive: 'rgba(124,58,237,0.15)',
-    radius: { card: 4, input: 4, modal: 8, badge: 4 },
+    gradientEnergy: 'linear-gradient(135deg, #7C3AED 0%, #06B6D4 100%)',
+    sidebarWidth: 232, headerHeight: 52,
+    radius: { card: 8, input: 4, modal: 8, badge: 4 },
     fontUI: '"Space Grotesk", system-ui, sans-serif',
     fontDisplay: '"Playfair Display", Georgia, serif',
     fontMono: '"JetBrains Mono", ui-monospace, monospace',
@@ -59,15 +63,17 @@ export const KAPSUL_THEME = {
 export const KAPSUL_NAV = {
   student: [
     { label: 'learning', items: [
-      { id: 'hub', t: 'kapsulHub', icon: 'Grid' },
-      { id: 'dashboard', label: 'Mon Tableau de Bord', icon: 'Pulse' },
+      { id: 'dashboard', t: 'kapsulHub', icon: 'Grid' },
       { id: 'chat', t: 'aiChat', sub: 'aiChatSub', icon: 'Chat' },
     ]},
     { label: 'creativeStudio', items: [
-      { id: 'word', t: 'msWord', icon: 'Word' },
-      { id: 'ppt', t: 'powerpoint', icon: 'Slides' },
-      { id: 'excel', t: 'excel', icon: 'Sheet' },
-      { id: 'gamma', t: 'gamma', icon: 'Wand' },
+      { id: 'word', t: 'msWord', icon: 'Word', dot: '#1e40af' },
+      { id: 'ppt', t: 'powerpoint', icon: 'Slides', dot: '#ea580c' },
+      { id: 'excel', t: 'excel', icon: 'Sheet', dot: '#16a34a' },
+    ]},
+    { label: 'organiser', items: [
+      { id: 'todo', t: 'todo', icon: 'Calendar' },
+      { id: 'collab', t: 'collab', icon: 'Grid' },
     ]},
   ],
   professor: [
@@ -76,6 +82,7 @@ export const KAPSUL_NAV = {
       { id: 'classes', t: 'myClasses', icon: 'Users' },
     ]},
     { label: 'aiTools', items: [
+      { id: 'chat', t: 'aiChat', icon: 'Chat' },
       { id: 'grader', t: 'autoGrader', icon: 'Check' },
       { id: 'synth', t: 'synthesizer', icon: 'Sparkle' },
       { id: 'translator', t: 'translator', icon: 'Languages' },
@@ -99,9 +106,82 @@ export const KAPSUL_NAV = {
   ],
 };
 
-// ─────────────── V1 Sidebar (240px) ───────────────
+// ─────────────── Shared sidebar nav item ───────────────
+function NavItem({ item, active, onClick, k, isV2, t, hover }) {
+  const Icon = Icons[item.icon];
+  const label = item.label || t[item.t];
+  const showLabel = isV2 ? hover : true;
+
+  return (
+    <button type="button" onClick={() => onClick(item.id)} title={!showLabel ? label : undefined}
+      style={{
+        width: '100%', display: 'flex', alignItems: 'center', gap: isV2 ? 14 : 9,
+        padding: isV2 ? '10px 12px' : '8px 10px',
+        background: active ? k.sidebarActive : 'transparent',
+        border: 'none', borderRadius: isV2 ? 4 : 8, cursor: 'pointer',
+        color: active ? (isV2 ? k.primary : '#1D4ED8') : (isV2 ? k.textMuted : '#4B5563'),
+        fontSize: 14, fontWeight: active ? 600 : 500,
+        fontFamily: 'inherit', textAlign: 'left', marginBottom: 2,
+        borderLeft: !isV2 && active ? '3px solid #2563EB' : '3px solid transparent',
+        position: 'relative', whiteSpace: 'nowrap', transition: 'all 150ms',
+      }}
+      onMouseEnter={(e) => { if (!active && !isV2) e.currentTarget.style.background = '#E8EDF4'; }}
+      onMouseLeave={(e) => { if (!active && !isV2) e.currentTarget.style.background = 'transparent'; }}
+    >
+      {isV2 && active && (
+        <span style={{
+          position: 'absolute', left: 0, top: 6, bottom: 6, width: 3,
+          background: k.primary, borderRadius: '0 2px 2px 0',
+        }} />
+      )}
+      {item.dot ? (
+        <span style={{
+          width: 18, height: 18, borderRadius: 5, background: item.dot,
+          color: '#fff', fontSize: 9, fontWeight: 800,
+          display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
+        }}>{label[0]}</span>
+      ) : Icon ? (
+        <Icon size={isV2 ? 18 : 16} sw={1.6} />
+      ) : null}
+      <span style={{
+        flex: 1, lineHeight: 1.2,
+        opacity: showLabel ? 1 : 0, transition: 'opacity 0.18s',
+      }}>
+        {label}
+        {item.sub && showLabel && (
+          <span style={{ display: 'block', fontSize: 11, fontWeight: 400, color: k.textFaint, marginTop: 1 }}>
+            {t[item.sub]}
+          </span>
+        )}
+      </span>
+    </button>
+  );
+}
+
+function MasteryStrip({ k, isV2 }) {
+  return (
+    <div style={{ padding: '0 10px 10px' }}>
+      <div style={{
+        background: isV2 ? k.surfaceAlt : '#fff',
+        border: `1px solid ${k.border}`, borderRadius: 12, padding: '10px 12px',
+      }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
+          <span className="kp-eyebrow" style={{ color: k.textMuted }}>Maîtrise</span>
+          <span style={{ fontSize: 11, fontWeight: 700, color: k.primary }}>68%</span>
+        </div>
+        <div style={{ fontSize: 12, color: k.text, fontWeight: 500, marginBottom: 6 }}>Charge cognitive</div>
+        <div style={{ height: 4, borderRadius: 2, background: isV2 ? k.border : '#F3F4F6', overflow: 'hidden' }}>
+          <div style={{ width: '68%', height: '100%', background: k.gradientEnergy, borderRadius: 2 }} />
+        </div>
+        <div style={{ fontSize: 11, color: k.accent2, marginTop: 6 }}>4 flashcards ce soir · 21:00</div>
+      </div>
+    </div>
+  );
+}
+
+// ─────────────── V1 Sidebar (232px) ───────────────
 export function SidebarV1() {
-  const { role, screen, setScreen, lang, t } = useKapsul();
+  const { role, screen, setScreen, t } = useKapsul();
   const k = KAPSUL_THEME.v1;
   const nav = KAPSUL_NAV[role];
 
@@ -109,89 +189,69 @@ export function SidebarV1() {
     : role === 'professor' ? t.professorAccount : t.adminAccount;
   const planLabel = role === 'student' ? t.freePlan
     : role === 'professor' ? t.educationPlan : null;
-  const accountInitial = role === 'student' ? 'É' : role === 'professor' ? 'P' : 'A';
+  const accountInitial = role === 'student' ? 'CD' : role === 'professor' ? 'P' : 'A';
 
   return (
     <aside style={{
-      width: 240, background: k.sidebarBg, borderRight: `1px solid ${k.border}`,
+      width: k.sidebarWidth, background: k.sidebarBg,
+      borderRight: `1px solid ${k.border}`,
       display: 'flex', flexDirection: 'column', flexShrink: 0,
       fontFamily: k.fontUI, color: k.text,
     }}>
-      {/* Brand */}
-      <div style={{ padding: '20px 16px 16px', display: 'flex', alignItems: 'center', gap: 10 }}>
-        <Icons.K size={28} v="v1" />
-        <div style={{ fontSize: 17, fontWeight: 700, letterSpacing: -0.2 }}>Kapsul</div>
+      <div style={{
+        padding: '20px 16px 16px', display: 'flex', alignItems: 'center', gap: 10,
+        borderBottom: `1px solid ${k.border}`,
+      }}>
+        <Icons.K size={34} v="v1" />
+        <div style={{ fontSize: 22, fontWeight: 900, letterSpacing: '-0.03em' }}>Kapsul</div>
       </div>
 
-      {/* Nav */}
-      <div style={{ flex: 1, overflowY: 'auto', padding: '4px 8px' }}>
+      <div style={{ flex: 1, overflowY: 'auto', padding: '12px 10px' }}>
         {nav.map((section, idx) => (
-          <div key={idx} style={{ marginTop: idx === 0 ? 12 : 20 }}>
-            <div style={{
-              fontSize: 11, fontWeight: 600, letterSpacing: '0.08em',
-              textTransform: 'uppercase', color: k.textFaint,
-              padding: '0 12px 8px',
-            }}>{t[section.label]}</div>
-            {section.items.map(item => {
-              const Icon = Icons[item.icon];
-              const active = screen === item.id;
-              return (
-                <button key={item.id} onClick={() => setScreen(item.id)}
-                  style={{
-                    width: '100%', display: 'flex', alignItems: 'center', gap: 10,
-                    padding: '8px 12px', background: active ? k.sidebarActive : 'transparent',
-                    border: 'none', borderRadius: 6, cursor: 'pointer',
-                    color: active ? k.primary : k.text,
-                    fontSize: 14, fontWeight: active ? 600 : 500,
-                    fontFamily: 'inherit', textAlign: 'left', marginBottom: 2,
-                    transition: 'background 0.12s',
-                  }}
-                  onMouseEnter={e => !active && (e.currentTarget.style.background = '#F1F5F9')}
-                  onMouseLeave={e => !active && (e.currentTarget.style.background = 'transparent')}
-                >
-                  {Icon && <Icon size={17} sw={1.7} />}
-                  <span style={{ flex: 1, lineHeight: 1.2 }}>
-                    {item.label || t[item.t]}
-                    {item.sub && <span style={{ display: 'block', fontSize: 11, fontWeight: 400, color: k.textFaint, marginTop: 1 }}>{t[item.sub]}</span>}
-                  </span>
-                </button>
-              );
-            })}
+          <div key={idx} style={{ marginBottom: 6 }}>
+            <div className="kp-eyebrow" style={{ padding: '10px 8px 4px', color: k.textFaint }}>
+              {t[section.label]}
+            </div>
+            {section.items.map((item) => (
+              <NavItem
+                key={item.id} item={item} active={screen === item.id}
+                onClick={setScreen} k={k} isV2={false} t={t} hover
+              />
+            ))}
           </div>
         ))}
       </div>
 
-      {/* Footer */}
-      <div style={{ padding: 12, borderTop: `1px solid ${k.border}` }}>
+      {role === 'student' && <MasteryStrip k={k} isV2={false} />}
+
+      <div style={{ padding: '0 10px', borderTop: `1px solid ${k.border}`, paddingTop: 10, paddingBottom: 16 }}>
         {role === 'admin' && (
           <div style={{
-            display: 'flex', alignItems: 'center', gap: 8, padding: '8px 12px',
-            fontSize: 12, color: k.textMuted, marginBottom: 8,
+            display: 'flex', alignItems: 'center', gap: 8, padding: '8px 10px',
+            fontSize: 12, color: k.textMuted, marginBottom: 4,
           }}>
-            <span style={{ width: 8, height: 8, borderRadius: '50%', background: k.success }}/>
+            <span style={{ width: 8, height: 8, borderRadius: '50%', background: k.success }} />
             {t.systemStatus}
           </div>
         )}
-        <button onClick={() => setScreen('settings')}
+        <button type="button" onClick={() => setScreen('settings')}
           style={{
-            width: '100%', display: 'flex', alignItems: 'center', gap: 10,
-            padding: '8px 12px', background: 'transparent', border: 'none',
-            borderRadius: 6, cursor: 'pointer', color: k.text, fontSize: 14,
-            fontFamily: 'inherit', textAlign: 'left', marginBottom: 8,
+            width: '100%', display: 'flex', alignItems: 'center', gap: 9,
+            padding: '8px 10px', background: 'transparent', border: 'none',
+            borderRadius: 8, cursor: 'pointer', color: k.textMuted, fontSize: 13,
+            fontFamily: 'inherit', textAlign: 'left', marginBottom: 4,
           }}
         >
-          <Icons.Settings size={17} sw={1.7}/>{t.settings}
+          <Icons.Settings size={15} sw={1.6} />{t.settings}
         </button>
-        <div style={{
-          display: 'flex', alignItems: 'center', gap: 10, padding: '8px 4px',
-        }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 9, padding: '8px 10px' }}>
           <div style={{
-            width: 32, height: 32, borderRadius: '50%', background: k.primary,
+            width: 28, height: 28, borderRadius: '50%', background: k.primary,
             display: 'flex', alignItems: 'center', justifyContent: 'center',
-            color: '#fff', fontWeight: 600, fontSize: 13,
+            color: '#fff', fontWeight: 700, fontSize: 11, flexShrink: 0,
           }}>{accountInitial}</div>
           <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontSize: 13, fontWeight: 600, lineHeight: 1.2 }}>{accountLabel}</div>
+            <div style={{ fontSize: 12, fontWeight: 600, lineHeight: 1.2 }}>{accountLabel}</div>
             {planLabel && <div style={{ fontSize: 11, color: k.textFaint, marginTop: 2 }}>{planLabel}</div>}
           </div>
         </div>
@@ -200,14 +260,15 @@ export function SidebarV1() {
   );
 };
 
-// ─────────────── V2 Left Rail (collapsible 64 → 280) ───────────────
+// ─────────────── V2 Sidebar (collapsible, 232 expanded) ───────────────
 export function SidebarV2() {
   const { role, screen, setScreen, lang, setLang, t } = useKapsul();
   const k = KAPSUL_THEME.v2;
   const nav = KAPSUL_NAV[role];
   const [hover, setHover] = useState(false);
+  const expanded = hover;
 
-  const accountInitial = role === 'student' ? 'É' : role === 'professor' ? 'P' : 'A';
+  const accountInitial = role === 'student' ? 'CD' : role === 'professor' ? 'P' : 'A';
   const accountLabel = role === 'student' ? t.studentAccount
     : role === 'professor' ? t.professorAccount : t.adminAccount;
 
@@ -215,106 +276,80 @@ export function SidebarV2() {
     <aside
       onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)}
       style={{
-        width: hover ? 260 : 64, transition: 'width 0.22s cubic-bezier(.2,.7,.3,1)',
+        width: expanded ? k.sidebarWidth : 64,
+        transition: 'width 0.22s cubic-bezier(.2,.7,.3,1)',
         background: k.sidebarBg, borderRight: `1px solid ${k.border}`,
         display: 'flex', flexDirection: 'column', flexShrink: 0,
         fontFamily: k.fontUI, color: k.text, overflow: 'hidden',
         position: 'relative', zIndex: 5,
       }}
     >
-      {/* K monogram */}
-      <div style={{ padding: '16px 12px 24px', display: 'flex', alignItems: 'center', gap: 12 }}>
+      <div style={{ padding: '16px 12px 20px', display: 'flex', alignItems: 'center', gap: 12 }}>
         <Icons.K size={40} v="v2" />
         <div style={{
-          fontFamily: '"JetBrains Mono", monospace', fontSize: 12, fontWeight: 600,
-          letterSpacing: '0.18em', color: k.text, opacity: hover ? 1 : 0,
+          fontFamily: k.fontMono, fontSize: 12, fontWeight: 600,
+          letterSpacing: '0.18em', opacity: expanded ? 1 : 0,
           transition: 'opacity 0.18s', whiteSpace: 'nowrap',
         }}>KAPSUL</div>
       </div>
 
       <div style={{ flex: 1, overflowY: 'auto', padding: '0 8px' }}>
         {nav.map((section, idx) => (
-          <div key={idx} style={{ marginBottom: 18 }}>
+          <div key={idx} style={{ marginBottom: 12 }}>
             <div style={{
-              fontFamily: '"JetBrains Mono", monospace', fontSize: 9, fontWeight: 500,
+              fontFamily: k.fontMono, fontSize: 9, fontWeight: 500,
               letterSpacing: '0.16em', textTransform: 'uppercase', color: k.textFaint,
-              padding: '8px 12px 6px', opacity: hover ? 1 : 0, transition: 'opacity 0.18s',
-              whiteSpace: 'nowrap',
+              padding: '8px 12px 6px', opacity: expanded ? 1 : 0, transition: 'opacity 0.18s',
             }}>{t[section.label]}</div>
-            {section.items.map(item => {
-              const Icon = Icons[item.icon];
-              const active = screen === item.id;
-              return (
-                <button key={item.id} onClick={() => setScreen(item.id)}
-                  title={!hover ? (item.label || t[item.t]) : undefined}
-                  style={{
-                    width: '100%', display: 'flex', alignItems: 'center', gap: 14,
-                    padding: '10px 12px',
-                    background: active ? k.sidebarActive : 'transparent',
-                    border: 'none', borderRadius: 4, cursor: 'pointer',
-                    color: active ? k.primary : k.textMuted,
-                    fontSize: 14, fontWeight: active ? 600 : 500,
-                    fontFamily: 'inherit', textAlign: 'left', marginBottom: 2,
-                    position: 'relative', whiteSpace: 'nowrap',
-                  }}
-                  onMouseEnter={e => !active && (e.currentTarget.style.color = k.text)}
-                  onMouseLeave={e => !active && (e.currentTarget.style.color = k.textMuted)}
-                >
-                  {active && <span style={{
-                    position: 'absolute', left: 0, top: 6, bottom: 6, width: 3,
-                    background: k.primary, borderRadius: '0 2px 2px 0',
-                  }}/>}
-                  {Icon && <Icon size={18} sw={1.6}/>}
-                  <span style={{ opacity: hover ? 1 : 0, transition: 'opacity 0.18s' }}>
-                    {item.label || t[item.t]}
-                  </span>
-                </button>
-              );
-            })}
+            {section.items.map((item) => (
+              <NavItem
+                key={item.id} item={item} active={screen === item.id}
+                onClick={setScreen} k={k} isV2 hover={expanded} t={t}
+              />
+            ))}
           </div>
         ))}
       </div>
 
-      {/* Footer: lang + settings + avatar */}
+      {role === 'student' && expanded && <MasteryStrip k={k} isV2 />}
+
       <div style={{ padding: '8px 8px 14px', borderTop: `1px solid ${k.border}` }}>
-        <button onClick={() => setLang(lang === 'fr' ? 'en' : 'fr')}
+        <button type="button" onClick={() => setLang(lang === 'fr' ? 'en' : 'fr')}
           style={{
             width: '100%', display: 'flex', alignItems: 'center', gap: 14,
             padding: '10px 12px', background: 'transparent', border: 'none',
             borderRadius: 4, cursor: 'pointer', color: k.textMuted,
-            fontFamily: '"JetBrains Mono", monospace', fontSize: 12, fontWeight: 500,
-            letterSpacing: '0.1em', textAlign: 'left',
+            fontFamily: k.fontMono, fontSize: 12, textAlign: 'left',
           }}
         >
-          <Icons.Globe size={18} sw={1.6}/>
-          <span style={{ opacity: hover ? 1 : 0, transition: 'opacity 0.18s' }}>
-            {lang.toUpperCase()} · {lang === 'fr' ? 'EN →' : 'FR →'}
+          <Icons.Globe size={18} sw={1.6} />
+          <span style={{ opacity: expanded ? 1 : 0, transition: 'opacity 0.18s' }}>
+            {lang.toUpperCase()}
           </span>
         </button>
-        <button onClick={() => setScreen('settings')}
+        <button type="button" onClick={() => setScreen('settings')}
           style={{
             width: '100%', display: 'flex', alignItems: 'center', gap: 14,
             padding: '10px 12px', background: 'transparent', border: 'none',
             borderRadius: 4, cursor: 'pointer', color: k.textMuted,
-            fontSize: 14, fontFamily: 'inherit', textAlign: 'left', marginBottom: 4,
+            fontSize: 14, fontFamily: 'inherit', textAlign: 'left',
           }}
         >
-          <Icons.Settings size={18} sw={1.6}/>
-          <span style={{ opacity: hover ? 1 : 0, transition: 'opacity 0.18s' }}>{t.settings}</span>
+          <Icons.Settings size={18} sw={1.6} />
+          <span style={{ opacity: expanded ? 1 : 0, transition: 'opacity 0.18s' }}>{t.settings}</span>
         </button>
         <div style={{
           display: 'flex', alignItems: 'center', gap: 14, padding: '6px 8px',
           marginTop: 6, borderTop: `1px solid ${k.border}`, paddingTop: 12,
         }}>
           <div style={{
-            width: 36, height: 36, borderRadius: '50%',
-            background: 'linear-gradient(135deg, #7C3AED 0%, #06B6D4 100%)',
+            width: 36, height: 36, borderRadius: '50%', background: k.gradientEnergy,
             display: 'flex', alignItems: 'center', justifyContent: 'center',
             color: '#fff', fontWeight: 600, fontSize: 14, flexShrink: 0,
           }}>{accountInitial}</div>
-          <div style={{ minWidth: 0, opacity: hover ? 1 : 0, transition: 'opacity 0.18s', whiteSpace: 'nowrap' }}>
+          <div style={{ opacity: expanded ? 1 : 0, transition: 'opacity 0.18s', whiteSpace: 'nowrap' }}>
             <div style={{ fontSize: 13, fontWeight: 600 }}>{accountLabel}</div>
-            <div style={{ fontSize: 10, color: k.textFaint, fontFamily: '"JetBrains Mono", monospace', letterSpacing: '0.08em' }}>
+            <div style={{ fontSize: 10, color: k.textFaint, fontFamily: k.fontMono, letterSpacing: '0.08em' }}>
               {role === 'admin' ? '● ONLINE' : role.toUpperCase()}
             </div>
           </div>

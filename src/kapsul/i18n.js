@@ -55,7 +55,7 @@ export const KAPSUL_I18N = {
     landingFeature3Desc: 'Anonymisation et contrôle des données à chaque requête.',
 
     // Sidebar sections
-    learning: 'Apprentissage', creativeStudio: 'Studio Créatif',
+    learning: 'Apprentissage', creativeStudio: 'Studio Créatif', organiser: 'Organiser',
     teacherSpace: 'Espace Enseignant', aiTools: 'Outils IA', analytics: 'Analytique',
     governance: 'Gouvernance', infrastructure: 'Infrastructure', aiMemory: 'Mémoire IA',
     settings: 'Paramètres', notifications: 'Notifications',
@@ -221,7 +221,7 @@ export const KAPSUL_I18N = {
     landingFeature3Title: 'Privacy Firewall',
     landingFeature3Desc: 'Anonymisation and data control on every request.',
 
-    learning: 'Learning', creativeStudio: 'Creative Studio',
+    learning: 'Learning', creativeStudio: 'Creative Studio', organiser: 'Organise',
     teacherSpace: 'Teacher Space', aiTools: 'AI Tools', analytics: 'Analytics',
     governance: 'Governance', infrastructure: 'Infrastructure', aiMemory: 'AI Memory',
     settings: 'Settings', notifications: 'Notifications',
