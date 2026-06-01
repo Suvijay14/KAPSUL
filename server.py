@@ -1413,6 +1413,33 @@ def create_library_session(body: StartStudentSessionRequest):
     }
 
 
+@app.get("/api/library/session/{session_id}")
+def get_library_session(session_id: str):
+    """Restore a student library chat session (e.g. after page refresh)."""
+    session = sessions.get(session_id)
+    if session:
+        return {
+            "session_id": session_id,
+            "master_md": session.get("master_md", ""),
+            "document_ids": session.get("files", []),
+            "messages": session.get("messages", []),
+        }
+
+    db_session = lib_get_student_session(session_id)
+    if not db_session:
+        raise HTTPException(status_code=404, detail="Session not found")
+
+    document_ids = db_session.get("document_ids") or []
+    combined_master_md = lib_get_master_mds_for_documents(document_ids)
+    messages = lib_get_student_messages(session_id)
+    return {
+        "session_id": session_id,
+        "master_md": combined_master_md,
+        "document_ids": document_ids,
+        "messages": messages,
+    }
+
+
 @app.post("/api/library/chat/{session_id}")
 async def library_chat(session_id: str, body: LibraryChatRequest):
     """

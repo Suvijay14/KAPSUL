@@ -112,6 +112,10 @@ function AppShell() {
   };
 
   const showAppHeader = !isV2 && screen !== 'chat' && screen !== 'pulse';
+  const screenShellStyle = {
+    flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0, minWidth: 0,
+  };
+  const isStudent = role === 'student';
 
   return (
     <div style={{
@@ -127,12 +131,33 @@ function AppShell() {
         {showAppHeader && (
           <AppHeader title={headerTitleMap[screen] || ''} k={k} isV2={isV2} />
         )}
-        <ScreenErrorBoundary key={`${version}-${role}-${screen}`}>
-          <div className="kapsul-screen"
-            style={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0, minWidth: 0 }}>
-            <Screen />
-          </div>
-        </ScreenErrorBoundary>
+        {isStudent ? (
+          <>
+            <div className="kapsul-screen" style={{ ...screenShellStyle, display: screen === 'dashboard' ? 'flex' : 'none' }}>
+              <ScreenErrorBoundary key={`${version}-student-dashboard`}>
+                <StudentDashboardScreen />
+              </ScreenErrorBoundary>
+            </div>
+            <div className="kapsul-screen" style={{ ...screenShellStyle, display: screen === 'chat' ? 'flex' : 'none' }}>
+              <ScreenErrorBoundary key={`${version}-student-chat`}>
+                <StudentLibrary />
+              </ScreenErrorBoundary>
+            </div>
+            {!['dashboard', 'chat'].includes(screen) && (
+              <ScreenErrorBoundary key={`${version}-${role}-${screen}`}>
+                <div className="kapsul-screen" style={screenShellStyle}>
+                  <PlaceholderScreen label={screen} />
+                </div>
+              </ScreenErrorBoundary>
+            )}
+          </>
+        ) : (
+          <ScreenErrorBoundary key={`${version}-${role}-${screen}`}>
+            <div className="kapsul-screen" style={screenShellStyle}>
+              <Screen />
+            </div>
+          </ScreenErrorBoundary>
+        )}
       </main>
     </div>
   );

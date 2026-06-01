@@ -222,7 +222,7 @@ export async function generateReport(sessionId, reportData) {
   a.download = `Kapsul_${(reportData.title || 'report').slice(0, 40).replace(/\s+/g, '_')}.pdf`;
   document.body.appendChild(a);
   a.click();
-  document.body.removeChild(a);
+  if (a.parentNode) a.parentNode.removeChild(a);
   URL.revokeObjectURL(url);
 }
 
@@ -278,6 +278,15 @@ export async function startLibrarySession(documentIds) {
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
     throw new Error(formatApiError(err, `Session start failed (${res.status})`, res.status));
+  }
+  return res.json();
+}
+
+export async function getLibrarySession(sessionId) {
+  const res = await apiFetch(`/api/library/session/${sessionId}`);
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(formatApiError(err, 'Session not found', res.status));
   }
   return res.json();
 }

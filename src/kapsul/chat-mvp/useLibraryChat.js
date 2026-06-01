@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { streamLibraryChat } from './api.js';
 
 function newMsgId() {
@@ -7,8 +7,15 @@ function newMsgId() {
     : `m-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
 }
 
+function lastAssistantIndex(messages) {
+  for (let i = messages.length - 1; i >= 0; i -= 1) {
+    if (messages[i].role === 'assistant') return i;
+  }
+  return -1;
+}
+
 function patchLastAssistant(messages, patch) {
-  const idx = messages.findLastIndex((m) => m.role === 'assistant');
+  const idx = lastAssistantIndex(messages);
   if (idx < 0) {
     return [...messages, { id: newMsgId(), role: 'assistant', content: '', ...patch }];
   }
@@ -18,7 +25,7 @@ function patchLastAssistant(messages, patch) {
 }
 
 function dropEmptyAssistantTail(messages) {
-  const idx = messages.findLastIndex((m) => m.role === 'assistant');
+  const idx = lastAssistantIndex(messages);
   if (idx < 0) return messages;
   if (messages[idx].content) return messages;
   return messages.filter((_, i) => i !== idx);
@@ -28,6 +35,12 @@ export function useLibraryChat(sessionId) {
   const [messages, setMessages] = useState([]);
   const [streaming, setStreaming] = useState(false);
   const [loadingChat, setLoadingChat] = useState(false);
+  const streamAbortRef = useRef(null);
+
+  useEffect(() => () => {
+    streamAbortRef.current?.();
+    streamAbortRef.current = null;
+  }, []);
 
   const sendMessage = useCallback((text, activeMode, enabledSources = []) => {
     if (!sessionId || streaming) return;
@@ -40,24 +53,32 @@ export function useLibraryChat(sessionId) {
     let assistantText = '';
     let messageSources = [];
     let tokenFlushScheduled = false;
+    let cancelled = false;
+
+    streamAbortRef.current?.();
+    streamAbortRef.current = () => { cancelled = true; };
 
     streamLibraryChat(sessionId, text, history, {
       onToken: (token) => {
+        if (cancelled) return;
         assistantText += token;
         if (!tokenFlushScheduled) {
           tokenFlushScheduled = true;
           requestAnimationFrame(() => {
             tokenFlushScheduled = false;
+            if (cancelled) return;
             setMessages((m) => patchLastAssistant(m, { content: assistantText }));
           });
         }
         setLoadingChat(false);
       },
       onSources: (srcs) => {
+        if (cancelled) return;
         messageSources = srcs;
         setMessages((m) => patchLastAssistant(m, { sources: srcs }));
       },
       onDone: () => {
+        if (cancelled) return;
         tokenFlushScheduled = false;
         setMessages((m) => patchLastAssistant(m, {
           content: assistantText,
@@ -65,10 +86,13 @@ export function useLibraryChat(sessionId) {
         }));
         setStreaming(false);
         setLoadingChat(false);
+        streamAbortRef.current = null;
       },
       onError: (e) => {
+        if (cancelled) return;
         setStreaming(false);
         setLoadingChat(false);
+        streamAbortRef.current = null;
         alert(e.message || 'Chat error');
         setMessages((m) => dropEmptyAssistantTail(m));
       },

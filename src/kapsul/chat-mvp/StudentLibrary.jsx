@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { KAPSUL_THEME, useKapsul } from '../shell.jsx';
 import {
-  getStudentLibrary, startLibrarySession, LIBRARY_SESSION_KEY,
+  getStudentLibrary, startLibrarySession, getLibrarySession, LIBRARY_SESSION_KEY,
 } from './api.js';
 import { ChatMessage, TypingIndicator } from './ChatMessage.jsx';
 import { ChatInputMvp } from './ChatInputMvp.jsx';
@@ -73,9 +73,46 @@ export function StudentLibrary() {
       .finally(() => setLoading(false));
   }, []);
 
+  // Restore an in-progress session after page refresh
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages.length, streaming, loadingChat]);
+    const saved = sessionStorage.getItem(LIBRARY_SESSION_KEY);
+    if (!saved) return undefined;
+    let cancelled = false;
+    getLibrarySession(saved)
+      .then((data) => {
+        if (cancelled) return;
+        setSessionId(data.session_id);
+        setMasterMD(data.master_md || '');
+        setSelected(data.document_ids || []);
+        if (data.messages?.length) {
+          setMessages(data.messages.map((m, i) => ({
+            id: `restored-${i}`,
+            role: m.role,
+            content: m.content,
+          })));
+        }
+        setChatActive(true);
+      })
+      .catch(() => {
+        sessionStorage.removeItem(LIBRARY_SESSION_KEY);
+      });
+    return () => { cancelled = true; };
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- restore once on mount
+  }, []);
+
+  useEffect(() => {
+    if (!chatActive || !sessionId) return undefined;
+    const el = bottomRef.current;
+    if (!el?.isConnected) return undefined;
+    const id = requestAnimationFrame(() => {
+      try {
+        el.scrollIntoView({ behavior: 'auto', block: 'end' });
+      } catch {
+        /* Safari can throw if the node is detached mid-scroll */
+      }
+    });
+    return () => cancelAnimationFrame(id);
+  }, [messages.length, streaming, loadingChat, chatActive, sessionId]);
 
   const filteredDocs = documents.filter((d) => {
     const q = search.toLowerCase();
@@ -130,15 +167,17 @@ export function StudentLibrary() {
     setTimeout(() => setEditorHighlight(false), 800);
   }, []);
 
-  // ── Chat phase ──
-  if (chatActive && sessionId) {
-    const suggests = MODE_SUGGESTIONS[activeMode]?.[fr ? 'fr' : 'en'] || MODE_SUGGESTIONS.explication.fr;
-    const emptyTitle = MODE_TITLES[activeMode]?.[fr ? 'fr' : 'en'] || MODE_TITLES.explication.fr;
-    return (
-      <div style={{
-        flex: 1, display: 'flex', minHeight: 0, minWidth: 0,
-        background: k.bg, color: k.text, fontFamily: k.fontUI, position: 'relative',
-      }}>
+  const inChat = chatActive && sessionId;
+  const suggests = MODE_SUGGESTIONS[activeMode]?.[fr ? 'fr' : 'en'] || MODE_SUGGESTIONS.explication.fr;
+  const emptyTitle = MODE_TITLES[activeMode]?.[fr ? 'fr' : 'en'] || MODE_TITLES.explication.fr;
+
+  return (
+    <div style={{
+      flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0, minWidth: 0,
+      background: k.bg, color: k.text, fontFamily: k.fontUI, position: 'relative',
+    }}>
+      {inChat ? (
+        <div style={{ flex: 1, display: 'flex', minHeight: 0, minWidth: 0 }}>
         <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0, maxWidth: showPreview ? '50%' : '100%' }}>
           <div style={{
             padding: '12px 20px', borderBottom: `1px solid ${k.border}`,
@@ -243,15 +282,9 @@ export function StudentLibrary() {
             onClose={() => setMobilePreview(false)}
           />
         )}
-      </div>
-    );
-  }
-
-  // ── Library selection phase ──
-  return (
-    <div style={{
-      flex: 1, overflowY: 'auto', background: k.bg, color: k.text, fontFamily: k.fontUI,
-    }}>
+        </div>
+      ) : (
+        <div style={{ flex: 1, overflowY: 'auto' }}>
       <div style={{ maxWidth: 900, margin: '0 auto', padding: '32px 40px' }}>
         {/* Header */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 16, marginBottom: 24 }}>
@@ -402,6 +435,8 @@ export function StudentLibrary() {
           </div>
         )}
       </div>
+        </div>
+      )}
     </div>
   );
 }

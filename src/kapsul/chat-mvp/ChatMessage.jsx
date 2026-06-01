@@ -365,7 +365,7 @@ export function ChatMessage({ k, isV2, msg, streaming, lang = 'fr', onAddToDoc }
               ))}
             </div>
           )}
-          {msg.role === 'assistant' && msg.content.includes('🃏 RECTO') && (
+          {msg.role === 'assistant' && msg.content?.includes('🃏 RECTO') && (
             <div style={{
               marginTop: 10,
               padding: '10px 14px',
