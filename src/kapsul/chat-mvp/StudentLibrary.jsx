@@ -134,7 +134,6 @@ export function StudentLibrary() {
   if (chatActive && sessionId) {
     const suggests = MODE_SUGGESTIONS[activeMode]?.[fr ? 'fr' : 'en'] || MODE_SUGGESTIONS.explication.fr;
     const emptyTitle = MODE_TITLES[activeMode]?.[fr ? 'fr' : 'en'] || MODE_TITLES.explication.fr;
-    const modeLabel = MODE_CONFIG[activeMode]?.label || activeMode;
     return (
       <div style={{
         flex: 1, display: 'flex', minHeight: 0, minWidth: 0,
