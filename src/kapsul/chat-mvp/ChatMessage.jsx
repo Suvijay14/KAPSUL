@@ -177,6 +177,110 @@ function CitationBlock({ sources, isV2 }) {
   );
 }
 
+function MiniCheckMCQ({ content }) {
+  const [selected, setSelected] = React.useState(null);
+  const [revealed, setRevealed] = React.useState(false);
+
+  const lines = content.split('\n').map((l) => l.trim()).filter(Boolean);
+
+  let question = '';
+  const options = [];
+
+  lines.forEach((line, i) => {
+    if (i === 0 && !line.match(/^[-*•]|^[A-D][.)]/)) {
+      question = line.replace(/^\*\*|\*\*$/g, '').trim();
+      return;
+    }
+    const optMatch = line.match(/^[-*•]\s*(.+)|^[A-D][.)]\s*(.+)/);
+    if (optMatch) {
+      const text = (optMatch[1] || optMatch[2]).replace(/^\*\*|\*\*$/g, '').trim();
+      const isCorrect = line.includes('✓') || line.includes('(correct)') || line.includes('(bonne réponse)');
+      options.push({ text: text.replace(/✓|\(correct\)|\(bonne réponse\)/g, '').trim(), isCorrect });
+    }
+  });
+
+  if (!question && lines.length > 0) question = lines[0];
+
+  return (
+    <div>
+      <p style={{ fontWeight: 600, fontSize: 14, color: '#0F172A', margin: '0 0 12px', lineHeight: 1.5 }}>
+        {question}
+      </p>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+        {options.map((opt, i) => {
+          const isSelected = selected === i;
+          const isCorrect = opt.isCorrect;
+
+          let bg = '#FFFFFF';
+          let border = '1px solid #E2E8F0';
+          let textColor = '#334155';
+
+          if (isSelected && !revealed) {
+            bg = '#EFF6FF'; border = '1px solid #2563EB'; textColor = '#1E40AF';
+          }
+          if (revealed && isSelected && isCorrect) {
+            bg = '#F0FDF4'; border = '1px solid #22C55E'; textColor = '#166534';
+          }
+          if (revealed && isSelected && !isCorrect) {
+            bg = '#FEF2F2'; border = '1px solid #EF4444'; textColor = '#991B1B';
+          }
+          if (revealed && !isSelected && isCorrect) {
+            bg = '#F0FDF4'; border = '1px solid #22C55E'; textColor = '#166534';
+          }
+
+          return (
+            <button
+              key={i}
+              type="button"
+              onClick={() => { if (!revealed) setSelected(i); }}
+              style={{
+                display: 'flex', alignItems: 'center', gap: 10,
+                padding: '9px 14px', borderRadius: 8, cursor: revealed ? 'default' : 'pointer',
+                background: bg, border, textAlign: 'left', fontFamily: 'inherit',
+                fontSize: 13, color: textColor, transition: 'all 0.15s', width: '100%',
+              }}
+            >
+              <span style={{
+                width: 16, height: 16, borderRadius: '50%', flexShrink: 0,
+                border: `2px solid ${isSelected ? '#2563EB' : '#CBD5E1'}`,
+                background: isSelected ? '#2563EB' : 'white',
+                display: 'flex', alignItems: 'center', justifyContent: 'center',
+              }}
+              >
+                {isSelected && <span style={{ width: 6, height: 6, borderRadius: '50%', background: 'white' }} />}
+              </span>
+              {opt.text}
+              {revealed && isCorrect && <span style={{ marginLeft: 'auto', fontSize: 14 }}>✓</span>}
+              {revealed && isSelected && !isCorrect && <span style={{ marginLeft: 'auto', fontSize: 14 }}>✗</span>}
+            </button>
+          );
+        })}
+      </div>
+      {options.length > 0 && (
+        <button
+          type="button"
+          onClick={() => { if (selected !== null) setRevealed(true); }}
+          disabled={selected === null || revealed}
+          style={{
+            marginTop: 12, padding: '7px 16px', borderRadius: 8, fontSize: 12, fontWeight: 600,
+            background: selected !== null && !revealed ? '#22C55E' : '#F1F5F9',
+            color: selected !== null && !revealed ? 'white' : '#9CA3AF',
+            border: 'none', cursor: selected !== null && !revealed ? 'pointer' : 'default',
+            fontFamily: 'inherit', transition: 'all 0.15s',
+          }}
+        >
+          {revealed ? (
+            selected !== null && options[selected]?.isCorrect ? '✓ Bonne réponse !' : '→ Voir la correction'
+          ) : 'Vérifier ma réponse'}
+        </button>
+      )}
+      {options.length === 0 && (
+        <p style={{ fontSize: 13, color: '#334155', lineHeight: 1.6, margin: 0 }}>{content}</p>
+      )}
+    </div>
+  );
+}
+
 function AssistantBody({ content, streaming, textColor }) {
   if (streaming && !content) {
     return (
@@ -238,7 +342,9 @@ function AssistantBody({ content, streaming, textColor }) {
                   padding: section.key !== 'intro' ? '10px 14px' : '0',
                   fontSize: 14, lineHeight: 1.65,
                 }}>
-                  <ReactMarkdown components={MD_COMPONENTS}>{section.content}</ReactMarkdown>
+                  {section.key === 'minicheck'
+                    ? <MiniCheckMCQ content={section.content} />
+                    : <ReactMarkdown components={MD_COMPONENTS}>{section.content}</ReactMarkdown>}
                 </div>
               </div>
             ))}
