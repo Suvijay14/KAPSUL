@@ -106,6 +106,7 @@ export function ChatMvp() {
   const addFilesInputRef = useRef(null);
   const bottomRef = useRef(null);
   const stepTimersRef = useRef([]);
+  const streamCancelRef = useRef(null);
 
   const STEP_TIMINGS = {
     extract: 800,
@@ -150,7 +151,11 @@ export function ChatMvp() {
     return 'uploading';
   };
 
-  useEffect(() => () => clearStepTimers(), []);
+  useEffect(() => () => {
+    clearStepTimers();
+    streamCancelRef.current?.();
+    streamCancelRef.current = null;
+  }, []);
 
   useEffect(() => {
     if (!processStep || phase !== 'processing') return;
@@ -321,24 +326,31 @@ export function ChatMvp() {
     let assistantText = '';
     let messageSources = [];
     let tokenFlushScheduled = false;
+    let cancelled = false;
+
+    streamCancelRef.current?.();
+    streamCancelRef.current = () => { cancelled = true; };
 
     streamChat(sessionId, text, history, {
       onToken: (token) => {
+        if (cancelled) return;
         assistantText += token;
         if (!tokenFlushScheduled) {
           tokenFlushScheduled = true;
           requestAnimationFrame(() => {
             tokenFlushScheduled = false;
-            setMessages((m) => patchLastAssistant(m, { content: assistantText }));
+            if (!cancelled) setMessages((m) => patchLastAssistant(m, { content: assistantText }));
           });
         }
         setLoading(false);
       },
       onSources: (srcs) => {
+        if (cancelled) return;
         messageSources = srcs;
         setMessages((m) => patchLastAssistant(m, { sources: srcs }));
       },
       onDone: () => {
+        if (cancelled) return;
         tokenFlushScheduled = false;
         setMessages((m) => patchLastAssistant(m, {
           content: assistantText,
@@ -349,10 +361,13 @@ export function ChatMvp() {
         setLastSaved(new Date().toISOString());
         setStreaming(false);
         setLoading(false);
+        streamCancelRef.current = null;
       },
       onError: (e) => {
+        if (cancelled) return;
         setStreaming(false);
         setLoading(false);
+        streamCancelRef.current = null;
         const msg = e.message || 'Chat error';
         alert(msg.includes('429') || msg.includes('capacity')
           ? (fr
