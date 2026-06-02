@@ -109,6 +109,7 @@ export function StudentChatPanel({
   onAddToDoc,
   sourceCount = 0,
   onOpenSources,
+  onBackToDocuments,
   fr = true,
 }) {
   const [val, setVal] = useState('');
@@ -162,6 +163,51 @@ export function StudentChatPanel({
       {toast && <Toast message={toast.msg} icon={toast.icon} tone={toast.tone} onDone={() => setToast(null)} />}
 
       <div style={{ padding: '12px 24px 0', flexShrink: 0 }}>
+        {onBackToDocuments && (
+          <div style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px',
+            padding: '0 0 10px',
+            borderBottom: 'none',
+          }}>
+            <button
+              type="button"
+              onClick={onBackToDocuments}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '6px',
+                background: 'none',
+                border: '1px solid #E2E8F0',
+                borderRadius: '8px',
+                padding: '5px 12px',
+                fontSize: '13px',
+                fontWeight: 500,
+                color: '#64748B',
+                cursor: 'pointer',
+                transition: 'all 0.15s ease',
+                fontFamily: 'inherit',
+              }}
+              onMouseEnter={(e) => {
+                e.currentTarget.style.background = '#F8FAFC';
+                e.currentTarget.style.color = '#1E293B';
+                e.currentTarget.style.borderColor = '#CBD5E1';
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.background = 'none';
+                e.currentTarget.style.color = '#64748B';
+                e.currentTarget.style.borderColor = '#E2E8F0';
+              }}
+            >
+              <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden>
+                <path d="M9 11L5 7L9 3" stroke="currentColor" strokeWidth="1.5"
+                  strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+              {fr ? 'Changer de documents' : 'Change documents'}
+            </button>
+          </div>
+        )}
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 8 }}>
           <ModePicker mode={mode} setMode={onModeChange} />
           <button type="button" onClick={onOpenSources} style={{

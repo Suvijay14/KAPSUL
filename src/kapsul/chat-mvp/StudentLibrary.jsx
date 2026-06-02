@@ -202,6 +202,16 @@ export function StudentLibrary() {
     setSourcesModalOpen(true);
   };
 
+  const handleBackToDocuments = useCallback(() => {
+    sessionStorage.removeItem(LIBRARY_SESSION_KEY);
+    setSessionId(null);
+    setMessages([]);
+    setHasDemo(false);
+    setChatActive(false);
+    chatPersist.sessionId = null;
+    chatPersist.chatActive = false;
+  }, [setMessages]);
+
   const selectedDocs = documents.filter((d) => selected.includes(d?.id));
   const docTitle = selectedDocs.length === 1
     ? (selectedDocs[0]?.display_name || selectedDocs[0]?.filename || '')
@@ -270,6 +280,7 @@ export function StudentLibrary() {
             onAddToDoc={handleAddToDoc}
             sourceCount={selected.length}
             onOpenSources={handleChangeSources}
+            onBackToDocuments={handleBackToDocuments}
             fr={fr}
           />
 
