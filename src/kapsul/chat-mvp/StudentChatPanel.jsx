@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import ReactMarkdown from 'react-markdown';
 import { KMark } from '../primitives.jsx';
 import { KapsulIcons as Icons } from '../icons.jsx';
 import { STUDENT_MODES, getModeById, MODE_SUGGESTIONS } from './studentChatModes.js';
@@ -32,11 +33,32 @@ function AssistantAnswerCard({ content, streaming, sources, modeObj, onAddDoc, f
         )}
       </div>
       <div style={{ padding: '14px 18px' }}>
-        <div style={{
-          fontSize: 14, color: '#374151', lineHeight: 1.75, whiteSpace: 'pre-wrap',
-          minHeight: streaming && !content ? 24 : undefined,
-        }}>
-          {content || (streaming ? '▍' : '')}
+        <div style={{ fontSize: 14, color: '#374151', lineHeight: 1.75, minHeight: streaming && !content ? 24 : undefined }}>
+          {streaming && !content ? (
+            <span style={{ opacity: 0.5 }}>▍</span>
+          ) : content ? (
+            <ReactMarkdown
+              components={{
+                p:      ({ children }) => <p style={{ margin: '0 0 8px', lineHeight: 1.65 }}>{children}</p>,
+                strong: ({ children }) => <strong style={{ fontWeight: 600, color: '#0F172A' }}>{children}</strong>,
+                em:     ({ children }) => <em style={{ fontStyle: 'italic' }}>{children}</em>,
+                ul:     ({ children }) => <ul style={{ paddingLeft: 20, margin: '6px 0 8px' }}>{children}</ul>,
+                ol:     ({ children }) => <ol style={{ paddingLeft: 20, margin: '6px 0 8px' }}>{children}</ol>,
+                li:     ({ children }) => <li style={{ marginBottom: 3, lineHeight: 1.55 }}>{children}</li>,
+                h1:     ({ children }) => <h3 style={{ fontSize: 15, fontWeight: 700, margin: '12px 0 5px', color: '#111827' }}>{children}</h3>,
+                h2:     ({ children }) => <h3 style={{ fontSize: 14, fontWeight: 700, margin: '10px 0 4px', color: '#111827' }}>{children}</h3>,
+                h3:     ({ children }) => <h4 style={{ fontSize: 13, fontWeight: 600, margin: '8px 0 3px', color: '#111827' }}>{children}</h4>,
+                pre:    ({ children }) => <pre style={{ background: '#F1F5F9', padding: '10px 12px', borderRadius: 8, overflowX: 'auto', fontSize: 12, margin: '8px 0' }}>{children}</pre>,
+                code:   ({ children, className }) => /language-/.test(className || '')
+                  ? <code style={{ fontFamily: 'ui-monospace,monospace' }}>{children}</code>
+                  : <code style={{ background: '#F1F5F9', padding: '1px 5px', borderRadius: 4, fontSize: '0.9em', fontFamily: 'ui-monospace,monospace', color: '#2563EB' }}>{children}</code>,
+                blockquote: ({ children }) => <blockquote style={{ borderLeft: '3px solid #E2E8F0', paddingLeft: 10, margin: '6px 0', color: '#6B7280', fontStyle: 'italic' }}>{children}</blockquote>,
+              }}
+            >
+              {content}
+            </ReactMarkdown>
+          ) : null}
+          {streaming && content && <span style={{ opacity: 0.7 }}>▍</span>}
         </div>
         {sources?.length > 0 && (
           <div style={{ marginTop: 12, display: 'flex', flexDirection: 'column', gap: 5 }}>

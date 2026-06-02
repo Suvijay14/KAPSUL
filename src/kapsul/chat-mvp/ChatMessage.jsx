@@ -1,4 +1,5 @@
 import React from 'react';
+import ReactMarkdown from 'react-markdown';
 
 const MODE_COLORS = {
   explication: '#2563EB',
@@ -8,12 +9,69 @@ const MODE_COLORS = {
   revision: '#6D28D9',
 };
 
-const SCHEMA_SECTION_COLORS = {
-  'Réponse courte': '#64748B',
-  Explication: '#2563EB',
-  Exemple: '#F97316',
-  'Mini-question': '#22C55E',
-  Sources: '#06B6D4',
+const MODE_LABELS = {
+  explication:  { bg: '#EFF6FF', text: '#2563EB', label: 'Explication' },
+  socratique:   { bg: '#F5F3FF', text: '#7C3AED', label: 'Socratique' },
+  entrainement: { bg: '#FFF7ED', text: '#F97316', label: 'Entraînement' },
+  verification: { bg: '#F0FDF4', text: '#22C55E', label: 'Vérification' },
+  revision:     { bg: '#FAF5FF', text: '#6D28D9', label: 'Révision' },
+};
+
+const SECTION_PATTERNS = [
+  { key: 'resume',      re: /^##\s*(RÉSUMÉ|RESUME|RÉPONSE COURTE|RÉPONSE)\s*$/im,               color: '#2563EB', bg: '#EFF6FF', label: 'RÉSUMÉ' },
+  { key: 'explication', re: /^##\s*(EXPLICATION(?: ÉTAPE PAR ÉTAPE)?)\s*$/im,                    color: '#0EA5E9', bg: 'transparent', label: 'EXPLICATION ÉTAPE PAR ÉTAPE' },
+  { key: 'exemple',     re: /^##\s*(EXEMPLE(?: DU COURS)?)\s*$/im,                               color: '#F97316', bg: '#FFF7ED', label: 'EXEMPLE' },
+  { key: 'minicheck',   re: /^##\s*(MINI[- ]CHECK|VÉRIFICATION|MINI-VÉRIFICATION)\s*$/im,        color: '#22C55E', bg: '#F0FDF4', label: 'MINI-CHECK' },
+  { key: 'sources',     re: /^##\s*(SOURCES(?: UTILISÉES)?)\s*$/im,                              color: '#94A3B8', bg: 'transparent', label: 'SOURCES' },
+  { key: 'suivant',     re: /^##\s*(EXERCICE SUIVANT|SUITE|PROCHAIN[EE]?S? ÉTAPES?)\s*$/im,     color: '#7C3AED', bg: '#F5F3FF', label: 'EXERCICE SUIVANT' },
+];
+
+function parseKapsulSections(text) {
+  if (!text) return null;
+  const parts = text.split(/(?=^##\s)/m);
+  if (parts.length <= 1) return null;
+
+  const sections = [];
+  parts.forEach((part) => {
+    if (!part.trim()) return;
+    let matched = false;
+    for (const pat of SECTION_PATTERNS) {
+      const m = part.match(pat.re);
+      if (m) {
+        const body = part.replace(pat.re, '').trim();
+        sections.push({ ...pat, content: body });
+        matched = true;
+        break;
+      }
+    }
+    if (!matched) {
+      const body = part.replace(/^##\s*[^\n]*\n?/, '').trim() || part.trim();
+      sections.push({ key: 'intro', color: '#1E293B', bg: 'transparent', label: null, content: body });
+    }
+  });
+
+  return sections.length > 0 ? sections : null;
+}
+
+// Shared ReactMarkdown component map for inline prose
+const MD_COMPONENTS = {
+  p:          ({ children }) => <p style={{ margin: '0 0 8px', lineHeight: 1.65, color: '#334155' }}>{children}</p>,
+  strong:     ({ children }) => <strong style={{ fontWeight: 600, color: '#0F172A' }}>{children}</strong>,
+  em:         ({ children }) => <em style={{ fontStyle: 'italic', color: '#475569' }}>{children}</em>,
+  ul:         ({ children }) => <ul style={{ paddingLeft: 20, margin: '6px 0 8px' }}>{children}</ul>,
+  ol:         ({ children }) => <ol style={{ paddingLeft: 20, margin: '6px 0 8px' }}>{children}</ol>,
+  li:         ({ children }) => <li style={{ marginBottom: 4, lineHeight: 1.55, color: '#334155' }}>{children}</li>,
+  h1:         ({ children }) => <h3 style={{ fontSize: 16, fontWeight: 700, margin: '14px 0 6px', color: '#0F172A' }}>{children}</h3>,
+  h2:         ({ children }) => <h3 style={{ fontSize: 15, fontWeight: 700, margin: '12px 0 5px', color: '#0F172A' }}>{children}</h3>,
+  h3:         ({ children }) => <h4 style={{ fontSize: 14, fontWeight: 600, margin: '10px 0 4px', color: '#0F172A' }}>{children}</h4>,
+  blockquote: ({ children }) => <blockquote style={{ borderLeft: '3px solid #E2E8F0', paddingLeft: 12, margin: '8px 0', color: '#64748B' }}>{children}</blockquote>,
+  pre:        ({ children }) => <pre style={{ background: '#F1F5F9', padding: 12, borderRadius: 8, overflowX: 'auto', fontSize: 13, margin: '8px 0' }}>{children}</pre>,
+  code:       ({ children, className }) => {
+    const isBlock = /language-/.test(className || '');
+    return isBlock
+      ? <code style={{ fontFamily: 'ui-monospace,monospace', color: '#334155' }}>{children}</code>
+      : <code style={{ background: '#F1F5F9', padding: '1px 5px', borderRadius: 4, fontSize: '0.9em', fontFamily: 'ui-monospace,monospace', color: '#2563EB' }}>{children}</code>;
+  },
 };
 
 const KAPSUL_CARD_STYLE = {
@@ -23,8 +81,6 @@ const KAPSUL_CARD_STYLE = {
   borderRadius: 16,
 };
 
-const SCHEMA_HEADER_RE = /\*\*(Réponse courte|Explication|Exemple|Mini-question|Sources)\*\*/g;
-
 function TypingDots({ color }) {
   return (
     <span style={{ display: 'inline-flex', gap: 5, marginLeft: 4, verticalAlign: 'middle' }}>
@@ -32,29 +88,11 @@ function TypingDots({ color }) {
         <span
           key={i}
           className="kapsul-mvp-typing-dot"
-          style={{
-            width: 7, height: 7, borderRadius: '50%', background: color, display: 'inline-block',
-          }}
+          style={{ width: 7, height: 7, borderRadius: '50%', background: color, display: 'inline-block' }}
         />
       ))}
     </span>
   );
-}
-
-function renderColoredContent(content) {
-  if (!content) return null;
-  const parts = content.split(SCHEMA_HEADER_RE);
-  return parts.map((part, i) => {
-    const color = SCHEMA_SECTION_COLORS[part];
-    if (color) {
-      return (
-        <span key={i} style={{ color, fontWeight: 700 }}>
-          {part}
-        </span>
-      );
-    }
-    return <React.Fragment key={i}>{part}</React.Fragment>;
-  });
 }
 
 function highestSourceScore(sources) {
@@ -67,22 +105,13 @@ function highestSourceScore(sources) {
 
 function CitationBlock({ sources, isV2 }) {
   const [expanded, setExpanded] = React.useState(null);
-
   const toggle = (i) => setExpanded(expanded === i ? null : i);
 
   const pillBase = {
-    display: 'inline-flex',
-    alignItems: 'center',
-    gap: 4,
-    padding: '3px 10px',
-    borderRadius: 999,
-    fontSize: 11,
-    fontWeight: 600,
-    cursor: 'pointer',
-    border: '1px solid transparent',
-    transition: 'all 0.15s',
-    fontFamily: 'inherit',
-    whiteSpace: 'nowrap',
+    display: 'inline-flex', alignItems: 'center', gap: 4,
+    padding: '3px 10px', borderRadius: 999, fontSize: 11, fontWeight: 600,
+    cursor: 'pointer', border: '1px solid transparent', transition: 'all 0.15s',
+    fontFamily: 'inherit', whiteSpace: 'nowrap',
   };
 
   const getScore = (score) => {
@@ -93,19 +122,8 @@ function CitationBlock({ sources, isV2 }) {
   };
 
   return (
-    <div style={{
-      marginTop: 12,
-      paddingTop: 10,
-      borderTop: `1px solid ${isV2 ? 'rgba(255,255,255,0.08)' : '#E2E8F0'}`,
-    }}>
-      <div style={{
-        fontSize: 10,
-        color: isV2 ? '#6B7280' : '#94A3B8',
-        marginBottom: 6,
-        fontWeight: 500,
-        textTransform: 'uppercase',
-        letterSpacing: '0.05em',
-      }}>
+    <div style={{ marginTop: 12, paddingTop: 10, borderTop: `1px solid ${isV2 ? 'rgba(255,255,255,0.08)' : '#E2E8F0'}` }}>
+      <div style={{ fontSize: 10, color: isV2 ? '#6B7280' : '#94A3B8', marginBottom: 6, fontWeight: 500, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
         Sources used to answer
       </div>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
@@ -118,25 +136,15 @@ function CitationBlock({ sources, isV2 }) {
               onClick={() => toggle(i)}
               style={{
                 ...pillBase,
-                background: isActive
-                  ? (isV2 ? 'rgba(124,58,237,0.25)' : '#DBEAFE')
-                  : (isV2 ? 'rgba(124,58,237,0.12)' : '#EFF6FF'),
+                background: isActive ? (isV2 ? 'rgba(124,58,237,0.25)' : '#DBEAFE') : (isV2 ? 'rgba(124,58,237,0.12)' : '#EFF6FF'),
                 color: isV2 ? '#A78BFA' : '#2563EB',
-                borderColor: isActive
-                  ? (isV2 ? '#7C3AED' : '#2563EB')
-                  : 'transparent',
+                borderColor: isActive ? (isV2 ? '#7C3AED' : '#2563EB') : 'transparent',
               }}
             >
               <span style={{ fontSize: 12 }}>📄</span>
               {s.doc} · chunk {s.chunk}
               {s.score != null && (
-                <span style={{
-                  fontSize: 9,
-                  padding: '1px 5px',
-                  borderRadius: 999,
-                  background: isV2 ? 'rgba(255,255,255,0.1)' : 'rgba(37,99,235,0.1)',
-                  marginLeft: 2,
-                }}>
+                <span style={{ fontSize: 9, padding: '1px 5px', borderRadius: 999, background: isV2 ? 'rgba(255,255,255,0.1)' : 'rgba(37,99,235,0.1)', marginLeft: 2 }}>
                   {Math.round(s.score * 100)}%
                 </span>
               )}
@@ -144,51 +152,24 @@ function CitationBlock({ sources, isV2 }) {
           );
         })}
       </div>
-
       {expanded !== null && sources[expanded] && (
         <div
           key={`cite-detail-${expanded}`}
-          style={{
-            marginTop: 8,
-            padding: '10px 12px',
-            borderRadius: 6,
-            background: isV2 ? 'rgba(0,0,0,0.3)' : '#F8FAFC',
-            border: `1px solid ${isV2 ? 'rgba(124,58,237,0.3)' : '#BFDBFE'}`,
-          }}
+          style={{ marginTop: 8, padding: '10px 12px', borderRadius: 6, background: isV2 ? 'rgba(0,0,0,0.3)' : '#F8FAFC', border: `1px solid ${isV2 ? 'rgba(124,58,237,0.3)' : '#BFDBFE'}` }}
         >
-          <div style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            marginBottom: 6,
-          }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
             <span style={{ fontSize: 10, color: isV2 ? '#A78BFA' : '#2563EB', fontWeight: 600 }}>
               {sources[expanded].doc} · chunk {sources[expanded].chunk}
               {sources[expanded].words ? ` · ${sources[expanded].words} words` : ''}
             </span>
             {sources[expanded].score != null && (() => {
               const si = getScore(sources[expanded].score);
-              return (
-                <span style={{ fontSize: 10, color: si.color, fontWeight: 600 }}>
-                  {si.label} ({Math.round(sources[expanded].score * 100)}% similarity)
-                </span>
-              );
+              return <span style={{ fontSize: 10, color: si.color, fontWeight: 600 }}>{si.label} ({Math.round(sources[expanded].score * 100)}% similarity)</span>;
             })()}
           </div>
-          <div style={{
-            fontSize: 11,
-            fontFamily: 'monospace',
-            color: isV2 ? '#D1D5DB' : '#374151',
-            lineHeight: 1.6,
-            maxHeight: 120,
-            overflowY: 'auto',
-            whiteSpace: 'pre-wrap',
-            wordBreak: 'break-word',
-          }}>
+          <div style={{ fontSize: 11, fontFamily: 'monospace', color: isV2 ? '#D1D5DB' : '#374151', lineHeight: 1.6, maxHeight: 120, overflowY: 'auto', whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
             {sources[expanded].text}
-            {sources[expanded].text && sources[expanded].text.length >= 300 && (
-              <span style={{ color: isV2 ? '#6B7280' : '#94A3B8' }}> [...]</span>
-            )}
+            {sources[expanded].text?.length >= 300 && <span style={{ color: isV2 ? '#6B7280' : '#94A3B8' }}> [...]</span>}
           </div>
         </div>
       )}
@@ -197,22 +178,61 @@ function CitationBlock({ sources, isV2 }) {
 }
 
 function AssistantBody({ content, streaming, textColor }) {
-  const waiting = streaming && !content;
-  return (
-    <div
-      className="kapsul-mvp-md"
-      style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word', minHeight: waiting ? '1.5em' : undefined }}
-    >
-      {waiting ? (
+  if (streaming && !content) {
+    return (
+      <div className="kapsul-mvp-md" style={{ minHeight: '1.5em' }}>
         <TypingDots color={textColor} />
+      </div>
+    );
+  }
+  if (!content) {
+    return (
+      <div className="kapsul-mvp-md">
+        <span style={{ fontStyle: 'italic', opacity: 0.7 }}>(No response text)</span>
+      </div>
+    );
+  }
+
+  const sections = parseKapsulSections(content);
+
+  return (
+    <div className="kapsul-mvp-md">
+      {sections ? (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          {sections.map((section, i) => (
+            <div key={i}>
+              {section.label && (
+                <div style={{
+                  display: 'flex', alignItems: 'center', gap: 6,
+                  fontSize: 10, fontWeight: 700, letterSpacing: '0.09em',
+                  color: section.color, marginBottom: 5, textTransform: 'uppercase',
+                }}>
+                  <span style={{
+                    width: 14, height: 14, borderRadius: 3,
+                    background: section.color + '20',
+                    display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 8,
+                  }}>✦</span>
+                  {section.label}
+                </div>
+              )}
+              <div style={{
+                background: section.bg || 'transparent',
+                borderLeft: (section.key !== 'intro' && section.key !== 'sources') ? `3px solid ${section.color}` : 'none',
+                borderRadius: section.key !== 'intro' ? '0 8px 8px 0' : 0,
+                padding: section.key !== 'intro' ? '10px 14px' : '0',
+                fontSize: 14, lineHeight: 1.65,
+              }}>
+                <ReactMarkdown components={MD_COMPONENTS}>{section.content}</ReactMarkdown>
+              </div>
+            </div>
+          ))}
+        </div>
       ) : (
-        <>
-          {content ? renderColoredContent(content) : (
-            <span style={{ fontStyle: 'italic', opacity: 0.7 }}>(No response text)</span>
-          )}
-          {streaming && content ? <span className="kapsul-mvp-cursor"> ▋</span> : null}
-        </>
+        <div style={{ fontSize: 14, lineHeight: 1.65 }}>
+          <ReactMarkdown components={MD_COMPONENTS}>{content}</ReactMarkdown>
+        </div>
       )}
+      {streaming && content && <span className="kapsul-mvp-cursor"> ▋</span>}
     </div>
   );
 }
@@ -222,48 +242,27 @@ export function ChatMessage({ k, isV2, msg, streaming, lang = 'fr', onAddToDoc }
   const fr = lang === 'fr';
   const showCitations = !streaming && msg.role === 'assistant' && msg.sources?.length > 0;
   const maxScore = highestSourceScore(msg.sources);
-  const modeColor = msg.mode ? MODE_COLORS[msg.mode] : null;
+  const modeStyle = msg.mode ? MODE_LABELS[msg.mode] : null;
 
   const assistantBubbleStyle = user
     ? {
         padding: '12px 16px',
-        background: k.primary,
-        color: '#fff',
-        borderRadius: isV2 ? 4 : 14,
-        borderTopLeftRadius: isV2 ? 4 : 14,
-        fontSize: 14,
-        lineHeight: 1.55,
-        border: 'none',
+        background: k.primary, color: '#fff',
+        borderRadius: isV2 ? 4 : 14, borderTopLeftRadius: isV2 ? 4 : 14,
+        fontSize: 14, lineHeight: 1.55, border: 'none',
       }
     : {
         padding: '12px 16px',
         ...(isV2
-          ? {
-              background: k.surfaceAlt,
-              color: k.text,
-              borderRadius: 4,
-              borderTopLeftRadius: 4,
-              border: `1px solid ${k.border}`,
-            }
-          : {
-              ...KAPSUL_CARD_STYLE,
-              ...(modeColor ? { border: `1px solid ${modeColor}` } : {}),
-              color: k.text,
-              borderTopLeftRadius: 4,
-            }),
-        fontSize: 15,
-        lineHeight: 1.55,
+          ? { background: k.surfaceAlt, color: k.text, borderRadius: 4, borderTopLeftRadius: 4, border: `1px solid ${k.border}` }
+          : { ...KAPSUL_CARD_STYLE, ...(msg.mode && MODE_COLORS[msg.mode] ? { border: `1px solid ${MODE_COLORS[msg.mode]}` } : {}), color: k.text, borderTopLeftRadius: 4 }),
+        fontSize: 15, lineHeight: 1.55,
       };
 
   return (
     <div
       className={!user ? 'kapsul-assistant-msg' : undefined}
-      style={{
-        display: 'flex',
-        justifyContent: user ? 'flex-end' : 'flex-start',
-        marginBottom: 16,
-        alignItems: 'flex-start',
-      }}
+      style={{ display: 'flex', justifyContent: user ? 'flex-end' : 'flex-start', marginBottom: 16, alignItems: 'flex-start' }}
     >
       {!user && (
         <div style={{
@@ -278,47 +277,28 @@ export function ChatMessage({ k, isV2, msg, streaming, lang = 'fr', onAddToDoc }
         <div style={assistantBubbleStyle}>
           {msg.role === 'assistant' && msg.content && (
             <div style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 8,
-              marginBottom: 8,
-              paddingBottom: 8,
-              borderBottom: '1px solid #F1F5F9',
-              fontSize: 11,
-              color: '#94A3B8',
-              fontWeight: 500,
+              display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8,
+              paddingBottom: 8, borderBottom: '1px solid #F1F5F9',
+              fontSize: 11, color: '#94A3B8', fontWeight: 500,
             }}>
+              {modeStyle && (
+                <span style={{
+                  display: 'inline-flex', alignItems: 'center', gap: 4, padding: '2px 8px',
+                  borderRadius: 9999, fontSize: 10, fontWeight: 700,
+                  background: modeStyle.bg, color: modeStyle.text, marginRight: 2,
+                }}>
+                  {modeStyle.label}
+                </span>
+              )}
               <span style={{ color: '#22C55E', fontWeight: 600 }}>
-                Confiance {maxScore != null
-                  ? `${Math.round(maxScore * 100)}%`
-                  : '—'}
+                Confiance {maxScore != null ? `${Math.round(maxScore * 100)}%` : '—'}
               </span>
               <span>·</span>
-              <span>
-                Couverture {msg.sources?.length > 0
-                  ? `${msg.sources.length}/5`
-                  : '—'}
-              </span>
+              <span>Couverture {msg.sources?.length > 0 ? `${msg.sources.length}/5` : '—'}</span>
               <span>·</span>
               <span>L3</span>
               <span>·</span>
-              <span>
-                {Math.max(1, Math.ceil(msg.content.split(' ').length / 200))} min
-              </span>
-              {msg.mode && MODE_COLORS[msg.mode] && (
-                <>
-                  <span>·</span>
-                  <span style={{
-                    color: MODE_COLORS[msg.mode],
-                    fontWeight: 600,
-                    fontSize: 10,
-                    textTransform: 'uppercase',
-                    letterSpacing: '0.04em',
-                  }}>
-                    {msg.mode}
-                  </span>
-                </>
-              )}
+              <span>{Math.max(1, Math.ceil(msg.content.split(' ').length / 200))} min</span>
             </div>
           )}
           {user ? (
@@ -326,65 +306,44 @@ export function ChatMessage({ k, isV2, msg, streaming, lang = 'fr', onAddToDoc }
           ) : (
             <AssistantBody content={msg.content} streaming={streaming} textColor={k.textMuted} />
           )}
-          {showCitations && (
-            <CitationBlock sources={msg.sources} isV2={isV2} />
-          )}
+          {showCitations && <CitationBlock sources={msg.sources} isV2={isV2} />}
           {msg.role === 'assistant' && msg.content && !streaming && (
-            <div style={{
-              display: 'flex',
-              gap: 6,
-              marginTop: 10,
-              flexWrap: 'wrap',
-            }}>
+            <div style={{ display: 'flex', gap: 6, marginTop: 10, flexWrap: 'wrap' }}>
               {[
                 { label: 'Ajouter au document', color: '#2563EB', bg: '#EFF6FF', action: onAddToDoc },
-                { label: 'Créer flashcard', color: '#6D28D9', bg: '#F5F3FF', action: null },
-                { label: 'Me tester', color: '#22C55E', bg: '#F0FDF4', action: null },
+                { label: 'Créer flashcard',     color: '#6D28D9', bg: '#F5F3FF', action: null },
+                { label: 'Me tester',           color: '#22C55E', bg: '#F0FDF4', action: null },
               ].map((btn) => (
                 <button
                   key={btn.label}
                   type="button"
                   onClick={() => btn.action?.()}
                   style={{
-                    fontSize: 11,
-                    fontWeight: 600,
-                    padding: '4px 12px',
-                    borderRadius: 999,
-                    border: `1px solid ${btn.color}30`,
-                    background: btn.bg,
-                    color: btn.color,
-                    cursor: 'pointer',
-                    fontFamily: 'inherit',
-                    transition: 'opacity 0.15s',
+                    fontSize: 11, fontWeight: 600, padding: '4px 12px', borderRadius: 999,
+                    border: `1px solid ${btn.color}30`, background: btn.bg, color: btn.color,
+                    cursor: 'pointer', fontFamily: 'inherit', transition: 'opacity 0.15s',
                   }}
                   onMouseEnter={(e) => { e.currentTarget.style.opacity = '0.75'; }}
                   onMouseLeave={(e) => { e.currentTarget.style.opacity = '1'; }}
-                >
-                  {btn.label}
-                </button>
+                >{btn.label}</button>
               ))}
             </div>
           )}
           {msg.role === 'assistant' && msg.content?.includes('🃏 RECTO') && (
             <div style={{
-              marginTop: 10,
-              padding: '10px 14px',
-              borderRadius: 8,
+              marginTop: 10, padding: '10px 14px', borderRadius: 8,
               background: isV2 ? 'rgba(109,40,217,0.1)' : '#F5F3FF',
               border: `1px solid ${isV2 ? 'rgba(109,40,217,0.3)' : '#DDD6FE'}`,
-              fontSize: 12,
-              color: isV2 ? '#C4B5FD' : '#6D28D9',
-              fontWeight: 600,
+              fontSize: 12, color: isV2 ? '#C4B5FD' : '#6D28D9', fontWeight: 600,
             }}>
               🃏 {fr ? 'Mode Révision actif — répondez pour voir le verso' : 'Revision mode active — answer to reveal the back'}
             </div>
           )}
         </div>
         {!user && !streaming && (
-          <div style={{
-            marginTop: 4, fontSize: 10, color: k.textFaint,
-            fontFamily: '"JetBrains Mono", monospace', letterSpacing: '0.06em',
-          }}>mistral-small</div>
+          <div style={{ marginTop: 4, fontSize: 10, color: k.textFaint, fontFamily: '"JetBrains Mono", monospace', letterSpacing: '0.06em' }}>
+            mistral-small
+          </div>
         )}
       </div>
     </div>

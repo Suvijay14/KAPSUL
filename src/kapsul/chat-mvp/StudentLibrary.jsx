@@ -32,7 +32,7 @@ export function StudentLibrary() {
   const [masterMD, setMasterMD] = useState(() => chatPersist.masterMD);
   const [editorContent, setEditorContent] = useState(() => chatPersist.editorContent);
   const [mode, setMode] = useState(() => chatPersist.mode);
-  const [hasDemo, setHasDemo] = useState(() => chatPersist.hasDemo);
+  const [hasDemo, setHasDemo] = useState(false);
   const [editorOpen, setEditorOpen] = useState(() => chatPersist.editorOpen);
   const [editorHighlight, setEditorHighlight] = useState(false);
   const [uiReady, setUiReady] = useState(false);

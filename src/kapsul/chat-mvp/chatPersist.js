@@ -5,7 +5,7 @@ export const chatPersist = {
   masterMD: '',
   editorContent: '',
   mode: 'explain',
-  hasDemo: true,
+  hasDemo: false,
   selected: [],
   editorOpen: typeof window !== 'undefined' && window.innerWidth >= 768,
   documentsLoaded: false,
