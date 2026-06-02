@@ -187,9 +187,9 @@ function MiniCheckMCQ({ content }) {
   const options = [];
 
   lines.forEach((line) => {
-    const checkboxMatch = line.match(/^[-*]\s*\[([✓xX\s])\]\s*(.+)/);
+    const checkboxMatch = line.match(/^[-*•]?\s*\[\s*([✓xX✗\s]?)\s*\]\s*(.+)/);
     if (checkboxMatch) {
-      const isCorrect = checkboxMatch[1].trim() !== '';
+      const isCorrect = /[✓xX✗]/.test(checkboxMatch[1]) || checkboxMatch[2].includes('✓') || checkboxMatch[2].includes('(correct)');
       const text = checkboxMatch[2]
         .replace(/\(correct\)|\(bonne réponse\)|✓/gi, '')
         .replace(/^\*\*|\*\*$/g, '')
