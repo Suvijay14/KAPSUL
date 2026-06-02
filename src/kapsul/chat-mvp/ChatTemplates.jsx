@@ -1,21 +1,21 @@
 import { useState, useEffect } from 'react';
-import { createPortal } from 'react-dom';
 import { StudentChatIcon } from './StudentChatIcon.jsx';
 import { STUDENT_MODES, getModeById } from './studentChatModes.js';
 
 // ── Toast ────────────────────────────────────────────────────────────────────
+// Rendered inline — position:fixed places it in the viewport without needing
+// a portal. Portals cause React insertBefore crashes after error-boundary resets.
 export function Toast({ message, icon, tone, onDone }) {
   const c = { blue:'#2563EB', green:'#22C55E', cyan:'#06B6D4', violet:'#7C3AED', orange:'#F97316' }[tone] || '#2563EB';
   useEffect(() => { const t = setTimeout(onDone, 2600); return () => clearTimeout(t); }, [onDone]);
-  if (typeof document === 'undefined') return null;
-  return createPortal(
+  return (
     <div style={{ position:'fixed', bottom:32, left:'50%', transform:'translateX(-50%)',
       background:'#111827', color:'#fff', padding:'10px 18px', borderRadius:9999,
       fontSize:13, fontWeight:600, display:'flex', alignItems:'center', gap:9, zIndex:10000,
-      boxShadow:'0 8px 24px rgba(0,0,0,.18)', animation:'toastIn 280ms cubic-bezier(.34,1.56,.64,1)' }}>
+      boxShadow:'0 8px 24px rgba(0,0,0,.18)', animation:'toastIn 280ms cubic-bezier(.34,1.56,.64,1)',
+      pointerEvents:'none' }}>
       <StudentChatIcon name={icon} size={15} color={c} />{message}
-    </div>,
-    document.body,
+    </div>
   );
 }
 

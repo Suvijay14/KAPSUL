@@ -64,7 +64,7 @@ export const KAPSUL_NAV = {
   student: [
     { label: 'learning', items: [
       { id: 'dashboard', t: 'kapsulHub', icon: 'Grid' },
-      { id: 'chat', t: 'aiChat', sub: 'aiChatSub', icon: 'Chat' },
+      { id: 'chat', t: 'aiChat', icon: 'Chat' },
     ]},
     { label: 'creativeStudio', items: [
       { id: 'word', t: 'msWord', icon: 'Word', dot: '#1e40af' },

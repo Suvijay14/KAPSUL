@@ -61,7 +61,7 @@ export const KAPSUL_I18N = {
     settings: 'Paramètres', notifications: 'Notifications',
 
     // Sidebar items
-    kapsulHub: 'Kapsul Hub', aiChat: 'AI Chat', aiChatSub: 'Dual-Mode',
+    kapsulHub: 'Kapsul Hub', aiChat: 'Chat IA', aiChatSub: '',
     todo: 'À Faire', todoSub: 'LMS Connecté', collab: 'Hub Collaboratif',
     canva: 'Canva Design', powerpoint: 'PowerPoint', excel: 'Excel Expert',
     drive: 'Drive Cloud', gamma: 'Gamma.app',
@@ -226,7 +226,7 @@ export const KAPSUL_I18N = {
     governance: 'Governance', infrastructure: 'Infrastructure', aiMemory: 'AI Memory',
     settings: 'Settings', notifications: 'Notifications',
 
-    kapsulHub: 'Kapsul Hub', aiChat: 'AI Chat', aiChatSub: 'Dual-Mode',
+    kapsulHub: 'Kapsul Hub', aiChat: 'AI Chat', aiChatSub: '',
     todo: 'To Do', todoSub: 'Connected LMS', collab: 'Collaboration Hub',
     canva: 'Canva Design', powerpoint: 'PowerPoint', excel: 'Excel Expert',
     drive: 'Drive Cloud', gamma: 'Gamma.app',

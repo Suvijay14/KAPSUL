@@ -15,6 +15,8 @@ import { StudentLibrary } from './kapsul/chat-mvp/StudentLibrary.jsx';
 import { CreativeStudio } from './kapsul/student/CreativeStudio.jsx';
 import { OrganiserScreen } from './kapsul/student/OrganiserScreen.jsx';
 import { DevTweaks } from './DevTweaks.jsx';
+import { AuthProvider } from './kapsul/auth/AuthContext.jsx';
+import { AdminPanel } from './kapsul/admin/AdminPanel.jsx';
 
 const TWEAK_DEFAULTS = {
   version: 'v1',
@@ -32,14 +34,22 @@ function parseHash() {
 }
 
 export default function App() {
+  // Admin panel — no auth required, accessible at #admin
+  const hash = location.hash || '';
+  if (hash === '#admin' || hash.includes('admin-panel')) {
+    return <AdminPanel />;
+  }
+
   const fromHash = parseHash();
   const initial = fromHash || TWEAK_DEFAULTS;
 
   return (
-    <KapsulProvider initial={initial}>
-      <AppShell />
-      {import.meta.env.DEV && <DevTweaks />}
-    </KapsulProvider>
+    <AuthProvider>
+      <KapsulProvider initial={initial}>
+        <AppShell />
+        {import.meta.env.DEV && <DevTweaks />}
+      </KapsulProvider>
+    </AuthProvider>
   );
 }
 

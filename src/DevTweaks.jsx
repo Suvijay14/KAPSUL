@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useKapsul } from './kapsul/shell.jsx';
 
 const ROLE_LABELS = { student: 'Étudiant', professor: 'Prof', admin: 'Admin' };
@@ -10,6 +11,7 @@ const SCREENS_BY_ROLE = {
 };
 
 export function DevTweaks() {
+  const [open, setOpen] = useState(false);
   const {
     version, setVersion, role, setRole, lang, setLang, screen, setScreen,
   } = useKapsul();
@@ -33,6 +35,24 @@ export function DevTweaks() {
   const ids = screenOptions.map(([id]) => id);
   const currentLabel = labels[ids.indexOf(screen)] || labels[0];
 
+  if (!open) {
+    return (
+      <button
+        type="button"
+        title="Dev tweaks"
+        onClick={() => setOpen(true)}
+        style={{
+          position: 'fixed', right: 16, bottom: 16, zIndex: 9999,
+          width: 36, height: 36, borderRadius: '50%',
+          background: 'rgba(17,17,24,0.88)', color: '#8888aa',
+          border: '1px solid #2a2a3a', cursor: 'pointer',
+          display: 'flex', alignItems: 'center', justifyContent: 'center',
+          fontSize: 16, boxShadow: '0 4px 16px rgba(0,0,0,0.3)',
+        }}
+      >⚙</button>
+    );
+  }
+
   return (
     <aside style={{
       position: 'fixed', right: 16, bottom: 16, zIndex: 9999,
@@ -41,7 +61,17 @@ export function DevTweaks() {
       fontFamily: 'system-ui, sans-serif', fontSize: 12,
       boxShadow: '0 12px 40px rgba(0,0,0,0.35)',
     }}>
-      <div style={{ fontWeight: 600, marginBottom: 12, letterSpacing: '0.04em' }}>Dev tweaks</div>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
+        <span style={{ fontWeight: 600, letterSpacing: '0.04em' }}>Dev tweaks</span>
+        <button
+          type="button"
+          onClick={() => setOpen(false)}
+          style={{
+            background: 'none', border: 'none', color: '#8888aa', cursor: 'pointer',
+            fontSize: 16, lineHeight: 1, padding: '0 2px', fontFamily: 'inherit',
+          }}
+        >×</button>
+      </div>
       <TweakRow label="Design">
         <Seg value={version === 'v1' ? 'V1' : 'V2'} options={['V1', 'V2']}
           onChange={(v) => setVersion(v === 'V1' ? 'v1' : 'v2')} />
@@ -65,6 +95,21 @@ export function DevTweaks() {
           {labels.map((l) => <option key={l} value={l}>{l}</option>)}
         </select>
       </TweakRow>
+      <div style={{ borderTop: '1px solid #2a2a3a', marginTop: 6, paddingTop: 10 }}>
+        <button
+          type="button"
+          onClick={() => setScreen('auth')}
+          style={{
+            width: '100%', padding: '7px 10px', borderRadius: 6,
+            border: '1px solid #3a3a4f', background: '#1a1a24',
+            color: '#a0a0c8', fontFamily: 'inherit', fontSize: 11,
+            fontWeight: 600, cursor: 'pointer', textAlign: 'left',
+            display: 'flex', alignItems: 'center', gap: 6,
+          }}
+        >
+          <span style={{ fontSize: 13 }}>→</span> Login page
+        </button>
+      </div>
     </aside>
   );
 }

@@ -1,5 +1,6 @@
 import { useKapsul, KAPSUL_THEME } from './shell.jsx';
 import { KapsulIcons as Icons } from './icons.jsx';
+import { LoginModal } from './auth/LoginModal.jsx';
 import './landing.css';
 
 function LangToggle({ lang, setLang }) {
@@ -292,73 +293,17 @@ export function LandingScreen() {
 
             <div style={{
               position: 'relative', zIndex: 2,
-              background: 'rgba(255,255,255,.92)', backdropFilter: 'blur(20px)',
-              border: '1px solid rgba(15,23,42,.06)', borderRadius: 24, padding: 30,
-              boxShadow: '0 30px 60px -20px rgba(15,23,42,.18)',
               marginTop: 90, marginLeft: 24,
             }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 22 }}>
-                <KMark size={32} />
-                <div>
-                  <div style={{ fontWeight: 700, fontSize: 14, color: '#0f172a' }}>{t.landingWelcome}</div>
-                  <div style={{ fontSize: 12, color: '#64748b' }}>{t.landingWelcomeSub}</div>
-                </div>
-              </div>
-
-              <div style={{
-                display: 'flex', background: '#f1f5f9', borderRadius: 12,
-                padding: 3, marginBottom: 18,
-              }}>
-                {['student', 'professor', 'admin'].map((r) => (
-                  <button
-                    key={r}
-                    type="button"
-                    onClick={() => setRole(r)}
-                    style={{
-                      flex: 1,
-                      background: role === r ? '#fff' : 'transparent',
-                      color: role === r ? '#0f172a' : '#64748b',
-                      border: 'none', padding: '8px 0', borderRadius: 9,
-                      fontWeight: 600, fontSize: 13, cursor: 'pointer',
-                      boxShadow: role === r ? '0 1px 2px rgba(15,23,42,.04)' : 'none',
-                    }}
-                  >{t[r]}</button>
-                ))}
-              </div>
-
-              <button
-                type="button"
-                onClick={enterApp}
-                style={{
-                  width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center',
-                  gap: 10, background: '#0f172a', color: '#fff', border: 'none',
-                  padding: '14px', borderRadius: 12, fontWeight: 600, fontSize: 14,
-                  cursor: 'pointer', marginBottom: 10,
+              <LoginModal
+                defaultRole={{ student: 'Étudiant', professor: 'Professeur', admin: 'Admin' }[role] || 'Étudiant'}
+                onSuccess={(r) => {
+                  const roleMap = { 'Étudiant': 'student', 'Professeur': 'professor', 'Admin': 'admin' };
+                  const kRole = roleMap[r] || 'student';
+                  setRole(kRole);
+                  setScreen(kRole === 'student' ? 'dashboard' : kRole === 'professor' ? 'studio' : 'pulse');
                 }}
-              >
-                <MicrosoftLogo />
-                {t.landingMsEntra}
-              </button>
-
-              <button
-                type="button"
-                onClick={enterApp}
-                style={{
-                  width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center',
-                  gap: 10, background: 'transparent', color: '#334155',
-                  border: '1px solid #e2e8f0', padding: '12px', borderRadius: 12,
-                  fontWeight: 500, fontSize: 13, cursor: 'pointer',
-                }}
-              >
-                <Icons.Key size={14} />
-                {t.landingSaml}
-              </button>
-
-              <div style={{ textAlign: 'center', marginTop: 18, fontSize: 12, color: '#94a3b8' }}>
-                {t.landingCharterPrefix}{' '}
-                <span style={{ color: '#2563eb' }}>{t.landingCharterLink}</span>
-                {t.landingCharterSuffix}
-              </div>
+              />
             </div>
           </div>
         </div>

@@ -119,10 +119,12 @@ export function StudentChatPanel({
 
   useEffect(() => {
     const el = scrollRef.current;
-    if (!el) return undefined;
+    if (!el || !document.contains(el)) return undefined;
     const id = requestAnimationFrame(() => {
       try {
-        el.scrollTop = el.scrollHeight;
+        if (el && document.contains(el)) {
+          el.scrollTop = el.scrollHeight;
+        }
       } catch {
         /* ignore scroll errors */
       }

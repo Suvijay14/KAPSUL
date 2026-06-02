@@ -19,15 +19,16 @@ export function StudentLibrary() {
   const fr = lang === 'fr';
 
   const [documents, setDocuments] = useState([]);
-  const [selected, setSelected] = useState(() => [...chatPersist.selected]);
+  const [selected, setSelected] = useState(() => [...(chatPersist.selected ?? [])]);
   const [pickerSearch, setPickerSearch] = useState('');
   const [sourceSearch, setSourceSearch] = useState('');
   const [loadingDocs, setLoadingDocs] = useState(!chatPersist.documentsLoaded);
+  const [docsError, setDocsError] = useState('');
   const [sourcesModalOpen, setSourcesModalOpen] = useState(false);
   const [startingSession, setStartingSession] = useState(false);
 
-  const [chatActive, setChatActive] = useState(() => chatPersist.chatActive);
-  const [sessionId, setSessionId] = useState(() => chatPersist.sessionId);
+  const [chatActive, setChatActive] = useState(() => chatPersist.chatActive && !!chatPersist.sessionId);
+  const [sessionId, setSessionId] = useState(() => chatPersist.sessionId ?? null);
   const [masterMD, setMasterMD] = useState(() => chatPersist.masterMD);
   const [editorContent, setEditorContent] = useState(() => chatPersist.editorContent);
   const [mode, setMode] = useState(() => chatPersist.mode);
@@ -60,17 +61,21 @@ export function StudentLibrary() {
   useEffect(() => {
     if (chatPersist.documentsLoaded && documents.length) return undefined;
     let cancelled = false;
+    setDocsError('');
     getStudentLibrary()
       .then((data) => {
         if (cancelled) return;
-        const docs = data.documents || [];
+        const docs = data?.documents ?? [];
         setDocuments(docs);
         chatPersist.documentsLoaded = true;
       })
-      .catch((e) => console.error('[StudentLibrary] fetch failed:', e))
+      .catch((e) => {
+        console.error('[StudentLibrary] fetch failed:', e);
+        if (!cancelled) setDocsError(fr ? 'Impossible de charger la bibliothèque.' : 'Could not load the library.');
+      })
       .finally(() => { if (!cancelled) setLoadingDocs(false); });
     return () => { cancelled = true; };
-  }, [documents.length]);
+  }, [documents.length, fr]);
 
   useEffect(() => {
     const saved = sessionStorage.getItem(LIBRARY_SESSION_KEY);
@@ -79,18 +84,28 @@ export function StudentLibrary() {
     getLibrarySession(saved)
       .then((data) => {
         if (cancelled) return;
-        setSessionId(data.session_id);
-        setMasterMD(data.master_md || '');
-        setEditorContent(data.master_md || '');
-        chatPersist.sessionId = data.session_id;
-        chatPersist.masterMD = data.master_md || '';
-        chatPersist.editorContent = data.master_md || '';
-        if (data.document_ids?.length) setSelected(data.document_ids);
-        if (data.messages?.length) {
+        if (!data) {
+          sessionStorage.removeItem(LIBRARY_SESSION_KEY);
+          return;
+        }
+        const sid = data?.session_id ?? null;
+        const md = data?.master_md ?? '';
+        if (!sid) {
+          sessionStorage.removeItem(LIBRARY_SESSION_KEY);
+          return;
+        }
+        setSessionId(sid);
+        setMasterMD(md);
+        setEditorContent(md);
+        chatPersist.sessionId = sid;
+        chatPersist.masterMD = md;
+        chatPersist.editorContent = md;
+        if (data?.document_ids?.length) setSelected(data.document_ids);
+        if (data?.messages?.length) {
           setMessages(data.messages.map((m, i) => ({
             id: `restored-${i}`,
-            role: m.role,
-            content: m.content,
+            role: m?.role ?? 'assistant',
+            content: m?.content ?? '',
           })));
           setHasDemo(false);
         }
@@ -99,6 +114,8 @@ export function StudentLibrary() {
       })
       .catch(() => {
         sessionStorage.removeItem(LIBRARY_SESSION_KEY);
+        chatPersist.sessionId = null;
+        chatPersist.chatActive = false;
       });
     return () => { cancelled = true; };
   // eslint-disable-next-line react-hooks/exhaustive-deps -- restore once per mount
@@ -110,16 +127,19 @@ export function StudentLibrary() {
     setStartingSession(true);
     try {
       const data = await startLibrarySession(ids);
-      setSessionId(data.session_id);
-      setMasterMD(data.master_md || '');
-      setEditorContent(data.master_md || '');
-      chatPersist.sessionId = data.session_id;
-      chatPersist.masterMD = data.master_md || '';
-      chatPersist.editorContent = data.master_md || '';
-      sessionStorage.setItem(LIBRARY_SESSION_KEY, data.session_id);
+      const sid = data?.session_id ?? null;
+      const md = data?.master_md ?? '';
+      if (!sid) throw new Error('Session start returned no ID');
+      setSessionId(sid);
+      setMasterMD(md);
+      setEditorContent(md);
+      chatPersist.sessionId = sid;
+      chatPersist.masterMD = md;
+      chatPersist.editorContent = md;
+      sessionStorage.setItem(LIBRARY_SESSION_KEY, sid);
       setChatActive(true);
       chatPersist.chatActive = true;
-      return data.session_id;
+      return sid;
     } finally {
       setStartingSession(false);
     }
@@ -182,11 +202,11 @@ export function StudentLibrary() {
     setSourcesModalOpen(true);
   };
 
-  const selectedDocs = documents.filter((d) => selected.includes(d.id));
+  const selectedDocs = documents.filter((d) => selected.includes(d?.id));
   const docTitle = selectedDocs.length === 1
-    ? (selectedDocs[0].display_name || selectedDocs[0].filename)
+    ? (selectedDocs[0]?.display_name || selectedDocs[0]?.filename || '')
     : (fr ? `${selectedDocs.length} cours sélectionnés` : `${selectedDocs.length} selected courses`);
-  const docMeta = selectedDocs.map((d) => d.subject || d.display_name).filter(Boolean).slice(0, 3).join(' · ');
+  const docMeta = selectedDocs.map((d) => d?.subject || d?.display_name).filter(Boolean).slice(0, 3).join(' · ');
 
   const busy = streaming || loadingChat || startingSession;
 
@@ -209,6 +229,19 @@ export function StudentLibrary() {
       <StudentChatHeader title={fr ? 'Chat IA' : 'AI Chat'} fr={fr} />
 
       {!chatActive ? (
+        docsError ? (
+          <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 40, textAlign: 'center' }}>
+            <div style={{ fontSize: 32, marginBottom: 12 }}>📚</div>
+            <div style={{ fontSize: 14, color: '#64748B', marginBottom: 16 }}>{docsError}</div>
+            <button
+              type="button"
+              onClick={() => { setDocsError(''); setLoadingDocs(true); chatPersist.documentsLoaded = false; setDocuments([]); }}
+              style={{ padding: '8px 16px', borderRadius: 8, border: '1px solid #E2E8F0', background: '#F8FAFC', cursor: 'pointer', fontSize: 13, fontFamily: 'inherit' }}
+            >
+              {fr ? 'Réessayer' : 'Try again'}
+            </button>
+          </div>
+        ) : (
         <DocumentPicker
           fr={fr}
           documents={documents}
@@ -222,9 +255,11 @@ export function StudentLibrary() {
           onStart={handleStartChat}
           starting={startingSession}
         />
+        )
       ) : (
         <div style={{ flex: 1, display: 'flex', minHeight: 0, minWidth: 0 }}>
           <StudentChatPanel
+            key={sessionId ?? 'no-session'}
             mode={mode}
             onModeChange={handleModeChange}
             onSend={handleSend}

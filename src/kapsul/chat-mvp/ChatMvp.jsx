@@ -167,38 +167,48 @@ export function ChatMvp() {
   useEffect(() => {
     const saved = sessionStorage.getItem(SESSION_STORAGE_KEY);
     if (!saved) return;
+    let mounted = true;
     getSession(saved)
       .then((data) => {
-        setSessionId(data.session_id);
-        setMasterMD(data.master_md);
-        const names = data.files || [];
+        if (!mounted) return;
+        setSessionId(data?.session_id ?? null);
+        setMasterMD(data?.master_md ?? '');
+        const names = data?.files ?? [];
         setFileCount(names.length);
         setStoredDocs(names.map((filename) => ({
-          filename: typeof filename === 'string' ? filename : filename.name || filename,
+          filename: typeof filename === 'string' ? filename : filename?.name || filename,
           state: 'ready',
           chunkCount: 0,
         })));
         setLastSaved(new Date().toISOString());
         setPhase('chat');
       })
-      .catch(() => sessionStorage.removeItem(SESSION_STORAGE_KEY));
+      .catch(() => {
+        if (mounted) sessionStorage.removeItem(SESSION_STORAGE_KEY);
+      });
+    return () => { mounted = false; };
   }, []);
 
   useEffect(() => {
     if (!storageOpen) return;
     const sid = sessionId || sessionStorage.getItem(SESSION_STORAGE_KEY);
     if (!sid) return;
+    let mounted = true;
     getStorageStats(sid).then((stats) => {
-      if (!stats) return;
+      if (!mounted || !stats) return;
       if (stats.total_chunks != null) setTotalChunks(stats.total_chunks);
       if (stats.total_messages != null) setTotalMessages(stats.total_messages);
       if (stats.last_saved) setLastSaved(stats.last_saved);
       if (stats.documents?.length) setStoredDocs(stats.documents);
     });
+    return () => { mounted = false; };
   }, [storageOpen, sessionId]);
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+    const el = bottomRef.current;
+    if (el && document.contains(el)) {
+      el.scrollIntoView({ behavior: 'smooth' });
+    }
   }, [messages.length, streaming, loading]);
 
   const handleAddFiles = async (newFiles) => {
