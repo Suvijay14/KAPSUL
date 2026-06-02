@@ -670,7 +670,7 @@ export function ChatMvp() {
             <div style={{ maxWidth: 760, margin: '0 auto' }}>
               {messages.map((msg, i) => (
                 <ChatMessage
-                  key={msg.id ?? `msg-${i}`}
+                  key={msg.id}
                   k={k}
                   isV2={isV2}
                   lang={lang}

@@ -33,18 +33,18 @@ function AssistantAnswerCard({ content, streaming, sources, modeObj, onAddDoc, f
         )}
       </div>
       <div style={{ padding: '14px 18px' }}>
-        {/* ROOT CAUSE FIX: the cursor ▍ must never be a DOM sibling of ReactMarkdown's
-            output while streaming. When content first arrives the slot at position 0
-            changes type (span → ReactMarkdown-fragment) AND position 1 (cursor) is
-            simultaneously added. React calls insertBefore on the new sibling but the
-            reference node from the old render was already replaced → insertBefore crash.
-            Fix: embed the cursor INSIDE the same div as ReactMarkdown so there is only
-            ever ONE child at the outer level. */}
-        <div style={{ fontSize: 14, color: '#374151', lineHeight: 1.75, minHeight: streaming && !content ? 24 : undefined }}>
-          {streaming && !content ? (
-            <span style={{ opacity: 0.5 }}>▍</span>
-          ) : content ? (
-            <div style={{ position: 'relative' }}>
+        {/* SAFE CURSOR PATTERN
+            The outer div always has exactly two child slots:
+              [0] stable <div> wrapper — type never changes, so React always
+                  reconciles it in-place without insertBefore on a sibling.
+              [1] block cursor span — appears/disappears at the END of the
+                  parent list, so React uses appendChild (null reference)
+                  rather than insertBefore(…, referenceNode) → no crash. */}
+        <div style={{ fontSize: 14, color: '#374151', lineHeight: 1.75 }}>
+          <div style={{ display: 'inline', minHeight: streaming && !content ? 24 : undefined }}>
+            {streaming && !content ? (
+              <span style={{ opacity: 0.5 }}>▍</span>
+            ) : content ? (
               <ReactMarkdown
                 components={{
                   p:      ({ children }) => <p style={{ margin: '0 0 8px', lineHeight: 1.65 }}>{children}</p>,
@@ -65,9 +65,22 @@ function AssistantAnswerCard({ content, streaming, sources, modeObj, onAddDoc, f
               >
                 {content}
               </ReactMarkdown>
-              {streaming && <span style={{ opacity: 0.7 }}>▍</span>}
-            </div>
-          ) : null}
+            ) : null}
+          </div>
+          {streaming && content && (
+            <span
+              style={{
+                display: 'inline-block',
+                width: '2px',
+                height: '1em',
+                background: '#2563EB',
+                marginLeft: '2px',
+                verticalAlign: 'text-bottom',
+                animation: 'none',
+              }}
+              aria-hidden="true"
+            >▍</span>
+          )}
         </div>
         {sources?.length > 0 && (
           <div style={{ marginTop: 12, display: 'flex', flexDirection: 'column', gap: 5 }}>
@@ -286,7 +299,7 @@ export function StudentChatPanel({
             const isLastAssistant = !isUser && i === apiMessages.length - 1;
             const isStreamingThis = streaming && isLastAssistant;
             return (
-              <div key={m.id ?? `msg-${i}`} style={{
+              <div key={m.id} style={{
                 display: 'flex', gap: 11, flexDirection: isUser ? 'row-reverse' : 'row',
               }}>
                 {isUser ? (

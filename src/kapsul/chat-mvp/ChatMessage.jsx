@@ -249,7 +249,20 @@ function AssistantBody({ content, streaming, textColor }) {
           </div>
         )}
       </div>
-      {streaming && content && <span className="kapsul-mvp-cursor"> ▋</span>}
+      {streaming && content && (
+        <span
+          style={{
+            display: 'inline-block',
+            width: '2px',
+            height: '1em',
+            background: '#2563EB',
+            marginLeft: '2px',
+            verticalAlign: 'text-bottom',
+            animation: 'none',
+          }}
+          aria-hidden="true"
+        > ▋</span>
+      )}
     </div>
   );
 }
