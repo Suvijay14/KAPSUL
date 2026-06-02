@@ -1,81 +1,148 @@
-import { useState } from 'react';
-import React from 'react';
+import { useState, useEffect } from 'react';
 import ReactMarkdown from 'react-markdown';
+import { fetchSuggestions } from './api.js';
 import { KapsulIcons as Icons } from '../icons.jsx';
 
-function SuggestionCard({ text }) {
-  const [dismissed, setDismissed] = useState(false);
-  if (dismissed) return null;
-  return (
-    <div style={{
-      background: '#EFF6FF', border: '1px solid #BFDBFE',
-      borderLeft: '3px solid #2563EB', borderRadius: '0 8px 8px 0',
-      padding: '12px 14px', margin: '10px 0', display: 'flex', flexDirection: 'column', gap: 8,
-    }}>
-      <div style={{ fontSize: 10, fontWeight: 800, letterSpacing: '0.1em', color: '#2563EB' }}>
-        SUGGESTION KAPSUL
-      </div>
-      <p style={{ fontSize: 13, color: '#1E40AF', margin: 0, lineHeight: 1.5 }}>{text}</p>
-      <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-        <button type="button" style={{ background: '#2563EB', color: '#fff', border: 'none', borderRadius: 6, padding: '5px 12px', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>
-          + Ajouter
-        </button>
-        <button type="button" style={{ background: '#fff', color: '#2563EB', border: '1px solid #BFDBFE', borderRadius: 6, padding: '5px 12px', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>
-          ✦ Transformer en schéma
-        </button>
-        <button type="button" onClick={() => setDismissed(true)} style={{ background: 'none', border: 'none', color: '#94A3B8', fontSize: 12, cursor: 'pointer' }}>
-          Ignorer
-        </button>
-      </div>
-    </div>
-  );
-}
+function renderDocumentWithSuggestions(content, suggestions, dismissed, onDismiss, onAdd) {
+  if (!content) return null;
 
-const MD_COMPONENTS = {
-  h1: ({ children }) => (
-    <h1 style={{ fontSize: 22, fontWeight: 800, color: '#0F172A', margin: '0 0 6px', lineHeight: 1.25 }}>{children}</h1>
-  ),
-  h2: ({ children }) => (
-    <h2 style={{ fontSize: 16, fontWeight: 700, color: '#1E293B', margin: '24px 0 8px', paddingBottom: 6, borderBottom: '1px solid #E2E8F0' }}>{children}</h2>
-  ),
-  h3: ({ children }) => (
-    <h3 style={{ fontSize: 14, fontWeight: 600, color: '#2563EB', margin: '16px 0 6px' }}>{children}</h3>
-  ),
-  p: ({ children }) => (
-    <p style={{ margin: '0 0 10px', color: '#334155', lineHeight: 1.7 }}>{children}</p>
-  ),
-  strong: ({ children }) => (
-    <strong style={{ fontWeight: 600, color: '#0F172A' }}>{children}</strong>
-  ),
-  em: ({ children }) => (
-    <em style={{ fontStyle: 'italic', color: '#475569' }}>{children}</em>
-  ),
-  ul: ({ children }) => (
-    <ul style={{ paddingLeft: 20, margin: '6px 0 10px' }}>{children}</ul>
-  ),
-  ol: ({ children }) => (
-    <ol style={{ paddingLeft: 20, margin: '6px 0 10px' }}>{children}</ol>
-  ),
-  li: ({ children }) => (
-    <li style={{ marginBottom: 5, color: '#334155', lineHeight: 1.6 }}>{children}</li>
-  ),
-  blockquote: ({ children }) => (
-    <blockquote style={{ background: '#F8FAFC', borderLeft: '3px solid #2563EB', padding: '10px 14px', borderRadius: '0 8px 8px 0', margin: '12px 0', color: '#475569' }}>
-      {children}
-    </blockquote>
-  ),
-  pre: ({ children }) => (
-    <pre style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', padding: 14, borderRadius: 8, overflowX: 'auto', fontSize: 12, margin: '10px 0' }}>
-      {children}
-    </pre>
-  ),
-  code: ({ children, className }) => /language-/.test(className || '')
-    ? <code style={{ fontFamily: 'ui-monospace,monospace', color: '#334155' }}>{children}</code>
-    : <code style={{ background: '#F1F5F9', padding: '1px 5px', borderRadius: 4, fontSize: 12, fontFamily: 'ui-monospace,monospace', color: '#2563EB' }}>{children}</code>,
-  hr: () => (
-    <hr style={{ border: 'none', borderTop: '1px solid #E2E8F0', margin: '20px 0' }} />
-  ),
-};
+  const parts = content.split(/(?=\n#{1,3} )/);
+  const activeSuggestions = suggestions.filter((s) => !dismissed.has(s.id));
+
+  return parts.map((part, idx) => {
+    const suggestion = activeSuggestions.find((s) => s.section_index === idx);
+
+    return (
+      <div key={idx}>
+        <ReactMarkdown
+          components={{
+            h1: ({ children }) => (
+              <h1 style={{
+                fontSize: '24px', fontWeight: 800, color: '#0F172A',
+                lineHeight: 1.25, margin: '0 0 6px',
+              }}>{children}</h1>
+            ),
+            h2: ({ children }) => (
+              <h2 style={{
+                fontSize: '18px', fontWeight: 700, color: '#1E293B',
+                margin: '24px 0 10px', paddingBottom: '4px',
+              }}>{children}</h2>
+            ),
+            h3: ({ children }) => (
+              <h3 style={{
+                fontSize: '15px', fontWeight: 600, color: '#334155',
+                margin: '16px 0 6px',
+              }}>{children}</h3>
+            ),
+            p: ({ children }) => (
+              <p style={{
+                fontSize: '14px', lineHeight: '1.75',
+                color: '#334155', margin: '0 0 12px',
+              }}>{children}</p>
+            ),
+            strong: ({ children }) => (
+              <strong style={{ fontWeight: 600, color: '#0F172A' }}>{children}</strong>
+            ),
+            ul: ({ children }) => (
+              <ul style={{ paddingLeft: '20px', margin: '8px 0 12px' }}>{children}</ul>
+            ),
+            ol: ({ children }) => (
+              <ol style={{ paddingLeft: '20px', margin: '8px 0 12px' }}>{children}</ol>
+            ),
+            li: ({ children }) => (
+              <li style={{ marginBottom: '5px', color: '#334155', fontSize: '14px', lineHeight: '1.65' }}>
+                {children}
+              </li>
+            ),
+          }}
+        >
+          {part}
+        </ReactMarkdown>
+
+        {suggestion && (
+          <div style={{
+            background: '#EFF6FF',
+            border: '1px solid #BFDBFE',
+            borderLeft: '3px solid #2563EB',
+            borderRadius: '0 10px 10px 0',
+            padding: '12px 16px',
+            margin: '12px 0 16px',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '10px',
+          }}>
+            <div style={{
+              display: 'flex', alignItems: 'center', gap: '6px',
+            }}>
+              <div style={{
+                width: '20px', height: '20px', borderRadius: '6px',
+                background: '#2563EB', display: 'flex',
+                alignItems: 'center', justifyContent: 'center', flexShrink: 0,
+              }}>
+                <span style={{ color: 'white', fontSize: '11px' }}>✦</span>
+              </div>
+              <span style={{
+                fontSize: '10px', fontWeight: 800,
+                letterSpacing: '0.1em', color: '#2563EB',
+                textTransform: 'uppercase',
+              }}
+              >
+                SUGGESTION KAPSUL
+              </span>
+            </div>
+
+            <p style={{
+              fontSize: '13px', color: '#1E40AF',
+              margin: 0, lineHeight: '1.55',
+            }}
+            >
+              {suggestion.text}
+            </p>
+
+            <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                onClick={() => onAdd && onAdd(suggestion)}
+                style={{
+                  background: '#2563EB', color: 'white',
+                  border: 'none', borderRadius: '7px',
+                  padding: '5px 14px', fontSize: '12px',
+                  fontWeight: 600, cursor: 'pointer',
+                  display: 'flex', alignItems: 'center', gap: '4px',
+                }}
+              >
+                + Ajouter
+              </button>
+              <button
+                type="button"
+                style={{
+                  background: 'white', color: '#2563EB',
+                  border: '1px solid #BFDBFE', borderRadius: '7px',
+                  padding: '5px 14px', fontSize: '12px',
+                  fontWeight: 600, cursor: 'pointer',
+                  display: 'flex', alignItems: 'center', gap: '4px',
+                }}
+              >
+                ✦ Transformer en schéma
+              </button>
+              <button
+                type="button"
+                onClick={() => onDismiss(suggestion.id)}
+                style={{
+                  background: 'none', border: 'none',
+                  color: '#94A3B8', fontSize: '12px',
+                  cursor: 'pointer', padding: '5px',
+                }}
+              >
+                Ignorer
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  });
+}
 
 export function EditorPanel({
   onClose,
@@ -86,10 +153,36 @@ export function EditorPanel({
   onContentChange,
   docTitle,
   docMeta,
+  sessionId = null,
+  fileNames,
 }) {
   const fr = lang === 'fr';
   const [tab, setTab] = useState('kapsul');
   const [editMode, setEditMode] = useState(false);
+  const [suggestions, setSuggestions] = useState([]);
+  const [dismissed, setDismissed] = useState(new Set());
+  const [loadingSuggestions, setLoadingSuggestions] = useState(false);
+  const [suggestionsLoaded, setSuggestionsLoaded] = useState(false);
+
+  useEffect(() => {
+    setSuggestionsLoaded(false);
+    setSuggestions([]);
+    setDismissed(new Set());
+  }, [sessionId]);
+
+  useEffect(() => {
+    if (!sessionId || suggestionsLoaded) return;
+    if (!content || content.length < 100) return;
+
+    setLoadingSuggestions(true);
+    fetchSuggestions(sessionId)
+      .then((data) => {
+        setSuggestions(data.suggestions || []);
+        setSuggestionsLoaded(true);
+      })
+      .catch(() => setSuggestions([]))
+      .finally(() => setLoadingSuggestions(false));
+  }, [sessionId, content, suggestionsLoaded]);
 
   const tabs = [
     { id: 'kapsul', label: fr ? 'Éditeur Kapsul' : 'Kapsul Editor', color: '#2563EB' },
@@ -99,6 +192,7 @@ export function EditorPanel({
 
   const title = docTitle || (fr ? 'Document de session' : 'Session document');
   const meta  = docMeta  || (fr ? 'Contenu agrégé de vos cours sélectionnés' : 'Aggregated content from selected courses');
+  const filesLabel = fileNames || meta;
 
   return (
     <div style={{
@@ -153,11 +247,10 @@ export function EditorPanel({
       </div>
 
       {/* Body */}
-      <div style={{ flex: 1, overflow: 'auto', background: '#fff' }}>
+      <div style={{ flex: 1, overflow: 'auto', background: '#fff', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
         {tab === 'kapsul' ? (
           content ? (
             editMode ? (
-              /* Raw edit mode */
               <div style={{ padding: '24px 32px', height: '100%', boxSizing: 'border-box', display: 'flex', flexDirection: 'column' }}>
                 <textarea
                   value={content}
@@ -172,50 +265,82 @@ export function EditorPanel({
                 />
               </div>
             ) : (
-              /* Formatted document view */
-              <div>
-                {/* Document header */}
-                <div style={{ padding: '24px 32px 0' }}>
-                  <div style={{ fontSize: 10, fontWeight: 700, letterSpacing: '0.1em', color: '#94A3B8', textTransform: 'uppercase', marginBottom: 8 }}>
-                    MÉMOIRE · BROUILLON
+              <div style={{
+                padding: '24px',
+                fontFamily: "'Inter', -apple-system, sans-serif",
+                overflowY: 'auto',
+                flex: 1,
+              }}
+              >
+                <div style={{ marginBottom: '20px' }}>
+                  <div style={{
+                    fontSize: '10px', fontWeight: 700,
+                    letterSpacing: '0.1em', color: '#94A3B8',
+                    textTransform: 'uppercase', marginBottom: '8px',
+                  }}
+                  >
+                    MASTER MD · SESSION RAG
                   </div>
-                  <h1 style={{ fontSize: 26, fontWeight: 800, color: '#0F172A', lineHeight: 1.25, margin: '0 0 8px' }}>
-                    {title}
-                  </h1>
-                  <div style={{ fontSize: 13, color: '#94A3B8', marginBottom: 24 }}>
-                    {meta}
+                  {title && (
+                    <h1 style={{ fontSize: '22px', fontWeight: 800, color: '#0F172A', lineHeight: 1.25, margin: '0 0 6px' }}>
+                      {title}
+                    </h1>
+                  )}
+                  <div style={{ fontSize: '12px', color: '#94A3B8', marginTop: '4px' }}>
+                    {filesLabel || (fr ? 'Documents analysés' : 'Analyzed documents')}
                   </div>
-                  <hr style={{ border: 'none', borderTop: '1px solid #E2E8F0', marginBottom: 24 }} />
                 </div>
 
-                {/* Markdown content */}
-                <div style={{
-                  padding: '0 32px 40px',
-                  fontFamily: "'Inter', -apple-system, sans-serif",
-                  fontSize: 14, lineHeight: 1.7, color: '#1E293B',
-                }}>
-                  <ReactMarkdown components={MD_COMPONENTS}>{content}</ReactMarkdown>
-                </div>
+                {loadingSuggestions && (
+                  <div style={{
+                    display: 'flex', alignItems: 'center', gap: '6px',
+                    fontSize: '12px', color: '#94A3B8', marginBottom: '16px',
+                  }}
+                  >
+                    <span style={{
+                      width: '8px', height: '8px', borderRadius: '50%',
+                      background: '#2563EB', opacity: 0.6,
+                    }} />
+                    {fr ? 'Kapsul analyse le document...' : 'Kapsul is analyzing the document...'}
+                  </div>
+                )}
+
+                {renderDocumentWithSuggestions(
+                  content,
+                  suggestions,
+                  dismissed,
+                  (id) => setDismissed((prev) => new Set([...prev, id])),
+                  (suggestion) => console.log('Add suggestion:', suggestion),
+                )}
               </div>
             )
           ) : (
-            /* Empty state */
             <div style={{ padding: '32px 40px' }}>
               <div style={{ fontSize: 10, fontWeight: 700, letterSpacing: '0.1em', color: '#94A3B8', textTransform: 'uppercase', marginBottom: 8 }}>
-                MÉMOIRE · BROUILLON
+                MASTER MD · SESSION RAG
               </div>
               <h1 style={{ fontSize: 26, fontWeight: 800, color: '#0F172A', lineHeight: 1.25, margin: '0 0 8px' }}>
                 {title}
               </h1>
               <p style={{ fontSize: 13, color: '#94A3B8', margin: '0 0 24px' }}>{meta}</p>
               <div style={{
-                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                padding: 40, textAlign: 'center', color: '#94A3B8', fontSize: 14,
-                border: '1px dashed #E2E8F0', borderRadius: 10, background: '#F8FAFC',
-              }}>
-                {fr
-                  ? 'Sélectionnez des cours et démarrez une session pour charger le document.'
-                  : 'Select courses and start a session to load the document.'}
+                color: '#94A3B8', fontSize: '14px',
+                textAlign: 'center', marginTop: '60px',
+              }}
+              >
+                {fr ? (
+                  <>
+                    Aucun document chargé.
+                    <br />
+                    Uploadez des fichiers pour commencer.
+                  </>
+                ) : (
+                  <>
+                    No document loaded.
+                    <br />
+                    Upload files to get started.
+                  </>
+                )}
               </div>
             </div>
           )

@@ -383,3 +383,15 @@ export async function getStorageStats(sessionId) {
     return null;
   }
 }
+
+export async function fetchSuggestions(sessionId) {
+  try {
+    const res = await apiFetch(`/api/session/${sessionId}/suggestions`, {
+      method: 'POST',
+    });
+    if (!res.ok) return { suggestions: [] };
+    return res.json();
+  } catch {
+    return { suggestions: [] };
+  }
+}

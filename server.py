@@ -746,6 +746,75 @@ def get_session(session_id: str):
     }
 
 
+@app.post("/api/session/{session_id}/suggestions")
+async def generate_suggestions(session_id: str):
+    """Generate Kapsul editorial suggestions for the master reference document."""
+    session = get_session_with_fallback(session_id)
+    if not session:
+        db_session = lib_get_student_session(session_id)
+        if not db_session:
+            raise HTTPException(status_code=404, detail="Session not found")
+        document_ids = db_session.get("document_ids") or []
+        combined_master_md = lib_get_master_mds_for_documents(document_ids)
+        session = {"master_md": combined_master_md}
+
+    master_md = session.get("master_md", "")
+    if not master_md:
+        return {"suggestions": []}
+
+    if not client:
+        return {"suggestions": []}
+
+    sections = re.split(r'\n(?=#{1,3} )', master_md)
+
+    suggestions = []
+
+    for i, section in enumerate(sections[:4]):
+        if len(section.strip()) < 50:
+            continue
+
+        heading_match = re.match(r'^(#{1,3}) (.+)', section.strip())
+        heading = heading_match.group(2) if heading_match else f"Section {i+1}"
+        content_preview = section[:400].replace('\n', ' ')
+
+        try:
+            response = client.chat.complete(
+                model="mistral-small-latest",
+                messages=[{
+                    "role": "user",
+                    "content": f"""Tu es un assistant pédagogique expert.
+Analyse ce passage académique et génère UNE suggestion d'amélioration concrète et actionnable.
+
+Section: {heading}
+Contenu: {content_preview}
+
+Réponds avec UNE seule suggestion courte (max 15 mots) en français, directement sans introduction.
+Exemples de format:
+- "Ajouter une figure illustrant les 3 types de charge cognitive"
+- "Ce paragraphe est dense — diviser en 2 sous-sections améliorerait la lisibilité"
+- "Citer une étude récente (post-2020) renforcerait cet argument"
+
+Ta suggestion:"""
+                }],
+                max_tokens=60
+            )
+            suggestion_text = response.choices[0].message.content.strip()
+            suggestion_text = suggestion_text.lstrip('- "\'').rstrip('"\'')
+
+            if suggestion_text and len(suggestion_text) > 10:
+                suggestions.append({
+                    "id": f"sug_{session_id}_{i}",
+                    "section": heading,
+                    "section_index": i,
+                    "text": suggestion_text
+                })
+        except Exception as e:
+            print(f"[suggestions] Error for section {i}: {e}")
+            continue
+
+    return {"suggestions": suggestions, "session_id": session_id}
+
+
 @app.post("/api/chat/{session_id}")
 async def chat(session_id: str, body: ChatRequest):
     session = get_session_with_fallback(session_id)

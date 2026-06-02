@@ -295,6 +295,8 @@ export function StudentLibrary() {
               onContentChange={setEditorContent}
               docTitle={docTitle}
               docMeta={docMeta}
+              sessionId={sessionId}
+              fileNames={selectedDocs.map((d) => d?.display_name || d?.filename).filter(Boolean).join(' · ')}
             />
           ) : (
             <button type="button" onClick={() => setEditorOpen(true)} style={{
