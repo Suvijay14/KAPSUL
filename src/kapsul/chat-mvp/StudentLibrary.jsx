@@ -14,11 +14,13 @@ import { StudentChatIcon } from './StudentChatIcon.jsx';
 import { chatPersist } from './chatPersist.js';
 import './chat-mvp.css';
 
+const LIBRARY_CACHE_KEY = 'kapsul_library_docs_v1';
+
 export function StudentLibrary() {
   const { lang } = useKapsul();
   const fr = lang === 'fr';
 
-  const [documents, setDocuments] = useState([]);
+  const [documents, setDocuments] = useState(() => [...(chatPersist.documents ?? [])]);
   const [selected, setSelected] = useState(() => [...(chatPersist.selected ?? [])]);
   const [pickerSearch, setPickerSearch] = useState('');
   const [sourceSearch, setSourceSearch] = useState('');
@@ -26,6 +28,7 @@ export function StudentLibrary() {
   const [docsError, setDocsError] = useState('');
   const [sourcesModalOpen, setSourcesModalOpen] = useState(false);
   const [startingSession, setStartingSession] = useState(false);
+  const [libraryRetry, setLibraryRetry] = useState(0);
 
   const [chatActive, setChatActive] = useState(() => chatPersist.chatActive && !!chatPersist.sessionId);
   const [sessionId, setSessionId] = useState(() => chatPersist.sessionId ?? null);
@@ -61,7 +64,30 @@ export function StudentLibrary() {
   }, []);
 
   useEffect(() => {
-    if (chatPersist.documentsLoaded && documents.length) return undefined;
+    if (chatPersist.documentsLoaded) {
+      if (!documents.length && chatPersist.documents?.length) {
+        setDocuments([...chatPersist.documents]);
+      }
+      setLoadingDocs(false);
+      return undefined;
+    }
+
+    try {
+      const cached = localStorage.getItem(LIBRARY_CACHE_KEY);
+      if (cached) {
+        const docs = JSON.parse(cached);
+        if (Array.isArray(docs) && docs.length) {
+          setDocuments(docs);
+          chatPersist.documents = docs;
+          chatPersist.documentsLoaded = true;
+          setLoadingDocs(false);
+          return undefined;
+        }
+      }
+    } catch {
+      /* ignore corrupt cache */
+    }
+
     let cancelled = false;
     setDocsError('');
     getStudentLibrary()
@@ -69,7 +95,13 @@ export function StudentLibrary() {
         if (cancelled) return;
         const docs = data?.documents ?? [];
         setDocuments(docs);
+        chatPersist.documents = docs;
         chatPersist.documentsLoaded = true;
+        try {
+          localStorage.setItem(LIBRARY_CACHE_KEY, JSON.stringify(docs));
+        } catch {
+          /* quota exceeded — non-fatal */
+        }
       })
       .catch((e) => {
         console.error('[StudentLibrary] fetch failed:', e);
@@ -77,7 +109,7 @@ export function StudentLibrary() {
       })
       .finally(() => { if (!cancelled) setLoadingDocs(false); });
     return () => { cancelled = true; };
-  }, [documents.length, fr]);
+  }, [fr, libraryRetry]);
 
   useEffect(() => {
     const saved = sessionStorage.getItem(LIBRARY_SESSION_KEY);
@@ -247,7 +279,15 @@ export function StudentLibrary() {
             <div style={{ fontSize: 14, color: '#64748B', marginBottom: 16 }}>{docsError}</div>
             <button
               type="button"
-              onClick={() => { setDocsError(''); setLoadingDocs(true); chatPersist.documentsLoaded = false; setDocuments([]); }}
+              onClick={() => {
+                setDocsError('');
+                setLoadingDocs(true);
+                chatPersist.documentsLoaded = false;
+                chatPersist.documents = [];
+                try { localStorage.removeItem(LIBRARY_CACHE_KEY); } catch { /* ignore */ }
+                setDocuments([]);
+                setLibraryRetry((n) => n + 1);
+              }}
               style={{ padding: '8px 16px', borderRadius: 8, border: '1px solid #E2E8F0', background: '#F8FAFC', cursor: 'pointer', fontSize: 13, fontFamily: 'inherit' }}
             >
               {fr ? 'Réessayer' : 'Try again'}

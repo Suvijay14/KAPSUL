@@ -22,6 +22,68 @@ SUPABASE_KEY = os.getenv("SUPABASE_SERVICE_KEY", "")  # service key, not anon ke
 
 _client: Optional[Client] = None
 
+_db_status: dict[str, bool | str | None] = {
+    "configured": False,
+    "sessions_ok": False,
+    "library_ok": False,
+    "library_error": None,
+    "initialized": False,
+}
+
+
+def get_db_status() -> dict:
+    """Return cached Supabase probe results from startup init_database()."""
+    return dict(_db_status)
+
+
+def init_database() -> dict:
+    """
+    Safe idempotent setup — runs once at server startup.
+    Probes key tables; skips if they already exist.
+    Schema DDL lives in supabase/*.sql (IF NOT EXISTS) for manual/CI apply.
+    """
+    global _db_status
+
+    configured = bool(SUPABASE_URL and SUPABASE_KEY)
+    _db_status = {
+        "configured": configured,
+        "sessions_ok": False,
+        "library_ok": False,
+        "library_error": None,
+        "initialized": True,
+    }
+
+    if not configured:
+        print("[db] No Supabase client — skipping init")
+        return get_db_status()
+
+    db = get_db()
+    if not db:
+        print("[db] No Supabase client — skipping init")
+        return get_db_status()
+
+    try:
+        db.table("sessions").select("id").limit(1).execute()
+        _db_status["sessions_ok"] = True
+    except Exception as e:
+        print(f"[db] sessions table probe failed: {e}")
+        print("[db] First run — apply supabase/sessions_schema.sql in Supabase SQL Editor")
+
+    try:
+        db.table("library_documents").select("id").limit(1).execute()
+        _db_status["library_ok"] = True
+    except Exception as e:
+        _db_status["library_error"] = str(e)[:200]
+        print(f"[db] library_documents probe failed: {e}")
+        print("[db] Apply supabase/library_schema.sql in Supabase SQL Editor")
+
+    if _db_status["sessions_ok"] and _db_status["library_ok"]:
+        print("[db] Supabase tables already exist — skipping init")
+    elif _db_status["sessions_ok"]:
+        print("[db] Personal session tables OK; library tables may need schema apply")
+
+    return get_db_status()
+
 
 def get_db() -> Optional[Client]:
     global _client

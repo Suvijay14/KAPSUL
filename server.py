@@ -9,6 +9,7 @@ import re
 import time
 import uuid
 from collections import defaultdict
+from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from io import BytesIO
 from typing import Any, Optional
@@ -47,6 +48,8 @@ from db import (
     db_save_message,
     db_update_session_master_md,
     get_db,
+    get_db_status,
+    init_database,
 )
 from db_library import (
     lib_create_document, lib_update_document_ready, lib_update_document_error,
@@ -59,7 +62,15 @@ from db_library import (
 load_dotenv(".env.local")
 load_dotenv()
 
-app = FastAPI(title="Kapsul API")
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """Run Supabase table probe once at startup — never per-request."""
+    init_database()
+    yield
+
+
+app = FastAPI(title="Kapsul API", lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -589,24 +600,14 @@ class GenerateReportRequest(BaseModel):
 
 @app.get("/api/health")
 def health():
-    supabase_configured = bool(_supabase_url and _supabase_key)
-    library_db = False
-    library_db_error = None
-    if supabase_configured:
-        try:
-            from db_library import get_db as lib_get_db
-            ldb = lib_get_db()
-            if ldb:
-                ldb.table("library_documents").select("id").limit(1).execute()
-                library_db = True
-        except Exception as e:
-            library_db_error = str(e)[:200]
+    db_status = get_db_status()
     return {
         "ok": True,
         "mistral": bool(api_key),
-        "supabase_configured": supabase_configured,
-        "library_db": library_db,
-        "library_db_error": library_db_error,
+        "supabase_configured": bool(db_status.get("configured")),
+        "library_db": bool(db_status.get("library_ok")),
+        "library_db_error": db_status.get("library_error"),
+        "sessions_db": bool(db_status.get("sessions_ok")),
         "timeout_ms": MISTRAL_TIMEOUT_MS,
         "synthesis_model": MISTRAL_SYNTHESIS_MODEL,
         "report_engine": REPORT_ENGINE_AVAILABLE,

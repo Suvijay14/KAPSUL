@@ -8,5 +8,6 @@ export const chatPersist = {
   hasDemo: false,
   selected: [],
   editorOpen: typeof window !== 'undefined' && window.innerWidth >= 768,
+  documents: [],
   documentsLoaded: false,
 };
