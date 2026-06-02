@@ -54,54 +54,58 @@ export default function App() {
 }
 
 class ScreenErrorBoundary extends Component {
-  state = { error: null };
+  state = { hasError: false, error: null };
 
   static getDerivedStateFromError(error) {
-    return { error };
+    return { hasError: true, error };
   }
 
   componentDidCatch(error, info) {
-    console.error('[ScreenErrorBoundary]', error, info.componentStack);
+    console.error('=== KAPSUL CRASH ===', error);
+    console.error('=== COMPONENT STACK ===', info.componentStack);
+    this.setState({ hasError: true, error });
   }
 
   componentDidUpdate(prevProps) {
-    if (!prevProps.active && this.props.active && this.state.error) {
-      this.setState({ error: null });
+    if (!prevProps.active && this.props.active && this.state.hasError) {
+      this.setState({ hasError: false, error: null });
     }
   }
 
   render() {
-    if (this.state.error) {
+    if (this.state.hasError) {
       return (
-        <div style={{
-          flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center',
-          padding: 32, color: '#F87171', fontFamily: 'monospace', fontSize: 14,
-        }}>
-          <div>
-            <p style={{ margin: '0 0 12px', fontWeight: 600 }}>Something went wrong in this screen.</p>
-            <p style={{ margin: 0, opacity: 0.8 }}>{this.state.error.message}</p>
-            <div style={{ display: 'flex', gap: 10, marginTop: 16 }}>
-              <button
-                type="button"
-                onClick={() => this.setState({ error: null })}
-                style={{
-                  padding: '8px 16px', borderRadius: 6, border: 'none',
-                  background: '#2563EB', color: '#fff', cursor: 'pointer', fontFamily: 'inherit',
-                }}
-              >
-                Try again
-              </button>
-              <button
-                type="button"
-                onClick={() => location.reload()}
-                style={{
-                  padding: '8px 16px', borderRadius: 6, border: '1px solid #E5E7EB',
-                  background: '#fff', color: '#374151', cursor: 'pointer', fontFamily: 'inherit',
-                }}
-              >
-                Reload page
-              </button>
-            </div>
+        <div style={{ padding: 24 }}>
+          <p style={{ margin: '0 0 8px', fontWeight: 600, color: '#F87171', fontFamily: 'monospace', fontSize: 13 }}>
+            Something went wrong in this screen.
+          </p>
+          <p style={{ color: 'red', fontFamily: 'monospace', fontSize: 13 }}>
+            {this.state.error?.message}
+          </p>
+          <pre style={{ color: '#666', fontSize: 11, whiteSpace: 'pre-wrap' }}>
+            {this.state.error?.stack?.slice(0, 600)}
+          </pre>
+          <div style={{ display: 'flex', gap: 10, marginTop: 16 }}>
+            <button
+              type="button"
+              onClick={() => this.setState({ hasError: false, error: null })}
+              style={{
+                padding: '8px 16px', borderRadius: 6, border: 'none',
+                background: '#2563EB', color: '#fff', cursor: 'pointer', fontFamily: 'inherit',
+              }}
+            >
+              Try again
+            </button>
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              style={{
+                padding: '8px 16px', borderRadius: 6, border: '1px solid #E5E7EB',
+                background: '#fff', color: '#374151', cursor: 'pointer', fontFamily: 'inherit',
+              }}
+            >
+              Reload page
+            </button>
           </div>
         </div>
       );

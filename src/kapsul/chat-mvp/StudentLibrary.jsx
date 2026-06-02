@@ -54,7 +54,9 @@ export function StudentLibrary() {
     const id = requestAnimationFrame(() => setUiReady(true));
     return () => {
       cancelAnimationFrame(id);
-      setUiReady(false);
+      // Do NOT call setUiReady(false) here — in StrictMode this cleanup fires
+      // on the simulated unmount, toggling state false→true→false mid-reconciliation
+      // which causes React's insertBefore to fail on sibling DOM nodes.
     };
   }, []);
 

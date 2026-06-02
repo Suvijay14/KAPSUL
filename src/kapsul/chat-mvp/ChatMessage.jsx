@@ -193,45 +193,62 @@ function AssistantBody({ content, streaming, textColor }) {
     );
   }
 
-  const sections = parseKapsulSections(content);
+  // ROOT CAUSE FIX: Never parse sections while streaming.
+  //
+  // parseKapsulSections() returns null when content has no "##" headers, then
+  // returns an array once headers appear mid-stream. This structural change
+  // (null → array) flips the rendered tree from a plain-ReactMarkdown branch to
+  // a multi-section branch. React must then reconcile a completely different set
+  // of sibling DOM nodes while the cursor <span> is still alive as the next
+  // sibling. React calls insertBefore(parent, cursor, referenceNode) but
+  // referenceNode has already been removed during the structural reconciliation →
+  // "The object can not be found here / insertBefore: node is not a child".
+  //
+  // Keeping the plain-ReactMarkdown branch for the entire streaming lifetime
+  // means the DOM tree structure never changes while the cursor sibling is live.
+  const sections = streaming ? null : parseKapsulSections(content);
 
   return (
     <div className="kapsul-mvp-md">
-      {sections ? (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          {sections.map((section, i) => (
-            <div key={i}>
-              {section.label && (
+      {/* Stable outer wrapper ensures the cursor span always has exactly one
+          preceding sibling, regardless of what sections renders internally. */}
+      <div>
+        {sections ? (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            {sections.map((section, i) => (
+              <div key={i}>
+                {section.label && (
+                  <div style={{
+                    display: 'flex', alignItems: 'center', gap: 6,
+                    fontSize: 10, fontWeight: 700, letterSpacing: '0.09em',
+                    color: section.color, marginBottom: 5, textTransform: 'uppercase',
+                  }}>
+                    <span style={{
+                      width: 14, height: 14, borderRadius: 3,
+                      background: section.color + '20',
+                      display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 8,
+                    }}>✦</span>
+                    {section.label}
+                  </div>
+                )}
                 <div style={{
-                  display: 'flex', alignItems: 'center', gap: 6,
-                  fontSize: 10, fontWeight: 700, letterSpacing: '0.09em',
-                  color: section.color, marginBottom: 5, textTransform: 'uppercase',
+                  background: section.bg || 'transparent',
+                  borderLeft: (section.key !== 'intro' && section.key !== 'sources') ? `3px solid ${section.color}` : 'none',
+                  borderRadius: section.key !== 'intro' ? '0 8px 8px 0' : 0,
+                  padding: section.key !== 'intro' ? '10px 14px' : '0',
+                  fontSize: 14, lineHeight: 1.65,
                 }}>
-                  <span style={{
-                    width: 14, height: 14, borderRadius: 3,
-                    background: section.color + '20',
-                    display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 8,
-                  }}>✦</span>
-                  {section.label}
+                  <ReactMarkdown components={MD_COMPONENTS}>{section.content}</ReactMarkdown>
                 </div>
-              )}
-              <div style={{
-                background: section.bg || 'transparent',
-                borderLeft: (section.key !== 'intro' && section.key !== 'sources') ? `3px solid ${section.color}` : 'none',
-                borderRadius: section.key !== 'intro' ? '0 8px 8px 0' : 0,
-                padding: section.key !== 'intro' ? '10px 14px' : '0',
-                fontSize: 14, lineHeight: 1.65,
-              }}>
-                <ReactMarkdown components={MD_COMPONENTS}>{section.content}</ReactMarkdown>
               </div>
-            </div>
-          ))}
-        </div>
-      ) : (
-        <div style={{ fontSize: 14, lineHeight: 1.65 }}>
-          <ReactMarkdown components={MD_COMPONENTS}>{content}</ReactMarkdown>
-        </div>
-      )}
+            ))}
+          </div>
+        ) : (
+          <div style={{ fontSize: 14, lineHeight: 1.65 }}>
+            <ReactMarkdown components={MD_COMPONENTS}>{content}</ReactMarkdown>
+          </div>
+        )}
+      </div>
       {streaming && content && <span className="kapsul-mvp-cursor"> ▋</span>}
     </div>
   );
