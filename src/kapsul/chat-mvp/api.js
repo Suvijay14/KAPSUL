@@ -251,6 +251,36 @@ export async function socraticChat(sessionId, message, history, questionNumber =
   return res.json();
 }
 
+export async function practiceChat(sessionId, message, difficulty = 'facile') {
+  const res = await apiFetch(`/api/practice/${sessionId}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ message, difficulty }),
+  });
+  if (!res.ok) throw new Error(`Practice API error ${res.status}`);
+  return res.json();
+}
+
+export async function verifyChat(sessionId, message) {
+  const res = await apiFetch(`/api/verify/${sessionId}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ message }),
+  });
+  if (!res.ok) throw new Error(`Verify API error ${res.status}`);
+  return res.json();
+}
+
+export async function revisionChat(sessionId, message) {
+  const res = await apiFetch(`/api/revision/${sessionId}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ message }),
+  });
+  if (!res.ok) throw new Error(`Revision API error ${res.status}`);
+  return res.json();
+}
+
 /**
  * generateReport — calls /api/report/{sessionId} and triggers a browser download.
  * @param {string} sessionId

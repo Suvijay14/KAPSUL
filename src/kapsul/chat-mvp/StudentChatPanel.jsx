@@ -5,6 +5,7 @@ import { KapsulIcons as Icons } from '../icons.jsx';
 import { STUDENT_MODES, getModeById, MODE_SUGGESTIONS } from './studentChatModes.js';
 import {
   ModePicker, AIResponse, Toast, TemplateSocratic, SocraticThinking,
+  TemplatePractice, TemplateVerify, TemplateRevision,
 } from './ChatTemplates.jsx';
 import { StudentChatIcon } from './StudentChatIcon.jsx';
 
@@ -343,6 +344,30 @@ export function StudentChatPanel({
                     onAnswer={onSocraticAnswer}
                     isLatest={isLast}
                   />
+                </div>
+              );
+            }
+
+            if (!isUser && m.practiceData) {
+              return (
+                <div key={rowKey} style={{ width: '100%' }}>
+                  <TemplatePractice data={m.practiceData} />
+                </div>
+              );
+            }
+
+            if (!isUser && m.verifyData) {
+              return (
+                <div key={rowKey} style={{ width: '100%' }}>
+                  <TemplateVerify data={m.verifyData} />
+                </div>
+              );
+            }
+
+            if (!isUser && m.revisionData) {
+              return (
+                <div key={rowKey} style={{ width: '100%' }}>
+                  <TemplateRevision data={m.revisionData} />
                 </div>
               );
             }

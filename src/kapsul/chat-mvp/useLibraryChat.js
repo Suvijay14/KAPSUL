@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { streamLibraryChat, socraticChat } from './api.js';
+import {
+  streamLibraryChat, socraticChat, practiceChat, verifyChat, revisionChat,
+} from './api.js';
 
 function newMsgId() {
   return typeof crypto !== 'undefined' && crypto.randomUUID
@@ -33,6 +35,18 @@ function dropEmptyAssistantTail(messages) {
 
 function isSocraticMode(mode) {
   return mode === 'socratic' || mode === 'socratique';
+}
+
+function isPracticeMode(mode) {
+  return mode === 'practice' || mode === 'entrainement';
+}
+
+function isVerifyMode(mode) {
+  return mode === 'check' || mode === 'verification';
+}
+
+function isRecallMode(mode) {
+  return mode === 'recall' || mode === 'revision';
 }
 
 export function useLibraryChat(sessionId, isActive = true) {
@@ -136,6 +150,47 @@ export function useLibraryChat(sessionId, isActive = true) {
       } finally {
         setSocraticLoading(false);
       }
+      return;
+    }
+
+    const runStructured = async (thinkingLabel, apiFn, dataKey) => {
+      const userMsg = { id: newMsgId(), role: 'user', content: text };
+      setMessages((prev) => [...prev, userMsg]);
+      setSocraticLoading(true);
+      const thinkingId = newMsgId();
+      setMessages((prev) => [...prev, {
+        id: thinkingId,
+        role: 'assistant',
+        socraticThinking: true,
+        thinkingLabel,
+        content: '',
+      }]);
+      try {
+        const data = await apiFn();
+        setMessages((prev) => {
+          const without = prev.filter((m) => m.id !== thinkingId);
+          return [...without, { id: newMsgId(), role: 'assistant', [dataKey]: data, content: '' }];
+        });
+      } catch (err) {
+        console.error(`[${dataKey}]`, err);
+        setMessages((prev) => prev.filter((m) => m.id !== thinkingId));
+      } finally {
+        setSocraticLoading(false);
+      }
+    };
+
+    if (isPracticeMode(activeMode)) {
+      await runStructured('Kapsul prépare un exercice...', () => practiceChat(sessionId, text), 'practiceData');
+      return;
+    }
+
+    if (isVerifyMode(activeMode)) {
+      await runStructured('Kapsul génère le quiz...', () => verifyChat(sessionId, text), 'verifyData');
+      return;
+    }
+
+    if (isRecallMode(activeMode)) {
+      await runStructured('Kapsul prépare tes flashcards...', () => revisionChat(sessionId, text), 'revisionData');
       return;
     }
 

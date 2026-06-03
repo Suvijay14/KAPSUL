@@ -1189,6 +1189,231 @@ Tu construis la réponse À PARTIR de ce que l'étudiant a déjà compris à tra
         raise HTTPException(status_code=500, detail=str(e))
 
 
+PRACTICE_SYSTEM = """
+Tu es Kapsul en mode Entraînement. Génère un exercice structuré basé sur le contenu du cours.
+
+Réponds UNIQUEMENT en JSON valide :
+{
+  "exerciseNumber": 1,
+  "totalExercises": 3,
+  "difficulty": "facile",
+  "context": "Texte de contexte avec données chiffrées réalistes (2-4 phrases)",
+  "questions": [
+    "Question 1 (calcul ou analyse)",
+    "Question 2",
+    "Question 3"
+  ],
+  "hint": "Indice court pour débloquer l'étudiant",
+  "correction": [
+    "Correction détaillée étape par étape pour Q1",
+    "Correction Q2",
+    "Correction Q3"
+  ]
+}
+
+RÈGLES :
+- Le contexte doit avoir des données chiffrées réalistes tirées du cours
+- difficulty doit être "facile", "moyen" ou "difficile" selon la demande
+- Les corrections doivent être pédagogiques, pas juste la réponse
+- Toujours en JSON strict, rien d'autre
+"""
+
+VERIFY_SYSTEM = """
+Tu es Kapsul en mode Vérification. Génère un quiz QCM pour tester la compréhension.
+
+Réponds UNIQUEMENT en JSON valide :
+{
+  "totalQuestions": 5,
+  "questions": [
+    {
+      "id": 1,
+      "text": "Texte de la question ?",
+      "options": ["Option A", "Option B", "Option C", "Option D"],
+      "correctIndex": 1,
+      "explanation": "Explication courte pourquoi c'est la bonne réponse"
+    }
+  ]
+}
+
+RÈGLES :
+- Exactement 5 questions par quiz
+- 4 options par question (une seule bonne réponse)
+- correctIndex = index 0-3 de la bonne réponse dans options[]
+- Questions progressives : du plus simple au plus complexe
+- Toujours en JSON strict, rien d'autre
+"""
+
+REVISION_SYSTEM = """
+Tu es Kapsul en mode Révision. Génère des flashcards pour la révision espacée.
+
+Réponds UNIQUEMENT en JSON valide :
+{
+  "subject": "Nom de la matière",
+  "dueLabel": "CE SOIR",
+  "totalCards": 4,
+  "cards": [
+    {
+      "id": 1,
+      "recto": "Concept ou terme à mémoriser (court, 1-5 mots)",
+      "verso": "Définition complète ou explication (2-4 phrases)",
+      "category": "Définition"
+    }
+  ]
+}
+
+RÈGLES :
+- Exactement 4 cartes par session
+- Le recto doit être court (concept, terme, formule)
+- Le verso doit être la définition complète avec exemple si pertinent
+- category peut être "Définition", "Formule", "Concept", "Auteur"
+- Toujours en JSON strict, rien d'autre
+"""
+
+
+def _socratic_course_context(session_id: str) -> str:
+    session = get_session_with_fallback(session_id)
+    if session and session.get("master_md"):
+        return f"\n\nCONTEXTE DU COURS :\n{session['master_md'][:2000]}"
+    return ""
+
+
+def _parse_mistral_json(raw: str) -> dict:
+    if raw.startswith("```"):
+        raw = raw.split("```")[1]
+        if raw.startswith("json"):
+            raw = raw[4:]
+    return json.loads(raw.strip())
+
+
+@app.post("/api/practice/{session_id}")
+async def practice_chat(session_id: str, body: dict = Body(...)):
+    message = body.get("message", "")
+    difficulty = body.get("difficulty", "facile")
+
+    mistral_messages = [
+        {"role": "system", "content": PRACTICE_SYSTEM + _socratic_course_context(session_id)},
+        {"role": "user", "content": f"[Difficulté demandée: {difficulty}]\n{message}"},
+    ]
+
+    try:
+        response = client.chat.complete(
+            model="mistral-small-latest",
+            messages=mistral_messages,
+            max_tokens=800,
+        )
+        parsed = _parse_mistral_json(response.choices[0].message.content.strip())
+        return JSONResponse(parsed)
+    except json.JSONDecodeError:
+        return JSONResponse({
+            "exerciseNumber": 1,
+            "totalExercises": 3,
+            "difficulty": difficulty,
+            "context": (
+                "Une entreprise réalise un CA de 100 000€ avec des coûts variables de 60 000€ "
+                "et des coûts fixes de 25 000€."
+            ),
+            "questions": [
+                "Calculez la marge sur coûts variables.",
+                "Calculez le taux de marge.",
+                "Calculez le seuil de rentabilité.",
+            ],
+            "hint": "Rappel : Marge sur CV = CA - Coûts variables",
+            "correction": [
+                "Marge sur CV = 100 000 - 60 000 = 40 000€",
+                "Taux = 40 000 / 100 000 = 40%",
+                "Seuil = 25 000 / 0.40 = 62 500€",
+            ],
+        })
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/api/verify/{session_id}")
+async def verify_chat(session_id: str, body: dict = Body(...)):
+    message = body.get("message", "")
+
+    mistral_messages = [
+        {"role": "system", "content": VERIFY_SYSTEM + _socratic_course_context(session_id)},
+        {"role": "user", "content": message},
+    ]
+
+    try:
+        response = client.chat.complete(
+            model="mistral-small-latest",
+            messages=mistral_messages,
+            max_tokens=1200,
+        )
+        parsed = _parse_mistral_json(response.choices[0].message.content.strip())
+        return JSONResponse(parsed)
+    except json.JSONDecodeError:
+        return JSONResponse({
+            "totalQuestions": 5,
+            "questions": [
+                {
+                    "id": 1,
+                    "text": "Le seuil de rentabilité est atteint quand ?",
+                    "options": [
+                        "CA > Coûts fixes",
+                        "CA = Coûts totaux",
+                        "Marge > 0",
+                        "CA < Coûts variables",
+                    ],
+                    "correctIndex": 1,
+                    "explanation": "Le SR est le point où CA = Coûts fixes + Coûts variables",
+                },
+            ],
+        })
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/api/revision/{session_id}")
+async def revision_chat(session_id: str, body: dict = Body(...)):
+    message = body.get("message", "")
+
+    mistral_messages = [
+        {"role": "system", "content": REVISION_SYSTEM + _socratic_course_context(session_id)},
+        {"role": "user", "content": message},
+    ]
+
+    try:
+        response = client.chat.complete(
+            model="mistral-small-latest",
+            messages=mistral_messages,
+            max_tokens=800,
+        )
+        parsed = _parse_mistral_json(response.choices[0].message.content.strip())
+        return JSONResponse(parsed)
+    except json.JSONDecodeError:
+        return JSONResponse({
+            "subject": "Cours",
+            "dueLabel": "CE SOIR",
+            "totalCards": 4,
+            "cards": [
+                {
+                    "id": 1,
+                    "recto": "Charge cognitive",
+                    "verso": (
+                        "Quantité d'information traitée par la mémoire de travail à un instant "
+                        "donné (Sweller, 1988)."
+                    ),
+                    "category": "Définition",
+                },
+                {
+                    "id": 2,
+                    "recto": "Seuil de rentabilité",
+                    "verso": (
+                        "Niveau de CA où les recettes couvrent exactement tous les coûts. "
+                        "SR = Coûts fixes / Taux de marge sur CV."
+                    ),
+                    "category": "Formule",
+                },
+            ],
+        })
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
 @app.post("/api/report/{session_id}")
 async def generate_report(session_id: str, body: GenerateReportRequest):
     """

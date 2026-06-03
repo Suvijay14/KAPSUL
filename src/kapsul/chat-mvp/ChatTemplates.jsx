@@ -461,10 +461,330 @@ const TemplateSocraticDemo = ({ modeObj }) => {
 };
 
 // ════════════════════════════════════════════════════════════════════════════
-// TEMPLATE 3 — ENTRAÎNEMENT
+// LIVE — ENTRAÎNEMENT (API-driven)
+// ════════════════════════════════════════════════════════════════════════════
+export const TemplatePractice = ({ data }) => {
+  const [showCorrection, setShowCorrection] = useState(false);
+  const [showHint, setShowHint] = useState(false);
+  const difficulty = data.difficulty || 'facile';
+
+  const diffColors = {
+    facile:    { bg: '#F0FDF4', text: '#16A34A', border: '#BBF7D0' },
+    moyen:     { bg: '#FFFBEB', text: '#D97706', border: '#FDE68A' },
+    difficile: { bg: '#FFF1F2', text: '#E11D48', border: '#FECDD3' },
+  };
+
+  const contextHtml = (data.context || '').replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
+
+  return (
+    <div style={{ background:'#fff', border:'1px solid #E5E7EB', borderRadius:20,
+      boxShadow:'0 1px 3px rgba(15,23,42,.05)', overflow:'hidden' }}>
+      <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between',
+        padding:'10px 16px', borderBottom:'1px solid #FFF7ED' }}>
+        <div style={{ display:'inline-flex', alignItems:'center', gap:6,
+          background:'#FFF7ED', border:'1px solid #FED7AA', borderRadius:9999, padding:'3px 10px' }}>
+          <span style={{ fontSize:11 }}>🏋</span>
+          <span style={{ color:'#F97316', fontWeight:700, fontSize:12 }}>Entraînement</span>
+        </div>
+        <div style={{ display:'flex', gap:4 }}>
+          {['facile', 'moyen', 'difficile'].map((d) => (
+            <span key={d} style={{
+              padding:'2px 10px', borderRadius:9999, fontSize:11, fontWeight:600,
+              background: difficulty === d ? diffColors[d].bg : '#F9FAFB',
+              color: difficulty === d ? diffColors[d].text : '#9CA3AF',
+              border: `1px solid ${difficulty === d ? diffColors[d].border : '#E5E7EB'}`,
+              textTransform:'capitalize',
+            }}>{d.charAt(0).toUpperCase() + d.slice(1)}</span>
+          ))}
+        </div>
+      </div>
+      <div style={{ padding:'14px 18px' }}>
+        <div style={{ fontSize:11, fontWeight:700, color:'#F97316',
+          letterSpacing:'0.08em', marginBottom:8 }}>
+          CONTEXTE · EXERCICE {data.exerciseNumber}/{data.totalExercises}
+        </div>
+        <p style={{ margin:'0 0 14px', fontSize:14, color:'#374151', lineHeight:1.65 }}
+          dangerouslySetInnerHTML={{ __html: contextHtml }}
+        />
+        <div style={{ fontWeight:700, fontSize:13, color:'#111827', marginBottom:8 }}>Questions</div>
+        <div style={{ display:'flex', flexDirection:'column', gap:8 }}>
+          {(data.questions || []).map((q, i) => (
+            <div key={i} style={{ display:'flex', gap:10, alignItems:'flex-start' }}>
+              <span style={{
+                width:22, height:22, borderRadius:'50%', background:'#F97316',
+                color:'#fff', fontSize:11, fontWeight:700, display:'flex',
+                alignItems:'center', justifyContent:'center', flexShrink:0, marginTop:1,
+              }}>{i + 1}</span>
+              <span style={{ fontSize:14, color:'#374151', lineHeight:1.6 }}>{q}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+      {showCorrection && data.correction && (
+        <div style={{ borderTop:'1px solid #FEE2E2', background:'#FFF7ED', padding:'14px 18px' }}>
+          <div style={{ fontSize:11, fontWeight:700, color:'#F97316',
+            letterSpacing:'0.08em', marginBottom:10 }}>CORRECTION</div>
+          {data.correction.map((c, i) => (
+            <div key={i} style={{ display:'flex', gap:10, marginBottom:8, alignItems:'flex-start' }}>
+              <span style={{
+                width:22, height:22, borderRadius:'50%', background:'#22C55E',
+                color:'#fff', fontSize:11, fontWeight:700, display:'flex',
+                alignItems:'center', justifyContent:'center', flexShrink:0, marginTop:1,
+              }}>{i + 1}</span>
+              <span style={{ fontSize:14, color:'#374151', lineHeight:1.6 }}>{c}</span>
+            </div>
+          ))}
+        </div>
+      )}
+      {showHint && data.hint && (
+        <div style={{ margin:'0 18px 12px', display:'flex', gap:8,
+          background:'#FFFBEB', border:'1px solid #FDE68A', borderRadius:12, padding:'10px 14px' }}>
+          <span style={{ fontSize:13 }}>💡</span>
+          <span style={{ fontSize:13, color:'#92400E' }}>{data.hint}</span>
+        </div>
+      )}
+      <div style={{ display:'flex', gap:10, padding:'0 18px 16px' }}>
+        <button type="button" onClick={() => setShowCorrection((p) => !p)} style={{
+          flex:1, display:'flex', alignItems:'center', justifyContent:'center', gap:8,
+          background:'#F97316', color:'#fff', border:'none', borderRadius:12,
+          padding:'10px 0', fontSize:13, fontWeight:700, fontFamily:'inherit', cursor:'pointer',
+        }}>
+          <span>👁</span>
+          {showCorrection ? 'Masquer la correction' : 'Voir la correction pas à pas'}
+        </button>
+        <button type="button" onClick={() => setShowHint((p) => !p)} style={{
+          display:'flex', alignItems:'center', gap:6, padding:'10px 16px',
+          background:'#FFFBEB', border:'1px solid #FDE68A', borderRadius:12,
+          fontSize:13, fontWeight:600, color:'#D97706', fontFamily:'inherit', cursor:'pointer',
+        }}>
+          💡 Indice
+        </button>
+      </div>
+    </div>
+  );
+};
+
+export const TemplateVerify = ({ data }) => {
+  const [answers, setAnswers] = useState({});
+  const [submitted, setSubmitted] = useState(false);
+
+  const answered = Object.keys(answers).length;
+  const total = data.questions?.length || 5;
+
+  const score = submitted
+    ? data.questions.filter((q, i) => answers[i] === q.correctIndex).length
+    : null;
+
+  const select = (qIdx, optIdx) => {
+    if (submitted) return;
+    setAnswers((prev) => ({ ...prev, [qIdx]: optIdx }));
+  };
+
+  return (
+    <div style={{ background:'#fff', border:'1px solid #E5E7EB', borderRadius:20,
+      boxShadow:'0 1px 3px rgba(15,23,42,.05)', overflow:'hidden' }}>
+      <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between',
+        padding:'10px 16px', borderBottom:'1px solid #F0FDF4' }}>
+        <div style={{ display:'inline-flex', alignItems:'center', gap:6,
+          background:'#F0FDF4', border:'1px solid #BBF7D0', borderRadius:9999, padding:'3px 10px' }}>
+          <span style={{ fontSize:11 }}>✅</span>
+          <span style={{ color:'#16A34A', fontWeight:700, fontSize:12 }}>Vérification</span>
+        </div>
+        <span style={{ fontSize:13, color:'#6B7280', fontWeight:600 }}>
+          {submitted ? `${score}/${total} correct` : `${answered}/${total} réponses`}
+        </span>
+      </div>
+      <div style={{ padding:'16px 18px', display:'flex', flexDirection:'column', gap:20 }}>
+        {(data.questions || []).map((q, qi) => {
+          const chosen = answers[qi];
+          const isRight = submitted && chosen === q.correctIndex;
+          const isBad = submitted && chosen !== undefined && chosen !== q.correctIndex;
+
+          return (
+            <div key={qi}>
+              <div style={{ fontSize:14, fontWeight:600, color:'#111827', marginBottom:10 }}>
+                <span style={{ color:'#9CA3AF', marginRight:6 }}>
+                  {String(qi + 1).padStart(2, '0')}
+                </span>
+                {q.text}
+              </div>
+              <div style={{ display:'flex', flexDirection:'column', gap:6 }}>
+                {q.options.map((opt, oi) => {
+                  const isChosen = chosen === oi;
+                  const showRight = submitted && oi === q.correctIndex;
+                  const showBad = submitted && isChosen && !showRight;
+
+                  return (
+                    <button key={oi} type="button" onClick={() => select(qi, oi)} style={{
+                      display:'flex', alignItems:'center', gap:10, padding:'10px 14px',
+                      borderRadius:10, fontFamily:'inherit', fontSize:14,
+                      cursor: submitted ? 'default' : 'pointer', textAlign:'left', transition:'all 0.15s',
+                      background: showRight ? '#F0FDF4' : showBad ? '#FFF1F2' : isChosen ? '#EFF6FF' : '#F9FAFB',
+                      border: `1px solid ${showRight ? '#BBF7D0' : showBad ? '#FECDD3' : isChosen ? '#DBEAFE' : '#E5E7EB'}`,
+                      color: showRight ? '#16A34A' : showBad ? '#E11D48' : isChosen ? '#2563EB' : '#374151',
+                      fontWeight: isChosen || showRight ? 600 : 400,
+                    }}>
+                      <span style={{
+                        width:18, height:18, borderRadius:'50%', border:'2px solid',
+                        borderColor: showRight ? '#16A34A' : showBad ? '#E11D48' : isChosen ? '#2563EB' : '#D1D5DB',
+                        flexShrink:0, display:'flex', alignItems:'center', justifyContent:'center',
+                      }}>
+                        {showRight && <span style={{ width:8, height:8, borderRadius:'50%', background:'#16A34A' }} />}
+                        {showBad && <span style={{ fontSize:10, color:'#E11D48' }}>✕</span>}
+                        {isChosen && !submitted && <span style={{ width:8, height:8, borderRadius:'50%', background:'#2563EB' }} />}
+                      </span>
+                      {opt}
+                    </button>
+                  );
+                })}
+              </div>
+              {submitted && q.explanation && (
+                <div style={{ marginTop:8, padding:'8px 12px',
+                  background:'#F8FAFC', borderRadius:8, borderLeft:'3px solid #2563EB' }}>
+                  <span style={{ fontSize:12, color:'#374151' }}>💬 {q.explanation}</span>
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+      {!submitted && (
+        <div style={{ padding:'0 18px 16px' }}>
+          <button type="button" onClick={() => setSubmitted(true)} disabled={answered < total} style={{
+            width:'100%', padding:'11px 0', borderRadius:12, border:'none',
+            background: answered === total ? '#22C55E' : '#E5E7EB',
+            color: answered === total ? '#fff' : '#9CA3AF',
+            fontSize:14, fontWeight:700, fontFamily:'inherit',
+            cursor: answered === total ? 'pointer' : 'default', transition:'all 0.2s',
+          }}>
+            {answered === total ? '✓ Soumettre mes réponses' : `Réponds aux ${total - answered} question(s) restante(s)`}
+          </button>
+        </div>
+      )}
+      {submitted && (
+        <div style={{ margin:'0 18px 16px', padding:'12px 16px', borderRadius:12,
+          background: score === total ? '#F0FDF4' : score >= total / 2 ? '#FFFBEB' : '#FFF1F2',
+          border: `1px solid ${score === total ? '#BBF7D0' : score >= total / 2 ? '#FDE68A' : '#FECDD3'}` }}>
+          <span style={{ fontSize:14, fontWeight:700,
+            color: score === total ? '#16A34A' : score >= total / 2 ? '#D97706' : '#E11D48' }}>
+            {score === total ? '🎉 Parfait !' : score >= total / 2 ? '👍 Bien !' : '📚 À revoir'} {score}/{total}
+          </span>
+        </div>
+      )}
+    </div>
+  );
+};
+
+export const TemplateRevision = ({ data }) => {
+  const [current, setCurrent] = useState(0);
+  const [flipped, setFlipped] = useState(false);
+  const [done, setDone] = useState(new Set());
+
+  const cards = data.cards || [];
+  const card = cards[current];
+  const total = cards.length;
+  const progressPct = total ? (done.size / total) * 100 : 0;
+
+  const next = () => {
+    setFlipped(false);
+    setDone((prev) => new Set(prev).add(current));
+    setTimeout(() => setCurrent((i) => Math.min(i + 1, total - 1)), 200);
+  };
+
+  if (!card) return null;
+
+  return (
+    <div style={{ background:'#fff', border:'1px solid #E5E7EB', borderRadius:20,
+      boxShadow:'0 1px 3px rgba(15,23,42,.05)', overflow:'hidden' }}>
+      <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', padding:'10px 16px' }}>
+        <div style={{ display:'inline-flex', alignItems:'center', gap:6,
+          background:'#EDE9FE', border:'1px solid #C4B5FD', borderRadius:9999, padding:'3px 10px' }}>
+          <span style={{ fontSize:11 }}>↻</span>
+          <span style={{ color:'#6D28D9', fontWeight:700, fontSize:12 }}>Révision</span>
+        </div>
+        <div style={{ display:'flex', alignItems:'center', gap:10 }}>
+          <div style={{ width:80, height:4, background:'#E5E7EB', borderRadius:9999, overflow:'hidden' }}>
+            <div style={{ height:'100%', width:`${progressPct}%`,
+              background:'#7C3AED', borderRadius:9999, transition:'width 0.3s' }} />
+          </div>
+          <span style={{ fontSize:13, color:'#7C3AED', fontWeight:700 }}>{current + 1}/{total}</span>
+        </div>
+      </div>
+      <div style={{ padding:'0 18px 12px' }}>
+        <div style={{ fontSize:11, fontWeight:700, color:'#9CA3AF',
+          letterSpacing:'0.1em', textTransform:'uppercase' }}>
+          {data.subject} · DUE : {data.dueLabel}
+        </div>
+      </div>
+      <div style={{ margin:'0 18px 12px' }}>
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={() => setFlipped((p) => !p)}
+          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') setFlipped((p) => !p); }}
+          style={{
+            background: flipped ? '#F5F3FF' : '#FAFAFE',
+            border:`1px solid ${flipped ? '#DDD6FE' : '#E5E7EB'}`,
+            borderRadius:16, padding:'28px 24px', cursor:'pointer',
+            minHeight:120, display:'flex', flexDirection:'column',
+            alignItems:'center', justifyContent:'center', gap:12,
+            transition:'all 0.25s', textAlign:'center', position:'relative',
+          }}
+        >
+          <div style={{ position:'absolute', top:10, right:12,
+            fontSize:10, color:'#9CA3AF', fontWeight:600, letterSpacing:'0.05em' }}>
+            {flipped ? 'Verso — définition' : 'Recto — concept'}
+          </div>
+          {!flipped ? (
+            <>
+              <div style={{ fontSize:22, fontWeight:800, color:'#111827' }}>{card.recto}</div>
+              <div style={{ fontSize:12, color:'#9CA3AF', display:'flex', alignItems:'center', gap:4 }}>
+                <span>✦</span> Clique pour retourner
+              </div>
+            </>
+          ) : (
+            <div style={{ fontSize:14, color:'#374151', lineHeight:1.7 }}>{card.verso}</div>
+          )}
+        </div>
+      </div>
+      <div style={{ display:'flex', gap:10, padding:'0 18px 16px' }}>
+        <button type="button" onClick={() => setFlipped((p) => !p)} style={{
+          flex:1, display:'flex', alignItems:'center', justifyContent:'center', gap:8,
+          background:'#EDE9FE', border:'1px solid #DDD6FE', borderRadius:12,
+          padding:'10px 0', fontSize:13, fontWeight:700, color:'#6D28D9',
+          fontFamily:'inherit', cursor:'pointer',
+        }}>
+          ↔ Retourner la carte
+        </button>
+        {current < total - 1 && (
+          <button type="button" onClick={next} style={{
+            flex:1, display:'flex', alignItems:'center', justifyContent:'center', gap:8,
+            background:'#7C3AED', border:'none', borderRadius:12,
+            padding:'10px 0', fontSize:13, fontWeight:700, color:'#fff',
+            fontFamily:'inherit', cursor:'pointer',
+          }}>
+            Suivante →
+          </button>
+        )}
+        {current === total - 1 && (
+          <button type="button" onClick={() => { setCurrent(0); setFlipped(false); setDone(new Set()); }} style={{
+            flex:1, background:'#22C55E', border:'none', borderRadius:12,
+            padding:'10px 0', fontSize:13, fontWeight:700, color:'#fff',
+            fontFamily:'inherit', cursor:'pointer',
+          }}>
+            ✓ Session terminée
+          </button>
+        )}
+      </div>
+    </div>
+  );
+};
+
+// ════════════════════════════════════════════════════════════════════════════
+// TEMPLATE 3 — ENTRAÎNEMENT (empty-state demo)
 // Exercice contextualisé, difficulté visible, correction étape par étape
 // ════════════════════════════════════════════════════════════════════════════
-const TemplatePractice = ({ modeObj }) => {
+const TemplatePracticeDemo = ({ modeObj }) => {
   const [showCorrection, setShowCorrection] = useState(false);
   const [step, setStep] = useState(0);
 
@@ -577,7 +897,7 @@ const TemplatePractice = ({ modeObj }) => {
 // TEMPLATE 4 — VÉRIFICATION
 // QCM 5 questions → score → diagnostic lacunes → recommandations
 // ════════════════════════════════════════════════════════════════════════════
-const TemplateCheck = ({ modeObj }) => {
+const TemplateCheckDemo = ({ modeObj }) => {
   const [answers, setAnswers] = useState({});
   const [submitted, setSubmitted] = useState(false);
 
@@ -715,7 +1035,7 @@ const TemplateCheck = ({ modeObj }) => {
 // TEMPLATE 5 — RÉVISION (RECALL)
 // Flashcard flip, 3 boutons mémoire, planning espacé
 // ════════════════════════════════════════════════════════════════════════════
-const TemplateRecall = ({ modeObj }) => {
+const TemplateRecallDemo = ({ modeObj }) => {
   const [cardIdx, setCardIdx] = useState(0);
   const [flipped, setFlipped] = useState(false);
   const [ratings, setRatings] = useState({});
@@ -840,8 +1160,8 @@ const TemplateRecall = ({ modeObj }) => {
 export function AIResponse({ modeId, modeObj, onAddDoc, onFlashcard, onTest }) {
   if (modeId === 'explain')  return <TemplateExplain  modeObj={modeObj} onAddDoc={onAddDoc} onFlashcard={onFlashcard} onTest={onTest} />;
   if (modeId === 'socratic') return <TemplateSocraticDemo modeObj={modeObj} />;
-  if (modeId === 'practice') return <TemplatePractice modeObj={modeObj} />;
-  if (modeId === 'check')    return <TemplateCheck    modeObj={modeObj} />;
-  if (modeId === 'recall')   return <TemplateRecall   modeObj={modeObj} />;
+  if (modeId === 'practice') return <TemplatePracticeDemo modeObj={modeObj} />;
+  if (modeId === 'check')    return <TemplateCheckDemo    modeObj={modeObj} />;
+  if (modeId === 'recall')   return <TemplateRecallDemo   modeObj={modeObj} />;
   return null;
 }

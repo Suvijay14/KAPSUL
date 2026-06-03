@@ -1,6 +1,8 @@
 import React from 'react';
 import ReactMarkdown from 'react-markdown';
-import { TemplateSocratic, SocraticThinking } from './ChatTemplates.jsx';
+import {
+  TemplateSocratic, SocraticThinking, TemplatePractice, TemplateVerify, TemplateRevision,
+} from './ChatTemplates.jsx';
 
 const MODE_COLORS = {
   explication: '#2563EB',
@@ -471,6 +473,30 @@ export function ChatMessage({ k, isV2, msg, streaming, lang = 'fr', onAddToDoc, 
           onAnswer={onSocraticAnswer}
           isLatest={isLatest}
         />
+      </div>
+    );
+  }
+
+  if (msg.role === 'assistant' && msg.practiceData) {
+    return (
+      <div style={{ marginBottom: 16 }}>
+        <TemplatePractice key={msg.id} data={msg.practiceData} />
+      </div>
+    );
+  }
+
+  if (msg.role === 'assistant' && msg.verifyData) {
+    return (
+      <div style={{ marginBottom: 16 }}>
+        <TemplateVerify key={msg.id} data={msg.verifyData} />
+      </div>
+    );
+  }
+
+  if (msg.role === 'assistant' && msg.revisionData) {
+    return (
+      <div style={{ marginBottom: 16 }}>
+        <TemplateRevision key={msg.id} data={msg.revisionData} />
       </div>
     );
   }

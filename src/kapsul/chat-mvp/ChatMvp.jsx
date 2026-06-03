@@ -2,8 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { KAPSUL_THEME, useKapsul } from '../shell.jsx';
 import { useAuth } from '../auth/AuthContext.jsx';
 import {
-  uploadFiles, addFilesToSession, streamChat, socraticChat, getSession, saveMessages,
-  generateReport, getStorageStats, SESSION_STORAGE_KEY,
+  uploadFiles, addFilesToSession, streamChat, socraticChat, practiceChat, verifyChat,
+  revisionChat, getSession, saveMessages, generateReport, getStorageStats, SESSION_STORAGE_KEY,
 } from './api.js';
 import { FileDropzone } from './FileDropzone.jsx';
 import { ProcessingScreen } from './ProcessingScreen.jsx';
@@ -468,6 +468,81 @@ export function ChatMvp() {
       return;
     }
 
+    if (activeMode === 'practice' || activeMode === 'entrainement') {
+      const userMsg = { id: newMsgId(), role: 'user', content: text };
+      setMessages((prev) => [...prev, userMsg]);
+      setSocraticLoading(true);
+      const thinkingId = newMsgId();
+      setMessages((prev) => [...prev, {
+        id: thinkingId, role: 'assistant', socraticThinking: true,
+        thinkingLabel: fr ? 'Kapsul prépare un exercice...' : 'Kapsul is building an exercise...',
+        content: '',
+      }]);
+      try {
+        const data = await practiceChat(sessionId, text);
+        setMessages((prev) => {
+          const without = prev.filter((m) => m.id !== thinkingId);
+          return [...without, { id: newMsgId(), role: 'assistant', practiceData: data, content: '' }];
+        });
+      } catch (err) {
+        console.error('[practice]', err);
+        setMessages((prev) => prev.filter((m) => m.id !== thinkingId));
+      } finally {
+        setSocraticLoading(false);
+      }
+      return;
+    }
+
+    if (activeMode === 'check' || activeMode === 'verification') {
+      const userMsg = { id: newMsgId(), role: 'user', content: text };
+      setMessages((prev) => [...prev, userMsg]);
+      setSocraticLoading(true);
+      const thinkingId = newMsgId();
+      setMessages((prev) => [...prev, {
+        id: thinkingId, role: 'assistant', socraticThinking: true,
+        thinkingLabel: fr ? 'Kapsul génère le quiz...' : 'Kapsul is generating the quiz...',
+        content: '',
+      }]);
+      try {
+        const data = await verifyChat(sessionId, text);
+        setMessages((prev) => {
+          const without = prev.filter((m) => m.id !== thinkingId);
+          return [...without, { id: newMsgId(), role: 'assistant', verifyData: data, content: '' }];
+        });
+      } catch (err) {
+        console.error('[verify]', err);
+        setMessages((prev) => prev.filter((m) => m.id !== thinkingId));
+      } finally {
+        setSocraticLoading(false);
+      }
+      return;
+    }
+
+    if (activeMode === 'recall' || activeMode === 'revision') {
+      const userMsg = { id: newMsgId(), role: 'user', content: text };
+      setMessages((prev) => [...prev, userMsg]);
+      setSocraticLoading(true);
+      const thinkingId = newMsgId();
+      setMessages((prev) => [...prev, {
+        id: thinkingId, role: 'assistant', socraticThinking: true,
+        thinkingLabel: fr ? 'Kapsul prépare tes flashcards...' : 'Kapsul is building your flashcards...',
+        content: '',
+      }]);
+      try {
+        const data = await revisionChat(sessionId, text);
+        setMessages((prev) => {
+          const without = prev.filter((m) => m.id !== thinkingId);
+          return [...without, { id: newMsgId(), role: 'assistant', revisionData: data, content: '' }];
+        });
+      } catch (err) {
+        console.error('[revision]', err);
+        setMessages((prev) => prev.filter((m) => m.id !== thinkingId));
+      } finally {
+        setSocraticLoading(false);
+      }
+      return;
+    }
+
     const userMsg = { id: newMsgId(), role: 'user', content: text };
     const assistantPlaceholder = { id: newMsgId(), role: 'assistant', content: '' };
     const history = messages.map((m) => ({ role: m.role, content: m.content }));
@@ -536,7 +611,7 @@ export function ChatMvp() {
         setMessages((m) => dropEmptyAssistantTail(m));
       },
     }, enabledSources, activeMode);
-  }, [sessionId, messages, streaming, enabledSources, activeMode, socraticHistory, socraticLoading, userId]);
+  }, [sessionId, messages, streaming, enabledSources, activeMode, socraticHistory, socraticLoading, userId, fr]);
 
   const handleGenerateReport = async () => {
     if (!sessionId || reportGenerating) return;
