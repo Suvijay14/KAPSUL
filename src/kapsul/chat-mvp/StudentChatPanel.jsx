@@ -33,54 +33,70 @@ function AssistantAnswerCard({ content, streaming, sources, modeObj, onAddDoc, f
         )}
       </div>
       <div style={{ padding: '14px 18px' }}>
-        {/* SAFE CURSOR PATTERN
-            The outer div always has exactly two child slots:
-              [0] stable <div> wrapper — type never changes, so React always
-                  reconciles it in-place without insertBefore on a sibling.
-              [1] block cursor span — appears/disappears at the END of the
-                  parent list, so React uses appendChild (null reference)
-                  rather than insertBefore(…, referenceNode) → no crash. */}
-        <div style={{ fontSize: 14, color: '#374151', lineHeight: 1.75 }}>
-          <div style={{ display: 'inline', minHeight: streaming && !content ? 24 : undefined }}>
-            {streaming && !content ? (
-              <span style={{ opacity: 0.5 }}>▍</span>
-            ) : content ? (
-              <ReactMarkdown
-                components={{
-                  p:      ({ children }) => <p style={{ margin: '0 0 8px', lineHeight: 1.65 }}>{children}</p>,
-                  strong: ({ children }) => <strong style={{ fontWeight: 600, color: '#0F172A' }}>{children}</strong>,
-                  em:     ({ children }) => <em style={{ fontStyle: 'italic' }}>{children}</em>,
-                  ul:     ({ children }) => <ul style={{ paddingLeft: 20, margin: '6px 0 8px' }}>{children}</ul>,
-                  ol:     ({ children }) => <ol style={{ paddingLeft: 20, margin: '6px 0 8px' }}>{children}</ol>,
-                  li:     ({ children }) => <li style={{ marginBottom: 3, lineHeight: 1.55 }}>{children}</li>,
-                  h1:     ({ children }) => <h3 style={{ fontSize: 15, fontWeight: 700, margin: '12px 0 5px', color: '#111827' }}>{children}</h3>,
-                  h2:     ({ children }) => <h3 style={{ fontSize: 14, fontWeight: 700, margin: '10px 0 4px', color: '#111827' }}>{children}</h3>,
-                  h3:     ({ children }) => <h4 style={{ fontSize: 13, fontWeight: 600, margin: '8px 0 3px', color: '#111827' }}>{children}</h4>,
-                  pre:    ({ children }) => <pre style={{ background: '#F1F5F9', padding: '10px 12px', borderRadius: 8, overflowX: 'auto', fontSize: 12, margin: '8px 0' }}>{children}</pre>,
-                  code:   ({ children, className }) => /language-/.test(className || '')
-                    ? <code style={{ fontFamily: 'ui-monospace,monospace' }}>{children}</code>
-                    : <code style={{ background: '#F1F5F9', padding: '1px 5px', borderRadius: 4, fontSize: '0.9em', fontFamily: 'ui-monospace,monospace', color: '#2563EB' }}>{children}</code>,
-                  blockquote: ({ children }) => <blockquote style={{ borderLeft: '3px solid #E2E8F0', paddingLeft: 10, margin: '6px 0', color: '#6B7280', fontStyle: 'italic' }}>{children}</blockquote>,
-                }}
-              >
-                {content}
-              </ReactMarkdown>
-            ) : null}
+        {/* STABLE wrapper — never changes child count */}
+        <div style={{ position: 'relative', fontSize: 14, color: '#374151', lineHeight: 1.75 }}>
+
+          {/* Content area — always present, never switches type */}
+          <div style={{ minHeight: (!content && streaming) ? '1.5em' : undefined }}>
+            {!content && streaming ? (
+              /* Empty streaming state — show typing dots, NOT a cursor span sibling */
+              <span style={{
+                display: 'inline-flex', gap: 4, alignItems: 'center', opacity: 0.5,
+                padding: '2px 0',
+              }}>
+                <span style={{
+                  width: 6, height: 6, borderRadius: '50%', background: 'currentColor',
+                  animation: 'none',
+                }} />
+                <span style={{
+                  width: 6, height: 6, borderRadius: '50%', background: 'currentColor',
+                  animation: 'none',
+                }} />
+                <span style={{
+                  width: 6, height: 6, borderRadius: '50%', background: 'currentColor',
+                  animation: 'none',
+                }} />
+              </span>
+            ) : (
+              /* Has content — render it. Cursor is INSIDE this div, never outside. */
+              <span style={{ display: 'block' }}>
+                <ReactMarkdown
+                  components={{
+                    p:      ({ children }) => <p style={{ margin: '0 0 8px', lineHeight: 1.65 }}>{children}</p>,
+                    strong: ({ children }) => <strong style={{ fontWeight: 600, color: '#0F172A' }}>{children}</strong>,
+                    em:     ({ children }) => <em style={{ fontStyle: 'italic' }}>{children}</em>,
+                    ul:     ({ children }) => <ul style={{ paddingLeft: 20, margin: '6px 0 8px' }}>{children}</ul>,
+                    ol:     ({ children }) => <ol style={{ paddingLeft: 20, margin: '6px 0 8px' }}>{children}</ol>,
+                    li:     ({ children }) => <li style={{ marginBottom: 3, lineHeight: 1.55 }}>{children}</li>,
+                    h1:     ({ children }) => <h3 style={{ fontSize: 15, fontWeight: 700, margin: '12px 0 5px', color: '#111827' }}>{children}</h3>,
+                    h2:     ({ children }) => <h3 style={{ fontSize: 14, fontWeight: 700, margin: '10px 0 4px', color: '#111827' }}>{children}</h3>,
+                    h3:     ({ children }) => <h4 style={{ fontSize: 13, fontWeight: 600, margin: '8px 0 3px', color: '#111827' }}>{children}</h4>,
+                    pre:    ({ children }) => <pre style={{ background: '#F1F5F9', padding: '10px 12px', borderRadius: 8, overflowX: 'auto', fontSize: 12, margin: '8px 0' }}>{children}</pre>,
+                    code:   ({ children, className }) => /language-/.test(className || '')
+                      ? <code style={{ fontFamily: 'ui-monospace,monospace' }}>{children}</code>
+                      : <code style={{ background: '#F1F5F9', padding: '1px 5px', borderRadius: 4, fontSize: '0.9em', fontFamily: 'ui-monospace,monospace', color: '#2563EB' }}>{children}</code>,
+                    blockquote: ({ children }) => <blockquote style={{ borderLeft: '3px solid #E2E8F0', paddingLeft: 10, margin: '6px 0', color: '#6B7280', fontStyle: 'italic' }}>{children}</blockquote>,
+                  }}
+                >
+                  {content || ''}
+                </ReactMarkdown>
+                {/* Cursor INLINE at the end of this same span, never a sibling of markdown output */}
+                {streaming && (
+                  <span
+                    style={{
+                      display: 'inline-block',
+                      width: 2,
+                      height: '1em',
+                      background: '#2563EB',
+                      marginLeft: 2,
+                      verticalAlign: 'text-bottom',
+                    }}
+                    aria-hidden="true"
+                  />
+                )}
+              </span>
+            )}
           </div>
-          {streaming && content && (
-            <span
-              style={{
-                display: 'inline-block',
-                width: '2px',
-                height: '1em',
-                background: '#2563EB',
-                marginLeft: '2px',
-                verticalAlign: 'text-bottom',
-                animation: 'none',
-              }}
-              aria-hidden="true"
-            >▍</span>
-          )}
         </div>
         {sources?.length > 0 && (
           <div style={{ marginTop: 12, display: 'flex', flexDirection: 'column', gap: 5 }}>

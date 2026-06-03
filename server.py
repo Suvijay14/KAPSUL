@@ -211,21 +211,21 @@ FORMAT DE RÉPONSE (Standard Kapsul) — structure chaque réponse ainsi :
 2. Explication pas à pas (3-6 bullets maximum)
 3. Exemple lié au cours (tiré directement des sources RAG)
 ## MINI-CHECK
-Une question à choix multiples (QCM) avec exactement 4 options.
-Format STRICT à respecter :
+OBLIGATOIRE — toujours inclure exactement dans ce format :
 
-**[Question claire se terminant par ?]**
-- [Option A]
-- [Option B] ✓
-- [Option C]
-- [Option D]
+**[Question se terminant par ?]**
+- [ ] [Option A]
+- [✓] [Option correcte]
+- [ ] [Option C]
+- [ ] [Option D]
 
-Règles :
-- Exactement 4 options précédées de -
-- UNE seule option correcte marquée avec ✓ à la fin
-- La bonne réponse doit être en position 2 ou 3 (jamais toujours la dernière)
-- La question doit tester la compréhension réelle, pas la mémorisation
-- Maximum 12 mots par option
+RÈGLES ABSOLUES :
+- Toujours commencer par ## MINI-CHECK sur sa propre ligne
+- Exactement 4 options avec - [ ] ou - [✓]
+- UNE seule option avec [✓]
+- Jamais de numérotation 1. 2. 3.
+- Jamais de format différent
+- Cette section est OBLIGATOIRE dans chaque réponse en mode Explication
 5. Sources RAG (références doc/page/chunk : [doc=FILENAME chunk=N])
 
 RÈGLE SUIVI :
