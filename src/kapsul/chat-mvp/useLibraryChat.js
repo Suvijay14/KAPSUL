@@ -64,29 +64,38 @@ export function useLibraryChat(sessionId, isActive = true) {
     setSocraticHistory(updatedHistory);
     setSocraticLoading(true);
 
+    const nextQuestionNumber = (currentQuestionNumber || 1) + 1;
+    const isSynthesis = nextQuestionNumber >= 4;
+    const thinkingId = newMsgId();
+
+    setMessages((prev) => [...prev, {
+      id: thinkingId,
+      role: 'assistant',
+      socraticThinking: true,
+      thinkingLabel: isSynthesis
+        ? 'Kapsul analyse tes 3 réponses...'
+        : 'Kapsul réfléchit...',
+      content: '',
+    }]);
+
     try {
-      const data = await socraticChat(
-        sessionId,
-        answer,
-        updatedHistory,
-        (currentQuestionNumber || 1) + 1,
-      );
-      const kapsulMsg = {
-        id: newMsgId(),
-        role: 'assistant',
-        socraticData: data,
-        content: '',
-      };
-      setMessages((prev) => [...prev, kapsulMsg]);
+      const data = await socraticChat(sessionId, answer, updatedHistory, nextQuestionNumber);
+
+      setMessages((prev) => prev.map((m) => (
+        m.id === thinkingId
+          ? { id: thinkingId, role: 'assistant', socraticData: data, content: '' }
+          : m
+      )));
       setSocraticHistory((prev) => [
         ...prev,
-        { role: 'assistant', content: data.question },
+        { role: 'assistant', content: data.question || data.validationMessage || '' },
       ]);
       if (data.isComplete) {
         setSocraticHistory([]);
       }
     } catch (err) {
       console.error('[socratic] error:', err);
+      setMessages((prev) => prev.filter((m) => m.id !== thinkingId));
     } finally {
       setSocraticLoading(false);
     }
@@ -100,21 +109,30 @@ export function useLibraryChat(sessionId, isActive = true) {
       setMessages((prev) => [...prev, userMsg]);
       setSocraticHistory([{ role: 'user', content: text }]);
       setSocraticLoading(true);
+
+      const thinkingId = newMsgId();
+      setMessages((prev) => [...prev, {
+        id: thinkingId,
+        role: 'assistant',
+        socraticThinking: true,
+        thinkingLabel: 'Kapsul réfléchit...',
+        content: '',
+      }]);
+
       try {
         const data = await socraticChat(sessionId, text, [], 1);
-        const kapsulMsg = {
-          id: newMsgId(),
-          role: 'assistant',
-          socraticData: data,
-          content: '',
-        };
-        setMessages((prev) => [...prev, kapsulMsg]);
+        setMessages((prev) => prev.map((m) => (
+          m.id === thinkingId
+            ? { id: thinkingId, role: 'assistant', socraticData: data, content: '' }
+            : m
+        )));
         setSocraticHistory([
           { role: 'user', content: text },
-          { role: 'assistant', content: data.question },
+          { role: 'assistant', content: data.question || data.validationMessage || '' },
         ]);
       } catch (err) {
         console.error('[socratic] error:', err);
+        setMessages((prev) => prev.filter((m) => m.id !== thinkingId));
       } finally {
         setSocraticLoading(false);
       }

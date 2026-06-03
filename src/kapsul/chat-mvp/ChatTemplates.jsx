@@ -152,6 +152,38 @@ const TemplateExplain = ({ modeObj, onAddDoc, onFlashcard, onTest }) => {
 };
 
 // ════════════════════════════════════════════════════════════════════════════
+// SOCRATIQUE — thinking placeholder
+// ════════════════════════════════════════════════════════════════════════════
+export const SocraticThinking = ({ label }) => (
+  <div style={{ display:'flex', gap:12, padding:'10px 0' }}>
+    <div style={{
+      width:36, height:36, borderRadius:'50%', flexShrink:0,
+      background:'linear-gradient(135deg,#3b82f6,#06b6d4,#f97316)',
+      display:'flex', alignItems:'center', justifyContent:'center',
+      color:'#fff', fontWeight:700, fontSize:15,
+    }}>K</div>
+    <div style={{
+      flex:1, maxWidth:520, background:'#FAF5FF',
+      border:'1px solid #E9D5FF', borderRadius:18,
+      padding:'14px 18px', display:'flex', alignItems:'center', gap:12,
+    }}>
+      <div style={{ display:'flex', gap:5 }}>
+        {[0, 1, 2].map((i) => (
+          <span key={i} style={{
+            width:8, height:8, borderRadius:'50%', background:'#A78BFA',
+            display:'inline-block',
+            animation:`socraticPulse 1.2s ease-in-out ${i * 0.18}s infinite`,
+          }} />
+        ))}
+      </div>
+      <span style={{ color:'#7C3AED', fontSize:14, fontWeight:600 }}>
+        {label || 'Kapsul réfléchit...'}
+      </span>
+    </div>
+  </div>
+);
+
+// ════════════════════════════════════════════════════════════════════════════
 // TEMPLATE 2 — SOCRATIQUE (live chat card)
 // ════════════════════════════════════════════════════════════════════════════
 export const TemplateSocratic = ({ data, onAnswer, isLatest }) => {

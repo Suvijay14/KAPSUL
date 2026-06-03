@@ -4,7 +4,7 @@ import { KMark } from '../primitives.jsx';
 import { KapsulIcons as Icons } from '../icons.jsx';
 import { STUDENT_MODES, getModeById, MODE_SUGGESTIONS } from './studentChatModes.js';
 import {
-  ModePicker, AIResponse, Toast, TemplateSocratic,
+  ModePicker, AIResponse, Toast, TemplateSocratic, SocraticThinking,
 } from './ChatTemplates.jsx';
 import { StudentChatIcon } from './StudentChatIcon.jsx';
 
@@ -316,6 +316,14 @@ export function StudentChatPanel({
             const isLast = i === apiMessages.length - 1;
             const isLastAssistant = !isUser && isLast;
             const isStreamingThis = streaming && isLastAssistant;
+
+            if (!isUser && m.socraticThinking) {
+              return (
+                <div key={m.id} style={{ width: '100%' }}>
+                  <SocraticThinking label={m.thinkingLabel} />
+                </div>
+              );
+            }
 
             if (!isUser && m.socraticData) {
               return (

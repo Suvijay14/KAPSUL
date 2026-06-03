@@ -1042,11 +1042,39 @@ async def socratic_chat(session_id: str, body: dict = Body(...)):
         "content": f"[Question actuelle : {question_number}/3]\n{message}",
     })
 
+    is_final = question_number >= 4
+
+    if is_final:
+        synthesis_instruction = """
+L'étudiant a maintenant répondu à tes 3 questions de guidage.
+Ton rôle MAINTENANT : synthétiser SON raisonnement en une conclusion pédagogique.
+
+Réponds UNIQUEMENT en JSON valide :
+{
+  "question": "",
+  "hint": "",
+  "questionNumber": 3,
+  "totalQuestions": 3,
+  "isComplete": true,
+  "validationMessage": "Texte de synthèse complet"
+}
+
+Le validationMessage DOIT :
+1. Commencer par féliciter l'étudiant pour son raisonnement (1 phrase, en reprenant SES mots/idées)
+2. Donner la définition formelle complète du concept
+3. Donner la formule mathématique si pertinent
+4. Donner un exemple chiffré concret tiré du cours
+5. Être structuré, clair, en français, 4-6 phrases max
+
+Tu construis la réponse À PARTIR de ce que l'étudiant a déjà compris à travers tes questions.
+"""
+        mistral_messages.append({"role": "user", "content": synthesis_instruction})
+
     try:
         response = client.chat.complete(
             model="mistral-small-latest",
             messages=mistral_messages,
-            max_tokens=600,
+            max_tokens=900 if is_final else 600,
         )
         raw = response.choices[0].message.content.strip()
         if raw.startswith("```"):
@@ -1055,11 +1083,32 @@ async def socratic_chat(session_id: str, body: dict = Body(...)):
                 raw = raw[4:]
         raw = raw.strip()
         parsed = json.loads(raw)
+
+        if is_final:
+            parsed["isComplete"] = True
+            if not parsed.get("validationMessage"):
+                parsed["validationMessage"] = (
+                    "Excellent raisonnement ! Tu as reconstruit le concept étape par étape."
+                )
+
         return JSONResponse(parsed)
     except json.JSONDecodeError:
+        if is_final:
+            return JSONResponse({
+                "question": "",
+                "hint": "",
+                "questionNumber": 3,
+                "totalQuestions": 3,
+                "isComplete": True,
+                "validationMessage": (
+                    "Bravo ! Grâce à tes réponses, tu as reconstruit le raisonnement complet. "
+                    "Le seuil de rentabilité est le niveau de ventes où les coûts fixes sont "
+                    "entièrement couverts — ni perte, ni profit."
+                ),
+            })
         return JSONResponse({
-            "question": "Commençons par le début : qu'est-ce que tu comprends déjà de ce concept ?",
-            "hint": "Essaie d'expliquer avec tes propres mots.",
+            "question": "Reprenons : qu'est-ce que tu comprends déjà de ce concept ?",
+            "hint": "Essaie avec tes propres mots.",
             "questionNumber": question_number,
             "totalQuestions": 3,
             "isComplete": False,

@@ -1,6 +1,6 @@
 import React from 'react';
 import ReactMarkdown from 'react-markdown';
-import { TemplateSocratic } from './ChatTemplates.jsx';
+import { TemplateSocratic, SocraticThinking } from './ChatTemplates.jsx';
 
 const MODE_COLORS = {
   explication: '#2563EB',
@@ -454,7 +454,14 @@ function AssistantBody({ content, streaming, textColor }) {
 }
 
 export function ChatMessage({ k, isV2, msg, streaming, lang = 'fr', onAddToDoc, onSocraticAnswer, isLatest }) {
-  // Socratic messages: dedicated card only — no citations, sources, or action buttons.
+  if (msg.role === 'assistant' && msg.socraticThinking) {
+    return (
+      <div style={{ marginBottom: 16 }}>
+        <SocraticThinking key={msg.id} label={msg.thinkingLabel} />
+      </div>
+    );
+  }
+
   if (msg.role === 'assistant' && msg.socraticData) {
     return (
       <div style={{ marginBottom: 16 }}>
