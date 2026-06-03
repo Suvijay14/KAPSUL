@@ -304,19 +304,21 @@ export function StudentLibrary() {
             </button>
           </div>
         ) : (
-        <DocumentPicker
-          fr={fr}
-          documents={documents}
-          selected={selected}
-          loading={loadingDocs}
-          search={pickerSearch}
-          onSearchChange={setPickerSearch}
-          onToggle={toggleSelect}
-          onSelectAll={() => setSelected(documents.map((d) => d.id))}
-          onClear={() => setSelected([])}
-          onStart={handleStartChat}
-          starting={startingSession}
-        />
+        <div style={{ flex: '0 1 auto', maxHeight: '100%', overflowY: 'auto', width: '100%' }}>
+          <DocumentPicker
+            fr={fr}
+            documents={documents}
+            selected={selected}
+            loading={loadingDocs}
+            search={pickerSearch}
+            onSearchChange={setPickerSearch}
+            onToggle={toggleSelect}
+            onSelectAll={() => setSelected(documents.map((d) => d.id))}
+            onClear={() => setSelected([])}
+            onStart={handleStartChat}
+            starting={startingSession}
+          />
+        </div>
         )
       ) : (
         <div style={{ flex: 1, display: 'flex', minHeight: 0, minWidth: 0 }}>

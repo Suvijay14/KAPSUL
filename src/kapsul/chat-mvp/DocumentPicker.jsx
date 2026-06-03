@@ -22,9 +22,9 @@ export function DocumentPicker({
   });
 
   return (
-    <div style={{ flex: 1, overflowY: 'auto', background: '#F8FAFC' }}>
-      <div style={{ maxWidth: 900, margin: '0 auto', padding: '32px 40px 120px' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 16, marginBottom: 24 }}>
+    <div style={{ background: '#F8FAFC' }}>
+      <div style={{ maxWidth: 900, margin: '0 auto', padding: '24px 32px 32px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 16, marginBottom: 20 }}>
           <div style={{ flex: 1 }}>
             <h1 style={{ margin: 0, fontSize: 24, fontWeight: 700, color: '#111827' }}>
               {fr ? 'Cours disponibles' : 'Available courses'}
@@ -43,7 +43,7 @@ export function DocumentPicker({
           </span>
         </div>
 
-        <div style={{ display: 'flex', gap: 10, marginBottom: 20, alignItems: 'center' }}>
+        <div style={{ display: 'flex', gap: 10, marginBottom: 16, alignItems: 'center' }}>
           <input
             value={search}
             onChange={(e) => onSearchChange(e.target.value)}
@@ -124,32 +124,29 @@ export function DocumentPicker({
             })}
           </div>
         )}
-      </div>
 
-      {selected.length > 0 && (
-        <div style={{
-          position: 'sticky', bottom: 0, left: 0, right: 0,
-          padding: '16px 40px', background: '#fff', borderTop: '1px solid #E2E8F0',
-          boxShadow: '0 -4px 20px rgba(0,0,0,0.08)',
-          display: 'flex', alignItems: 'center', justifyContent: 'center',
-        }}>
-          <div style={{ maxWidth: 900, width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+        {selected.length > 0 && (
+          <div style={{
+            marginTop: 20, padding: '14px 18px', background: '#fff',
+            borderRadius: 10, border: '1px solid #E2E8F0',
+            display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16,
+          }}>
             <span style={{ fontSize: 14, fontWeight: 600, color: '#111827' }}>
               {selected.length} {fr ? 'document(s) sélectionné(s)' : 'document(s) selected'}
             </span>
             <button type="button" onClick={onStart} disabled={starting} style={{
-              padding: '12px 24px', borderRadius: 10, border: 'none',
+              padding: '10px 20px', borderRadius: 8, border: 'none',
               background: starting ? '#94A3B8' : '#2563EB',
-              color: '#fff', fontSize: 15, fontWeight: 600,
-              cursor: starting ? 'wait' : 'pointer', fontFamily: 'inherit',
+              color: '#fff', fontSize: 14, fontWeight: 600,
+              cursor: starting ? 'wait' : 'pointer', fontFamily: 'inherit', whiteSpace: 'nowrap',
             }}>
               {starting
                 ? (fr ? 'Préparation…' : 'Preparing…')
                 : (fr ? 'Commencer le chat →' : 'Start chat →')}
             </button>
           </div>
-        </div>
-      )}
+        )}
+      </div>
     </div>
   );
 }
