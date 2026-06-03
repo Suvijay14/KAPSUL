@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { KAPSUL_THEME, useKapsul } from '../shell.jsx';
 import {
-  uploadFiles, addFilesToSession, streamChat, getSession, generateReport,
+  uploadFiles, addFilesToSession, streamChat, socraticChat, getSession, generateReport,
   getStorageStats, SESSION_STORAGE_KEY,
 } from './api.js';
 import { FileDropzone } from './FileDropzone.jsx';
@@ -94,6 +94,8 @@ export function ChatMvp() {
   const [reportCourse, setReportCourse] = useState('');
   const [enabledSources, setEnabledSources] = useState([]);
   const [activeMode, setActiveMode] = useState('explication');
+  const [socraticHistory, setSocraticHistory] = useState([]);
+  const [socraticLoading, setSocraticLoading] = useState(false);
   const [docStates, setDocStates] = useState({});
   const [storageOpen, setStorageOpen] = useState(false);
   const [totalChunks, setTotalChunks] = useState(0);
@@ -314,8 +316,74 @@ export function ChatMvp() {
     }
   };
 
-  const sendMessage = useCallback((text) => {
+  const handleSocraticAnswer = useCallback(async (answer, currentQuestionNumber) => {
+    if (!sessionId || socraticLoading) return;
+
+    const userMsg = { id: newMsgId(), role: 'user', content: answer };
+    setMessages((prev) => [...prev, userMsg]);
+
+    const updatedHistory = [...socraticHistory, { role: 'user', content: answer }];
+    setSocraticHistory(updatedHistory);
+    setSocraticLoading(true);
+
+    try {
+      const data = await socraticChat(
+        sessionId,
+        answer,
+        updatedHistory,
+        (currentQuestionNumber || 1) + 1,
+      );
+      const kapsulMsg = {
+        id: newMsgId(),
+        role: 'assistant',
+        socraticData: data,
+        content: '',
+      };
+      setMessages((prev) => [...prev, kapsulMsg]);
+      setSocraticHistory((prev) => [
+        ...prev,
+        { role: 'assistant', content: data.question },
+      ]);
+      if (data.isComplete) {
+        setSocraticHistory([]);
+      }
+    } catch (err) {
+      console.error('[socratic] error:', err);
+    } finally {
+      setSocraticLoading(false);
+    }
+  }, [sessionId, socraticHistory, socraticLoading]);
+
+  const sendMessage = useCallback(async (text) => {
     if (!sessionId || streaming) return;
+
+    if (activeMode === 'socratic' || activeMode === 'socratique') {
+      const userMsg = { id: newMsgId(), role: 'user', content: text };
+      setMessages((prev) => [...prev, userMsg]);
+      const initialHistory = [{ role: 'user', content: text }];
+      setSocraticHistory(initialHistory);
+      setSocraticLoading(true);
+      try {
+        const data = await socraticChat(sessionId, text, [], 1);
+        const kapsulMsg = {
+          id: newMsgId(),
+          role: 'assistant',
+          socraticData: data,
+          content: '',
+        };
+        setMessages((prev) => [...prev, kapsulMsg]);
+        setSocraticHistory([
+          { role: 'user', content: text },
+          { role: 'assistant', content: data.question },
+        ]);
+      } catch (err) {
+        console.error('[socratic] error:', err);
+      } finally {
+        setSocraticLoading(false);
+      }
+      return;
+    }
+
     const userMsg = { id: newMsgId(), role: 'user', content: text };
     const assistantPlaceholder = { id: newMsgId(), role: 'assistant', content: '' };
     const history = messages.map((m) => ({ role: m.role, content: m.content }));
@@ -377,7 +445,7 @@ export function ChatMvp() {
         setMessages((m) => dropEmptyAssistantTail(m));
       },
     }, enabledSources, activeMode);
-  }, [sessionId, messages, streaming, enabledSources, activeMode]);
+  }, [sessionId, messages, streaming, enabledSources, activeMode, socraticHistory, socraticLoading]);
 
   const handleGenerateReport = async () => {
     if (!sessionId || reportGenerating) return;
@@ -675,6 +743,8 @@ export function ChatMvp() {
                   isV2={isV2}
                   lang={lang}
                   msg={msg}
+                  isLatest={i === messages.length - 1}
+                  onSocraticAnswer={handleSocraticAnswer}
                   streaming={streaming && i === messages.length - 1 && msg.role === 'assistant'}
                 />
               ))}
@@ -688,7 +758,7 @@ export function ChatMvp() {
           isV2={isV2}
           v={version}
           lang={lang}
-          disabled={streaming || loading}
+          disabled={streaming || loading || socraticLoading}
           attachDisabled={false}
           placeholder={fr ? 'Posez votre question...' : 'Ask your question...'}
           onSend={sendMessage}

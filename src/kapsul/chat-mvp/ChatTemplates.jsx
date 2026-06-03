@@ -152,10 +152,157 @@ const TemplateExplain = ({ modeObj, onAddDoc, onFlashcard, onTest }) => {
 };
 
 // ════════════════════════════════════════════════════════════════════════════
-// TEMPLATE 2 — SOCRATIQUE
+// TEMPLATE 2 — SOCRATIQUE (live chat card)
+// ════════════════════════════════════════════════════════════════════════════
+export const TemplateSocratic = ({ data, onAnswer, isLatest }) => {
+  const [answer, setAnswer] = useState('');
+  const [showHint, setShowHint] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
+
+  const handleSubmit = () => {
+    if (!answer.trim() || submitted) return;
+    const ans = answer;
+    setSubmitted(true);
+    setAnswer('');
+    onAnswer?.(ans, data.questionNumber);
+  };
+
+  if (data.isComplete && data.validationMessage) {
+    return (
+      <div style={{ display:'flex', gap:12, padding:'10px 0' }}>
+        <div style={{
+          width:32, height:32, borderRadius:10, flexShrink:0,
+          background:'linear-gradient(135deg,#3b82f6,#7c3aed)',
+          display:'flex', alignItems:'center', justifyContent:'center',
+          color:'#fff', fontWeight:700, fontSize:14,
+        }}>K</div>
+        <div style={{
+          flex:1, maxWidth:520, background:'#F0FDF4',
+          border:'1px solid #BBF7D0', borderRadius:16, padding:'14px 18px',
+        }}>
+          <div style={{ color:'#16A34A', fontWeight:700, fontSize:13, marginBottom:8 }}>
+            ✓ Concept maîtrisé
+          </div>
+          <p style={{ margin:0, color:'#374151', fontSize:14, lineHeight:1.65 }}>
+            {data.validationMessage}
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div style={{ display:'flex', gap:12, padding:'10px 0' }}>
+      <div style={{
+        width:32, height:32, borderRadius:10, flexShrink:0, marginTop:2,
+        background:'linear-gradient(135deg,#3b82f6,#7c3aed)',
+        display:'flex', alignItems:'center', justifyContent:'center',
+        color:'#fff', fontWeight:700, fontSize:14,
+      }}>K</div>
+      <div style={{
+        flex:1, maxWidth:520, background:'#ffffff',
+        border:'1px solid #E2E8F0', borderRadius:20,
+        boxShadow:'0 2px 8px rgba(15,23,42,0.06)', overflow:'hidden',
+      }}>
+        <div style={{
+          display:'flex', alignItems:'center', justifyContent:'space-between',
+          padding:'10px 14px 8px',
+        }}>
+          <div style={{
+            display:'inline-flex', alignItems:'center', gap:5,
+            background:'#FAF5FF', border:'1px solid #E9D5FF',
+            borderRadius:9999, padding:'3px 10px',
+          }}>
+            <span style={{ color:'#9333EA', fontSize:11 }}>⊘</span>
+            <span style={{ color:'#7C3AED', fontWeight:700, fontSize:12 }}>Socratique</span>
+          </div>
+          <div style={{ display:'flex', alignItems:'center', gap:5 }}>
+            {Array.from({ length: data.totalQuestions || 3 }, (_, i) => (
+              <span key={i} style={{
+                width:9, height:9, borderRadius:'50%', display:'inline-block',
+                background: i < (data.questionNumber || 1) ? '#C084FC' : '#EDE9FE',
+                transition:'background 0.3s',
+              }} />
+            ))}
+            <span style={{ color:'#94A3B8', fontSize:12, marginLeft:4 }}>
+              {data.questionNumber || 1}/{data.totalQuestions || 3}
+            </span>
+          </div>
+        </div>
+        <div style={{ padding:'0 16px 12px' }}>
+          <p style={{ margin:0, fontSize:15, fontStyle:'italic', color:'#1E293B', lineHeight:1.65 }}>
+            « {data.question} »
+          </p>
+        </div>
+        {!showHint ? (
+          <div style={{ padding:'0 16px 10px' }}>
+            <button type="button" onClick={() => setShowHint(true)} style={{
+              background:'none', border:'none', padding:0, cursor:'pointer',
+              color:'#A78BFA', fontSize:12,
+              textDecoration:'underline', textDecorationStyle:'dotted',
+            }}>
+              Voir un indice
+            </button>
+          </div>
+        ) : (
+          <div style={{
+            margin:'0 14px 10px', display:'flex', alignItems:'flex-start', gap:8,
+            background:'#FAF5FF', border:'1px solid #EDE9FE',
+            borderRadius:12, padding:'8px 12px',
+          }}>
+            <span style={{ fontSize:13, marginTop:1, flexShrink:0 }}>💡</span>
+            <div>
+              <span style={{ color:'#9333EA', fontWeight:700, fontSize:12 }}>Indice : </span>
+              <span style={{ color:'#4B5563', fontSize:12 }}>{data.hint}</span>
+            </div>
+          </div>
+        )}
+        <div style={{
+          borderTop:'1px solid #F1F5F9',
+          display:'flex', alignItems:'center', gap:8, padding:'8px 10px',
+        }}>
+          {!submitted && isLatest ? (
+            <>
+              <input
+                type="text"
+                value={answer}
+                onChange={e => setAnswer(e.target.value)}
+                onKeyDown={e => { if (e.key === 'Enter') handleSubmit(); }}
+                placeholder="Ta réponse..."
+                autoFocus
+                style={{
+                  flex:1, background:'transparent', border:'none', outline:'none',
+                  fontSize:14, color:'#374151', fontFamily:'inherit', padding:'4px 6px',
+                }}
+              />
+              <button type="button" onClick={handleSubmit} disabled={!answer.trim()} style={{
+                display:'inline-flex', alignItems:'center', gap:6,
+                background: answer.trim() ? '#7C3AED' : '#EDE9FE',
+                color: answer.trim() ? '#fff' : '#C4B5FD',
+                border:'none', borderRadius:12, padding:'7px 16px',
+                fontSize:13, fontWeight:700, fontFamily:'inherit',
+                cursor: answer.trim() ? 'pointer' : 'default',
+                transition:'all 0.2s', whiteSpace:'nowrap',
+              }}>
+                → Répondre
+              </button>
+            </>
+          ) : (
+            <span style={{ fontSize:12, color:'#94A3B8', fontStyle:'italic', padding:'4px 6px' }}>
+              {submitted ? 'Réponse envoyée...' : 'En attente...'}
+            </span>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+// ════════════════════════════════════════════════════════════════════════════
+// TEMPLATE 2b — SOCRATIQUE (empty-state demo)
 // Questions guidées, jamais de réponse directe, progression visible
 // ════════════════════════════════════════════════════════════════════════════
-const TemplateSocratic = ({ modeObj }) => {
+const TemplateSocraticDemo = ({ modeObj }) => {
   const [step, setStep] = useState(0);
   const [answers, setAnswers] = useState({});
   const [val, setVal] = useState('');
@@ -652,7 +799,7 @@ const TemplateRecall = ({ modeObj }) => {
 // ════════════════════════════════════════════════════════════════════════════
 export function AIResponse({ modeId, modeObj, onAddDoc, onFlashcard, onTest }) {
   if (modeId === 'explain')  return <TemplateExplain  modeObj={modeObj} onAddDoc={onAddDoc} onFlashcard={onFlashcard} onTest={onTest} />;
-  if (modeId === 'socratic') return <TemplateSocratic modeObj={modeObj} />;
+  if (modeId === 'socratic') return <TemplateSocraticDemo modeObj={modeObj} />;
   if (modeId === 'practice') return <TemplatePractice modeObj={modeObj} />;
   if (modeId === 'check')    return <TemplateCheck    modeObj={modeObj} />;
   if (modeId === 'recall')   return <TemplateRecall   modeObj={modeObj} />;

@@ -18,9 +18,9 @@ import fitz
 import httpx
 from docx import Document
 from dotenv import load_dotenv
-from fastapi import FastAPI, File, Form, Header, HTTPException, UploadFile
+from fastapi import Body, FastAPI, File, Form, Header, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import Response, StreamingResponse
+from fastapi.responses import JSONResponse, Response, StreamingResponse
 from mistralai.client import Mistral
 from pptx import Presentation
 
@@ -988,6 +988,85 @@ async def chat(session_id: str, body: ChatRequest):
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
+
+
+SOCRATIC_SYSTEM = """
+Tu es Kapsul en mode Socratique. RÈGLE ABSOLUE : Ne jamais donner la réponse directement.
+
+Guide l'étudiant vers la compréhension en exactement 3 questions progressives.
+
+Réponds UNIQUEMENT avec du JSON valide, rien d'autre, aucun texte avant ou après le JSON :
+{
+  "question": "Ta question de guidage (courte, concrète, 1-2 phrases max)",
+  "hint": "Un indice court si l'étudiant est bloqué (ex: Pense au loyer, aux salaires fixes...)",
+  "questionNumber": 1,
+  "totalQuestions": 3,
+  "isComplete": false,
+  "validationMessage": null
+}
+
+PROGRESSION :
+- Q1 : Ancrage concret/quotidien. Ex: "Qu'est-ce qu'une entreprise doit payer chaque mois même si elle ne vend rien ?"
+- Q2 : Vers la définition formelle. Ex: "Si tu additionnes tous ces coûts, quel volume de ventes les couvrirait exactement ?"
+- Q3 : Formule ou application. Ex: "Comment calcules-tu ce point d'équilibre mathématiquement ?"
+
+Si la réponse de l'étudiant est incomplète ou fausse :
+- Garde le même questionNumber
+- Reformule légèrement la question
+- Donne un hint plus précis
+- isComplete reste false
+
+Quand l'étudiant a bien répondu à Q3 OU montré une compréhension solide :
+- isComplete: true
+- validationMessage: "Félicitations ! " + définition formelle complète + exemple chiffré
+
+TOUJOURS répondre en JSON strict. Jamais de texte avant ou après.
+"""
+
+
+@app.post("/api/socratic/{session_id}")
+async def socratic_chat(session_id: str, body: dict = Body(...)):
+    message = body.get("message", "")
+    history = body.get("history", [])
+    question_number = body.get("question_number", 1)
+
+    context = ""
+    if session_id in sessions and sessions[session_id].get("master_md"):
+        context = f"\n\nCONTEXTE DU COURS :\n{sessions[session_id]['master_md'][:2000]}"
+
+    mistral_messages = [{"role": "system", "content": SOCRATIC_SYSTEM + context}]
+    for h in history:
+        mistral_messages.append({"role": h["role"], "content": h["content"]})
+    mistral_messages.append({
+        "role": "user",
+        "content": f"[Question actuelle : {question_number}/3]\n{message}",
+    })
+
+    try:
+        response = client.chat.complete(
+            model="mistral-small-latest",
+            messages=mistral_messages,
+            max_tokens=600,
+        )
+        raw = response.choices[0].message.content.strip()
+        if raw.startswith("```"):
+            raw = raw.split("```")[1]
+            if raw.startswith("json"):
+                raw = raw[4:]
+        raw = raw.strip()
+        parsed = json.loads(raw)
+        return JSONResponse(parsed)
+    except json.JSONDecodeError:
+        return JSONResponse({
+            "question": "Commençons par le début : qu'est-ce que tu comprends déjà de ce concept ?",
+            "hint": "Essaie d'expliquer avec tes propres mots.",
+            "questionNumber": question_number,
+            "totalQuestions": 3,
+            "isComplete": False,
+            "validationMessage": None,
+        })
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
 
 
 @app.post("/api/report/{session_id}")

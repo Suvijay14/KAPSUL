@@ -200,6 +200,19 @@ export function streamChat(sessionId, message, history, { onToken, onDone, onErr
     });
 }
 
+export async function socraticChat(sessionId, message, history, questionNumber = 1) {
+  const res = await apiFetch(`/api/socratic/${sessionId}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ message, history, question_number: questionNumber }),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.detail || `Socratic API error ${res.status}`);
+  }
+  return res.json();
+}
+
 /**
  * generateReport — calls /api/report/{sessionId} and triggers a browser download.
  * @param {string} sessionId
