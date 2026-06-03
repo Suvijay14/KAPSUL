@@ -1,4 +1,5 @@
 import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 import { KapsulIcons as Ic } from '../icons.jsx';
 
 const MD_COMPONENTS = {
@@ -44,6 +45,35 @@ const MD_COMPONENTS = {
     : <code style={{ background: '#F1F5F9', padding: '1px 5px', borderRadius: 4, fontSize: 12, fontFamily: 'ui-monospace,monospace', color: '#2563EB' }}>{children}</code>,
   hr: () => (
     <hr style={{ border: 'none', borderTop: '1px solid #E2E8F0', margin: '16px 0' }} />
+  ),
+  table: ({ children }) => (
+    <div style={{ overflowX: 'auto', margin: '12px 0' }}>
+      <table style={{
+        width: '100%', borderCollapse: 'collapse',
+        fontSize: 13, lineHeight: 1.5,
+      }}>{children}</table>
+    </div>
+  ),
+  thead: ({ children }) => (
+    <thead style={{ background: '#F8FAFC' }}>{children}</thead>
+  ),
+  tbody: ({ children }) => <tbody>{children}</tbody>,
+  tr: ({ children }) => (
+    <tr style={{ borderBottom: '1px solid #E2E8F0' }}>{children}</tr>
+  ),
+  th: ({ children }) => (
+    <th style={{
+      padding: '8px 12px', textAlign: 'left',
+      fontWeight: 600, color: '#0F172A', fontSize: 12,
+      textTransform: 'uppercase', letterSpacing: '0.04em',
+      borderBottom: '2px solid #E2E8F0', whiteSpace: 'nowrap',
+    }}>{children}</th>
+  ),
+  td: ({ children }) => (
+    <td style={{
+      padding: '8px 12px', color: '#334155',
+      borderRight: '1px solid #F1F5F9', verticalAlign: 'top',
+    }}>{children}</td>
   ),
 };
 
@@ -104,7 +134,7 @@ export function MasterMDPreview({ k, isV2, masterMD, onClose, mobile, lang = 'fr
           {/* Formatted markdown body */}
           <div style={{ padding: '16px 20px', fontFamily: "'Inter', -apple-system, sans-serif", fontSize: 14, lineHeight: 1.7, color: '#1E293B' }}>
             {masterMD ? (
-              <ReactMarkdown components={MD_COMPONENTS}>{masterMD}</ReactMarkdown>
+              <ReactMarkdown remarkPlugins={[remarkGfm]} components={MD_COMPONENTS}>{masterMD}</ReactMarkdown>
             ) : (
               <div style={{ textAlign: 'center', padding: '32px 0', color: '#94A3B8', fontSize: 13 }}>
                 {fr ? 'Démarrez une session pour charger la référence.' : 'Start a session to load the reference.'}

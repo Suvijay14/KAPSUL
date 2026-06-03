@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 import { fetchSuggestions, generateDiagram, addDocumentBlock } from './api.js';
 import { DiagramModal } from './DiagramModal.jsx';
 import { KapsulIcons as Icons } from '../icons.jsx';
@@ -16,6 +17,7 @@ function renderDocumentWithSuggestions(content, suggestions, dismissed, onDismis
     return (
       <div key={idx}>
         <ReactMarkdown
+          remarkPlugins={[remarkGfm]}
           components={{
             h1: ({ children }) => (
               <h1 style={{
@@ -54,6 +56,35 @@ function renderDocumentWithSuggestions(content, suggestions, dismissed, onDismis
               <li style={{ marginBottom: '5px', color: '#334155', fontSize: '14px', lineHeight: '1.65' }}>
                 {children}
               </li>
+            ),
+            table: ({ children }) => (
+              <div style={{ overflowX: 'auto', margin: '12px 0' }}>
+                <table style={{
+                  width: '100%', borderCollapse: 'collapse',
+                  fontSize: 13, lineHeight: 1.5,
+                }}>{children}</table>
+              </div>
+            ),
+            thead: ({ children }) => (
+              <thead style={{ background: '#F8FAFC' }}>{children}</thead>
+            ),
+            tbody: ({ children }) => <tbody>{children}</tbody>,
+            tr: ({ children }) => (
+              <tr style={{ borderBottom: '1px solid #E2E8F0' }}>{children}</tr>
+            ),
+            th: ({ children }) => (
+              <th style={{
+                padding: '8px 12px', textAlign: 'left',
+                fontWeight: 600, color: '#0F172A', fontSize: 12,
+                textTransform: 'uppercase', letterSpacing: '0.04em',
+                borderBottom: '2px solid #E2E8F0', whiteSpace: 'nowrap',
+              }}>{children}</th>
+            ),
+            td: ({ children }) => (
+              <td style={{
+                padding: '8px 12px', color: '#334155',
+                borderRight: '1px solid #F1F5F9', verticalAlign: 'top',
+              }}>{children}</td>
             ),
           }}
         >

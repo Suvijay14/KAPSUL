@@ -1,22 +1,75 @@
 import { KapsulIcons as Icons } from '../icons.jsx';
 import { useKapsul, KAPSUL_THEME } from '../shell.jsx';
-import { Card, Pill, Button, ProgressBar } from '../primitives.jsx';
+import { Card, Pill, Button } from '../primitives.jsx';
+import { ProfessorHeader } from './ProfessorHeader.jsx';
+import {
+  RADAR_SKILLS, RADAR_VALUES, RADAR_HEAT_TOPICS, RADAR_DROPOUT,
+} from './professor-data.js';
 
-const TOPICS = ['Charge cog.', 'Mémoire trav.', 'Attention', 'Apprentissage', 'Motivation'];
-const DAYS = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven'];
-const HEAT = [
-  [8, 6, 9, 7, 5], [5, 7, 8, 6, 4], [9, 8, 7, 9, 6],
-  [4, 5, 6, 7, 8], [6, 7, 5, 8, 9],
-];
+const HEAT_DAYS = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
 
-function HeatCell({ v, k, isV2 }) {
-  const intensity = v / 10;
+function heatOpacity(r, c) {
+  const v = (r * 3 + c * 2) % 6;
+  return 0.08 + (v / 6) * 0.7;
+}
+
+function RadarChart({ k, isV2 }) {
+  const cx = 160;
+  const cy = 140;
+  const n = RADAR_SKILLS.length;
+
+  const point = (i, r) => {
+    const a = (Math.PI * 2 * i) / n - Math.PI / 2;
+    return `${cx + Math.cos(a) * r},${cy + Math.sin(a) * r}`;
+  };
+
+  const dataPoints = RADAR_VALUES.map((v, i) => point(i, v * 0.85)).join(' ');
+
   return (
-    <div style={{
-      flex: 1, aspectRatio: '1', borderRadius: 4,
-      background: isV2 ? `rgba(124,58,237,${0.08 + intensity * 0.5})` : `rgba(37,99,235,${0.06 + intensity * 0.45})`,
-      border: `1px solid ${k.border}`,
-    }} />
+    <svg viewBox="0 0 320 280" style={{ width: '100%', height: 'auto' }} aria-hidden>
+      {[120, 90, 60, 30].map((r) => (
+        <polygon
+          key={r}
+          points={Array.from({ length: n }).map((_, j) => point(j, r)).join(' ')}
+          fill="none"
+          stroke={k.border}
+          strokeWidth="1"
+        />
+      ))}
+      <polygon
+        points={dataPoints}
+        fill={isV2 ? 'rgba(124,58,237,0.15)' : 'rgba(37,99,235,0.15)'}
+        stroke={k.primary}
+        strokeWidth="2"
+      />
+      {RADAR_SKILLS.map((label, i) => {
+        const a = (Math.PI * 2 * i) / n - Math.PI / 2;
+        return (
+          <text
+            key={label}
+            x={cx + Math.cos(a) * 140}
+            y={cy + Math.sin(a) * 140}
+            fontSize="11"
+            fill={k.textMuted}
+            fontWeight="600"
+            textAnchor="middle"
+            dominantBaseline="middle"
+            fontFamily="Inter, system-ui, sans-serif"
+          >
+            {label}
+          </text>
+        );
+      })}
+    </svg>
+  );
+}
+
+function DropoutBar({ pct, k }) {
+  const color = pct > 70 ? '#ef4444' : pct > 50 ? '#f97316' : '#f59e0b';
+  return (
+    <div style={{ flex: 2, height: 6, borderRadius: 3, background: k.border, overflow: 'hidden' }}>
+      <div style={{ width: `${pct}%`, height: '100%', background: color, borderRadius: 3 }} />
+    </div>
   );
 }
 
@@ -26,83 +79,126 @@ export function ProfessorRadar() {
   const isV2 = version === 'v2';
   const fr = lang === 'fr';
 
+  const bgStyle = isV2
+    ? { background: k.bg }
+    : {
+      background: 'radial-gradient(#e5e7eb 1px, transparent 1px) 0 0/20px 20px, var(--kp-off-white, #fefefe)',
+    };
+
   return (
-    <div className="kp-hub-pad" data-screen-label="Radar" style={{
-      flex: 1, overflowY: 'auto', padding: '28px 36px',
-      background: isV2 ? k.bg : '#fafafa', fontFamily: k.fontUI, color: k.text,
+    <div data-screen-label="02 Radar de classe" style={{
+      flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0, fontFamily: k.fontUI, color: k.text,
     }}>
-      <div style={{ maxWidth: 1100, margin: '0 auto' }}>
-        <h1 style={{ margin: '0 0 24px', fontSize: 26, fontWeight: 800 }}>{t.radar}</h1>
+      <ProfessorHeader title={t.radar} />
+      <div className="kp-hub-pad" style={{ flex: 1, overflowY: 'auto', padding: '28px 36px', ...bgStyle }}>
+        <div style={{ maxWidth: 1100, margin: '0 auto' }}>
+          <h1 style={{ margin: '0 0 4px', fontWeight: 800, fontSize: 28, letterSpacing: '-0.02em' }}>
+            {t.radar}
+          </h1>
+          <p style={{ margin: '0 0 24px', color: k.textMuted, fontSize: 14 }}>
+            {fr
+              ? 'Sciences cognitives · L3 · 14 étudiants — données 7 derniers jours'
+              : 'Cognitive science · L3 · 14 students — last 7 days'}
+          </p>
 
-        <div className="kp-prof-grid-4" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 14, marginBottom: 20 }}>
-          {[
-            { l: fr ? 'Progression moyenne' : 'Avg progress', v: '65%', c: '#16A34A' },
-            { l: fr ? 'Notions maîtrisées' : 'Mastered', v: '31', c: '#2563EB' },
-            { l: fr ? 'À consolider' : 'To consolidate', v: '14', c: '#F97316' },
-            { l: fr ? 'Critiques' : 'Critical', v: '4', c: '#DC2626' },
-          ].map((s) => (
-            <Card key={s.l} k={k} isV2={isV2} padding={16}>
-              <div style={{ fontSize: 12, color: k.textMuted, marginBottom: 6 }}>{s.l}</div>
-              <div style={{ fontSize: 26, fontWeight: 800, color: s.c }}>{s.v}</div>
+          <div className="kp-prof-grid-2" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 20 }}>
+            <Card k={k} isV2={isV2}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
+                <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>
+                  {fr ? 'Compétences couvertes' : 'Skills covered'}
+                </h3>
+                <Pill tone="blue" dot k={k} isV2={isV2}>RNCP auto-mappé</Pill>
+              </div>
+              <RadarChart k={k} isV2={isV2} />
             </Card>
-          ))}
-        </div>
 
-        <div className="kp-prof-grid-2" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 20, marginBottom: 20 }}>
-          <Card k={k} isV2={isV2}>
-            <div className="kp-eyebrow" style={{ marginBottom: 12 }}>{fr ? 'Compétences · Classe L3' : 'Skills · L3 class'}</div>
-            <svg viewBox="0 0 200 200" width="100%" style={{ maxHeight: 220 }}>
-              <polygon points="100,20 170,70 150,150 50,150 30,70" fill={isV2 ? k.primarySoft : '#eff6ff'} stroke={k.primary} strokeWidth="1.5" opacity="0.5" />
-              <polygon points="100,40 150,75 135,130 65,130 50,75" fill={k.primary} opacity="0.2" stroke={k.primary} strokeWidth="2" />
-              {['Mém.', 'Comp.', 'Appl.', 'Anal.', 'Synth.'].map((label, i) => {
-                const angle = (i / 5) * Math.PI * 2 - Math.PI / 2;
-                return (
-                  <text key={label} x={100 + Math.cos(angle) * 85} y={100 + Math.sin(angle) * 85}
-                    textAnchor="middle" fontSize="9" fill={k.textMuted}>{label}</text>
-                );
-              })}
-            </svg>
-          </Card>
-
-          <Card k={k} isV2={isV2}>
-            <div className="kp-eyebrow" style={{ marginBottom: 12 }}>{fr ? 'Heatmap FAQ · 7 jours' : 'FAQ heatmap · 7 days'}</div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-              {TOPICS.map((topic, ti) => (
-                <div key={topic} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <span style={{ width: 90, fontSize: 10, color: k.textMuted, flexShrink: 0 }}>{topic}</span>
-                  <div style={{ display: 'flex', gap: 3, flex: 1 }}>
-                    {HEAT[ti].map((v, di) => <HeatCell key={di} v={v} k={k} isV2={isV2} />)}
+            <Card k={k} isV2={isV2}>
+              <h3 style={{ margin: '0 0 12px', fontSize: 16, fontWeight: 700 }}>
+                {fr ? 'Questions fréquentes (heatmap)' : 'Frequent questions (heatmap)'}
+              </h3>
+              <div style={{ display: 'grid', gridTemplateColumns: '120px repeat(7, 1fr)', gap: 4, fontSize: 11 }}>
+                <div />
+                {HEAT_DAYS.map((d, i) => (
+                  <div key={`${d}-${i}`} style={{ textAlign: 'center', color: k.textFaint, fontWeight: 600 }}>{d}</div>
+                ))}
+                {RADAR_HEAT_TOPICS.map((topic, r) => (
+                  <div key={topic} style={{ display: 'contents' }}>
+                    <div style={{
+                      color: k.textMuted, fontWeight: 500, paddingRight: 8, textAlign: 'right',
+                      display: 'flex', alignItems: 'center', justifyContent: 'flex-end',
+                    }}>
+                      {topic}
+                    </div>
+                    {Array.from({ length: 7 }).map((_, c) => (
+                      <div
+                        key={c}
+                        style={{
+                          aspectRatio: '1', borderRadius: 4,
+                          background: isV2
+                            ? `rgba(124,58,237,${heatOpacity(r, c)})`
+                            : `rgba(37,99,235,${heatOpacity(r, c)})`,
+                          border: '1px solid rgba(255,255,255,0.5)',
+                        }}
+                      />
+                    ))}
                   </div>
+                ))}
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, color: k.textFaint, marginTop: 14 }}>
+                {fr ? 'moins' : 'less'}
+                {[0.08, 0.3, 0.6, 0.85].map((op) => (
+                  <div
+                    key={op}
+                    style={{
+                      width: 14, height: 14, borderRadius: 3,
+                      background: isV2 ? `rgba(124,58,237,${op})` : `rgba(37,99,235,${op})`,
+                    }}
+                  />
+                ))}
+                {fr ? 'plus' : 'more'}
+              </div>
+            </Card>
+
+            <Card k={k} isV2={isV2} style={{ gridColumn: 'span 2' }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
+                <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>
+                  {fr ? 'Risque de décrochage' : 'Dropout risk'}
+                </h3>
+                <Pill tone="orange" dot k={k} isV2={isV2}>
+                  {RADAR_DROPOUT.length} {fr ? 'alertes' : 'alerts'}
+                </Pill>
+              </div>
+              {RADAR_DROPOUT.map((s, i) => (
+                <div key={s.name} style={{
+                  display: 'flex', alignItems: 'center', gap: 14, padding: '12px 0',
+                  borderTop: i ? `1px solid ${k.border}` : 'none',
+                }}>
+                  <div style={{
+                    width: 32, height: 32, borderRadius: '50%', background: k.textFaint,
+                    color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center',
+                    fontWeight: 700, fontSize: 11, flexShrink: 0,
+                  }}>
+                    {s.name.split(' ').map((p) => p[0]).join('')}
+                  </div>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontSize: 14, fontWeight: 600 }}>{s.name}</div>
+                    <div style={{ fontSize: 12, color: k.textMuted }}>{s.note}</div>
+                  </div>
+                  <DropoutBar pct={s.risk} k={k} />
+                  <div style={{
+                    fontFamily: k.fontMono, fontSize: 13, fontWeight: 700,
+                    color: s.risk > 70 ? k.danger : k.textMuted, width: 40, textAlign: 'right',
+                  }}>
+                    {s.risk}%
+                  </div>
+                  <Button variant="secondary" size="sm" k={k} isV2={isV2}>
+                    {fr ? 'Contacter' : 'Contact'}
+                  </Button>
                 </div>
               ))}
-            </div>
-            <div style={{ display: 'flex', gap: 8, marginTop: 10, fontSize: 10, color: k.textFaint }}>
-              {DAYS.map((d) => <span key={d} style={{ flex: 1, textAlign: 'center', marginLeft: d === 'Lun' ? 98 : 0 }}>{d}</span>)}
-            </div>
-          </Card>
+            </Card>
+          </div>
         </div>
-
-        <Card k={k} isV2={isV2}>
-          <div className="kp-eyebrow" style={{ marginBottom: 12 }}>{fr ? 'Risque de décrochage' : 'Dropout risk'}</div>
-          {[
-            { name: 'Lucas M.', risk: 'Élevé', notion: 'Charge extrinsèque', last: '3j', pct: 32 },
-            { name: 'Emma R.', risk: 'Moyen', notion: 'Seuil rentabilité', last: '5j', pct: 48 },
-            { name: 'Mehdi Chafik', risk: 'Élevé', notion: 'Modèles probabilistes', last: '14j', pct: 18 },
-          ].map((s) => (
-            <div key={s.name} style={{
-              display: 'flex', alignItems: 'center', gap: 16, padding: '12px 0',
-              borderTop: `1px solid ${k.border}`,
-            }}>
-              <div style={{ flex: 1 }}>
-                <div style={{ fontWeight: 600 }}>{s.name}</div>
-                <div style={{ fontSize: 12, color: k.textMuted }}>{s.notion} · {fr ? 'Inactif' : 'Inactive'} {s.last}</div>
-                <div style={{ maxWidth: 200, marginTop: 6 }}><ProgressBar pct={s.pct} /></div>
-              </div>
-              <Pill tone={s.risk === 'Élevé' ? 'red' : 'orange'} k={k} isV2={isV2}>{s.risk}</Pill>
-              <Button variant="secondary" size="sm" k={k} isV2={isV2}>{fr ? 'Contacter' : 'Contact'}</Button>
-            </div>
-          ))}
-        </Card>
       </div>
     </div>
   );

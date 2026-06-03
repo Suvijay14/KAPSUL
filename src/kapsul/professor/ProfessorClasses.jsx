@@ -35,7 +35,7 @@ export function ProfessorClasses() {
   const [selected, setSelected] = useState(null);
 
   const bgStyle = isV2 ? { background: k.bg } : {
-    background: 'radial-gradient(#e5e7eb 1px, transparent 1px) 0 0/20px 20px, #fafafa',
+    background: 'radial-gradient(#e5e7eb 1px, transparent 1px) 0 0/20px 20px, var(--kp-off-white, #fefefe)',
   };
 
   return (

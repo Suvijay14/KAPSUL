@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useMemo, createContext, useContext } from 
 import { KapsulIcons as Icons } from './icons.jsx';
 import { KAPSUL_I18N as T } from './i18n.js';
 import { StudentDashboard } from './student/StudentDashboard.jsx';
+import { Pill } from './primitives.jsx';
 
 const KapsulCtx = createContext(null);
 export function useKapsul() {
@@ -78,17 +79,15 @@ export const KAPSUL_NAV = {
   ],
   professor: [
     { label: 'teacherSpace', items: [
-      { id: 'studio', t: 'studioCours', icon: 'Pen' },
+      { id: 'studio', t: 'studioCours', icon: 'Sparkle' },
       { id: 'classes', t: 'myClasses', icon: 'Users' },
+      { id: 'grader', t: 'autoGrader', icon: 'Check' },
+      { id: 'translator', t: 'translator', icon: 'Languages' },
+      { id: 'radar', t: 'radar', icon: 'Pulse' },
     ]},
     { label: 'aiTools', items: [
       { id: 'chat', t: 'aiChat', icon: 'Chat' },
-      { id: 'grader', t: 'autoGrader', icon: 'Check' },
       { id: 'synth', t: 'synthesizer', icon: 'Sparkle' },
-      { id: 'translator', t: 'translator', icon: 'Languages' },
-    ]},
-    { label: 'analytics', items: [
-      { id: 'radar', t: 'radar', icon: 'Pulse' },
     ]},
   ],
   admin: [
@@ -107,26 +106,31 @@ export const KAPSUL_NAV = {
 };
 
 // ─────────────── Shared sidebar nav item ───────────────
-function NavItem({ item, active, onClick, k, isV2, t, hover }) {
+function NavItem({ item, active, onClick, k, isV2, t, hover, professorNav = false }) {
   const Icon = Icons[item.icon];
   const label = item.label || t[item.t];
   const showLabel = isV2 ? hover : true;
 
+  const profActive = professorNav && active;
+  const profIdle = professorNav && !active;
+
   return (
     <button type="button" onClick={() => onClick(item.id)} title={!showLabel ? label : undefined}
       style={{
-        width: '100%', display: 'flex', alignItems: 'center', gap: isV2 ? 14 : 9,
-        padding: isV2 ? '10px 12px' : '8px 10px',
-        background: active ? k.sidebarActive : 'transparent',
-        border: 'none', borderRadius: isV2 ? 4 : 8, cursor: 'pointer',
-        color: active ? (isV2 ? k.primary : '#1D4ED8') : (isV2 ? k.textMuted : '#4B5563'),
+        width: '100%', display: 'flex', alignItems: 'center', gap: professorNav ? 10 : (isV2 ? 14 : 9),
+        padding: professorNav ? '9px 10px' : (isV2 ? '10px 12px' : '8px 10px'),
+        background: profActive ? '#fff' : (active ? k.sidebarActive : 'transparent'),
+        border: profActive ? '1px solid #f1f5f9' : (profIdle ? '1px solid transparent' : 'none'),
+        borderRadius: professorNav ? 8 : (isV2 ? 4 : 8), cursor: 'pointer',
+        color: profActive ? '#2563eb' : (active ? (isV2 ? k.primary : '#1D4ED8') : (profIdle ? '#64748b' : (isV2 ? k.textMuted : '#4B5563'))),
         fontSize: 14, fontWeight: active ? 600 : 500,
         fontFamily: 'inherit', textAlign: 'left', marginBottom: 2,
-        borderLeft: !isV2 && active ? '3px solid #2563EB' : '3px solid transparent',
+        borderLeft: !isV2 && active && !professorNav ? '3px solid #2563EB' : '3px solid transparent',
+        boxShadow: profActive ? '0 1px 2px rgba(15,23,42,0.04)' : 'none',
         position: 'relative', whiteSpace: 'nowrap', transition: 'all 150ms',
       }}
-      onMouseEnter={(e) => { if (!active && !isV2) e.currentTarget.style.background = '#E8EDF4'; }}
-      onMouseLeave={(e) => { if (!active && !isV2) e.currentTarget.style.background = 'transparent'; }}
+      onMouseEnter={(e) => { if (!active && !isV2 && !professorNav) e.currentTarget.style.background = '#E8EDF4'; }}
+      onMouseLeave={(e) => { if (!active && !isV2 && !professorNav) e.currentTarget.style.background = 'transparent'; }}
     >
       {isV2 && active && (
         <span style={{
@@ -141,7 +145,11 @@ function NavItem({ item, active, onClick, k, isV2, t, hover }) {
           display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
         }}>{label[0]}</span>
       ) : Icon ? (
-        <Icon size={isV2 ? 18 : 16} sw={1.6} />
+        <Icon
+          size={professorNav ? 18 : (isV2 ? 18 : 16)}
+          sw={1.6}
+          style={professorNav ? { color: active ? '#2563eb' : '#64748b' } : undefined}
+        />
       ) : null}
       <span style={{
         flex: 1, lineHeight: 1.2,
@@ -184,43 +192,60 @@ export function SidebarV1() {
   const { role, screen, setScreen, t } = useKapsul();
   const k = KAPSUL_THEME.v1;
   const nav = KAPSUL_NAV[role];
+  const isProfessor = role === 'professor';
+  const sidebarBg = isProfessor ? 'var(--kp-sidebar, #f8faff)' : k.sidebarBg;
 
   const accountLabel = role === 'student' ? t.studentAccount
     : role === 'professor' ? t.professorAccount : t.adminAccount;
   const planLabel = role === 'student' ? t.freePlan
     : role === 'professor' ? t.educationPlan : null;
-  const accountInitial = role === 'student' ? 'CD' : role === 'professor' ? 'P' : 'A';
+  const accountInitial = role === 'student' ? 'CD' : role === 'professor' ? 'JL' : 'A';
 
   return (
     <aside style={{
-      width: k.sidebarWidth, background: k.sidebarBg,
-      borderRight: `1px solid ${k.border}`,
+      width: k.sidebarWidth, background: sidebarBg,
+      borderRight: `1px solid ${isProfessor ? 'rgba(226,232,240,0.6)' : k.border}`,
       display: 'flex', flexDirection: 'column', flexShrink: 0,
-      fontFamily: k.fontUI, color: k.text,
+      fontFamily: k.fontUI, color: k.text, padding: isProfessor ? '20px 12px' : 0,
     }}>
       <div style={{
-        padding: '20px 16px 16px', display: 'flex', alignItems: 'center', gap: 10,
-        borderBottom: `1px solid ${k.border}`,
+        padding: isProfessor ? '4px 8px 18px' : '20px 16px 16px',
+        display: 'flex', alignItems: 'center', gap: 10,
+        borderBottom: isProfessor ? 'none' : `1px solid ${k.border}`,
       }}>
-        <Icons.K size={34} v="v1" />
-        <div style={{ fontSize: 22, fontWeight: 900, letterSpacing: '-0.03em' }}>Kapsul</div>
+        <Icons.K size={isProfessor ? 36 : 34} v="v1" />
+        <div style={{ fontSize: isProfessor ? 24 : 22, fontWeight: 900, letterSpacing: '-0.03em' }}>Kapsul</div>
+        {isProfessor && <Pill tone="purple">PROF</Pill>}
       </div>
 
-      <div style={{ flex: 1, overflowY: 'auto', padding: '12px 10px' }}>
+      <div style={{ flex: 1, overflowY: 'auto', padding: isProfessor ? '0 0 8px' : '12px 10px' }}>
         {nav.map((section, idx) => (
           <div key={idx} style={{ marginBottom: 6 }}>
-            <div className="kp-eyebrow" style={{ padding: '10px 8px 4px', color: k.textFaint }}>
-              {t[section.label]}
-            </div>
+            {!isProfessor && (
+              <div className="kp-eyebrow" style={{ padding: '10px 8px 4px', color: k.textFaint }}>
+                {t[section.label]}
+              </div>
+            )}
             {section.items.map((item) => (
               <NavItem
                 key={item.id} item={item} active={screen === item.id}
-                onClick={setScreen} k={k} isV2={false} t={t} hover
+                onClick={setScreen} k={k} isV2={false} t={t} hover professorNav={isProfessor}
               />
             ))}
           </div>
         ))}
       </div>
+
+      {isProfessor && (
+        <div style={{
+          marginTop: 'auto', padding: '8px 10px', borderRadius: 8, background: '#ecfdf5',
+          color: '#059669', fontSize: 12, fontWeight: 600,
+          display: 'flex', alignItems: 'center', gap: 8,
+        }}>
+          <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#10b981' }} />
+          Moodle synced · 12:42
+        </div>
+      )}
 
       {role === 'student' && <MasteryStrip k={k} isV2={false} />}
 

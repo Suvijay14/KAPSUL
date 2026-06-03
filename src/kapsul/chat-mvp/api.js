@@ -172,7 +172,13 @@ export function streamChat(sessionId, message, history, { onToken, onDone, onErr
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), CHAT_TIMEOUT_MS);
 
-  apiFetch(`/api/chat/${sessionId}`, {
+  const params = new URLSearchParams();
+  if (enabledSources?.length) {
+    params.set('data_sources', enabledSources.join(','));
+  }
+  const chatUrl = `/api/chat/${sessionId}${params.toString() ? `?${params.toString()}` : ''}`;
+
+  apiFetch(chatUrl, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ message, history, enabled_sources: enabledSources, mode }),
@@ -385,7 +391,13 @@ export function streamLibraryChat(sessionId, message, history,
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), 180000);
 
-  apiFetch(`/api/library/chat/${sessionId}`, {
+  const params = new URLSearchParams();
+  if (enabledSources?.length) {
+    params.set('data_sources', enabledSources.join(','));
+  }
+  const chatUrl = `/api/library/chat/${sessionId}${params.toString() ? `?${params.toString()}` : ''}`;
+
+  apiFetch(chatUrl, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ message, history, enabled_sources: enabledSources, mode }),

@@ -1,134 +1,384 @@
 import { useState } from 'react';
 import { useKapsul, KAPSUL_THEME } from '../shell.jsx';
 import { KapsulIcons as Icons } from '../icons.jsx';
-import { Card, Button, Pill } from '../primitives.jsx';
-import { EditorPanel } from '../chat-mvp/EditorPanel.jsx';
+import { Button, Pill, KMark } from '../primitives.jsx';
+import { ProfessorHeader } from './ProfessorHeader.jsx';
+import {
+  PROF_AI_MODES, STUDIO_CHAT, STUDIO_QCM,
+  CONVERSATIONS_P, DOC_SECTIONS_P, QUALITY_KPI, COURSES, CLASS_GROUPS,
+} from './professor-data.js';
 
-const PROF_MODES = [
-  { id: 'prepare', label: 'Préparer un cours', color: '#2563EB', bg: '#EFF6FF', icon: Icons.Book },
-  { id: 'exercise', label: 'Créer un exercice', color: '#F97316', bg: '#FFF7ED', icon: Icons.Bolt },
-  { id: 'quiz', label: 'Générer un quiz', color: '#16A34A', bg: '#F0FDF4', icon: Icons.Check },
-  { id: 'correct', label: 'Corriger', color: '#0891B2', bg: '#ECFEFF', icon: Icons.Pen },
-  { id: 'flash', label: 'Flashcards', color: '#7C3AED', bg: '#F5F3FF', icon: Icons.Sparkle },
-  { id: 'adapt', label: 'Adapter niveau', color: '#6D28D9', bg: '#F5F3FF', icon: Icons.Settings },
-  { id: 'activity', label: 'Activité', color: '#CA8A04', bg: '#FEFCE8', icon: Icons.Wand },
-  { id: 'analyse', label: 'Analyser classe', color: '#DC2626', bg: '#FEF2F2', icon: Icons.Pulse },
-  { id: 'rule', label: 'Règle péd.', color: '#1D4ED8', bg: '#DBEAFE', icon: Icons.License },
-];
+const MODE_ICONS = {
+  Book: Icons.Book, Bolt: Icons.Bolt, Check: Icons.Check, Pen: Icons.Pen,
+  Sparkle: Icons.Sparkle, Settings: Icons.Settings, Wand: Icons.Wand,
+  Pulse: Icons.Pulse, License: Icons.License,
+};
 
-const MOCK_DOC = `# Séance — Charge cognitive (L3)
+function ProfAIMessage({ msg, k, isV2 }) {
+  if (msg.role === 'user') {
+    return (
+      <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 14 }}>
+        <div style={{
+          background: isV2 ? k.primary : '#1D4ED8', color: '#fff',
+          borderRadius: '14px 14px 4px 14px', padding: '10px 14px',
+          maxWidth: '80%', fontSize: 13, lineHeight: 1.55,
+        }}>
+          {msg.text}
+        </div>
+      </div>
+    );
+  }
+  if (msg.role === 'ai' && msg.sections) {
+    const mode = PROF_AI_MODES.find((m) => m.id === msg.mode) || PROF_AI_MODES[0];
+    const ModeIcon = MODE_ICONS[mode.icon] || Icons.Sparkle;
+    return (
+      <div style={{ display: 'flex', gap: 10, marginBottom: 16, alignItems: 'flex-start' }}>
+        <div style={{
+          width: 30, height: 30, borderRadius: 9, background: mode.bg,
+          display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
+        }}>
+          <ModeIcon size={14} style={{ color: mode.color }} />
+        </div>
+        <div style={{ flex: 1 }}>
+          <div style={{
+            fontSize: 10.5, fontWeight: 700, color: mode.color,
+            textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: 7,
+          }}>
+            {mode.label}
+          </div>
+          {msg.sections.map((sec, si) => (
+            <div key={si} style={{
+              background: k.surface, border: `1px solid ${k.border}`,
+              borderLeft: `3px solid ${sec.color}`, borderRadius: '0 10px 10px 0',
+              padding: '9px 13px', marginBottom: 8,
+            }}>
+              <div style={{ fontWeight: 700, fontSize: 12, color: sec.color, marginBottom: 6 }}>
+                {sec.label}
+              </div>
+              {sec.lines.map((l, li) => (
+                <div key={li} style={{ fontSize: 13, color: k.textMuted, lineHeight: 1.65, marginBottom: 2 }}>
+                  {l}
+                </div>
+              ))}
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
+  return null;
+}
 
-## Objectifs
-- Distinguer charge intrinsèque, extrinsèque et essentielle
-- Appliquer la théorie de Sweller à un cas pédagogique
-
-## Plan (45 min)
-1. Introduction (5 min)
-2. Exposé (15 min)
-3. Activité guidée (10 min)
-4. Binômes (10 min)
-5. Synthèse (5 min)
-`;
-
-export function ProfessorStudio() {
-  const { version, setScreen, t } = useKapsul();
-  const k = KAPSUL_THEME[version];
-  const isV2 = version === 'v2';
-  const [mode, setMode] = useState('prepare');
-  const [doc, setDoc] = useState(MOCK_DOC);
-
-  const activeMode = PROF_MODES.find((m) => m.id === mode) || PROF_MODES[0];
+function StudioChatPane({ k, isV2, activeMode, setActiveMode, lang }) {
+  const fr = lang === 'fr';
+  const modeConv = CONVERSATIONS_P[activeMode] || [];
+  const showDemo = activeMode === 'quiz' || !modeConv.length;
 
   return (
-    <div data-screen-label="04 Studio" style={{
-      flex: 1, display: 'flex', minWidth: 0, overflow: 'hidden',
+    <div style={{
+      flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0,
+      borderRight: `1px solid ${k.border}`,
+    }}>
+      <div style={{ padding: 24, overflow: 'auto', flex: 1 }}>
+        <Pill tone="blue" dot k={k} isV2={isV2}>STUDIO IA</Pill>
+        <h2 style={{ margin: '12px 0 6px', fontWeight: 700, fontSize: 22, letterSpacing: '-0.01em' }}>
+          {fr ? 'Préparer le cours du 18 mars' : 'Prepare March 18 class'}
+        </h2>
+        <p style={{ margin: '0 0 18px', color: k.textMuted, fontSize: 14 }}>
+          {fr ? 'Sciences cognitives · L3 · 14 étudiants inscrits' : 'Cognitive science · L3 · 14 students'}
+        </p>
+
+        {showDemo ? STUDIO_CHAT.map((m, i) => (
+          <div key={i} style={{
+            display: 'flex', gap: 10, marginBottom: 14,
+            flexDirection: m.role === 'prof' ? 'row-reverse' : 'row',
+          }}>
+            {m.role === 'ai' ? (
+              <KMark size={28} v={isV2 ? 'v2' : 'v1'} />
+            ) : (
+              <div style={{
+                width: 28, height: 28, borderRadius: '50%', background: '#a855f7',
+                color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center',
+                fontWeight: 700, fontSize: 11, flexShrink: 0,
+              }}>JL</div>
+            )}
+            <div style={{ maxWidth: '78%' }}>
+              {m.rag && (
+                <div style={{ marginBottom: 6 }}>
+                  <Pill tone="green" dot k={k} isV2={isV2}>RAG · syllabus + 4 sources</Pill>
+                </div>
+              )}
+              <div style={{
+                background: m.role === 'prof' ? (isV2 ? k.surfaceAlt : '#f1f5f9') : k.surface,
+                border: m.role === 'ai' ? `1px solid ${k.border}` : 'none',
+                borderRadius: 18, padding: '12px 16px', fontSize: 14, lineHeight: 1.6,
+              }}>
+                {m.text}
+              </div>
+            </div>
+          </div>
+        )) : (
+          <>
+            <div style={{ fontSize: 10.5, fontWeight: 700, color: k.textFaint, textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: 8 }}>
+              {fr ? 'Mode IA' : 'AI mode'}
+            </div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginBottom: 12 }}>
+              {PROF_AI_MODES.map((m) => {
+                const Icon = MODE_ICONS[m.icon] || Icons.Sparkle;
+                const active = activeMode === m.id;
+                return (
+                  <button key={m.id} type="button" onClick={() => setActiveMode(m.id)} style={{
+                    display: 'inline-flex', alignItems: 'center', gap: 5,
+                    padding: '5px 9px', borderRadius: 8, border: 'none', cursor: 'pointer',
+                    fontFamily: 'inherit', fontWeight: 600, fontSize: 11,
+                    background: active ? m.bg : (isV2 ? k.surfaceAlt : '#f1f5f9'),
+                    color: active ? m.color : k.textMuted,
+                    boxShadow: active ? `0 0 0 1.5px ${m.color}55` : 'none',
+                  }}>
+                    <Icon size={11} style={{ color: active ? m.color : k.textFaint }} />
+                    {m.label}
+                  </button>
+                );
+              })}
+            </div>
+            {modeConv.map((msg, i) => (
+              <ProfAIMessage key={i} msg={msg} k={k} isV2={isV2} />
+            ))}
+          </>
+        )}
+      </div>
+
+      <div style={{ padding: 20, borderTop: `1px solid ${k.border}` }}>
+        <div style={{
+          background: k.surface, border: `1px solid ${k.border}`, borderRadius: 20,
+          padding: '12px 16px', boxShadow: isV2 ? 'none' : 'var(--kp-shadow-lg, 0 8px 30px rgba(0,0,0,0.04))',
+        }}>
+          <div style={{ fontSize: 14, color: k.textFaint }}>
+            {fr ? 'Demande à Kapsul de générer, traduire, ou résumer…' : 'Ask Kapsul to generate, translate, or summarize…'}
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 8 }}>
+            <div style={{ display: 'flex', gap: 6 }}>
+              <Pill tone="blue" k={k} isV2={isV2}>SMART</Pill>
+              <Pill tone="green" dot k={k} isV2={isV2}>RAG</Pill>
+            </div>
+            <button type="button" style={{
+              width: 30, height: 30, borderRadius: '50%', background: k.primary, color: '#fff',
+              border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center',
+            }}>
+              <Icons.Arrow size={14} style={{ transform: 'rotate(-90deg)' }} />
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function QcmEditorPane({ k, isV2, lang }) {
+  const fr = lang === 'fr';
+  return (
+    <div style={{ width: '50%', display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+      <div style={{
+        height: 48, padding: '0 20px', display: 'flex', alignItems: 'center', gap: 10,
+        borderBottom: `1px solid ${k.border}`, flexShrink: 0,
+      }}>
+        <Icons.Check size={16} style={{ color: k.primary }} />
+        <span style={{ fontWeight: 700, fontSize: 14 }}>
+          {fr ? 'QCM · Charge cognitive' : 'Quiz · Cognitive load'}
+        </span>
+        <div style={{ flex: 1 }} />
+        <Pill tone="green" dot k={k} isV2={isV2}>{fr ? 'Auto-saved' : 'Auto-saved'}</Pill>
+        <Button variant="accent" icon={Icons.Upload} k={k} isV2={isV2} size="sm">
+          {fr ? 'Pousser sur Moodle' : 'Push to Moodle'}
+        </Button>
+      </div>
+      <div style={{ flex: 1, overflow: 'auto', padding: '24px 32px', background: k.surface }}>
+        {STUDIO_QCM.map((item, i) => (
+          <div key={i} style={{ padding: '14px 0', borderBottom: `1px solid ${k.border}` }}>
+            <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10, marginBottom: 8 }}>
+              <span style={{
+                fontFamily: 'ui-monospace, monospace', color: k.textFaint,
+                fontSize: 12, fontWeight: 600, width: 24,
+              }}>
+                0{i + 1}
+              </span>
+              <div style={{ fontSize: 14, fontWeight: 600, color: k.text, flex: 1 }}>{item.q}</div>
+            </div>
+            <div style={{ paddingLeft: 34, display: 'flex', flexDirection: 'column', gap: 6 }}>
+              {item.opts.map((opt, j) => (
+                <label key={j} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: k.textMuted, cursor: 'pointer' }}>
+                  <input type="radio" name={`q${i}`} defaultChecked={item.checked === j} readOnly />
+                  {opt}
+                </label>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function DocEditorPane({ k, isV2, lang }) {
+  const fr = lang === 'fr';
+  const [openSections, setOpenSections] = useState(() => DOC_SECTIONS_P.map((_, i) => i < 3));
+
+  const toggle = (i) => {
+    setOpenSections((prev) => {
+      const next = [...prev];
+      next[i] = !next[i];
+      return next;
+    });
+  };
+
+  return (
+    <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0, borderRight: `1px solid ${k.border}` }}>
+      <div style={{ padding: '10px 16px', borderBottom: `1px solid ${k.border}`, flexShrink: 0 }}>
+        <input
+          defaultValue={fr ? 'Plan de séance — Charge cognitive CM3' : 'Lesson plan — Cognitive load'}
+          style={{
+            fontWeight: 800, fontSize: 15, color: k.text, border: 'none',
+            background: 'transparent', fontFamily: 'inherit', width: '100%', outline: 'none',
+          }}
+        />
+      </div>
+      <div style={{ flex: 1, overflow: 'auto', padding: '14px 16px' }}>
+        {DOC_SECTIONS_P.map((sec, i) => (
+          <div key={sec.title} style={{ border: `1px solid ${k.border}`, borderRadius: 10, overflow: 'hidden', marginBottom: 8 }}>
+            <button type="button" onClick={() => toggle(i)} style={{
+              width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+              padding: '9px 13px', background: openSections[i] ? (isV2 ? k.surfaceAlt : '#f8fafc') : k.surface,
+              border: 'none', borderBottom: openSections[i] ? `1px solid ${k.border}` : 'none',
+              cursor: 'pointer', fontFamily: 'inherit', textAlign: 'left',
+            }}>
+              <span style={{ fontWeight: 700, fontSize: 13, color: k.text }}>{sec.title}</span>
+              <Pill tone={sec.done ? 'green' : 'orange'} k={k} isV2={isV2}>
+                {sec.done ? '✓' : (fr ? 'Vide' : 'Empty')}
+              </Pill>
+            </button>
+            {openSections[i] && (
+              <div style={{ padding: '10px 13px' }}>
+                {sec.content ? sec.content.split('\n').map((l, li) => (
+                  <div key={li} style={{ fontSize: 13, color: k.textMuted, lineHeight: 1.7 }}>{l}</div>
+                )) : (
+                  <div style={{ fontSize: 13, color: k.textFaint, fontStyle: 'italic' }}>
+                    {fr ? 'Cliquer sur IA pour générer ce contenu…' : 'Use AI to generate this section…'}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function QualitySidebar({ k, isV2, lang }) {
+  const fr = lang === 'fr';
+  return (
+    <aside style={{
+      width: 190, flexShrink: 0, overflow: 'auto', padding: '14px 12px',
+      background: isV2 ? k.surfaceAlt : '#fafbfc', borderLeft: `1px solid ${k.border}`,
+    }}>
+      <div className="kp-eyebrow" style={{ marginBottom: 10 }}>
+        {fr ? 'Qualité du support' : 'Material quality'}
+      </div>
+      {QUALITY_KPI.map((item) => (
+        <div key={item.label} style={{
+          display: 'flex', alignItems: 'center', gap: 8, padding: '7px 9px',
+          background: k.surface, border: `1px solid ${k.border}`, borderRadius: 9, marginBottom: 6,
+        }}>
+          <div style={{
+            width: 26, height: 26, borderRadius: 7, background: `${item.color}18`,
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+          }}>
+            <span style={{ fontSize: 10, fontWeight: 800, color: item.color }}>●</span>
+          </div>
+          <div>
+            <div style={{ fontSize: 10.5, color: k.textFaint }}>{item.label}</div>
+            <div style={{ fontSize: 14, fontWeight: 800, color: item.color }}>{item.value}</div>
+          </div>
+        </div>
+      ))}
+      <div style={{ height: 1, background: k.border, margin: '12px 0' }} />
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+        <Button variant="primary" size="sm" k={k} isV2={isV2}>
+          {fr ? 'Publier à la classe' : 'Publish to class'}
+        </Button>
+        <Button variant="secondary" size="sm" k={k} isV2={isV2}>
+          {fr ? 'Exporter PDF' : 'Export PDF'}
+        </Button>
+        <Button variant="ghost" size="sm" k={k} isV2={isV2}>
+          {fr ? 'Pousser Moodle' : 'Push Moodle'}
+        </Button>
+      </div>
+    </aside>
+  );
+}
+
+export function ProfessorStudio() {
+  const { version, lang, t } = useKapsul();
+  const k = KAPSUL_THEME[version];
+  const isV2 = version === 'v2';
+  const fr = lang === 'fr';
+  const [activeMode, setActiveMode] = useState('quiz');
+  const [layout, setLayout] = useState('qcm');
+
+  return (
+    <div data-screen-label="01 Studio de cours" style={{
+      flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0, minWidth: 0,
       background: k.bg, color: k.text, fontFamily: k.fontUI,
     }}>
-      {/* Mode rail */}
-      <aside style={{
-        width: 200, flexShrink: 0, borderRight: `1px solid ${k.border}`,
-        background: k.sidebarBg, padding: '12px 8px', overflowY: 'auto',
+      <ProfessorHeader title={t.studioCours || (fr ? 'Studio de cours' : 'Course studio')} />
+
+      <div style={{
+        display: 'flex', alignItems: 'center', gap: 10, padding: '10px 20px',
+        borderBottom: `1px solid ${k.border}`, background: k.surface, flexShrink: 0, flexWrap: 'wrap',
       }}>
-        <div className="kp-eyebrow" style={{ padding: '8px 10px', color: k.textFaint }}>Modes IA</div>
-        {PROF_MODES.map((m) => {
-          const Icon = m.icon;
-          const active = mode === m.id;
-          return (
-            <button key={m.id} type="button" onClick={() => setMode(m.id)} style={{
-              width: '100%', display: 'flex', alignItems: 'center', gap: 8,
-              padding: '8px 10px', marginBottom: 2, border: 'none', borderRadius: 8,
-              background: active ? m.bg : 'transparent', cursor: 'pointer',
-              color: active ? m.color : k.textMuted, fontFamily: 'inherit', fontSize: 12,
-              fontWeight: active ? 600 : 500, textAlign: 'left',
-            }}>
-              <Icon size={15} style={{ color: active ? m.color : k.textFaint }} />
-              {m.label}
-            </button>
-          );
-        })}
-        <div style={{ marginTop: 16, padding: '0 8px' }}>
-          <Button variant="secondary" size="sm" k={k} isV2={isV2} onClick={() => setScreen('chat')}>
-            Upload RAG →
+        <select style={{
+          border: `1px solid ${k.border}`, borderRadius: 8, padding: '6px 11px',
+          fontSize: 12, color: k.text, fontFamily: 'inherit', background: isV2 ? k.surfaceAlt : '#f8fafc',
+        }}>
+          {COURSES.map((c) => <option key={c}>{c}</option>)}
+        </select>
+        <select style={{
+          border: `1px solid ${k.border}`, borderRadius: 8, padding: '6px 11px',
+          fontSize: 12, color: k.text, fontFamily: 'inherit', background: isV2 ? k.surfaceAlt : '#f8fafc',
+        }}>
+          {CLASS_GROUPS.map((c) => <option key={c}>{c}</option>)}
+        </select>
+        <div style={{ flex: 1 }} />
+        <div style={{ display: 'flex', gap: 6 }}>
+          <Button
+            variant={layout === 'qcm' ? 'primary' : 'secondary'} size="sm" k={k} isV2={isV2}
+            onClick={() => setLayout('qcm')}
+          >
+            QCM
           </Button>
-        </div>
-      </aside>
-
-      {/* Chat + doc */}
-      <div style={{ flex: 1, display: 'flex', minWidth: 0 }}>
-        <div style={{ width: '42%', display: 'flex', flexDirection: 'column', borderRight: `1px solid ${k.border}` }}>
-          <div style={{ padding: '16px 20px', borderBottom: `1px solid ${k.border}` }}>
-            <Pill tone="blue" k={k} isV2={isV2}>{activeMode.label}</Pill>
-            <p style={{ margin: '12px 0 0', fontSize: 13, color: k.textMuted, lineHeight: 1.5 }}>
-              Décrivez votre besoin pédagogique. Kapsul structure le contenu dans l&apos;éditeur.
-            </p>
-          </div>
-          <div style={{ flex: 1, padding: 20, overflowY: 'auto' }}>
-            <Card k={k} isV2={isV2} padding={16}>
-              <div style={{ fontSize: 12, color: k.textFaint, marginBottom: 8 }}>Exemple · {activeMode.label}</div>
-              <p style={{ margin: 0, fontSize: 14, lineHeight: 1.6 }}>
-                Prépare une séance de 45 min sur la charge cognitive pour des L3 Sciences cognitives.
-              </p>
-            </Card>
-            <Card k={k} isV2={isV2} padding={16} style={{ marginTop: 12 }}>
-              <div style={{ fontSize: 12, fontWeight: 600, color: k.primary, marginBottom: 8 }}>Kapsul</div>
-              <p style={{ margin: 0, fontSize: 14, lineHeight: 1.6, color: k.textMuted }}>
-                Plan de séance généré avec 5 étapes, objectifs pédagogiques et suggestion de quiz post-séance.
-              </p>
-            </Card>
-          </div>
-        </div>
-
-        <div style={{ flex: 1, display: 'flex', minWidth: 0 }}>
-          <EditorPanel
-            k={k} isV2={isV2} lang="fr"
-            content={doc} onContentChange={setDoc}
-            fill
-          />
+          <Button
+            variant={layout === 'doc' ? 'primary' : 'secondary'} size="sm" k={k} isV2={isV2}
+            onClick={() => setLayout('doc')}
+          >
+            {fr ? 'Plan de séance' : 'Lesson plan'}
+          </Button>
         </div>
       </div>
 
-      {/* Quality sidebar */}
-      <aside style={{
-        width: 240, flexShrink: 0, borderLeft: `1px solid ${k.border}`,
-        padding: 16, overflowY: 'auto', background: k.surfaceAlt,
-      }}>
-        <div className="kp-eyebrow" style={{ marginBottom: 12 }}>Qualité</div>
-        {[
-          { l: 'Couverture programme', v: '87%' },
-          { l: 'Niveau Bloom', v: 'Analyse' },
-          { l: 'Durée estimée', v: '45 min' },
-        ].map((s) => (
-          <div key={s.l} style={{ marginBottom: 12 }}>
-            <div style={{ fontSize: 11, color: k.textMuted }}>{s.l}</div>
-            <div style={{ fontSize: 16, fontWeight: 700 }}>{s.v}</div>
-          </div>
-        ))}
-        <div style={{ marginTop: 20, display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <Button variant="primary" size="sm" k={k} isV2={isV2}>Publier en classe</Button>
-          <Button variant="secondary" size="sm" k={k} isV2={isV2}>Export PDF</Button>
-          <Button variant="ghost" size="sm" k={k} isV2={isV2}>Pousser Moodle</Button>
-        </div>
-      </aside>
+      <div style={{ flex: 1, display: 'flex', minHeight: 0 }}>
+        <StudioChatPane
+          k={k} isV2={isV2} activeMode={activeMode}
+          setActiveMode={setActiveMode} lang={lang}
+        />
+        {layout === 'qcm' ? (
+          <QcmEditorPane k={k} isV2={isV2} lang={lang} />
+        ) : (
+          <>
+            <DocEditorPane k={k} isV2={isV2} lang={lang} />
+            <QualitySidebar k={k} isV2={isV2} lang={lang} />
+          </>
+        )}
+      </div>
     </div>
   );
 }

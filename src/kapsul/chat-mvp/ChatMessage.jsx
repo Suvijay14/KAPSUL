@@ -1,5 +1,6 @@
 import React from 'react';
 import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 import {
   TemplateSocratic, SocraticThinking, TemplatePractice, TemplateVerify, TemplateRevision,
 } from './ChatTemplates.jsx';
@@ -75,6 +76,35 @@ const MD_COMPONENTS = {
       ? <code style={{ fontFamily: 'ui-monospace,monospace', color: '#334155' }}>{children}</code>
       : <code style={{ background: '#F1F5F9', padding: '1px 5px', borderRadius: 4, fontSize: '0.9em', fontFamily: 'ui-monospace,monospace', color: '#2563EB' }}>{children}</code>;
   },
+  table: ({ children }) => (
+    <div style={{ overflowX: 'auto', margin: '12px 0' }}>
+      <table style={{
+        width: '100%', borderCollapse: 'collapse',
+        fontSize: 13, lineHeight: 1.5,
+      }}>{children}</table>
+    </div>
+  ),
+  thead: ({ children }) => (
+    <thead style={{ background: '#F8FAFC' }}>{children}</thead>
+  ),
+  tbody: ({ children }) => <tbody>{children}</tbody>,
+  tr: ({ children }) => (
+    <tr style={{ borderBottom: '1px solid #E2E8F0' }}>{children}</tr>
+  ),
+  th: ({ children }) => (
+    <th style={{
+      padding: '8px 12px', textAlign: 'left',
+      fontWeight: 600, color: '#0F172A', fontSize: 12,
+      textTransform: 'uppercase', letterSpacing: '0.04em',
+      borderBottom: '2px solid #E2E8F0', whiteSpace: 'nowrap',
+    }}>{children}</th>
+  ),
+  td: ({ children }) => (
+    <td style={{
+      padding: '8px 12px', color: '#334155',
+      borderRight: '1px solid #F1F5F9', verticalAlign: 'top',
+    }}>{children}</td>
+  ),
 };
 
 const KAPSUL_CARD_STYLE = {
@@ -426,14 +456,14 @@ function AssistantBody({ content, streaming, textColor }) {
                 }}>
                   {section.key === 'minicheck'
                     ? <MiniCheckMCQ content={section.content} />
-                    : <ReactMarkdown components={MD_COMPONENTS}>{section.content}</ReactMarkdown>}
+                    : <ReactMarkdown remarkPlugins={[remarkGfm]} components={MD_COMPONENTS}>{section.content}</ReactMarkdown>}
                 </div>
               </div>
             ))}
           </div>
         ) : (
           <div style={{ fontSize: 14, lineHeight: 1.65 }}>
-            <ReactMarkdown components={MD_COMPONENTS}>{content}</ReactMarkdown>
+            <ReactMarkdown remarkPlugins={[remarkGfm]} components={MD_COMPONENTS}>{content}</ReactMarkdown>
           </div>
         )}
       </div>

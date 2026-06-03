@@ -156,7 +156,8 @@ function AppShell() {
     rag: t.ragTitle,
   };
 
-  const showAppHeader = !isV2 && screen !== 'chat' && screen !== 'pulse';
+  const professorFullBleed = role === 'professor' && ['studio', 'radar'].includes(screen);
+  const showAppHeader = !isV2 && screen !== 'chat' && screen !== 'pulse' && !professorFullBleed;
   const screenShellStyle = {
     flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0, minWidth: 0,
   };

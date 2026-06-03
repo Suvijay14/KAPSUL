@@ -38,6 +38,7 @@ from auth import (
     logout_token, get_all_students,
 )
 from data_sources import detect_data_needs, fetch_all, format_data_for_prompt
+from src.kapsul.data_sources import fetch_external_sources
 from db import (
     db_create_session,
     db_delete_chunks_for_session,
@@ -918,11 +919,18 @@ async def chat(session_id: str, body: ChatRequest, request: Request):
         session["user_id"] = user_id
         db_set_session_user_id(session_id, user_id)
 
+    query_sources = [
+        s.strip()
+        for s in (request.query_params.get("data_sources") or "").split(",")
+        if s.strip()
+    ]
+    data_sources = query_sources or body.enabled_sources
+
     # ── LAYER 1: Topic Guard ──────────────────────────────────────────
     # Skip topic guard entirely if the student has enabled external data sources.
     # When sources are active, the student is explicitly requesting external data —
     # that is a legitimate academic research request, not an off-topic question.
-    has_active_sources = len(body.enabled_sources) > 0
+    has_active_sources = len(data_sources) > 0
 
     if not has_active_sources:
         on_topic = await is_question_on_topic(body.message, session, client)
@@ -950,16 +958,21 @@ async def chat(session_id: str, body: ChatRequest, request: Request):
 
     # ── EXTERNAL DATA ENRICHMENT ──────────────────────────────────────────────
     external_data_text = ""
-    if body.enabled_sources:
+    if data_sources:
         try:
-            tasks = detect_data_needs(body.message, body.enabled_sources)
+            external_context = await fetch_external_sources(data_sources, body.message)
+            if external_context:
+                external_data_text = f"\n\n[EXTERNAL DATA SOURCES]\n{external_context}"
+                print(f"[external] Fetched from: {', '.join(data_sources)}")
+
+            tasks = detect_data_needs(body.message, data_sources)
             if tasks:
                 print(f"[data] Fetching from {[t['source'] for t in tasks]}...")
                 results = await fetch_all(tasks)
-                external_data_text = format_data_for_prompt(results)
+                external_data_text += format_data_for_prompt(results)
                 print(f"[data] Got {len(results)} data source(s)")
         except Exception as e:
-            print(f"[data] External data fetch failed: {e}")
+            print(f"[external] Error fetching sources: {e}")
 
     # ── LAYER 2: RAG Retrieval ────────────────────────────────────────
     chunks  = session.get("chunks", [])
@@ -976,9 +989,15 @@ async def chat(session_id: str, body: ChatRequest, request: Request):
             question_embedding = q_resp.data[0].embedding
             relevant       = find_relevant_chunks(question_embedding, chunks, top_k=5)
             evidence       = build_evidence_pack(relevant)
+            rag_context    = evidence + external_data_text
+            if external_data_text:
+                rag_context = (
+                    "Contexte RAG et Sources Externes:\n"
+                    + rag_context.replace("SOURCES:", "Sources RAG:", 1)
+                )
             selected_mode  = body.mode if body.mode in MODE_PROMPTS else "explication"
             mode_prompt    = MODE_PROMPTS[selected_mode]
-            system_content = mode_prompt.format(evidence_pack=evidence) + external_data_text
+            system_content = mode_prompt.format(evidence_pack=rag_context)
             print(f"[chat] Mode: {selected_mode} | RAG chunks: {len(relevant)}")
             sources = [
                 {
@@ -997,9 +1016,13 @@ async def chat(session_id: str, body: ChatRequest, request: Request):
     if not use_rag:
         selected_mode  = body.mode if body.mode in MODE_PROMPTS else "explication"
         mode_prompt    = MODE_PROMPTS[selected_mode]
-        system_content = mode_prompt.format(
-            evidence_pack=f"SOURCES:\n{session['master_md'][:6000]}"
-        ) + external_data_text
+        rag_context = f"SOURCES:\n{session['master_md'][:6000]}" + external_data_text
+        if external_data_text:
+            rag_context = (
+                "Contexte RAG et Sources Externes:\n"
+                + rag_context.replace("SOURCES:", "Sources RAG:", 1)
+            )
+        system_content = mode_prompt.format(evidence_pack=rag_context)
 
     messages_to_send = [{"role": "system", "content": system_content}]
     for h in body.history:
@@ -1045,7 +1068,11 @@ async def chat(session_id: str, body: ChatRequest, request: Request):
                 "id": str(uuid.uuid4()), "role": "assistant", "content": full_answer,
             })
 
-            is_ok, reason = is_answer_grounded(full_answer, relevant)
+            is_ok, reason = (
+                (True, "external_sources")
+                if external_data_text
+                else is_answer_grounded(full_answer, relevant)
+            )
             print(f"[chat] Post-check: {reason}")
 
             if is_ok:
@@ -1696,8 +1723,7 @@ def admin_delete_document(doc_id: str):
 @app.get("/api/admin/analytics/kpis")
 def analytics_kpis():
     """
-    Returns headline KPIs computed from Supabase data.
-    All computed server-side to avoid exposing raw data.
+    Returns real KPI data from actual student sessions.
     """
     db = get_db()
     if not db:
@@ -1711,52 +1737,99 @@ def analytics_kpis():
         }
 
     try:
-        lib_sessions = db.table("student_sessions").select("id", count="exact").execute()
-        personal_sessions = db.table("sessions").select("id", count="exact").execute()
-        total_sessions = (lib_sessions.count or 0) + (personal_sessions.count or 0)
+        # Count all sessions (both personal and library)
+        personal_count = 0
+        lib_count = 0
+        try:
+            personal = db.table("sessions").select("id", count="exact").execute()
+            personal_count = personal.count or 0
+            print(f"[analytics] KPIs: sessions personal={personal_count}")
+        except Exception as e:
+            print(f"[analytics] KPIs: sessions query failed: {e}")
 
-        lib_msgs = db.table("student_messages").select("id", count="exact").execute()
-        personal_msgs = db.table("messages").select("id", count="exact").execute()
-        total_messages = (lib_msgs.count or 0) + (personal_msgs.count or 0)
+        try:
+            lib = db.table("student_sessions").select("id", count="exact").execute()
+            lib_count = lib.count or 0
+            print(f"[analytics] KPIs: student_sessions={lib_count}")
+        except Exception as e:
+            print(f"[analytics] KPIs: student_sessions query failed: {e}")
 
-        assistant_msgs = (
-            db.table("student_messages")
-            .select("id", count="exact")
-            .eq("role", "assistant")
-            .execute()
-        )
-        assistant_count = assistant_msgs.count or 0
-        tokens_saved = assistant_count * 97000
+        total_sessions = personal_count + lib_count
 
-        sessions_data = db.table("sessions").select("blocked_count").execute()
-        blocked_total = sum(
-            s.get("blocked_count", 0) or 0
-            for s in (sessions_data.data or [])
-        )
+        # Count all messages
+        personal_msg_count = 0
+        lib_msg_count = 0
+        try:
+            personal_msgs = db.table("messages").select("id", count="exact").execute()
+            personal_msg_count = personal_msgs.count or 0
+            print(f"[analytics] KPIs: messages personal={personal_msg_count}")
+        except Exception as e:
+            print(f"[analytics] KPIs: messages query failed: {e}")
 
-        docs = (
-            db.table("library_documents")
-            .select("id", count="exact")
-            .eq("status", "indexed")
-            .execute()
-        )
-        indexed_docs = docs.count or 0
+        try:
+            lib_msgs = db.table("student_messages").select("id", count="exact").execute()
+            lib_msg_count = lib_msgs.count or 0
+            print(f"[analytics] KPIs: student_messages={lib_msg_count}")
+        except Exception as e:
+            print(f"[analytics] KPIs: student_messages query failed: {e}")
 
-        adoption_rate = 0
+        total_messages = personal_msg_count + lib_msg_count
+
+        # Count assistant messages for token savings
+        asst_personal_count = 0
+        asst_lib_count = 0
+        try:
+            asst_personal = db.table("messages").select("id", count="exact").eq("role", "assistant").execute()
+            asst_personal_count = asst_personal.count or 0
+        except Exception as e:
+            print(f"[analytics] KPIs: assistant messages query failed: {e}")
+
+        try:
+            asst_lib = db.table("student_messages").select("id", count="exact").eq("role", "assistant").execute()
+            asst_lib_count = asst_lib.count or 0
+        except Exception as e:
+            print(f"[analytics] KPIs: assistant student_messages query failed: {e}")
+
+        total_asst = asst_personal_count + asst_lib_count
+        tokens_saved = total_asst * 97000
+
+        # Count blocked requests
+        blocked = 0
+        try:
+            sessions_data = db.table("sessions").select("blocked_count").execute()
+            blocked = sum(s.get("blocked_count", 0) or 0 for s in (sessions_data.data or []))
+        except Exception:
+            blocked = 0
+
+        # Count indexed documents
+        indexed = 0
+        try:
+            docs = db.table("library_documents").select("id", count="exact").eq("status", "indexed").execute()
+            indexed = docs.count or 0
+        except Exception:
+            indexed = 0
+
+        # Adoption rate: messages per session (capped at 100%)
+        adoption = 0
         if total_sessions > 0:
-            active = min(round((total_messages / max(total_sessions, 1)) / 10 * 100), 100)
-            adoption_rate = active
+            adoption = min(round((total_messages / total_sessions) * 10), 100)
 
-        return {
-            "adoption_rate": adoption_rate,
+        result = {
+            "adoption_rate": adoption,
             "total_sessions": total_sessions,
             "total_messages": total_messages,
             "tokens_saved": tokens_saved,
-            "blocked_requests": blocked_total,
-            "indexed_documents": indexed_docs,
+            "blocked_requests": blocked,
+            "indexed_documents": indexed,
         }
+
+        print(f"[analytics] KPIs: sessions={total_sessions}, msgs={total_messages}, asst={total_asst}, tokens={tokens_saved}, blocked={blocked}, docs={indexed}")
+        return result
+
     except Exception as e:
         print(f"[analytics] KPIs failed: {e}")
+        import traceback
+        traceback.print_exc()
         return {
             "adoption_rate": 0,
             "total_sessions": 0,
@@ -1779,24 +1852,33 @@ def analytics_heatmap():
         return {"matrix": [], "max_value": 0}
 
     try:
-        lib_msgs = (
-            db.table("student_messages")
-            .select("created_at")
-            .eq("role", "user")
-            .execute()
-        )
-        personal_msgs = (
-            db.table("messages")
-            .select("created_at")
-            .eq("role", "user")
-            .execute()
-        )
-
         all_timestamps = []
-        for row in lib_msgs.data or []:
-            all_timestamps.append(row["created_at"])
-        for row in personal_msgs.data or []:
-            all_timestamps.append(row["created_at"])
+
+        try:
+            lib_msgs = (
+                db.table("student_messages")
+                .select("created_at")
+                .eq("role", "user")
+                .execute()
+            )
+            for row in lib_msgs.data or []:
+                all_timestamps.append(row["created_at"])
+            print(f"[analytics] Heatmap: student_messages user rows={len(lib_msgs.data or [])}")
+        except Exception as e:
+            print(f"[analytics] Heatmap: student_messages query failed: {e}")
+
+        try:
+            personal_msgs = (
+                db.table("messages")
+                .select("created_at")
+                .eq("role", "user")
+                .execute()
+            )
+            for row in personal_msgs.data or []:
+                all_timestamps.append(row["created_at"])
+            print(f"[analytics] Heatmap: messages user rows={len(personal_msgs.data or [])}")
+        except Exception as e:
+            print(f"[analytics] Heatmap: messages query failed: {e}")
 
         matrix = [[0] * 13 for _ in range(7)]
         hours_range = list(range(8, 21))
@@ -1813,6 +1895,8 @@ def analytics_heatmap():
                 continue
 
         max_value = max(max(row) for row in matrix) if any(any(row) for row in matrix) else 1
+        total_hits = sum(sum(row) for row in matrix)
+        print(f"[analytics] Heatmap: total_timestamps={len(all_timestamps)}, matrix_hits={total_hits}, max={max_value}")
 
         return {
             "matrix": matrix,
@@ -1822,6 +1906,8 @@ def analytics_heatmap():
         }
     except Exception as e:
         print(f"[analytics] Heatmap failed: {e}")
+        import traceback
+        traceback.print_exc()
         return {"matrix": [], "max_value": 1, "days": [], "hours": []}
 
 
@@ -1836,27 +1922,33 @@ def analytics_top_documents():
         return {"documents": []}
 
     try:
-        sessions_res = (
-            db.table("student_sessions")
-            .select("id,document_ids")
-            .execute()
-        )
-
         doc_session_count = defaultdict(int)
-        for session in sessions_res.data or []:
-            for doc_id in session.get("document_ids") or []:
-                doc_session_count[doc_id] += 1
+        session_rows = 0
 
-        if not doc_session_count:
-            docs = (
-                db.table("library_documents")
-                .select("id,display_name,subject,chunk_count,status")
-                .eq("status", "indexed")
-                .limit(5)
+        try:
+            sessions_res = (
+                db.table("student_sessions")
+                .select("id,document_ids")
                 .execute()
             )
-            return {
-                "documents": [
+            session_rows = len(sessions_res.data or [])
+            for session in sessions_res.data or []:
+                for doc_id in session.get("document_ids") or []:
+                    doc_session_count[doc_id] += 1
+            print(f"[analytics] Top docs: student_sessions rows={session_rows}, unique_docs={len(doc_session_count)}")
+        except Exception as e:
+            print(f"[analytics] Top docs: student_sessions query failed: {e}")
+
+        if not doc_session_count:
+            try:
+                docs = (
+                    db.table("library_documents")
+                    .select("id,display_name,subject,chunk_count,status")
+                    .eq("status", "indexed")
+                    .limit(5)
+                    .execute()
+                )
+                fallback = [
                     {
                         "id": d["id"],
                         "name": d["display_name"],
@@ -1867,17 +1959,26 @@ def analytics_top_documents():
                     }
                     for i, d in enumerate(docs.data or [])
                 ]
-            }
+                print(f"[analytics] Top docs: no session links, returning {len(fallback)} indexed docs")
+                return {"documents": fallback}
+            except Exception as e:
+                print(f"[analytics] Top docs: library_documents fallback failed: {e}")
+                return {"documents": []}
 
         top_doc_ids = sorted(doc_session_count, key=doc_session_count.get, reverse=True)[:5]
-        docs_res = (
-            db.table("library_documents")
-            .select("id,display_name,subject,chunk_count")
-            .in_("id", top_doc_ids)
-            .execute()
-        )
+        docs_map = {}
 
-        docs_map = {d["id"]: d for d in (docs_res.data or [])}
+        try:
+            docs_res = (
+                db.table("library_documents")
+                .select("id,display_name,subject,chunk_count")
+                .in_("id", top_doc_ids)
+                .execute()
+            )
+            docs_map = {d["id"]: d for d in (docs_res.data or [])}
+            print(f"[analytics] Top docs: resolved {len(docs_map)}/{len(top_doc_ids)} doc metadata rows")
+        except Exception as e:
+            print(f"[analytics] Top docs: library_documents lookup failed: {e}")
 
         result = []
         for rank, doc_id in enumerate(top_doc_ids, 1):
@@ -1891,9 +1992,12 @@ def analytics_top_documents():
                 "rank": rank,
             })
 
+        print(f"[analytics] Top docs: returning {len(result)} ranked documents")
         return {"documents": result}
     except Exception as e:
         print(f"[analytics] Top documents failed: {e}")
+        import traceback
+        traceback.print_exc()
         return {"documents": []}
 
 
@@ -1966,7 +2070,7 @@ def get_library_session(session_id: str):
 
 
 @app.post("/api/library/chat/{session_id}")
-async def library_chat(session_id: str, body: LibraryChatRequest):
+async def library_chat(session_id: str, body: LibraryChatRequest, request: Request):
     """
     Student chat against library documents.
     Same RAG pipeline as personal chat but uses library chunks.
@@ -1990,6 +2094,29 @@ async def library_chat(session_id: str, body: LibraryChatRequest):
     if not client:
         raise HTTPException(status_code=500, detail="MISTRAL_API_KEY not configured")
 
+    query_sources = [
+        s.strip()
+        for s in (request.query_params.get("data_sources") or "").split(",")
+        if s.strip()
+    ]
+    data_sources = query_sources or body.enabled_sources
+    external_data_text = ""
+    if data_sources:
+        try:
+            external_context = await fetch_external_sources(data_sources, body.message)
+            if external_context:
+                external_data_text = f"\n\n[EXTERNAL DATA SOURCES]\n{external_context}"
+                print(f"[external] Fetched from: {', '.join(data_sources)}")
+
+            tasks = detect_data_needs(body.message, data_sources)
+            if tasks:
+                print(f"[data] Fetching from {[t['source'] for t in tasks]}...")
+                results = await fetch_all(tasks)
+                external_data_text += format_data_for_prompt(results)
+                print(f"[data] Got {len(results)} data source(s)")
+        except Exception as e:
+            print(f"[external] Error fetching sources: {e}")
+
     chunks  = session.get("chunks", [])
     use_rag = any(c.get("embedding") for c in chunks)
     sources = []
@@ -2003,9 +2130,15 @@ async def library_chat(session_id: str, body: LibraryChatRequest):
             question_embedding = q_resp.data[0].embedding
             relevant       = find_relevant_chunks(question_embedding, chunks, top_k=5)
             evidence       = build_evidence_pack(relevant)
+            rag_context    = evidence + external_data_text
+            if external_data_text:
+                rag_context = (
+                    "Contexte RAG et Sources Externes:\n"
+                    + rag_context.replace("SOURCES:", "Sources RAG:", 1)
+                )
             selected_mode  = body.mode if body.mode in MODE_PROMPTS else "explication"
             mode_prompt    = MODE_PROMPTS[selected_mode]
-            system_content = mode_prompt.format(evidence_pack=evidence)
+            system_content = mode_prompt.format(evidence_pack=rag_context)
             print(f"[lib_chat] Mode: {selected_mode} | RAG chunks: {len(relevant)}")
             sources = [
                 {
@@ -2024,9 +2157,13 @@ async def library_chat(session_id: str, body: LibraryChatRequest):
     if not use_rag:
         selected_mode  = body.mode if body.mode in MODE_PROMPTS else "explication"
         mode_prompt    = MODE_PROMPTS[selected_mode]
-        system_content = mode_prompt.format(
-            evidence_pack=f"SOURCES:\n{session['master_md'][:6000]}"
-        )
+        rag_context = f"SOURCES:\n{session['master_md'][:6000]}" + external_data_text
+        if external_data_text:
+            rag_context = (
+                "Contexte RAG et Sources Externes:\n"
+                + rag_context.replace("SOURCES:", "Sources RAG:", 1)
+            )
+        system_content = mode_prompt.format(evidence_pack=rag_context)
 
     messages_to_send = [{"role": "system", "content": system_content}]
     for h in body.history:
