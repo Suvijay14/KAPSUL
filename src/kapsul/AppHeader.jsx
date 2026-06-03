@@ -1,21 +1,11 @@
 import { KapsulIcons as Icons } from './icons.jsx';
 import { useKapsul, KAPSUL_THEME } from './shell.jsx';
-import { useAuth } from './auth/AuthContext.jsx';
+import { AuthControls } from './auth/AuthControls.jsx';
 
 export function AppHeader({ title, subtitle, right, showSearch = true, k: kProp, isV2: isV2Prop }) {
-  const { version, lang, setLang, setScreen } = useKapsul();
-  const { user, logout } = useAuth();
+  const { version, lang, setLang } = useKapsul();
   const k = kProp || KAPSUL_THEME[version];
   const isV2 = isV2Prop ?? version === 'v2';
-
-  const handleLogout = async () => {
-    await logout();
-    setScreen('auth');
-  };
-
-  const initials = user?.full_name
-    ? user.full_name.split(' ').map((n) => n[0]).join('').slice(0, 2).toUpperCase()
-    : user?.email?.[0]?.toUpperCase() || 'É';
 
   return (
     <header style={{
@@ -75,42 +65,7 @@ export function AppHeader({ title, subtitle, right, showSearch = true, k: kProp,
         display: 'flex', alignItems: 'center', justifyContent: 'center',
       }}><Icons.Bell size={17} sw={1.7} /></button>
 
-      {user ? (
-        <button
-          type="button"
-          onClick={handleLogout}
-          title={`Logout (${user.email})`}
-          style={{
-            display: 'flex', alignItems: 'center', gap: 7,
-            background: isV2 ? k.surfaceAlt : '#fff',
-            border: `1px solid ${k.border}`,
-            borderRadius: isV2 ? 4 : 8,
-            padding: '4px 10px 4px 4px',
-            cursor: 'pointer', color: k.text,
-            fontFamily: k.fontUI, fontSize: 12, fontWeight: 600,
-          }}
-        >
-          <div style={{
-            width: 26, height: 26, borderRadius: '50%',
-            background: isV2 ? k.gradientEnergy : k.primary,
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            color: '#fff', fontWeight: 700, fontSize: 11, flexShrink: 0,
-          }}>{initials}</div>
-          <span style={{ color: k.textMuted }}>Logout</span>
-        </button>
-      ) : (
-        <button
-          type="button"
-          onClick={() => setScreen('auth')}
-          style={{
-            display: 'flex', alignItems: 'center', gap: 6,
-            background: k.primary, color: '#fff',
-            border: 'none', borderRadius: isV2 ? 4 : 8,
-            padding: '6px 14px', cursor: 'pointer',
-            fontFamily: k.fontUI, fontSize: 12, fontWeight: 600,
-          }}
-        >Login</button>
-      )}
+      <AuthControls k={k} isV2={isV2} />
     </header>
   );
 }

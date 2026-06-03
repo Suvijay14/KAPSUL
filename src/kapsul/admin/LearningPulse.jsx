@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { fetchKPIs, fetchHeatmap, fetchTopDocuments } from './analytics-api.js';
+import { AuthControls } from '../auth/AuthControls.jsx';
 
 const GRADIENT_BAR = 'linear-gradient(90deg, #2563EB 0%, #06B6D4 50%, #F97316 100%)';
 
@@ -137,34 +138,37 @@ function DashboardHeader({ refreshing, onRefresh }) {
             LLMs publics
           </p>
         </div>
-        <button
-          type="button"
-          onClick={onRefresh}
-          style={{
-            padding: '8px 16px',
-            borderRadius: 6,
-            border: '1px solid #E2E8F0',
-            background: '#F8FAFC',
-            color: '#64748B',
-            fontSize: 12,
-            fontWeight: 600,
-            cursor: 'pointer',
-            display: 'flex',
-            alignItems: 'center',
-            gap: 6,
-            fontFamily: 'inherit',
-          }}
-        >
-          <span
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <AuthControls variant="compact" />
+          <button
+            type="button"
+            onClick={onRefresh}
             style={{
-              display: 'inline-block',
-              animation: refreshing ? 'kapsul-spin 0.8s linear infinite' : 'none',
+              padding: '8px 16px',
+              borderRadius: 6,
+              border: '1px solid #E2E8F0',
+              background: '#F8FAFC',
+              color: '#64748B',
+              fontSize: 12,
+              fontWeight: 600,
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              gap: 6,
+              fontFamily: 'inherit',
             }}
           >
-            ↺
-          </span>
-          Actualiser
-        </button>
+            <span
+              style={{
+                display: 'inline-block',
+                animation: refreshing ? 'kapsul-spin 0.8s linear infinite' : 'none',
+              }}
+            >
+              ↺
+            </span>
+            Actualiser
+          </button>
+        </div>
       </div>
     </div>
   );

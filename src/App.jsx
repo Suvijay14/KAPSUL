@@ -157,7 +157,10 @@ function AppShell() {
   };
 
   const professorFullBleed = role === 'professor' && ['studio', 'radar'].includes(screen);
-  const showAppHeader = !isV2 && screen !== 'chat' && screen !== 'pulse' && !professorFullBleed;
+  const isStaff = role === 'professor' || role === 'admin';
+  const showAppHeader = !isV2 && (
+    (screen !== 'pulse' && !professorFullBleed && (screen !== 'chat' || isStaff))
+  );
   const screenShellStyle = {
     flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0, minWidth: 0,
   };

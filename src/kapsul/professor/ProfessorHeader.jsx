@@ -1,17 +1,12 @@
 import { useKapsul, KAPSUL_THEME } from '../shell.jsx';
 import { GRADIENT_ENERGY } from '../primitives.jsx';
-import { useAuth } from '../auth/AuthContext.jsx';
+import { AuthControls } from '../auth/AuthControls.jsx';
 
 /** Top bar matching design kit (gradient title + avatar) */
 export function ProfessorHeader({ title }) {
   const { version } = useKapsul();
-  const { user } = useAuth();
   const k = KAPSUL_THEME[version];
   const isV2 = version === 'v2';
-
-  const initials = user?.full_name
-    ? user.full_name.split(' ').map((n) => n[0]).join('').slice(0, 2).toUpperCase()
-    : 'JL';
 
   return (
     <header style={{
@@ -31,14 +26,7 @@ export function ProfessorHeader({ title }) {
         {title}
       </h2>
       <div style={{ flex: 1 }} />
-      <div style={{
-        width: 32, height: 32, borderRadius: '50%',
-        background: isV2 ? k.gradientEnergy : '#a855f7',
-        color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center',
-        fontWeight: 700, fontSize: 12,
-      }}>
-        {initials}
-      </div>
+      <AuthControls k={k} isV2={isV2} />
     </header>
   );
 }

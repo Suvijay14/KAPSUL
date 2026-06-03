@@ -3,6 +3,8 @@ import { KapsulIcons as Icons } from './icons.jsx';
 import { KAPSUL_I18N as T } from './i18n.js';
 import { StudentDashboard } from './student/StudentDashboard.jsx';
 import { Pill } from './primitives.jsx';
+import { AuthControls, userInitials } from './auth/AuthControls.jsx';
+import { useAuth } from './auth/AuthContext.jsx';
 
 const KapsulCtx = createContext(null);
 export function useKapsul() {
@@ -190,16 +192,19 @@ function MasteryStrip({ k, isV2 }) {
 // ─────────────── V1 Sidebar (232px) ───────────────
 export function SidebarV1() {
   const { role, screen, setScreen, t } = useKapsul();
+  const { user } = useAuth();
   const k = KAPSUL_THEME.v1;
   const nav = KAPSUL_NAV[role];
   const isProfessor = role === 'professor';
+  const isAdmin = role === 'admin';
   const sidebarBg = isProfessor ? 'var(--kp-sidebar, #f8faff)' : k.sidebarBg;
 
-  const accountLabel = role === 'student' ? t.studentAccount
-    : role === 'professor' ? t.professorAccount : t.adminAccount;
+  const accountLabel = user?.full_name
+    || (role === 'student' ? t.studentAccount
+      : role === 'professor' ? t.professorAccount : t.adminAccount);
   const planLabel = role === 'student' ? t.freePlan
     : role === 'professor' ? t.educationPlan : null;
-  const accountInitial = role === 'student' ? 'CD' : role === 'professor' ? 'JL' : 'A';
+  const accountInitial = userInitials(user, role === 'student' ? 'CD' : role === 'professor' ? 'JL' : 'A');
 
   return (
     <aside style={{
@@ -269,6 +274,7 @@ export function SidebarV1() {
         >
           <Icons.Settings size={15} sw={1.6} />{t.settings}
         </button>
+        {(isProfessor || isAdmin) && <AuthControls variant="sidebar" k={k} />}
         <div style={{ display: 'flex', alignItems: 'center', gap: 9, padding: '8px 10px' }}>
           <div style={{
             width: 28, height: 28, borderRadius: '50%', background: k.primary,
@@ -288,14 +294,18 @@ export function SidebarV1() {
 // ─────────────── V2 Sidebar (collapsible, 232 expanded) ───────────────
 export function SidebarV2() {
   const { role, screen, setScreen, lang, setLang, t } = useKapsul();
+  const { user } = useAuth();
   const k = KAPSUL_THEME.v2;
   const nav = KAPSUL_NAV[role];
   const [hover, setHover] = useState(false);
   const expanded = hover;
+  const isProfessor = role === 'professor';
+  const isAdmin = role === 'admin';
 
-  const accountInitial = role === 'student' ? 'CD' : role === 'professor' ? 'P' : 'A';
-  const accountLabel = role === 'student' ? t.studentAccount
-    : role === 'professor' ? t.professorAccount : t.adminAccount;
+  const accountInitial = userInitials(user, role === 'student' ? 'CD' : role === 'professor' ? 'P' : 'A');
+  const accountLabel = user?.full_name
+    || (role === 'student' ? t.studentAccount
+      : role === 'professor' ? t.professorAccount : t.adminAccount);
 
   return (
     <aside
@@ -363,6 +373,7 @@ export function SidebarV2() {
           <Icons.Settings size={18} sw={1.6} />
           <span style={{ opacity: expanded ? 1 : 0, transition: 'opacity 0.18s' }}>{t.settings}</span>
         </button>
+        {(isProfessor || isAdmin) && expanded && <AuthControls variant="sidebar" k={k} isV2 />}
         <div style={{
           display: 'flex', alignItems: 'center', gap: 14, padding: '6px 8px',
           marginTop: 6, borderTop: `1px solid ${k.border}`, paddingTop: 12,
