@@ -96,16 +96,16 @@ def get_db() -> Optional[Client]:
 # SESSION OPERATIONS
 # ─────────────────────────────────────────────────────────────────────────────
 
-def db_create_session(session_id: str, files: list[str]) -> bool:
+def db_create_session(session_id: str, files: list[str], user_id: Optional[str] = None) -> bool:
     """Create a new session row in Supabase."""
     db = get_db()
     if not db:
         return False
     try:
-        db.table("sessions").insert({
-            "id":    session_id,
-            "files": files,
-        }).execute()
+        row: dict = {"id": session_id, "files": files}
+        if user_id:
+            row["user_id"] = user_id
+        db.table("sessions").insert(row).execute()
         return True
     except Exception as e:
         print(f"[db] create_session failed: {e}")
@@ -167,16 +167,25 @@ def db_get_session(session_id: str) -> Optional[dict]:
                 "embedding":   emb,
             })
 
-        # Get messages
-        msgs_res = db.table("messages").select("role,content").eq("session_id", session_id)\
+        # Get messages (with stable ids for React keys)
+        msgs_res = db.table("messages").select("id,role,content").eq("session_id", session_id)\
                      .order("created_at").execute()
-        messages = msgs_res.data or []
+        messages = [
+            {
+                "id":      str(m["id"]),
+                "role":    m["role"],
+                "content": m["content"],
+            }
+            for m in (msgs_res.data or [])
+            if m.get("role") in ("user", "assistant") and m.get("content")
+        ]
 
         return {
             "master_md":     row.get("master_md", ""),
             "files":         row.get("files", []),
             "char_count":    row.get("char_count", 0),
             "blocked_count": row.get("blocked_count", 0),
+            "user_id":       row.get("user_id"),
             "chunks":        chunks,
             "messages":      messages,
         }
@@ -255,17 +264,22 @@ def db_delete_chunks_for_session(session_id: str) -> None:
 # MESSAGE OPERATIONS
 # ─────────────────────────────────────────────────────────────────────────────
 
-def db_save_message(session_id: str, role: str, content: str) -> bool:
+def db_save_message(
+    session_id: str, role: str, content: str, user_id: Optional[str] = None,
+) -> bool:
     """Append a single message to the messages table."""
     db = get_db()
     if not db:
         return False
     try:
-        db.table("messages").insert({
+        row: dict = {
             "session_id": session_id,
             "role":       role,
             "content":    content,
-        }).execute()
+        }
+        if user_id:
+            row["user_id"] = user_id
+        db.table("messages").insert(row).execute()
         return True
     except Exception as e:
         print(f"[db] save_message failed: {e}")
@@ -278,11 +292,89 @@ def db_get_messages(session_id: str) -> list[dict]:
     if not db:
         return []
     try:
-        res = db.table("messages").select("role,content").eq("session_id", session_id)\
+        res = db.table("messages").select("id,role,content").eq("session_id", session_id)\
                 .order("created_at").execute()
-        return res.data or []
+        return [
+            {
+                "id":      str(m["id"]),
+                "role":    m["role"],
+                "content": m["content"],
+            }
+            for m in (res.data or [])
+            if m.get("role") in ("user", "assistant") and m.get("content")
+        ]
     except Exception as e:
         print(f"[db] get_messages failed: {e}")
+        return []
+
+
+def db_sync_session_messages(
+    session_id: str, messages: list[dict], user_id: Optional[str] = None,
+) -> bool:
+    """Replace all messages for a session (bulk sync from client)."""
+    db = get_db()
+    if not db:
+        return False
+    try:
+        db.table("messages").delete().eq("session_id", session_id).execute()
+        rows = []
+        for m in messages:
+            if m.get("role") not in ("user", "assistant") or not m.get("content"):
+                continue
+            row: dict = {
+                "session_id": session_id,
+                "role":       m["role"],
+                "content":    m["content"],
+            }
+            if user_id:
+                row["user_id"] = user_id
+            rows.append(row)
+        if rows:
+            db.table("messages").insert(rows).execute()
+        return True
+    except Exception as e:
+        print(f"[db] sync_session_messages failed: {e}")
+        return False
+
+
+def db_set_session_user_id(session_id: str, user_id: str) -> bool:
+    """Attach a user to an existing session row."""
+    db = get_db()
+    if not db or not user_id:
+        return False
+    try:
+        db.table("sessions").update({
+            "user_id":    user_id,
+            "updated_at": datetime.now(timezone.utc).isoformat(),
+        }).eq("id", session_id).execute()
+        return True
+    except Exception as e:
+        print(f"[db] set_session_user_id failed: {e}")
+        return False
+
+
+def db_get_user_sessions(user_id: str, limit: int = 20) -> list[dict]:
+    """List recent chat sessions for a user."""
+    db = get_db()
+    if not db:
+        return []
+    try:
+        res = db.table("sessions").select(
+            "id,files,created_at,updated_at,char_count",
+        ).eq("user_id", user_id).order("updated_at", desc=True).limit(limit).execute()
+        out = []
+        for row in (res.data or []):
+            files = row.get("files") or []
+            out.append({
+                "session_id":  row["id"],
+                "created_at":  row.get("created_at"),
+                "updated_at":  row.get("updated_at"),
+                "file_count":  len(files) if isinstance(files, list) else 0,
+                "files":       files,
+            })
+        return out
+    except Exception as e:
+        print(f"[db] get_user_sessions failed: {e}")
         return []
 
 

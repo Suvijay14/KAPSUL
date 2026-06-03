@@ -53,10 +53,21 @@ async function parseJsonResponse(res, fallbackLabel) {
   }
 }
 
-async function apiFetch(url, options) {
+export function getAuthHeaders(extra = {}) {
+  const token = localStorage.getItem('kapsul_token')
+    || localStorage.getItem('token')
+    || sessionStorage.getItem('kapsul_token')
+    || sessionStorage.getItem('token')
+    || '';
+  if (!token) return { ...extra };
+  return { ...extra, Authorization: `Bearer ${token}` };
+}
+
+async function apiFetch(url, options = {}) {
   const fullUrl = buildApiUrl(url);
+  const headers = getAuthHeaders(options.headers || {});
   try {
-    return await fetch(fullUrl, options);
+    return await fetch(fullUrl, { ...options, headers });
   } catch (err) {
     const msg = err?.message || '';
     if (msg.includes('pattern') || msg.includes('valid URL')) {
@@ -121,6 +132,33 @@ export async function getSession(sessionId) {
   const res = await apiFetch(`/api/session/${sessionId}`);
   if (!res.ok) throw new Error('Session not found');
   return res.json();
+}
+
+export async function saveMessages(sessionId, messages, userId = null) {
+  const toSave = messages
+    .filter((m) => m.content && !m.socraticData && !m.socraticThinking)
+    .map((m) => ({ id: m.id, role: m.role, content: m.content }));
+  if (!toSave.length) return;
+  try {
+    const res = await apiFetch(`/api/session/${sessionId}/messages`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ messages: toSave, user_id: userId || undefined }),
+    });
+    if (!res.ok) console.warn('[saveMessages] failed', res.status);
+  } catch (e) {
+    console.warn('[saveMessages] error', e);
+  }
+}
+
+export async function getUserSessions() {
+  try {
+    const res = await apiFetch('/api/user/sessions');
+    if (!res.ok) return { sessions: [] };
+    return res.json();
+  } catch {
+    return { sessions: [] };
+  }
 }
 
 export function streamChat(sessionId, message, history, { onToken, onDone, onError, onSources }, enabledSources = [], mode = 'explication') {

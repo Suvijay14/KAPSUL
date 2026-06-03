@@ -179,6 +179,15 @@ export function StudentChatPanel({
     setShowSlash(val.trim().startsWith('/'));
   }, [val]);
 
+  const visibleMessages = apiMessages.filter((m) => m && m.role);
+
+  const messageRowKey = (m, i) => {
+    const base = m.id ?? `msg-${i}`;
+    if (m.socraticThinking) return `${base}-thinking`;
+    if (m.socraticData) return `${base}-socratic`;
+    return base;
+  };
+
   useEffect(() => {
     const el = scrollRef.current;
     if (!el || !document.contains(el)) return undefined;
@@ -192,7 +201,7 @@ export function StudentChatPanel({
       }
     });
     return () => cancelAnimationFrame(id);
-  }, [apiMessages.length, streaming]);
+  }, [visibleMessages.length, streaming]);
 
   const demoUserQ = modeObj.demoQ;
   const suggestions = MODE_SUGGESTIONS[mode] || [];
@@ -264,7 +273,7 @@ export function StudentChatPanel({
 
       <div ref={scrollRef} style={{ flex: 1, overflow: 'auto', padding: '16px 28px' }}>
         <div style={{ maxWidth: 720, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 16 }}>
-          {hasDemo && apiMessages.length === 0 && (
+          {hasDemo && visibleMessages.length === 0 && (
             <div key={`demo-${mode}`}>
               <div style={{ display: 'flex', gap: 11, flexDirection: 'row-reverse', marginBottom: 16 }}>
                 <div style={{
@@ -295,14 +304,14 @@ export function StudentChatPanel({
             </div>
           )}
 
-          {!hasDemo && apiMessages.length === 0 && (
+          {!hasDemo && visibleMessages.length === 0 && (
             <div style={{ textAlign: 'center', padding: '24px 0' }}>
               <p style={{ margin: '0 0 16px', fontSize: 14, color: '#6B7280' }}>
                 {fr ? 'Pose ta question ci-dessous pour commencer.' : 'Ask your question below to get started.'}
               </p>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, justifyContent: 'center' }}>
                 {suggestions.map((s) => (
-                  <button key={s} type="button" onClick={() => submit(s)} style={{
+                  <button key={`sug-${s}`} type="button" onClick={() => submit(s)} style={{
                     padding: '8px 14px', background: '#fff', border: '1px solid #E5E7EB',
                     borderRadius: 999, fontSize: 13, fontWeight: 500, cursor: 'pointer', fontFamily: 'inherit',
                   }}>{s}</button>
@@ -311,15 +320,16 @@ export function StudentChatPanel({
             </div>
           )}
 
-          {apiMessages.map((m, i) => {
+          {visibleMessages.map((m, i) => {
             const isUser = m.role === 'user';
-            const isLast = i === apiMessages.length - 1;
+            const isLast = i === visibleMessages.length - 1;
             const isLastAssistant = !isUser && isLast;
             const isStreamingThis = streaming && isLastAssistant;
+            const rowKey = messageRowKey(m, i);
 
             if (!isUser && m.socraticThinking) {
               return (
-                <div key={m.id} style={{ width: '100%' }}>
+                <div key={rowKey} style={{ width: '100%' }}>
                   <SocraticThinking label={m.thinkingLabel} />
                 </div>
               );
@@ -327,7 +337,7 @@ export function StudentChatPanel({
 
             if (!isUser && m.socraticData) {
               return (
-                <div key={m.id} style={{ width: '100%' }}>
+                <div key={rowKey} style={{ width: '100%' }}>
                   <TemplateSocratic
                     data={m.socraticData}
                     onAnswer={onSocraticAnswer}
@@ -338,7 +348,7 @@ export function StudentChatPanel({
             }
 
             return (
-              <div key={m.id} style={{
+              <div key={rowKey} style={{
                 display: 'flex', gap: 11, flexDirection: isUser ? 'row-reverse' : 'row',
               }}>
                 {isUser ? (

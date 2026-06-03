@@ -18,7 +18,7 @@ import fitz
 import httpx
 from docx import Document
 from dotenv import load_dotenv
-from fastapi import Body, FastAPI, File, Form, Header, HTTPException, UploadFile
+from fastapi import Body, FastAPI, File, Form, Header, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 from mistralai.client import Mistral
@@ -41,11 +41,15 @@ from data_sources import detect_data_needs, fetch_all, format_data_for_prompt
 from db import (
     db_create_session,
     db_delete_chunks_for_session,
+    db_get_messages,
     db_get_session,
+    db_get_user_sessions,
     db_increment_blocked,
     db_save_chunks,
     db_save_document,
     db_save_message,
+    db_set_session_user_id,
+    db_sync_session_messages,
     db_update_session_master_md,
     get_db,
     get_db_status,
@@ -121,6 +125,22 @@ client = (
 
 # { session_id: { "master_md": str, "files": [str], "char_count": int } }
 sessions: dict[str, dict[str, Any]] = {}
+
+
+def get_user_id_from_request(request: Optional[Request]) -> Optional[str]:
+    """Extract authenticated user id from Bearer token, if present."""
+    if not request:
+        return None
+    auth_header = request.headers.get("Authorization", "")
+    if not auth_header.startswith("Bearer "):
+        return None
+    try:
+        user = verify_token(auth_header[7:].strip())
+        if user and user.get("id"):
+            return str(user["id"])
+    except Exception:
+        pass
+    return None
 
 
 def get_session_with_fallback(session_id: str) -> Optional[dict]:
@@ -615,15 +635,16 @@ def health():
 
 
 @app.post("/api/upload")
-async def upload(files: list[UploadFile] = File(...)):
+async def upload(request: Request, files: list[UploadFile] = File(...)):
     if not files:
         raise HTTPException(status_code=400, detail="No files provided")
     if not client:
         raise HTTPException(status_code=500, detail="MISTRAL_API_KEY not configured")
 
+    user_id = get_user_id_from_request(request)
     session_id = str(uuid.uuid4())
     # Create session in Supabase immediately (before processing)
-    db_create_session(session_id, [])
+    db_create_session(session_id, [], user_id=user_id)
     chunks_all: list[dict] = []
     chunks: list[str] = []
     filenames: list[str] = []
@@ -666,6 +687,7 @@ async def upload(files: list[UploadFile] = File(...)):
     embedded_count = sum(1 for c in chunks_all if c["embedding"] is not None)
 
     sessions[session_id] = {
+        "user_id":       user_id,
         "master_md":     master_md,
         "files":         filenames,
         "char_count":    len(combined),
@@ -754,12 +776,52 @@ def get_session(session_id: str):
     session = get_session_with_fallback(session_id)
     if not session:
         raise HTTPException(status_code=404, detail="Session not found")
+
+    messages = session.get("messages", [])
+    if not messages:
+        messages = db_get_messages(session_id)
+        if messages:
+            session["messages"] = messages
+            sessions[session_id] = session
+
     return {
         "session_id": session_id,
-        "master_md": session["master_md"],
-        "files": session["files"],
+        "master_md": session.get("master_md", ""),
+        "files": session.get("files", []),
         "char_count": session.get("char_count", 0),
+        "messages": messages,
+        "user_id": session.get("user_id"),
     }
+
+
+@app.post("/api/session/{session_id}/messages")
+async def save_session_messages(
+    session_id: str, request: Request, body: dict = Body(...),
+):
+    """Persist chat history for session restore after reload."""
+    session = get_session_with_fallback(session_id)
+    if not session:
+        raise HTTPException(status_code=404, detail="Session not found")
+
+    incoming = body.get("messages", [])
+    user_id = body.get("user_id") or get_user_id_from_request(request) or session.get("user_id")
+    if user_id and not session.get("user_id"):
+        session["user_id"] = user_id
+        db_set_session_user_id(session_id, user_id)
+
+    session["messages"] = incoming
+    sessions[session_id] = session
+    db_sync_session_messages(session_id, incoming, user_id=user_id)
+    return {"saved": len(incoming)}
+
+
+@app.get("/api/user/sessions")
+async def get_my_sessions(request: Request):
+    """List recent chat sessions for the authenticated user."""
+    user_id = get_user_id_from_request(request)
+    if not user_id:
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    return {"sessions": db_get_user_sessions(user_id)}
 
 
 @app.post("/api/session/{session_id}/suggestions")
@@ -832,12 +894,17 @@ Ta suggestion:"""
 
 
 @app.post("/api/chat/{session_id}")
-async def chat(session_id: str, body: ChatRequest):
+async def chat(session_id: str, body: ChatRequest, request: Request):
     session = get_session_with_fallback(session_id)
     if not session:
         raise HTTPException(status_code=404, detail="Session not found")
     if not client:
         raise HTTPException(status_code=500, detail="MISTRAL_API_KEY not configured")
+
+    user_id = get_user_id_from_request(request) or session.get("user_id")
+    if user_id and not session.get("user_id"):
+        session["user_id"] = user_id
+        db_set_session_user_id(session_id, user_id)
 
     # ── LAYER 1: Topic Guard ──────────────────────────────────────────
     # Skip topic guard entirely if the student has enabled external data sources.
@@ -953,14 +1020,18 @@ async def chat(session_id: str, body: ChatRequest):
                     tokens_buffer.append(delta)
 
             # Persist messages to Supabase
-            db_save_message(session_id, "user", body.message)
-            db_save_message(session_id, "assistant", full_answer)
+            db_save_message(session_id, "user", body.message, user_id=user_id)
+            db_save_message(session_id, "assistant", full_answer, user_id=user_id)
 
-            # Also update in-memory messages list
+            # Also update in-memory messages list (with ids for React keys)
             if "messages" not in session:
                 session["messages"] = []
-            session["messages"].append({"role": "user", "content": body.message})
-            session["messages"].append({"role": "assistant", "content": full_answer})
+            session["messages"].append({
+                "id": str(uuid.uuid4()), "role": "user", "content": body.message,
+            })
+            session["messages"].append({
+                "id": str(uuid.uuid4()), "role": "assistant", "content": full_answer,
+            })
 
             is_ok, reason = is_answer_grounded(full_answer, relevant)
             print(f"[chat] Post-check: {reason}")

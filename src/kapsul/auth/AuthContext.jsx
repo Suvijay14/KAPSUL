@@ -36,7 +36,12 @@ export function AuthProvider({ children }) {
     if (!res.ok) throw new Error(data.detail || 'Inscription échouée');
     localStorage.setItem('kapsul_token', data.token);
     setToken(data.token);
-    setUser({ email: data.email, full_name: data.full_name, role: data.role });
+    setUser({
+      id: data.user_id,
+      email: data.email,
+      full_name: data.full_name,
+      role: data.role,
+    });
     return data;
   }
 
@@ -50,7 +55,12 @@ export function AuthProvider({ children }) {
     if (!res.ok) throw new Error(data.detail || 'Connexion échouée');
     localStorage.setItem('kapsul_token', data.token);
     setToken(data.token);
-    setUser({ email: data.email, full_name: data.full_name, role: data.role });
+    setUser({
+      id: data.user_id,
+      email: data.email,
+      full_name: data.full_name,
+      role: data.role,
+    });
     return data;
   }
 

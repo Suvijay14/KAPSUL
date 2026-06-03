@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { KAPSUL_THEME, useKapsul } from '../shell.jsx';
+import { useAuth } from '../auth/AuthContext.jsx';
 import {
-  uploadFiles, addFilesToSession, streamChat, socraticChat, getSession, generateReport,
-  getStorageStats, SESSION_STORAGE_KEY,
+  uploadFiles, addFilesToSession, streamChat, socraticChat, getSession, saveMessages,
+  generateReport, getStorageStats, SESSION_STORAGE_KEY,
 } from './api.js';
 import { FileDropzone } from './FileDropzone.jsx';
 import { ProcessingScreen } from './ProcessingScreen.jsx';
@@ -49,6 +50,39 @@ function newMsgId() {
     : `m-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
 }
 
+const messagesStorageKey = (sessionId) => `kapsul_messages_${sessionId}`;
+
+/** Ensure every message has a stable id before render (key={m.id}). */
+function normalizeRestoredMessages(raw) {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((m) => m && m.role)
+    .map((m, i) => ({
+      ...m,
+      id: m.id ?? newMsgId(),
+      role: m.role,
+      content: m.content ?? '',
+    }));
+}
+
+function messagesToStore(messages) {
+  return messages
+    .filter((m) => m.content && !m.socraticData && !m.socraticThinking)
+    .map((m) => ({ id: m.id ?? newMsgId(), role: m.role, content: m.content }));
+}
+
+function persistMessagesLocal(sessionId, messages) {
+  if (!sessionId || typeof window === 'undefined') return;
+  try {
+    const toStore = messagesToStore(messages);
+    if (toStore.length) {
+      sessionStorage.setItem(messagesStorageKey(sessionId), JSON.stringify(toStore));
+    }
+  } catch {
+    /* quota / private mode */
+  }
+}
+
 /** Update the last assistant bubble without clobbering the user message above it. */
 function patchLastAssistant(messages, patch) {
   const idx = messages.findLastIndex((m) => m.role === 'assistant');
@@ -56,7 +90,12 @@ function patchLastAssistant(messages, patch) {
     return [...messages, { id: newMsgId(), role: 'assistant', content: '', ...patch }];
   }
   const copy = [...messages];
-  copy[idx] = { ...copy[idx], ...patch };
+  const existing = copy[idx];
+  copy[idx] = {
+    ...existing,
+    ...patch,
+    id: existing.id ?? patch.id ?? newMsgId(),
+  };
   return copy;
 }
 
@@ -70,6 +109,8 @@ function dropEmptyAssistantTail(messages) {
 
 export function ChatMvp() {
   const { version, lang, t } = useKapsul();
+  const { user } = useAuth();
+  const userId = user?.id ? String(user.id) : null;
   const k = KAPSUL_THEME[version];
   const isV2 = version === 'v2';
   const fr = lang === 'fr';
@@ -175,10 +216,27 @@ export function ChatMvp() {
     const saved = sessionStorage.getItem(SESSION_STORAGE_KEY);
     if (!saved) return;
     let mounted = true;
+
+    try {
+      const stored = sessionStorage.getItem(messagesStorageKey(saved));
+      if (stored) {
+        const parsed = JSON.parse(stored);
+        const restored = normalizeRestoredMessages(parsed);
+        if (restored.length > 0) {
+          setMessages(restored);
+          setSessionId(saved);
+          setPhase('chat');
+        }
+      }
+    } catch (e) {
+      console.warn('[restore] sessionStorage parse error', e);
+    }
+
     getSession(saved)
       .then((data) => {
         if (!mounted) return;
-        setSessionId(data?.session_id ?? null);
+        const sid = data?.session_id ?? saved;
+        setSessionId(sid);
         setMasterMD(data?.master_md ?? '');
         const names = data?.files ?? [];
         setFileCount(names.length);
@@ -187,11 +245,20 @@ export function ChatMvp() {
           state: 'ready',
           chunkCount: 0,
         })));
+        if (data?.messages?.length > 0) {
+          const restored = normalizeRestoredMessages(data.messages);
+          setMessages(restored);
+          persistMessagesLocal(sid, restored);
+        }
         setLastSaved(new Date().toISOString());
         setPhase('chat');
       })
       .catch(() => {
-        if (mounted) sessionStorage.removeItem(SESSION_STORAGE_KEY);
+        if (!mounted) return;
+        sessionStorage.removeItem(SESSION_STORAGE_KEY);
+        sessionStorage.removeItem(messagesStorageKey(saved));
+        setPhase('upload');
+        setSessionId(null);
       });
     return () => { mounted = false; };
   }, []);
@@ -437,11 +504,18 @@ export function ChatMvp() {
       onDone: () => {
         if (cancelled) return;
         tokenFlushScheduled = false;
-        setMessages((m) => patchLastAssistant(m, {
-          content: assistantText,
-          sources: messageSources.length ? messageSources : undefined,
-          mode: activeMode,
-        }));
+        setMessages((m) => {
+          const next = patchLastAssistant(m, {
+            content: assistantText,
+            sources: messageSources.length ? messageSources : undefined,
+            mode: activeMode,
+          });
+          if (sessionId) {
+            persistMessagesLocal(sessionId, next);
+            saveMessages(sessionId, next, userId);
+          }
+          return next;
+        });
         setTotalMessages((prev) => prev + 2);
         setLastSaved(new Date().toISOString());
         setStreaming(false);
@@ -462,7 +536,7 @@ export function ChatMvp() {
         setMessages((m) => dropEmptyAssistantTail(m));
       },
     }, enabledSources, activeMode);
-  }, [sessionId, messages, streaming, enabledSources, activeMode, socraticHistory, socraticLoading]);
+  }, [sessionId, messages, streaming, enabledSources, activeMode, socraticHistory, socraticLoading, userId]);
 
   const handleGenerateReport = async () => {
     if (!sessionId || reportGenerating) return;
@@ -484,7 +558,9 @@ export function ChatMvp() {
   };
 
   const resetSession = () => {
+    const sid = sessionId || sessionStorage.getItem(SESSION_STORAGE_KEY);
     sessionStorage.removeItem(SESSION_STORAGE_KEY);
+    if (sid) sessionStorage.removeItem(messagesStorageKey(sid));
     clearStepTimers();
     setPhase('upload');
     setFiles([]);
@@ -753,18 +829,21 @@ export function ChatMvp() {
             </div>
           ) : (
             <div style={{ maxWidth: 760, margin: '0 auto' }}>
-              {messages.map((msg, i) => (
-                <ChatMessage
-                  key={msg.id}
-                  k={k}
-                  isV2={isV2}
-                  lang={lang}
-                  msg={msg}
-                  isLatest={i === messages.length - 1}
-                  onSocraticAnswer={handleSocraticAnswer}
-                  streaming={streaming && i === messages.length - 1 && msg.role === 'assistant'}
-                />
-              ))}
+              {(() => {
+                const visible = messages.filter((m) => m && m.role);
+                return visible.map((msg, i) => (
+                  <ChatMessage
+                    key={msg.id ?? `msg-${i}`}
+                    k={k}
+                    isV2={isV2}
+                    lang={lang}
+                    msg={msg}
+                    isLatest={i === visible.length - 1}
+                    onSocraticAnswer={handleSocraticAnswer}
+                    streaming={streaming && i === visible.length - 1 && msg.role === 'assistant'}
+                  />
+                ));
+              })()}
               <div ref={bottomRef} />
             </div>
           )}

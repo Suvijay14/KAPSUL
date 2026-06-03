@@ -6,6 +6,7 @@ create extension if not exists vector;
 -- Personal upload/chat sessions (db.py)
 create table if not exists sessions (
   id             text primary key,
+  user_id        text,
   files          jsonb not null default '[]',
   master_md      text default '',
   char_count     int default 0,
@@ -29,6 +30,7 @@ create table if not exists chunks (
 create table if not exists messages (
   id            uuid primary key default gen_random_uuid(),
   session_id    text not null references sessions(id) on delete cascade,
+  user_id       text,
   role          text not null check (role in ('user', 'assistant')),
   content       text not null,
   created_at    timestamptz not null default now()
@@ -47,6 +49,12 @@ create index if not exists idx_chunks_session
 
 create index if not exists idx_messages_session
   on messages(session_id, created_at);
+
+create index if not exists idx_sessions_user_id
+  on sessions(user_id);
+
+create index if not exists idx_messages_user_id
+  on messages(user_id);
 
 create index if not exists idx_documents_session
   on documents(session_id);
