@@ -476,3 +476,34 @@ export async function fetchSuggestions(sessionId) {
     return { suggestions: [] };
   }
 }
+
+// Get or create document for a session
+export async function getDocument(sessionId) {
+  const res = await apiFetch(`/api/document/${sessionId}`, {
+    headers: getAuthHeaders(),
+  });
+  if (!res.ok) return { id: null, title: '', blocks: [] };
+  return res.json();
+}
+
+// Add a block (diagram, quiz, exercise, flashcard) to the document
+export async function addDocumentBlock(sessionId, blockType, content) {
+  const res = await apiFetch(`/api/document/${sessionId}/block`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+    body: JSON.stringify({ block_type: blockType, content }),
+  });
+  if (!res.ok) throw new Error(`addDocumentBlock failed ${res.status}`);
+  return res.json();
+}
+
+// Generate a Mermaid diagram from text
+export async function generateDiagram(sessionId, text, suggestion) {
+  const res = await apiFetch(`/api/diagram/${sessionId}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+    body: JSON.stringify({ text, suggestion }),
+  });
+  if (!res.ok) throw new Error(`generateDiagram failed ${res.status}`);
+  return res.json();
+}

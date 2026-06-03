@@ -463,7 +463,7 @@ const TemplateSocraticDemo = ({ modeObj }) => {
 // ════════════════════════════════════════════════════════════════════════════
 // LIVE — ENTRAÎNEMENT (API-driven)
 // ════════════════════════════════════════════════════════════════════════════
-export const TemplatePractice = ({ data }) => {
+export const TemplatePractice = ({ data, onAddDoc }) => {
   const [showCorrection, setShowCorrection] = useState(false);
   const [showHint, setShowHint] = useState(false);
   const difficulty = data.difficulty || 'facile';
@@ -560,11 +560,22 @@ export const TemplatePractice = ({ data }) => {
           💡 Indice
         </button>
       </div>
+      {onAddDoc && (
+        <div style={{ display:'flex', gap:8, padding:'0 18px 16px', borderTop:'1px solid #F1F5F9', paddingTop:12 }}>
+          <button type="button" onClick={onAddDoc} style={{
+            display:'inline-flex', alignItems:'center', gap:7,
+            background:'#2563EB', color:'#fff', border:'none', padding:'9px 14px', borderRadius:10,
+            fontWeight:600, fontSize:13, fontFamily:'inherit', cursor:'pointer',
+          }}>
+            <StudentChatIcon name="file-plus" size={14} color="#fff" />Ajouter au document
+          </button>
+        </div>
+      )}
     </div>
   );
 };
 
-export const TemplateVerify = ({ data }) => {
+export const TemplateVerify = ({ data, onAddDoc }) => {
   const [answers, setAnswers] = useState({});
   const [submitted, setSubmitted] = useState(false);
 
@@ -671,11 +682,22 @@ export const TemplateVerify = ({ data }) => {
           </span>
         </div>
       )}
+      {onAddDoc && (
+        <div style={{ display:'flex', gap:8, padding:'0 18px 16px', borderTop:'1px solid #F1F5F9', paddingTop:12 }}>
+          <button type="button" onClick={onAddDoc} style={{
+            display:'inline-flex', alignItems:'center', gap:7,
+            background:'#2563EB', color:'#fff', border:'none', padding:'9px 14px', borderRadius:10,
+            fontWeight:600, fontSize:13, fontFamily:'inherit', cursor:'pointer',
+          }}>
+            <StudentChatIcon name="file-plus" size={14} color="#fff" />Ajouter au document
+          </button>
+        </div>
+      )}
     </div>
   );
 };
 
-export const TemplateRevision = ({ data }) => {
+export const TemplateRevision = ({ data, onAddDoc }) => {
   const [current, setCurrent] = useState(0);
   const [flipped, setFlipped] = useState(false);
   const [done, setDone] = useState(new Set());
@@ -776,6 +798,17 @@ export const TemplateRevision = ({ data }) => {
           </button>
         )}
       </div>
+      {onAddDoc && (
+        <div style={{ display:'flex', gap:8, padding:'0 18px 16px', borderTop:'1px solid #F1F5F9', paddingTop:12 }}>
+          <button type="button" onClick={onAddDoc} style={{
+            display:'inline-flex', alignItems:'center', gap:7,
+            background:'#2563EB', color:'#fff', border:'none', padding:'9px 14px', borderRadius:10,
+            fontWeight:600, fontSize:13, fontFamily:'inherit', cursor:'pointer',
+          }}>
+            <StudentChatIcon name="file-plus" size={14} color="#fff" />Ajouter au document
+          </button>
+        </div>
+      )}
     </div>
   );
 };

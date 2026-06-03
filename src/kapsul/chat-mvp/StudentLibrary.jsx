@@ -322,6 +322,7 @@ export function StudentLibrary() {
             streaming={streaming}
             apiMessages={messages}
             hasDemo={hasDemo}
+            sessionId={sessionId}
             onAddToDoc={handleAddToDoc}
             onSocraticAnswer={handleSocraticAnswer}
             sourceCount={selected.length}

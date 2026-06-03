@@ -3,6 +3,7 @@ import ReactMarkdown from 'react-markdown';
 import { KMark } from '../primitives.jsx';
 import { KapsulIcons as Icons } from '../icons.jsx';
 import { STUDENT_MODES, getModeById, MODE_SUGGESTIONS } from './studentChatModes.js';
+import { addDocumentBlock } from './api.js';
 import {
   ModePicker, AIResponse, Toast, TemplateSocratic, SocraticThinking,
   TemplatePractice, TemplateVerify, TemplateRevision,
@@ -146,6 +147,7 @@ export function StudentChatPanel({
   apiMessages = [],
   hasDemo = true,
   onAddToDoc,
+  sessionId = null,
   sourceCount = 0,
   onOpenSources,
   onBackToDocuments,
@@ -296,7 +298,17 @@ export function StudentChatPanel({
                     key={mode}
                     modeId={mode}
                     modeObj={modeObj}
-                    onAddDoc={() => { onAddToDoc?.(); showToast(fr ? 'Ajouté au document' : 'Added to document', 'file-check', 'blue'); }}
+                    onAddDoc={() => {
+                      if (!sessionId) return;
+                      addDocumentBlock(sessionId, 'explanation', {
+                        summary: modeObj?.summary,
+                        steps: modeObj?.steps,
+                        example: modeObj?.example,
+                        mode: 'explain',
+                      }).then(() => {
+                        showToast(fr ? 'Ajouté au document ✓' : 'Added to document ✓', 'file-check', 'blue');
+                      }).catch((e) => console.error('[addDoc]', e));
+                    }}
                     onFlashcard={() => showToast(fr ? 'Flashcard créée · Révision dans 3 jours' : 'Flashcard created', 'layers', 'violet')}
                     onTest={() => showToast(fr ? 'Session de test lancée' : 'Test session started', 'check-circle', 'green')}
                   />
@@ -349,25 +361,64 @@ export function StudentChatPanel({
             }
 
             if (!isUser && m.practiceData) {
+              const data = m.practiceData;
               return (
                 <div key={rowKey} style={{ width: '100%' }}>
-                  <TemplatePractice data={m.practiceData} />
+                  <TemplatePractice
+                    data={data}
+                    onAddDoc={() => {
+                      if (!sessionId) return;
+                      addDocumentBlock(sessionId, 'exercise', {
+                        context: data.context,
+                        questions: data.questions,
+                        correction: data.correction,
+                        difficulty: data.difficulty,
+                      }).then(() => {
+                        showToast(fr ? 'Exercice ajouté ✓' : 'Exercise added ✓', 'dumbbell', 'orange');
+                      }).catch((e) => console.error('[addDoc]', e));
+                    }}
+                  />
                 </div>
               );
             }
 
             if (!isUser && m.verifyData) {
+              const data = m.verifyData;
               return (
                 <div key={rowKey} style={{ width: '100%' }}>
-                  <TemplateVerify data={m.verifyData} />
+                  <TemplateVerify
+                    data={data}
+                    onAddDoc={() => {
+                      if (!sessionId) return;
+                      addDocumentBlock(sessionId, 'quiz', {
+                        questions: data.questions,
+                        totalQuestions: data.questions?.length || 0,
+                      }).then(() => {
+                        showToast(fr ? 'Quiz ajouté ✓' : 'Quiz added ✓', 'check-circle', 'green');
+                      }).catch((e) => console.error('[addDoc]', e));
+                    }}
+                  />
                 </div>
               );
             }
 
             if (!isUser && m.revisionData) {
+              const data = m.revisionData;
               return (
                 <div key={rowKey} style={{ width: '100%' }}>
-                  <TemplateRevision data={m.revisionData} />
+                  <TemplateRevision
+                    data={data}
+                    onAddDoc={() => {
+                      if (!sessionId) return;
+                      addDocumentBlock(sessionId, 'flashcard', {
+                        cards: data.cards,
+                        subject: data.subject,
+                        totalCards: data.cards?.length || 0,
+                      }).then(() => {
+                        showToast(fr ? 'Flashcards ajoutées ✓' : 'Flashcards added ✓', 'repeat', 'violet');
+                      }).catch((e) => console.error('[addDoc]', e));
+                    }}
+                  />
                 </div>
               );
             }
@@ -401,8 +452,15 @@ export function StudentChatPanel({
                       modeObj={modeObj}
                       fr={fr}
                       onAddDoc={m.content ? () => {
+                        if (sessionId) {
+                          addDocumentBlock(sessionId, 'explanation', {
+                            text: m.content,
+                            mode,
+                          }).then(() => {
+                            showToast(fr ? 'Ajouté au document ✓' : 'Added to document ✓', 'file-check', 'blue');
+                          }).catch((e) => console.error('[addDoc]', e));
+                        }
                         onAddToDoc?.(m.content);
-                        showToast(fr ? 'Ajouté au document' : 'Added to document', 'file-check', 'blue');
                       } : undefined}
                     />
                   )}

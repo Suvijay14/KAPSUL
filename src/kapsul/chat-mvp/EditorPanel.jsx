@@ -1,9 +1,10 @@
 import { useState, useEffect } from 'react';
 import ReactMarkdown from 'react-markdown';
-import { fetchSuggestions } from './api.js';
+import { fetchSuggestions, generateDiagram, addDocumentBlock } from './api.js';
+import { DiagramModal } from './DiagramModal.jsx';
 import { KapsulIcons as Icons } from '../icons.jsx';
 
-function renderDocumentWithSuggestions(content, suggestions, dismissed, onDismiss, onAdd) {
+function renderDocumentWithSuggestions(content, suggestions, dismissed, onDismiss, onAdd, onTransform) {
   if (!content) return null;
 
   const parts = content.split(/(?=\n#{1,3} )/);
@@ -115,6 +116,10 @@ function renderDocumentWithSuggestions(content, suggestions, dismissed, onDismis
               </button>
               <button
                 type="button"
+                onClick={() => {
+                  const sourceText = content?.slice(0, 2000) || '';
+                  onTransform?.({ suggestion, sourceText });
+                }}
                 style={{
                   background: 'white', color: '#2563EB',
                   border: '1px solid #BFDBFE', borderRadius: '7px',
@@ -163,6 +168,12 @@ export function EditorPanel({
   const [dismissed, setDismissed] = useState(new Set());
   const [loadingSuggestions, setLoadingSuggestions] = useState(false);
   const [suggestionsLoaded, setSuggestionsLoaded] = useState(false);
+  const [diagramModal, setDiagramModal] = useState({
+    open: false,
+    suggestion: null,
+    sourceText: '',
+    lastInserted: null,
+  });
 
   useEffect(() => {
     setSuggestionsLoaded(false);
@@ -311,6 +322,47 @@ export function EditorPanel({
                   dismissed,
                   (id) => setDismissed((prev) => new Set([...prev, id])),
                   (suggestion) => console.log('Add suggestion:', suggestion),
+                  ({ suggestion, sourceText }) => {
+                    setDiagramModal({
+                      open: true,
+                      suggestion,
+                      sourceText,
+                      lastInserted: null,
+                    });
+                  },
+                )}
+
+                {diagramModal.lastInserted && (
+                  <div style={{ marginTop: 32, padding: '0 16px' }}>
+                    <div style={{
+                      fontSize: 11, fontWeight: 700, color: '#94A3B8',
+                      letterSpacing: '0.1em', textTransform: 'uppercase', marginBottom: 16,
+                    }}
+                    >
+                      SCHÉMAS GÉNÉRÉS
+                    </div>
+                    <div style={{
+                      border: '1px solid #E5E7EB', borderRadius: 14, padding: 16,
+                      background: '#fff', marginBottom: 16,
+                    }}
+                    >
+                      <div style={{ fontSize: 12, fontWeight: 700, color: '#374151', marginBottom: 12 }}>
+                        ✦ {diagramModal.lastInserted.title}
+                      </div>
+                      <div
+                        style={{ maxWidth: '100%', overflow: 'auto', marginBottom: 12 }}
+                        dangerouslySetInnerHTML={{ __html: diagramModal.lastInserted.svgData }}
+                      />
+                      {diagramModal.lastInserted.explanation && (
+                        <div style={{
+                          fontSize: 12, color: '#6B7280', fontStyle: 'italic',
+                        }}
+                        >
+                          {diagramModal.lastInserted.explanation}
+                        </div>
+                      )}
+                    </div>
+                  </div>
                 )}
               </div>
             )
@@ -350,6 +402,32 @@ export function EditorPanel({
           </div>
         )}
       </div>
+
+      <DiagramModal
+        isOpen={diagramModal.open}
+        onClose={() => setDiagramModal((prev) => ({
+          open: false,
+          suggestion: null,
+          sourceText: '',
+          lastInserted: prev.lastInserted,
+        }))}
+        sessionId={sessionId}
+        suggestionText={diagramModal.suggestion?.text || ''}
+        sourceText={diagramModal.sourceText}
+        generateDiagram={generateDiagram}
+        onInsert={async (block) => {
+          try {
+            await addDocumentBlock(sessionId, block.block_type, block.content);
+            setDiagramModal((prev) => ({
+              ...prev,
+              open: false,
+              lastInserted: block.content,
+            }));
+          } catch (e) {
+            console.error('[insert diagram]', e);
+          }
+        }}
+      />
     </div>
   );
 }

@@ -143,6 +143,18 @@ def get_user_id_from_request(request: Optional[Request]) -> Optional[str]:
     return None
 
 
+def _extract_user_id(request: Request) -> Optional[str]:
+    """Extract user_id from Authorization bearer token."""
+    auth = request.headers.get("Authorization", "")
+    if auth.startswith("Bearer "):
+        try:
+            user = verify_token(auth[7:])
+            return user.get("id")
+        except Exception:
+            return None
+    return None
+
+
 def get_session_with_fallback(session_id: str) -> Optional[dict]:
     """
     Get session from in-memory dict first (fast path).
@@ -2469,6 +2481,167 @@ async def v1_summarize(body: dict):
         "mistral-small-latest"
     )
     return {"summary": result}
+
+# ── Session documents + blocks ───────────────────────────────────────────────
+
+@app.get("/api/document/{session_id}")
+async def get_document(session_id: str, request: Request):
+    """Get or create user_documents entry for this session."""
+    user_id = _extract_user_id(request) or "anonymous"
+    db = get_db()
+    if not db:
+        return {"id": None, "title": "Document", "content": "", "blocks": []}
+
+    try:
+        result = db.table("user_documents")\
+            .select("*")\
+            .eq("session_id", session_id)\
+            .eq("user_id", user_id)\
+            .limit(1).execute()
+
+        if result.data:
+            doc = result.data[0]
+            blocks = db.table("document_blocks")\
+                .select("*")\
+                .eq("document_id", doc["id"])\
+                .order("position").execute()
+            return {**doc, "blocks": blocks.data or []}
+
+        title = "Document de session"
+        session = get_session_with_fallback(session_id)
+        if session:
+            files = session.get("files", [])
+            if files:
+                title = files[0].replace(".pdf", "").replace(".docx", "").replace("_", " ").title()
+
+        new_doc = db.table("user_documents").insert({
+            "user_id": user_id,
+            "session_id": session_id,
+            "title": title,
+            "content": "",
+        }).execute()
+
+        return {**(new_doc.data[0] if new_doc.data else {}), "blocks": []}
+    except Exception as e:
+        print(f"[get_document] error: {e}")
+        return {"id": None, "title": "Document", "content": "", "blocks": []}
+
+
+@app.post("/api/document/{session_id}/block")
+async def add_document_block(session_id: str, request: Request, body: dict = Body(...)):
+    """Add a diagram/quiz/exercise/flashcard block to the document."""
+    user_id = _extract_user_id(request) or "anonymous"
+    block_type = body.get("block_type")
+    content = body.get("content", {})
+    db = get_db()
+
+    if not db:
+        return {"id": "local", "block_type": block_type, "content": content}
+
+    try:
+        doc_result = db.table("user_documents")\
+            .select("id")\
+            .eq("session_id", session_id)\
+            .eq("user_id", user_id)\
+            .limit(1).execute()
+
+        if doc_result.data:
+            doc_id = doc_result.data[0]["id"]
+        else:
+            new_doc = db.table("user_documents").insert({
+                "user_id": user_id,
+                "session_id": session_id,
+                "title": "Document de session",
+            }).execute()
+            doc_id = new_doc.data[0]["id"]
+
+        count_result = db.table("document_blocks")\
+            .select("id", count="exact")\
+            .eq("document_id", doc_id).execute()
+        position = count_result.count or 0
+
+        block = db.table("document_blocks").insert({
+            "document_id": doc_id,
+            "user_id": user_id,
+            "block_type": block_type,
+            "content": content,
+            "position": position,
+        }).execute()
+
+        return block.data[0] if block.data else {}
+    except Exception as e:
+        print(f"[add_document_block] error: {e}")
+        return {"id": "local", "block_type": block_type, "content": content}
+
+
+@app.post("/api/diagram/{session_id}")
+async def generate_diagram(session_id: str, body: dict = Body(...)):
+    """Generate a Mermaid diagram using Mistral to pick the right type."""
+    source_text = body.get("text", "")
+    suggestion_text = body.get("suggestion", "")
+
+    DIAGRAM_SYSTEM = """
+Tu es un expert en visualisation de données. Génère un diagramme Mermaid
+basé sur le texte fourni. Choisis automatiquement le type le plus adapté :
+- flowchart TD : pour des processus, étapes, flux
+- mindmap : pour des concepts et leurs relations
+- timeline : pour des chronologies
+- pie title X : pour des données en pourcentage
+- graph LR : pour des hiérarchies ou organisations
+
+Réponds UNIQUEMENT en JSON valide :
+{
+  "diagramType": "flowchart|mindmap|timeline|pie|graph",
+  "mermaidSrc": "code mermaid complet et valide",
+  "title": "Titre court du diagramme",
+  "explanation": "Une phrase expliquant ce que montre ce diagramme"
+}
+
+RÈGLES MERMAID STRICTES :
+- Le code doit être 100% valide syntaxiquement
+- Pas d'accents dans les nœuds (utilise ASCII uniquement)
+- Flowchart : flowchart TD\\n  A[Debut] --> B[Etape]
+- Mindmap : mindmap\\n  root((Concept))\\n    Branche1\\n    Branche2
+- Pie : pie title Titre\\n  "Label1" : 40\\n  "Label2" : 60
+- Maximum 8-10 noeuds pour rester lisible
+- Toujours en JSON strict, rien d'autre
+"""
+
+    context = ""
+    session = get_session_with_fallback(session_id)
+    if session and session.get("master_md"):
+        context = f"\n\nCONTEXTE : {session['master_md'][:1000]}"
+
+    mistral_messages = [
+        {"role": "system", "content": DIAGRAM_SYSTEM},
+        {"role": "user", "content": f"Suggestion: {suggestion_text}\n\nTexte source:\n{source_text[:1500]}{context}"},
+    ]
+
+    try:
+        if not client:
+            raise RuntimeError("Mistral not configured")
+        response = client.chat.complete(
+            model="mistral-small-latest",
+            messages=mistral_messages,
+            max_tokens=600,
+        )
+        raw = response.choices[0].message.content.strip()
+        if raw.startswith("```"):
+            raw = raw.split("```")[1]
+            if raw.startswith("json"):
+                raw = raw[4:]
+        raw = raw.strip()
+        parsed = json.loads(raw)
+        return JSONResponse(parsed)
+    except Exception as e:
+        print(f"[generate_diagram] error: {e}")
+        return JSONResponse({
+            "diagramType": "flowchart",
+            "title": "Diagramme",
+            "explanation": "Visualisation du contenu",
+            "mermaidSrc": "flowchart TD\n  A[Concept principal] --> B[Element 1]\n  A --> C[Element 2]\n  B --> D[Detail]",
+        })
+
 
 @app.post("/api/v1/student/documents")
 async def v1_save_document(
