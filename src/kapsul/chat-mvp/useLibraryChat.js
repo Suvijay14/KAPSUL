@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   streamLibraryChat, socraticChat, practiceChat, verifyChat, revisionChat,
+  normalizeEnabledSources,
 } from './api.js';
 
 function newMsgId() {
@@ -117,6 +118,7 @@ export function useLibraryChat(sessionId, isActive = true) {
 
   const sendMessage = useCallback(async (text, activeMode, enabledSources = []) => {
     if (!sessionId || streaming || socraticLoading) return;
+    const sources = normalizeEnabledSources(enabledSources);
 
     if (isSocraticMode(activeMode)) {
       const userMsg = { id: newMsgId(), role: 'user', content: text };
@@ -248,7 +250,7 @@ export function useLibraryChat(sessionId, isActive = true) {
         alert(e.message || 'Chat error');
         setMessages((m) => dropEmptyAssistantTail(m));
       },
-    }, enabledSources, activeMode);
+    }, sources, activeMode);
   }, [sessionId, messages, streaming, socraticHistory, socraticLoading]);
 
   return {

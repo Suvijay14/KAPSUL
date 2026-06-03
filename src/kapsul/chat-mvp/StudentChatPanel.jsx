@@ -210,10 +210,10 @@ export function StudentChatPanel({
   const submit = useCallback((override) => {
     const text = (override ?? val).trim();
     if (!text || disabled) return;
-    onSend(text, mode);
+    onSend(text, mode, [...enabledSources]);
     setVal('');
     setShowSlash(false);
-  }, [val, disabled, onSend, mode]);
+  }, [val, disabled, onSend, mode, enabledSources]);
 
   const onKey = (e) => {
     if (e.key === 'Enter' && !e.shiftKey) {

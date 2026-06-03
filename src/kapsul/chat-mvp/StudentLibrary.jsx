@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useKapsul } from '../shell.jsx';
 import {
   getStudentLibrary, startLibrarySession, getLibrarySession, LIBRARY_SESSION_KEY,
+  normalizeEnabledSources,
 } from './api.js';
 import { useLibraryChat } from './useLibraryChat.js';
 import { StudentChatHeader } from './StudentChatHeader.jsx';
@@ -40,6 +41,8 @@ export function StudentLibrary() {
   const [editorHighlight, setEditorHighlight] = useState(false);
   const [uiReady, setUiReady] = useState(false);
   const [enabledSources, setEnabledSources] = useState([]);
+  const enabledSourcesRef = useRef(enabledSources);
+  enabledSourcesRef.current = enabledSources;
 
   const {
     messages, setMessages, streaming, loadingChat, sendMessage,
@@ -193,15 +196,18 @@ export function StudentLibrary() {
     if (messages.length === 0) setHasDemo(true);
   }, [messages.length]);
 
-  const handleSend = useCallback(async (text, modeId) => {
+  const handleSend = useCallback(async (text, modeId, selectedSources) => {
+    const sources = normalizeEnabledSources(
+      selectedSources ?? enabledSourcesRef.current,
+    );
     try {
       if (!sessionId) await startSession(selected);
       setHasDemo(false);
-      sendMessage(text, MODE_TO_API[modeId] || 'explication', enabledSources);
+      sendMessage(text, MODE_TO_API[modeId] || 'explication', sources);
     } catch (e) {
       alert(e.message || 'Failed to start session');
     }
-  }, [sessionId, selected, startSession, sendMessage, enabledSources]);
+  }, [sessionId, selected, startSession, sendMessage]);
 
   const handleAddToDoc = useCallback((text) => {
     if (text) {

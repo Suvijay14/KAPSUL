@@ -4,6 +4,7 @@ import { useAuth } from '../auth/AuthContext.jsx';
 import {
   uploadFiles, addFilesToSession, streamChat, socraticChat, practiceChat, verifyChat,
   revisionChat, getSession, saveMessages, generateReport, getStorageStats, SESSION_STORAGE_KEY,
+  normalizeEnabledSources,
 } from './api.js';
 import { FileDropzone } from './FileDropzone.jsx';
 import { ProcessingScreen } from './ProcessingScreen.jsx';
@@ -430,8 +431,9 @@ export function ChatMvp() {
     }
   }, [sessionId, socraticHistory, socraticLoading]);
 
-  const sendMessage = useCallback(async (text) => {
+  const sendMessage = useCallback(async (text, selectedSources) => {
     if (!sessionId || streaming) return;
+    const sources = normalizeEnabledSources(selectedSources ?? enabledSources);
 
     if (activeMode === 'socratic' || activeMode === 'socratique') {
       const userMsg = { id: newMsgId(), role: 'user', content: text };
@@ -610,7 +612,7 @@ export function ChatMvp() {
           : msg);
         setMessages((m) => dropEmptyAssistantTail(m));
       },
-    }, enabledSources, activeMode);
+    }, sources, activeMode);
   }, [sessionId, messages, streaming, enabledSources, activeMode, socraticHistory, socraticLoading, userId, fr]);
 
   const handleGenerateReport = async () => {

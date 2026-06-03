@@ -147,7 +147,7 @@ export function ChatInputMvp({
   const send = () => {
     const trimmed = inputValue.trim();
     if (!trimmed || disabled) return;
-    onSend(trimmed);
+    onSend(trimmed, [...enabledSources]);
     setInputValue('');
     setShadowPills([]);
     setAppliedPillIds(new Set());

@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from 'react';
-import { streamChat } from './api.js';
+import { streamChat, normalizeEnabledSources } from './api.js';
 
 function newMsgId() {
   return typeof crypto !== 'undefined' && crypto.randomUUID
@@ -22,6 +22,7 @@ export function usePersonalChat(sessionId) {
 
   const sendMessage = useCallback((text, activeMode, enabledSources = []) => {
     if (!sessionId || streaming) return;
+    const sources = normalizeEnabledSources(enabledSources);
     const userMsg = { id: newMsgId(), role: 'user', content: text };
     const history = messages.map((m) => ({ role: m.role, content: m.content }));
     setMessages((m) => [...m, userMsg, { id: newMsgId(), role: 'assistant', content: '' }]);
@@ -61,7 +62,7 @@ export function usePersonalChat(sessionId) {
         setLoadingChat(false);
         alert(e.message || 'Chat error');
       },
-    }, enabledSources, activeMode);
+    }, sources, activeMode);
   }, [sessionId, messages, streaming]);
 
   return { messages, setMessages, streaming, loadingChat, sendMessage };

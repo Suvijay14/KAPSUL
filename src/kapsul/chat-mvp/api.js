@@ -33,6 +33,20 @@ function buildApiUrl(path) {
   return BASE ? `${BASE}${p}` : p;
 }
 
+/** Normalize enabled source ids for query param + request body. */
+export function normalizeEnabledSources(sources) {
+  if (!sources) return [];
+  const list = Array.isArray(sources) ? sources : [];
+  return list.map((s) => String(s).trim()).filter(Boolean);
+}
+
+function chatPathWithDataSources(path, enabledSources) {
+  const selected = normalizeEnabledSources(enabledSources);
+  if (!selected.length) return path;
+  const params = new URLSearchParams({ data_sources: selected.join(',') });
+  return `${path}?${params.toString()}`;
+}
+
 async function parseJsonResponse(res, fallbackLabel) {
   const ct = (res.headers.get('content-type') || '').toLowerCase();
   if (!ct.includes('application/json')) {
@@ -172,16 +186,18 @@ export function streamChat(sessionId, message, history, { onToken, onDone, onErr
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), CHAT_TIMEOUT_MS);
 
-  const params = new URLSearchParams();
-  if (enabledSources?.length) {
-    params.set('data_sources', enabledSources.join(','));
-  }
-  const chatUrl = `/api/chat/${sessionId}${params.toString() ? `?${params.toString()}` : ''}`;
+  const selectedSources = normalizeEnabledSources(enabledSources);
+  const chatUrl = chatPathWithDataSources(`/api/chat/${sessionId}`, selectedSources);
 
   apiFetch(chatUrl, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ message, history, enabled_sources: enabledSources, mode }),
+    body: JSON.stringify({
+      message,
+      history,
+      enabled_sources: selectedSources,
+      mode,
+    }),
     signal: controller.signal,
   })
     .then(async (res) => {
@@ -391,16 +407,18 @@ export function streamLibraryChat(sessionId, message, history,
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), 180000);
 
-  const params = new URLSearchParams();
-  if (enabledSources?.length) {
-    params.set('data_sources', enabledSources.join(','));
-  }
-  const chatUrl = `/api/library/chat/${sessionId}${params.toString() ? `?${params.toString()}` : ''}`;
+  const selectedSources = normalizeEnabledSources(enabledSources);
+  const chatUrl = chatPathWithDataSources(`/api/library/chat/${sessionId}`, selectedSources);
 
   apiFetch(chatUrl, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ message, history, enabled_sources: enabledSources, mode }),
+    body: JSON.stringify({
+      message,
+      history,
+      enabled_sources: selectedSources,
+      mode,
+    }),
     signal: controller.signal,
   })
     .then(async (res) => {
