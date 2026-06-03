@@ -454,14 +454,17 @@ function AssistantBody({ content, streaming, textColor }) {
 }
 
 export function ChatMessage({ k, isV2, msg, streaming, lang = 'fr', onAddToDoc, onSocraticAnswer, isLatest }) {
+  // Socratic messages: dedicated card only — no citations, sources, or action buttons.
   if (msg.role === 'assistant' && msg.socraticData) {
     return (
-      <TemplateSocratic
-        key={msg.id}
-        data={msg.socraticData}
-        onAnswer={onSocraticAnswer}
-        isLatest={isLatest}
-      />
+      <div style={{ marginBottom: 16 }}>
+        <TemplateSocratic
+          key={msg.id}
+          data={msg.socraticData}
+          onAnswer={onSocraticAnswer}
+          isLatest={isLatest}
+        />
+      </div>
     );
   }
 

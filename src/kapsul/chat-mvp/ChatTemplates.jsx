@@ -192,50 +192,57 @@ export const TemplateSocratic = ({ data, onAnswer, isLatest }) => {
   }
 
   return (
-    <div style={{ display:'flex', gap:12, padding:'10px 0' }}>
+    <div style={{ padding:'10px 0', maxWidth:560 }}>
       <div style={{
-        width:32, height:32, borderRadius:10, flexShrink:0, marginTop:2,
-        background:'linear-gradient(135deg,#3b82f6,#7c3aed)',
-        display:'flex', alignItems:'center', justifyContent:'center',
-        color:'#fff', fontWeight:700, fontSize:14,
-      }}>K</div>
-      <div style={{
-        flex:1, maxWidth:520, background:'#ffffff',
+        background:'#ffffff',
         border:'1px solid #E2E8F0', borderRadius:20,
         boxShadow:'0 2px 8px rgba(15,23,42,0.06)', overflow:'hidden',
       }}>
         <div style={{
           display:'flex', alignItems:'center', justifyContent:'space-between',
-          padding:'10px 14px 8px',
+          padding:'12px 16px 0',
         }}>
           <div style={{
-            display:'inline-flex', alignItems:'center', gap:5,
+            display:'inline-flex', alignItems:'center', gap:6,
             background:'#FAF5FF', border:'1px solid #E9D5FF',
-            borderRadius:9999, padding:'3px 10px',
+            borderRadius:9999, padding:'4px 12px',
           }}>
-            <span style={{ color:'#9333EA', fontSize:11 }}>⊘</span>
-            <span style={{ color:'#7C3AED', fontWeight:700, fontSize:12 }}>Socratique</span>
+            <span style={{ color:'#9333EA', fontSize:12 }}>⊘</span>
+            <span style={{ color:'#7C3AED', fontWeight:600, fontSize:13 }}>Socratique</span>
           </div>
-          <div style={{ display:'flex', alignItems:'center', gap:5 }}>
+          <div style={{ display:'flex', alignItems:'center', gap:6 }}>
             {Array.from({ length: data.totalQuestions || 3 }, (_, i) => (
               <span key={i} style={{
-                width:9, height:9, borderRadius:'50%', display:'inline-block',
+                width:8, height:8, borderRadius:'50%', display:'inline-block',
                 background: i < (data.questionNumber || 1) ? '#C084FC' : '#EDE9FE',
                 transition:'background 0.3s',
               }} />
             ))}
-            <span style={{ color:'#94A3B8', fontSize:12, marginLeft:4 }}>
-              {data.questionNumber || 1}/{data.totalQuestions || 3}
+            <span style={{ color:'#7C3AED', fontSize:13, fontWeight:700, marginLeft:6 }}>
+              {data.questionNumber || 1} / {data.totalQuestions || 3}
             </span>
           </div>
         </div>
-        <div style={{ padding:'0 16px 12px' }}>
-          <p style={{ margin:0, fontSize:15, fontStyle:'italic', color:'#1E293B', lineHeight:1.65 }}>
+
+        <div style={{ height:1, background:'#F1F5F9', margin:'12px 0 0' }} />
+
+        <div style={{ display:'flex', gap:12, padding:'16px 16px 12px' }}>
+          <div style={{
+            width:36, height:36, borderRadius:'50%', flexShrink:0,
+            background:'linear-gradient(135deg,#3b82f6,#06b6d4,#f97316)',
+            display:'flex', alignItems:'center', justifyContent:'center',
+            color:'#fff', fontWeight:700, fontSize:15,
+          }}>K</div>
+          <p style={{
+            margin:0, fontSize:16, fontStyle:'italic', fontWeight:500,
+            color:'#1E293B', lineHeight:1.6, flex:1,
+          }}>
             « {data.question} »
           </p>
         </div>
+
         {!showHint ? (
-          <div style={{ padding:'0 16px 10px' }}>
+          <div style={{ padding:'0 16px 12px 64px' }}>
             <button type="button" onClick={() => setShowHint(true)} style={{
               background:'none', border:'none', padding:0, cursor:'pointer',
               color:'#A78BFA', fontSize:12,
@@ -246,53 +253,54 @@ export const TemplateSocratic = ({ data, onAnswer, isLatest }) => {
           </div>
         ) : (
           <div style={{
-            margin:'0 14px 10px', display:'flex', alignItems:'flex-start', gap:8,
-            background:'#FAF5FF', border:'1px solid #EDE9FE',
-            borderRadius:12, padding:'8px 12px',
+            margin:'0 16px 12px 64px',
+            display:'flex', alignItems:'flex-start', gap:10,
+            background:'#F5F3FF', border:'1px solid #DDD6FE',
+            borderRadius:14, padding:'12px 16px',
           }}>
-            <span style={{ fontSize:13, marginTop:1, flexShrink:0 }}>💡</span>
-            <div>
-              <span style={{ color:'#9333EA', fontWeight:700, fontSize:12 }}>Indice : </span>
-              <span style={{ color:'#4B5563', fontSize:12 }}>{data.hint}</span>
+            <span style={{ fontSize:16, marginTop:1, flexShrink:0, color:'#7C3AED' }}>💡</span>
+            <div style={{ fontSize:14, lineHeight:1.5 }}>
+              <span style={{ color:'#7C3AED', fontWeight:700 }}>Indice : </span>
+              <span style={{ color:'#7C3AED' }}>{data.hint}</span>
             </div>
           </div>
         )}
-        <div style={{
-          borderTop:'1px solid #F1F5F9',
-          display:'flex', alignItems:'center', gap:8, padding:'8px 10px',
-        }}>
-          {!submitted && isLatest ? (
-            <>
-              <input
-                type="text"
-                value={answer}
-                onChange={e => setAnswer(e.target.value)}
-                onKeyDown={e => { if (e.key === 'Enter') handleSubmit(); }}
-                placeholder="Ta réponse..."
-                autoFocus
-                style={{
-                  flex:1, background:'transparent', border:'none', outline:'none',
-                  fontSize:14, color:'#374151', fontFamily:'inherit', padding:'4px 6px',
-                }}
-              />
-              <button type="button" onClick={handleSubmit} disabled={!answer.trim()} style={{
-                display:'inline-flex', alignItems:'center', gap:6,
-                background: answer.trim() ? '#7C3AED' : '#EDE9FE',
-                color: answer.trim() ? '#fff' : '#C4B5FD',
-                border:'none', borderRadius:12, padding:'7px 16px',
-                fontSize:13, fontWeight:700, fontFamily:'inherit',
-                cursor: answer.trim() ? 'pointer' : 'default',
-                transition:'all 0.2s', whiteSpace:'nowrap',
-              }}>
-                → Répondre
-              </button>
-            </>
-          ) : (
-            <span style={{ fontSize:12, color:'#94A3B8', fontStyle:'italic', padding:'4px 6px' }}>
+
+        {!submitted && isLatest ? (
+          <div style={{
+            display:'flex', alignItems:'center', gap:10, padding:'0 16px 16px 64px',
+          }}>
+            <input
+              type="text"
+              value={answer}
+              onChange={e => setAnswer(e.target.value)}
+              onKeyDown={e => { if (e.key === 'Enter') handleSubmit(); }}
+              placeholder="Ta réponse..."
+              autoFocus
+              style={{
+                flex:1, background:'#F8FAFC', border:'1px solid #E5E7EB',
+                borderRadius:12, outline:'none', fontSize:15, color:'#374151',
+                fontFamily:'inherit', padding:'12px 16px',
+              }}
+            />
+            <button type="button" onClick={handleSubmit} disabled={!answer.trim()} style={{
+              display:'inline-flex', alignItems:'center', gap:8,
+              background: answer.trim() ? '#7C3AED' : '#DDD6FE',
+              color:'#fff', border:'none', borderRadius:12, padding:'12px 24px',
+              fontSize:15, fontWeight:700, fontFamily:'inherit',
+              cursor: answer.trim() ? 'pointer' : 'default',
+              transition:'all 0.2s', whiteSpace:'nowrap',
+            }}>
+              → Répondre
+            </button>
+          </div>
+        ) : (
+          <div style={{ padding:'0 16px 16px 64px' }}>
+            <span style={{ fontSize:12, color:'#94A3B8', fontStyle:'italic' }}>
               {submitted ? 'Réponse envoyée...' : 'En attente...'}
             </span>
-          )}
-        </div>
+          </div>
+        )}
       </div>
     </div>
   );

@@ -4,7 +4,7 @@ import { KMark } from '../primitives.jsx';
 import { KapsulIcons as Icons } from '../icons.jsx';
 import { STUDENT_MODES, getModeById, MODE_SUGGESTIONS } from './studentChatModes.js';
 import {
-  ModePicker, AIResponse, Toast,
+  ModePicker, AIResponse, Toast, TemplateSocratic,
 } from './ChatTemplates.jsx';
 import { StudentChatIcon } from './StudentChatIcon.jsx';
 
@@ -148,6 +148,7 @@ export function StudentChatPanel({
   sourceCount = 0,
   onOpenSources,
   onBackToDocuments,
+  onSocraticAnswer,
   fr = true,
 }) {
   const [val, setVal] = useState('');
@@ -312,8 +313,22 @@ export function StudentChatPanel({
 
           {apiMessages.map((m, i) => {
             const isUser = m.role === 'user';
-            const isLastAssistant = !isUser && i === apiMessages.length - 1;
+            const isLast = i === apiMessages.length - 1;
+            const isLastAssistant = !isUser && isLast;
             const isStreamingThis = streaming && isLastAssistant;
+
+            if (!isUser && m.socraticData) {
+              return (
+                <div key={m.id} style={{ width: '100%' }}>
+                  <TemplateSocratic
+                    data={m.socraticData}
+                    onAnswer={onSocraticAnswer}
+                    isLatest={isLast}
+                  />
+                </div>
+              );
+            }
+
             return (
               <div key={m.id} style={{
                 display: 'flex', gap: 11, flexDirection: isUser ? 'row-reverse' : 'row',

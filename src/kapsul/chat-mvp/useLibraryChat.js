@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { streamLibraryChat } from './api.js';
+import { streamLibraryChat, socraticChat } from './api.js';
 
 function newMsgId() {
   return typeof crypto !== 'undefined' && crypto.randomUUID
@@ -31,10 +31,16 @@ function dropEmptyAssistantTail(messages) {
   return messages.filter((_, i) => i !== idx);
 }
 
+function isSocraticMode(mode) {
+  return mode === 'socratic' || mode === 'socratique';
+}
+
 export function useLibraryChat(sessionId, isActive = true) {
   const [messages, setMessages] = useState([]);
   const [streaming, setStreaming] = useState(false);
   const [loadingChat, setLoadingChat] = useState(false);
+  const [socraticHistory, setSocraticHistory] = useState([]);
+  const [socraticLoading, setSocraticLoading] = useState(false);
   const streamAbortRef = useRef(null);
   const activeRef = useRef(isActive);
   activeRef.current = isActive;
@@ -48,8 +54,73 @@ export function useLibraryChat(sessionId, isActive = true) {
     if (!isActive) streamAbortRef.current?.();
   }, [isActive]);
 
-  const sendMessage = useCallback((text, activeMode, enabledSources = []) => {
-    if (!sessionId || streaming) return;
+  const handleSocraticAnswer = useCallback(async (answer, currentQuestionNumber) => {
+    if (!sessionId || socraticLoading) return;
+
+    const userMsg = { id: newMsgId(), role: 'user', content: answer };
+    setMessages((prev) => [...prev, userMsg]);
+
+    const updatedHistory = [...socraticHistory, { role: 'user', content: answer }];
+    setSocraticHistory(updatedHistory);
+    setSocraticLoading(true);
+
+    try {
+      const data = await socraticChat(
+        sessionId,
+        answer,
+        updatedHistory,
+        (currentQuestionNumber || 1) + 1,
+      );
+      const kapsulMsg = {
+        id: newMsgId(),
+        role: 'assistant',
+        socraticData: data,
+        content: '',
+      };
+      setMessages((prev) => [...prev, kapsulMsg]);
+      setSocraticHistory((prev) => [
+        ...prev,
+        { role: 'assistant', content: data.question },
+      ]);
+      if (data.isComplete) {
+        setSocraticHistory([]);
+      }
+    } catch (err) {
+      console.error('[socratic] error:', err);
+    } finally {
+      setSocraticLoading(false);
+    }
+  }, [sessionId, socraticHistory, socraticLoading]);
+
+  const sendMessage = useCallback(async (text, activeMode, enabledSources = []) => {
+    if (!sessionId || streaming || socraticLoading) return;
+
+    if (isSocraticMode(activeMode)) {
+      const userMsg = { id: newMsgId(), role: 'user', content: text };
+      setMessages((prev) => [...prev, userMsg]);
+      setSocraticHistory([{ role: 'user', content: text }]);
+      setSocraticLoading(true);
+      try {
+        const data = await socraticChat(sessionId, text, [], 1);
+        const kapsulMsg = {
+          id: newMsgId(),
+          role: 'assistant',
+          socraticData: data,
+          content: '',
+        };
+        setMessages((prev) => [...prev, kapsulMsg]);
+        setSocraticHistory([
+          { role: 'user', content: text },
+          { role: 'assistant', content: data.question },
+        ]);
+      } catch (err) {
+        console.error('[socratic] error:', err);
+      } finally {
+        setSocraticLoading(false);
+      }
+      return;
+    }
+
     const userMsg = { id: newMsgId(), role: 'user', content: text };
     const history = messages.map((m) => ({ role: m.role, content: m.content }));
     setMessages((m) => [...m, userMsg, { id: newMsgId(), role: 'assistant', content: '' }]);
@@ -105,9 +176,15 @@ export function useLibraryChat(sessionId, isActive = true) {
         setMessages((m) => dropEmptyAssistantTail(m));
       },
     }, enabledSources, activeMode);
-  }, [sessionId, messages, streaming]);
+  }, [sessionId, messages, streaming, socraticHistory, socraticLoading]);
 
   return {
-    messages, setMessages, streaming, loadingChat, sendMessage,
+    messages,
+    setMessages,
+    streaming,
+    loadingChat,
+    sendMessage,
+    handleSocraticAnswer,
+    socraticLoading,
   };
 }

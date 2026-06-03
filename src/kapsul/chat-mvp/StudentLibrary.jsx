@@ -40,7 +40,10 @@ export function StudentLibrary() {
   const [editorHighlight, setEditorHighlight] = useState(false);
   const [uiReady, setUiReady] = useState(false);
 
-  const { messages, setMessages, streaming, loadingChat, sendMessage } = useLibraryChat(sessionId, true);
+  const {
+    messages, setMessages, streaming, loadingChat, sendMessage,
+    handleSocraticAnswer, socraticLoading,
+  } = useLibraryChat(sessionId, true);
 
   useEffect(() => {
     chatPersist.sessionId = sessionId;
@@ -252,7 +255,7 @@ export function StudentLibrary() {
     : (fr ? `${selectedDocs.length} cours sélectionnés` : `${selectedDocs.length} selected courses`);
   const docMeta = selectedDocs.map((d) => d?.subject || d?.display_name).filter(Boolean).slice(0, 3).join(' · ');
 
-  const busy = streaming || loadingChat || startingSession;
+  const busy = streaming || loadingChat || socraticLoading || startingSession;
 
   if (!uiReady) {
     return (
@@ -320,6 +323,7 @@ export function StudentLibrary() {
             apiMessages={messages}
             hasDemo={hasDemo}
             onAddToDoc={handleAddToDoc}
+            onSocraticAnswer={handleSocraticAnswer}
             sourceCount={selected.length}
             onOpenSources={handleChangeSources}
             onBackToDocuments={handleBackToDocuments}
