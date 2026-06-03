@@ -10,6 +10,48 @@ import {
 } from './ChatTemplates.jsx';
 import { StudentChatIcon } from './StudentChatIcon.jsx';
 
+const DATA_SOURCES = [
+  { id: 'entreprises', label: 'Entreprises FR', emoji: '🏢', group: 'french', color: '#003F7D' },
+  { id: 'bodacc', label: 'BODACC', emoji: '📋', group: 'french', color: '#003F7D' },
+  { id: 'worldbank', label: 'World Bank', emoji: '🌍', group: 'economic', color: '#2563EB' },
+  { id: 'eurostat', label: 'Eurostat', emoji: '🇪🇺', group: 'economic', color: '#2563EB' },
+  { id: 'oecd', label: 'OECD', emoji: '📊', group: 'economic', color: '#2563EB' },
+];
+
+function SourceToggle({ source, active, onToggle }) {
+  return (
+    <button
+      type="button"
+      onClick={() => onToggle?.(source.id)}
+      title={active ? `Désactiver ${source.label}` : `Activer ${source.label}`}
+      style={{
+        display: 'inline-flex',
+        alignItems: 'center',
+        gap: 4,
+        padding: '3px 10px',
+        borderRadius: 999,
+        fontSize: 11,
+        fontWeight: active ? 700 : 500,
+        cursor: 'pointer',
+        fontFamily: 'inherit',
+        transition: 'all 0.15s',
+        border: `1.5px solid ${active ? source.color : '#E2E8F0'}`,
+        background: active ? '#EFF6FF' : '#FFFFFF',
+        color: active ? source.color : '#64748B',
+      }}
+    >
+      <span style={{ fontSize: 12 }}>{source.emoji}</span>
+      {source.label}
+      {active && (
+        <span style={{
+          width: 6, height: 6, borderRadius: '50%',
+          background: source.color, display: 'inline-block', marginLeft: 2,
+        }} />
+      )}
+    </button>
+  );
+}
+
 function AssistantAnswerCard({ content, streaming, sources, modeObj, onAddDoc, fr }) {
   return (
     <div style={{
@@ -152,6 +194,8 @@ export function StudentChatPanel({
   onOpenSources,
   onBackToDocuments,
   onSocraticAnswer,
+  enabledSources = [],
+  onSourceToggle,
   fr = true,
 }) {
   const [val, setVal] = useState('');
@@ -501,6 +545,56 @@ export function StudentChatPanel({
             background: '#fff', border: '1px solid #E5E7EB', borderRadius: 22,
             boxShadow: '0 4px 24px rgba(15,23,42,.06)',
           }}>
+            <div style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 6,
+              padding: '8px 16px 4px',
+              borderBottom: '1px solid #F1F5F9',
+              flexWrap: 'wrap',
+              background: '#F8FAFC',
+            }}>
+              <span style={{
+                fontSize: 10, fontWeight: 600, color: '#94A3B8',
+                textTransform: 'uppercase', letterSpacing: '0.05em', marginRight: 4,
+                whiteSpace: 'nowrap',
+              }}>
+                {fr ? 'Sources :' : 'Sources:'}
+              </span>
+              <span style={{ fontSize: 9, color: '#94A3B8', fontWeight: 500 }}>
+                {fr ? 'Données FR' : 'French Data'}
+              </span>
+              {DATA_SOURCES.filter((s) => s.group === 'french').map((source) => (
+                <SourceToggle
+                  key={source.id}
+                  source={source}
+                  active={enabledSources.includes(source.id)}
+                  onToggle={onSourceToggle}
+                />
+              ))}
+              <span style={{ color: '#E2E8F0', fontSize: 14 }}>|</span>
+              <span style={{ fontSize: 9, color: '#94A3B8', fontWeight: 500 }}>
+                {fr ? 'Données Éco' : 'Economic Data'}
+              </span>
+              {DATA_SOURCES.filter((s) => s.group === 'economic').map((source) => (
+                <SourceToggle
+                  key={source.id}
+                  source={source}
+                  active={enabledSources.includes(source.id)}
+                  onToggle={onSourceToggle}
+                />
+              ))}
+              {enabledSources.length > 0 && (
+                <span style={{
+                  marginLeft: 'auto',
+                  fontSize: 10,
+                  color: '#16A34A',
+                  fontWeight: 600,
+                }}>
+                  {enabledSources.length} {fr ? 'active(s)' : 'active'}
+                </span>
+              )}
+            </div>
             <div style={{ padding: '14px 18px 0' }}>
               <textarea
                 ref={inputRef}

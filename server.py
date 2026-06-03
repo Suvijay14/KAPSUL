@@ -238,6 +238,14 @@ RÈGLES RAG :
 - Cite chaque affirmation clé avec [doc=FILENAME chunk=N] en fin de réponse.
 """
 
+EXTERNAL_SOURCE_RULES = """
+RÈGLES SOURCES EXTERNES (actives) :
+- Les données externes officielles ci-dessous (World Bank, Eurostat, OECD, BODACC) sont autorisées.
+- Utilise-les pour compléter ou répondre même si l'information n'est pas dans les documents uploadés.
+- Cite la source externe par son nom entre crochets, ex. [Eurostat], [World Bank].
+- Priorise les documents uploadés pour les concepts de cours ; utilise les sources externes pour les données macro/entreprises.
+"""
+
 KAPSUL_EXPLICATION_SCHEMA = """
 FORMAT DE RÉPONSE (Standard Kapsul) — structure chaque réponse ainsi :
 1. Réponse courte (2-4 lignes maximum)
@@ -521,6 +529,13 @@ def build_evidence_pack(chunks: list[dict]) -> str:
         lines.append(f'Text: "{c["content"].strip()}"')
         lines.append("")
     return "\n".join(lines)
+
+
+def build_system_content(mode_prompt: str, rag_context: str, external_data_text: str) -> str:
+    content = mode_prompt.format(evidence_pack=rag_context)
+    if external_data_text:
+        content += EXTERNAL_SOURCE_RULES
+    return content
 
 
 def is_answer_grounded(answer: str, relevant_chunks: list[dict]) -> tuple[bool, str]:
@@ -997,7 +1012,7 @@ async def chat(session_id: str, body: ChatRequest, request: Request):
                 )
             selected_mode  = body.mode if body.mode in MODE_PROMPTS else "explication"
             mode_prompt    = MODE_PROMPTS[selected_mode]
-            system_content = mode_prompt.format(evidence_pack=rag_context)
+            system_content = build_system_content(mode_prompt, rag_context, external_data_text)
             print(f"[chat] Mode: {selected_mode} | RAG chunks: {len(relevant)}")
             sources = [
                 {
@@ -1022,7 +1037,7 @@ async def chat(session_id: str, body: ChatRequest, request: Request):
                 "Contexte RAG et Sources Externes:\n"
                 + rag_context.replace("SOURCES:", "Sources RAG:", 1)
             )
-        system_content = mode_prompt.format(evidence_pack=rag_context)
+        system_content = build_system_content(mode_prompt, rag_context, external_data_text)
 
     messages_to_send = [{"role": "system", "content": system_content}]
     for h in body.history:
@@ -2138,7 +2153,7 @@ async def library_chat(session_id: str, body: LibraryChatRequest, request: Reque
                 )
             selected_mode  = body.mode if body.mode in MODE_PROMPTS else "explication"
             mode_prompt    = MODE_PROMPTS[selected_mode]
-            system_content = mode_prompt.format(evidence_pack=rag_context)
+            system_content = build_system_content(mode_prompt, rag_context, external_data_text)
             print(f"[lib_chat] Mode: {selected_mode} | RAG chunks: {len(relevant)}")
             sources = [
                 {
@@ -2163,7 +2178,7 @@ async def library_chat(session_id: str, body: LibraryChatRequest, request: Reque
                 "Contexte RAG et Sources Externes:\n"
                 + rag_context.replace("SOURCES:", "Sources RAG:", 1)
             )
-        system_content = mode_prompt.format(evidence_pack=rag_context)
+        system_content = build_system_content(mode_prompt, rag_context, external_data_text)
 
     messages_to_send = [{"role": "system", "content": system_content}]
     for h in body.history:

@@ -39,6 +39,7 @@ export function StudentLibrary() {
   const [editorOpen, setEditorOpen] = useState(() => chatPersist.editorOpen);
   const [editorHighlight, setEditorHighlight] = useState(false);
   const [uiReady, setUiReady] = useState(false);
+  const [enabledSources, setEnabledSources] = useState([]);
 
   const {
     messages, setMessages, streaming, loadingChat, sendMessage,
@@ -196,11 +197,11 @@ export function StudentLibrary() {
     try {
       if (!sessionId) await startSession(selected);
       setHasDemo(false);
-      sendMessage(text, MODE_TO_API[modeId] || 'explication', []);
+      sendMessage(text, MODE_TO_API[modeId] || 'explication', enabledSources);
     } catch (e) {
       alert(e.message || 'Failed to start session');
     }
-  }, [sessionId, selected, startSession, sendMessage]);
+  }, [sessionId, selected, startSession, sendMessage, enabledSources]);
 
   const handleAddToDoc = useCallback((text) => {
     if (text) {
@@ -328,6 +329,14 @@ export function StudentLibrary() {
             sourceCount={selected.length}
             onOpenSources={handleChangeSources}
             onBackToDocuments={handleBackToDocuments}
+            enabledSources={enabledSources}
+            onSourceToggle={(sourceId) => {
+              setEnabledSources((prev) => (
+                prev.includes(sourceId)
+                  ? prev.filter((s) => s !== sourceId)
+                  : [...prev, sourceId]
+              ));
+            }}
             fr={fr}
           />
 
