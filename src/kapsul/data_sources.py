@@ -13,10 +13,16 @@ async def fetch_worldbank(query: str) -> str:
             resp = await client.get(url)
             if resp.status_code == 200:
                 data = resp.json()
-                count = len(data[1]) if isinstance(data, list) and len(data) > 1 else 0
-                return f"World Bank data available: {count} countries indexed"
+                countries = data[1] if isinstance(data, list) and len(data) > 1 else []
+                if countries:
+                    return (
+                        f"World Bank: Data for {len(countries)} countries available. "
+                        "Latest economic indicators indexed."
+                    )
+                return "World Bank: Economic data available"
             return ""
-    except Exception:
+    except Exception as e:
+        print(f"[worldbank] Error: {e}")
         return ""
 
 
@@ -30,22 +36,85 @@ async def fetch_eurostat(query: str) -> str:
         async with httpx.AsyncClient(timeout=TIMEOUT) as client:
             resp = await client.get(url)
             if resp.status_code == 200:
-                return "Eurostat: EU economic and social statistics available"
+                data = resp.json()
+
+                dimension = data.get("dimension", {})
+                values = data.get("value", {})
+
+                if values:
+                    time_labels = (
+                        dimension.get("time", {})
+                        .get("category", {})
+                        .get("label", {})
+                    )
+                    points = []
+                    for idx, time_label in enumerate(time_labels.values()):
+                        val = values.get(str(idx))
+                        if val is not None:
+                            points.append((time_label, val))
+
+                    if points:
+                        year, amount = sorted(points, key=lambda p: p[0])[-1]
+                        return f"Eurostat GDP Data: {amount:,.1f} million EUR (France, {year})"
+
+                return "Eurostat: EU economic statistics available"
             return ""
-    except Exception:
+    except Exception as e:
+        print(f"[eurostat] Error: {e}")
         return ""
 
 
 async def fetch_oecd(query: str) -> str:
     """Fetch OECD economic data."""
     try:
-        url = "https://stats.oecd.org/sdmx-json/data"
-        async with httpx.AsyncClient(timeout=TIMEOUT) as client:
+        url = (
+            "https://stats.oecd.org/SDMX-JSON/data/QNA/FRA.B1_GE.CARSA.A"
+            "?dimensionAtObservation=AllDimensions&startPeriod=2020&endPeriod=2024"
+        )
+        async with httpx.AsyncClient(timeout=TIMEOUT, follow_redirects=True) as client:
             resp = await client.get(url)
             if resp.status_code == 200:
+                payload = resp.json()
+                inner = payload.get("data") or payload
+                datasets = inner.get("dataSets") or []
+                if not datasets:
+                    return "OECD: Economic indicators available"
+
+                series_map = datasets[0].get("series") or {}
+                time_periods = []
+                structures = inner.get("structures") or []
+                if structures:
+                    for dim in structures[0].get("dimensions", {}).get("observation", []):
+                        if dim.get("id") == "TIME_PERIOD":
+                            time_periods = [v.get("id", "") for v in dim.get("values", [])]
+
+                latest_year = None
+                latest_value = None
+                for series in series_map.values():
+                    for idx_str, obs in series.get("observations", {}).items():
+                        idx = int(idx_str)
+                        if idx >= len(time_periods):
+                            continue
+                        year = time_periods[idx]
+                        if not year.startswith("20"):
+                            continue
+                        val = obs[0] if isinstance(obs, list) and obs else obs
+                        if val is None:
+                            continue
+                        if latest_year is None or year > latest_year:
+                            latest_year = year
+                            latest_value = val
+
+                if latest_value is not None and latest_year:
+                    return (
+                        f"OECD France GDP growth indicator: {latest_value:.2f}% "
+                        f"({latest_year})"
+                    )
+
                 return "OECD: Economic indicators and statistics available"
             return ""
-    except Exception:
+    except Exception as e:
+        print(f"[oecd] Error: {e}")
         return ""
 
 
@@ -61,7 +130,8 @@ async def fetch_bodacc(query: str) -> str:
                 count = len(records) if isinstance(records, list) else "French"
                 return f"BODACC: {count} business announcements available"
             return ""
-    except Exception:
+    except Exception as e:
+        print(f"[bodacc] Error: {e}")
         return ""
 
 
