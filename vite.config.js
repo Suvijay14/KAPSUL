@@ -3,6 +3,10 @@ import react from '@vitejs/plugin-react';
 
 export default defineConfig({
   plugins: [react()],
+  base: '/',
+  build: {
+    outDir: 'dist',
+  },
   server: {
     proxy: {
       '/api': {
@@ -32,6 +36,12 @@ export default defineConfig({
         proxyTimeout: 600000,
       },
       '/campaign/survey': {
+        target: 'http://localhost:8000',
+        changeOrigin: true,
+        timeout: 600000,
+        proxyTimeout: 600000,
+      },
+      '/campaign/diagram': {
         target: 'http://localhost:8000',
         changeOrigin: true,
         timeout: 600000,

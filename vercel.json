@@ -1,16 +1,19 @@
 {
+  "framework": "vite",
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
-  "framework": "vite",
   "rewrites": [
     {
-      "source": "/api/:path*",
-      "destination": "https://kapsul.onrender.com/api/:path*"
+      "source": "/api/(.*)",
+      "destination": "https://kapsul.onrender.com/api/$1"
     },
     {
-      "source": "/campaign/:path*",
-      "destination": "https://kapsul.onrender.com/campaign/:path*"
+      "source": "/campaign/(.*)",
+      "destination": "https://kapsul.onrender.com/campaign/$1"
     },
-    { "source": "/(.*)", "destination": "/index.html" }
+    {
+      "source": "/(.*)",
+      "destination": "/index.html"
+    }
   ]
 }
