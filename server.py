@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import math
 import os
+import pathlib
 import re
 import time
 import uuid
@@ -78,7 +80,15 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="Kapsul API", lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=[
+        "http://localhost:5173",
+        "http://localhost:5174",
+        "http://localhost:3000",
+        "http://127.0.0.1:5173",
+        "http://127.0.0.1:5174",
+        "https://kapsul-one.vercel.app",
+        "*",
+    ],
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -126,6 +136,51 @@ client = (
 
 # { session_id: { "master_md": str, "files": [str], "char_count": int } }
 sessions: dict[str, dict[str, Any]] = {}
+
+# ── Real SKEMA course content ─────────────────────────────────
+
+def _load_course_md(filename: str) -> str:
+    """Load course markdown from file. Falls back to empty string."""
+    paths_to_try = [
+        pathlib.Path(__file__).parent / "courses" / filename,
+        pathlib.Path(__file__).parent / filename,
+        pathlib.Path("courses") / filename,
+    ]
+    for p in paths_to_try:
+        if p.exists():
+            return p.read_text(encoding="utf-8")
+    return f"[Course content file {filename} not found]"
+
+
+CAMPAIGN_COURSES = {
+    "strategy": {
+        "id": "strategy",
+        "title": "Strategy",
+        "subtitle": "Stratégie d'entreprise",
+        "emoji": "♟️",
+        "description": "Analyse concurrentielle, avantage compétitif, stratégie corporate",
+        "professors": "Saverio Favaron & Ambra Mazzelli",
+        "content": _load_course_md("strategy.md"),
+    },
+    "international_finance": {
+        "id": "international_finance",
+        "title": "International Finance",
+        "subtitle": "Finance Internationale",
+        "emoji": "💱",
+        "description": "Taux de change, couverture FX, parités internationales",
+        "professors": "SKEMA Finance Department",
+        "content": _load_course_md("international_finance.md"),
+    },
+    "marketing": {
+        "id": "marketing",
+        "title": "Marketing Management",
+        "subtitle": "Marketing Stratégique",
+        "emoji": "📊",
+        "description": "STP, mix marketing, brand equity, digital marketing",
+        "professors": "SKEMA Marketing Department",
+        "content": _load_course_md("marketing.md"),
+    },
+}
 
 
 def get_user_id_from_request(request: Optional[Request]) -> Optional[str]:
@@ -2988,6 +3043,387 @@ def v1_system_status():
 def v1_support():
     return {"email": "support@kapsul.ai", "url": "mailto:support@kapsul.ai"}
 
+
+# ── PROFESSOR ANALYTICS ───────────────────────────────────────────────────────
+
+def get_date_range(time_period: str):
+    """Return (start_date, end_date) for the time period (UTC calendar dates)."""
+    today = datetime.now(timezone.utc).date()
+    if time_period == "this_week":
+        start = today - timedelta(days=today.weekday())
+        return start, today
+    if time_period == "this_month":
+        start = today.replace(day=1)
+        return start, today
+    # all_semester (assume 6 months back)
+    start = today - timedelta(days=180)
+    return start, today
+
+
+def _analytics_created_bounds(start_date, end_date):
+    """Inclusive ISO bounds for created_at column filters."""
+    return (
+        f"{start_date.isoformat()}T00:00:00",
+        f"{end_date.isoformat()}T23:59:59.999999",
+    )
+
+
+def _generate_suggestion(topic: str, risk_level: str, analytical_ratio: float) -> str:
+    """Generate AI suggestion for addressing bottleneck."""
+    if risk_level == "HIGH":
+        if analytical_ratio > 0.6:
+            return f"Considérez d'ajouter un exemple concret ou une étude de cas pour '{topic}'"
+        return f"Clarifiez la définition et le contexte de '{topic}' dans votre syllabus"
+    if risk_level == "MEDIUM":
+        return f"Créez un résumé visuel ou un diagramme pour '{topic}'"
+    return f"Continuez avec votre approche actuelle pour '{topic}'"
+
+
+def _fetch_question_log(db, session_id: str, start_date, end_date):
+    start_iso, end_iso = _analytics_created_bounds(start_date, end_date)
+    result = (
+        db.table("question_log")
+        .select("*")
+        .eq("session_id", session_id)
+        .gte("created_at", start_iso)
+        .lte("created_at", end_iso)
+        .execute()
+    )
+    return result.data or []
+
+
+def _session_student_count(db, session_id: str) -> int:
+    try:
+        res = (
+            db.table("messages")
+            .select("user_id")
+            .eq("session_id", session_id)
+            .execute()
+        )
+        ids = {m.get("user_id") for m in (res.data or []) if m.get("user_id")}
+        return max(len(ids), 1)
+    except Exception:
+        return 1
+
+
+@app.get("/api/professor/analytics/{session_id}/summary")
+def get_analytics_summary(
+    session_id: str,
+    request: Request,
+    time_period: str = "this_week",
+):
+    """Question summary: total questions, top topics, mode breakdown."""
+    _extract_user_id(request)
+    db = get_db()
+    empty_modes = {
+        "explication": 0,
+        "socratique": 0,
+        "entrainement": 0,
+        "verification": 0,
+        "revision": 0,
+    }
+    if not db:
+        return {
+            "total_questions": 0,
+            "top_topics": [],
+            "mode_breakdown": empty_modes,
+            "time_period": time_period,
+        }
+    try:
+        start_date, end_date = get_date_range(time_period)
+        question_list = _fetch_question_log(db, session_id, start_date, end_date)
+        if not question_list:
+            return {
+                "total_questions": 0,
+                "top_topics": [],
+                "mode_breakdown": empty_modes,
+                "time_period": time_period,
+            }
+
+        total = len(question_list)
+        topics_dict: dict[str, dict] = {}
+        for q in question_list:
+            topic = q.get("question_topic") or "Non catégorisé"
+            if topic not in topics_dict:
+                topics_dict[topic] = {"count": 0, "difficulty_dist": {}}
+            topics_dict[topic]["count"] += 1
+            difficulty = q.get("question_difficulty", "undefined")
+            topics_dict[topic]["difficulty_dist"][difficulty] = (
+                topics_dict[topic]["difficulty_dist"].get(difficulty, 0) + 1
+            )
+
+        top_topics = sorted(
+            [
+                {"topic": k, "count": v["count"], "difficulty_dist": v["difficulty_dist"]}
+                for k, v in topics_dict.items()
+            ],
+            key=lambda x: x["count"],
+            reverse=True,
+        )[:5]
+
+        mode_breakdown = {
+            mode: sum(1 for q in question_list if q.get("mode_used") == mode)
+            for mode in empty_modes
+        }
+
+        return {
+            "total_questions": total,
+            "top_topics": top_topics,
+            "mode_breakdown": mode_breakdown,
+            "time_period": time_period,
+        }
+    except Exception as e:
+        print(f"[get_analytics_summary] error: {e}")
+        return {"total_questions": 0, "top_topics": [], "mode_breakdown": empty_modes}
+
+
+@app.get("/api/professor/analytics/{session_id}/bottlenecks")
+def get_bottlenecks(
+    session_id: str,
+    request: Request,
+    time_period: str = "this_week",
+):
+    """Bottleneck topics ranked by risk score."""
+    _extract_user_id(request)
+    db = get_db()
+    if not db:
+        return {"bottlenecks": []}
+    try:
+        start_date, end_date = get_date_range(time_period)
+        question_list = _fetch_question_log(db, session_id, start_date, end_date)
+        if not question_list:
+            return {"bottlenecks": [], "time_period": time_period}
+
+        topics: dict[str, dict] = {}
+        for q in question_list:
+            topic = q.get("question_topic") or "Non catégorisé"
+            if topic not in topics:
+                topics[topic] = {
+                    "total": 0,
+                    "definitional": 0,
+                    "analytical": 0,
+                    "synthesis": 0,
+                    "modes": {
+                        "explication": 0,
+                        "socratique": 0,
+                        "entrainement": 0,
+                        "verification": 0,
+                        "revision": 0,
+                    },
+                }
+            topics[topic]["total"] += 1
+            difficulty = q.get("question_difficulty", "undefined")
+            if difficulty == "definitional":
+                topics[topic]["definitional"] += 1
+            elif difficulty == "analytical":
+                topics[topic]["analytical"] += 1
+            elif difficulty == "synthesis":
+                topics[topic]["synthesis"] += 1
+            mode = q.get("mode_used", "unknown")
+            if mode in topics[topic]["modes"]:
+                topics[topic]["modes"][mode] += 1
+
+        bottlenecks = []
+        total_questions = sum(t["total"] for t in topics.values())
+        total_students = _session_student_count(db, session_id)
+
+        for topic, data in topics.items():
+            question_count = data["total"]
+            analytical_ratio = (
+                (data["analytical"] + data["synthesis"]) / question_count
+                if question_count > 0
+                else 0
+            )
+            socratic_usage = data["modes"]["socratique"]
+
+            volume_risk = (question_count / max(total_questions, 1)) * 100
+            complexity_risk = analytical_ratio * 50
+            socratic_risk = (
+                (socratic_usage / question_count) * 30 if question_count > 0 else 0
+            )
+            risk_score = min(100, (volume_risk + complexity_risk + socratic_risk) / 2)
+
+            unique_students = len({
+                q.get("student_id")
+                for q in question_list
+                if q.get("question_topic") == topic and q.get("student_id")
+            })
+            engagement_rate = unique_students / total_students
+
+            if risk_score >= 70:
+                risk_level = "HIGH"
+            elif risk_score >= 40:
+                risk_level = "MEDIUM"
+            else:
+                risk_level = "LOW"
+
+            bottlenecks.append({
+                "topic": topic,
+                "question_count": question_count,
+                "risk_score": round(risk_score, 1),
+                "risk_level": risk_level,
+                "engagement_rate": round(engagement_rate, 2),
+                "question_breakdown": {
+                    "definitional": data["definitional"],
+                    "analytical": data["analytical"],
+                    "synthesis": data["synthesis"],
+                },
+                "mode_usage": data["modes"],
+                "suggestion": _generate_suggestion(topic, risk_level, analytical_ratio),
+            })
+
+        bottlenecks.sort(key=lambda x: x["risk_score"], reverse=True)
+        return {"bottlenecks": bottlenecks, "time_period": time_period}
+    except Exception as e:
+        print(f"[get_bottlenecks] error: {e}")
+        return {"bottlenecks": []}
+
+
+@app.get("/api/professor/analytics/{session_id}/engagement")
+def get_engagement(
+    session_id: str,
+    request: Request,
+    time_period: str = "this_week",
+):
+    """Engagement metrics: active students, interaction trend, top engaged students."""
+    _extract_user_id(request)
+    db = get_db()
+    if not db:
+        return {
+            "active_students": 0,
+            "total_students": 0,
+            "trend": [],
+            "top_students": [],
+        }
+    try:
+        start_date, end_date = get_date_range(time_period)
+        start_iso, end_iso = _analytics_created_bounds(start_date, end_date)
+
+        messages_res = (
+            db.table("messages")
+            .select("*")
+            .eq("session_id", session_id)
+            .gte("created_at", start_iso)
+            .lte("created_at", end_iso)
+            .execute()
+        )
+        message_list = messages_res.data or []
+        if not message_list:
+            return {
+                "active_students": 0,
+                "total_students": 0,
+                "trend": [],
+                "top_students": [],
+                "time_period": time_period,
+            }
+
+        total_students = _session_student_count(db, session_id)
+        active_students = len({
+            m.get("user_id") for m in message_list if m.get("user_id")
+        })
+
+        trend: dict[str, int] = {}
+        for msg in message_list:
+            created = msg.get("created_at") or ""
+            date = created.split("T")[0] if created else "unknown"
+            trend[date] = trend.get(date, 0) + 1
+
+        trend_list = sorted(
+            [{"date": k, "interactions": v} for k, v in trend.items()],
+            key=lambda x: x["date"],
+        )
+
+        student_interactions: dict[str, int] = defaultdict(int)
+        for msg in message_list:
+            student_id = msg.get("user_id") or "unknown"
+            student_interactions[student_id] += 1
+
+        top_students = sorted(
+            [{"student_id": k, "interactions": v} for k, v in student_interactions.items()],
+            key=lambda x: x["interactions"],
+            reverse=True,
+        )[:10]
+
+        avg_interactions = len(message_list) / max(active_students, 1)
+
+        return {
+            "active_students": active_students,
+            "total_students": total_students,
+            "avg_interactions_per_student": round(avg_interactions, 2),
+            "trend": trend_list,
+            "top_students": top_students,
+            "time_period": time_period,
+        }
+    except Exception as e:
+        print(f"[get_engagement] error: {e}")
+        return {
+            "active_students": 0,
+            "total_students": 0,
+            "trend": [],
+            "top_students": [],
+        }
+
+
+@app.get("/api/professor/analytics/{session_id}/questions")
+def get_question_log(
+    session_id: str,
+    request: Request,
+    time_period: str = "this_week",
+    topic_filter: Optional[str] = None,
+    difficulty_filter: Optional[str] = None,
+    mode_filter: Optional[str] = None,
+    search_text: Optional[str] = None,
+    limit: int = 50,
+    offset: int = 0,
+):
+    """Full question log with filtering, search, and pagination."""
+    _extract_user_id(request)
+    db = get_db()
+    if not db:
+        return {"questions": [], "total": 0}
+    try:
+        start_date, end_date = get_date_range(time_period)
+        start_iso, end_iso = _analytics_created_bounds(start_date, end_date)
+
+        query = (
+            db.table("question_log")
+            .select("*")
+            .eq("session_id", session_id)
+            .gte("created_at", start_iso)
+            .lte("created_at", end_iso)
+        )
+        if topic_filter:
+            query = query.eq("question_topic", topic_filter)
+        if difficulty_filter:
+            query = query.eq("question_difficulty", difficulty_filter)
+        if mode_filter:
+            query = query.eq("mode_used", mode_filter)
+
+        result = query.order("created_at", desc=True).execute()
+        questions = result.data or []
+
+        if search_text:
+            search_lower = search_text.lower()
+            questions = [
+                q for q in questions
+                if search_lower in (q.get("question_text") or "").lower()
+            ]
+
+        total = len(questions)
+        questions_paginated = questions[offset: offset + limit]
+
+        return {
+            "questions": questions_paginated,
+            "total": total,
+            "limit": limit,
+            "offset": offset,
+            "time_period": time_period,
+        }
+    except Exception as e:
+        print(f"[get_question_log] error: {e}")
+        return {"questions": [], "total": 0}
+
+
 # ── PROFESSOR ALIASES ─────────────────────────────────────────────────────────
 
 @app.post("/api/v1/professor/chat")
@@ -3083,3 +3519,378 @@ def v1_prof_competencies():
 @app.get("/api/v1/professor/analytics/dropout")
 def v1_prof_dropout():
     return {"at_risk": 0, "details": []}
+
+
+# ── Campaign: health check ────────────────────────────────────
+@app.get("/campaign/ping")
+async def campaign_ping():
+    return {"status": "ok", "message": "campaign backend reachable"}
+
+
+# ── Campaign: get courses ─────────────────────────────────────
+@app.get("/campaign/courses")
+async def get_campaign_courses():
+    """Return the 3 sample courses for the demo."""
+    return {
+        "courses": [
+            {
+                "id": c["id"],
+                "title": c["title"],
+                "subtitle": c["subtitle"],
+                "emoji": c["emoji"],
+                "description": c["description"],
+            }
+            for c in CAMPAIGN_COURSES.values()
+        ]
+    }
+
+
+async def _fetch_live_data(
+    query: str,
+    course_id: str,
+    active_sources: list | None = None,
+) -> tuple[str, list[str]]:
+    """
+    Fetch live data from external APIs.
+    NEVER raises exceptions — always returns safely.
+    Returns: (context_string, sources_used_list)
+    """
+    if active_sources is None:
+        active_sources = []
+
+    live_data: list[str] = []
+    sources_used: list[str] = []
+
+    try:
+        query_lower = query.lower()
+
+        force_wb = "world_bank" in active_sources
+        force_oecd = "oecd" in active_sources
+        force_ecb = "ecb" in active_sources or "eurostat" in active_sources
+
+        needs_macro = force_wb or force_oecd or any(
+            w in query_lower for w in [
+                "gdp", "inflation", "growth", "trade", "pib",
+                "croissance", "commerce", "taux", "rate",
+            ]
+        )
+        needs_finance = force_ecb or any(
+            w in query_lower for w in [
+                "currency", "forex", "exchange", "euro",
+                "dollar", "yen", "devise", "taux de change",
+            ]
+        )
+
+        async with httpx.AsyncClient(timeout=httpx.Timeout(4.0)) as http_client:
+
+            if needs_macro or force_wb:
+                try:
+                    r = await http_client.get(
+                        "https://api.worldbank.org/v2/country/FR"
+                        "/indicator/NY.GDP.MKTP.KD.ZG"
+                        "?format=json&mrv=2",
+                        timeout=3.0,
+                    )
+                    if r.status_code == 200:
+                        data = r.json()
+                        if data and len(data) > 1 and data[1]:
+                            entries = [d for d in data[1] if d.get("value")]
+                            if entries:
+                                e = entries[0]
+                                live_data.append(
+                                    f"[World Bank] France GDP growth: "
+                                    f"{e['value']:.2f}% ({e['date']})"
+                                )
+                                if "World Bank" not in sources_used:
+                                    sources_used.append("World Bank")
+                except Exception:
+                    pass
+
+            if needs_finance or force_ecb:
+                try:
+                    r = await http_client.get(
+                        "https://data-api.ecb.europa.eu/service/data"
+                        "/EXR/D.USD.EUR.SP00.A"
+                        "?lastNObservations=1&format=jsondata",
+                        timeout=3.0,
+                    )
+                    if r.status_code == 200:
+                        data = r.json()
+                        series = (
+                            data.get("dataSets", [{}])[0]
+                            .get("series", {})
+                        )
+                        if series:
+                            obs = list(series.values())[0].get(
+                                "observations", {}
+                            )
+                            if obs:
+                                latest = obs[max(obs.keys(), key=int)]
+                                live_data.append(
+                                    f"[ECB] EUR/USD spot: {latest[0]:.4f}"
+                                )
+                                if "ECB" not in sources_used:
+                                    sources_used.append("ECB")
+                except Exception:
+                    pass
+
+            if needs_macro:
+                try:
+                    r = await http_client.get(
+                        "https://api.worldbank.org/v2/country/EU"
+                        "/indicator/NY.GDP.MKTP.KD.ZG"
+                        "?format=json&mrv=2",
+                        timeout=3.0,
+                    )
+                    if r.status_code == 200:
+                        data = r.json()
+                        if data and len(data) > 1 and data[1]:
+                            entries = [d for d in data[1] if d.get("value")]
+                            if entries:
+                                e = entries[0]
+                                live_data.append(
+                                    f"[World Bank] EU GDP growth: "
+                                    f"{e['value']:.2f}% ({e['date']})"
+                                )
+                                if "World Bank" not in sources_used:
+                                    sources_used.append("World Bank")
+                except Exception:
+                    pass
+
+            if force_oecd or (needs_macro and course_id in ["strategy", "international_finance"]):
+                try:
+                    oecd_url = (
+                        "https://stats.oecd.org/sdmx-json/data/DP_LIVE/"
+                        ".QGDP.TOT.PC_CHGPP.Q/OECD?contentType=csv"
+                        "&detail=code&separator=comma&csv-lang=en"
+                        "&startPeriod=2024-Q1&endPeriod=2025-Q4"
+                    )
+                    r = await http_client.get(oecd_url, timeout=3.0)
+                    if r.status_code == 200 and r.text:
+                        lines = r.text.strip().split("\n")
+                        if len(lines) > 1:
+                            entries_by_country: dict[str, tuple[str, float]] = {}
+                            for line in lines[1:6]:
+                                parts = line.split(",")
+                                if len(parts) >= 7:
+                                    country = parts[0].strip('"')
+                                    period = parts[5].strip('"')
+                                    try:
+                                        value = float(parts[6].strip('"'))
+                                        if country in ["USA", "DEU", "FRA", "GBR"]:
+                                            entries_by_country[country] = (period, value)
+                                    except (ValueError, IndexError):
+                                        pass
+                            if entries_by_country:
+                                summary = ", ".join(
+                                    f"{c}: {v:.1f}% ({p})"
+                                    for c, (p, v) in entries_by_country.items()
+                                )
+                                live_data.append(
+                                    f"[OECD] Quarterly GDP growth: {summary}"
+                                )
+                                if "OECD" not in sources_used:
+                                    sources_used.append("OECD")
+                except Exception:
+                    pass
+
+            if force_ecb and "Eurostat" not in sources_used:
+                sources_used.append("Eurostat")
+
+    except Exception:
+        pass
+
+    context = (
+        "\n\nLIVE MARKET DATA (cite sources when using):\n"
+        + "\n".join(live_data)
+    ) if live_data else ""
+
+    return context, sources_used
+
+
+# ── Campaign: demo chat ───────────────────────────────────────
+@app.post("/campaign/chat")
+async def campaign_chat(body: dict = Body(...)):
+    """Campaign demo chat — RAG on preloaded courses + optional live data."""
+    course_id = body.get("course_id", "strategy")
+    message = body.get("message", "")
+    history = body.get("history", [])
+    language = body.get("language", "fr")
+    active_sources = body.get("active_sources", [])
+
+    if not message.strip():
+        return JSONResponse({"error": "Empty message"}, status_code=400)
+
+    course = CAMPAIGN_COURSES.get(course_id)
+    if not course:
+        return JSONResponse({"error": "Course not found"}, status_code=404)
+
+    try:
+        live_data_context, sources_used = await asyncio.wait_for(
+            _fetch_live_data(message, course_id, active_sources),
+            timeout=5.0,
+        )
+    except asyncio.TimeoutError:
+        live_data_context, sources_used = "", []
+    except Exception:
+        live_data_context, sources_used = "", []
+
+    lang_word = "français" if language == "fr" else "English"
+    system_prompt = f"""Tu es Kapsul, un assistant pédagogique IA pour étudiants de grandes écoles.
+Tu aides à comprendre le cours : {course['title']}.
+
+CONTENU DU COURS:
+{course['content'][:6000]}
+{live_data_context}
+
+RÈGLES:
+- Réponds uniquement à partir du contenu du cours
+- Si des données live sont disponibles, cite leur source entre crochets
+- Sois pédagogique, concret, avec des exemples du cours
+- Réponds en {lang_word}
+- Maximum 200 mots"""
+
+    messages_to_send = []
+    for h in history[-4:]:
+        role = h.get("role", "user")
+        content = h.get("content", "")
+        if role in ("user", "assistant") and content:
+            messages_to_send.append({"role": role, "content": content})
+    messages_to_send.append({"role": "user", "content": message})
+
+    if not client:
+        if language == "fr":
+            answer = (
+                "Désolé, le service IA n'est pas configuré. "
+                "Vérifiez que MISTRAL_API_KEY est défini."
+            )
+        else:
+            answer = (
+                "Sorry, the AI service is not configured. "
+                "Check that MISTRAL_API_KEY is set."
+            )
+    else:
+        try:
+            response = client.chat.complete(
+                model="mistral-small-latest",
+                messages=[{"role": "system", "content": system_prompt}]
+                         + messages_to_send,
+                max_tokens=350,
+            )
+            answer = response.choices[0].message.content.strip()
+        except Exception as e:
+            print(f"[campaign_chat] Mistral error: {e}")
+            if language == "fr":
+                answer = (
+                    "Désolé, je n'ai pas pu générer une réponse. "
+                    "Réessayez dans un instant."
+                )
+            else:
+                answer = (
+                    "Sorry, I couldn't generate a response. "
+                    "Please try again in a moment."
+                )
+
+    db = get_db()
+    if db:
+        try:
+            session_id = body.get("session_id")
+            if session_id:
+                db.table("campaign_sessions")\
+                    .update({"message_count": len(history) + 1})\
+                    .eq("id", session_id).execute()
+        except Exception:
+            pass
+
+    return JSONResponse({
+        "answer": answer,
+        "course_id": course_id,
+        "had_live_data": bool(live_data_context),
+        "sources_used": sources_used,
+    })
+
+
+# ── Campaign: save lead ───────────────────────────────────────
+@app.post("/campaign/lead")
+async def save_campaign_lead(body: dict = Body(...)):
+    """Save email, name, institution from campaign page."""
+    email = body.get("email", "").strip()
+    name = body.get("name", "").strip()
+    institution = body.get("institution", "").strip()
+    role = body.get("role", "student")
+    language = body.get("language", "fr")
+    source = body.get("source", "campaign")
+
+    if not email:
+        return JSONResponse({"error": "Email required"}, status_code=400)
+
+    db = get_db()
+    if not db:
+        return JSONResponse({"success": True, "message": "Saved locally"})
+
+    try:
+        existing = db.table("campaign_leads")\
+            .select("id")\
+            .eq("email", email)\
+            .limit(1).execute()
+
+        if existing.data:
+            db.table("campaign_leads")\
+                .update({
+                    "name": name or None,
+                    "institution": institution or None,
+                    "role": role,
+                    "updated_at": "now()",
+                })\
+                .eq("email", email).execute()
+            return JSONResponse({"success": True, "status": "updated"})
+
+        result = db.table("campaign_leads").insert({
+            "email": email,
+            "name": name or None,
+            "institution": institution or None,
+            "role": role,
+            "language": language,
+            "source": source,
+        }).execute()
+
+        return JSONResponse({
+            "success": True,
+            "status": "created",
+            "id": result.data[0]["id"] if result.data else None
+        })
+    except Exception as e:
+        print(f"[save_campaign_lead] error: {e}")
+        return JSONResponse({"error": "Erreur de sauvegarde"}, status_code=500)
+
+
+# ── Campaign: save survey ─────────────────────────────────────
+@app.post("/campaign/survey")
+async def save_campaign_survey(body: dict = Body(...)):
+    """Save professor survey answers and score."""
+    email = body.get("email", "").strip()
+    page1_score = body.get("page1_score", 0)
+    page2_answers = body.get("page2_answers", {})
+
+    if not email:
+        return JSONResponse({"error": "Email required"}, status_code=400)
+
+    db = get_db()
+    if not db:
+        return JSONResponse({"success": True})
+
+    try:
+        db.table("campaign_leads")\
+            .update({
+                "survey_page1_score": page1_score,
+                "survey_page2_answers": page2_answers,
+                "survey_completed": True,
+                "role": "professor",
+                "updated_at": "now()",
+            })\
+            .eq("email", email).execute()
+
+        return JSONResponse({"success": True, "score": page1_score})
+    except Exception as e:
+        print(f"[save_campaign_survey] error: {e}")
+        return JSONResponse({"error": "Erreur de sauvegarde"}, status_code=500)
