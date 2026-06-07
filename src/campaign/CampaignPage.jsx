@@ -223,8 +223,8 @@ const COURSES = [
 ];
 
 const DASHBOARD_SCREENSHOTS = [
-  '/dashboard-1.png',
-  '/dashboard-2.png',
+  '/kapsul_admin_dash.pdf#page=1',
+  '/kapsul_admin_dash.pdf#page=2',
 ];
 
 const CoursePicker = ({ selected, onSelect, lang, onUpload, uploadedCourse }) => {
@@ -2299,17 +2299,53 @@ function ProfessorResultScreen({ lang, score, surveyAnswers, onBack }) {
           overflow: 'hidden',
           boxShadow: '0 4px 20px rgba(0,0,0,0.08)',
         }}>
-          <img
-            src={DASHBOARD_SCREENSHOTS[activeImg]}
-            alt="Kapsul professor dashboard"
-            style={{ width: '100%', height: 'auto', display: 'block' }}
-          />
+          <object
+            data={DASHBOARD_SCREENSHOTS[activeImg]}
+            type="application/pdf"
+            style={{
+              width: '100%',
+              height: 520,
+              display: 'block',
+              border: 'none',
+            }}>
+            <div style={{
+              height: 520,
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              justifyContent: 'center',
+              background: '#F8FAFC',
+              gap: 12,
+            }}>
+              <span style={{ fontSize: 32 }}>📊</span>
+              <p style={{
+                margin: 0, fontSize: 13,
+                color: '#6B7280', textAlign: 'center',
+              }}>
+                {lang === 'fr'
+                  ? 'Aperçu du tableau de bord Kapsul'
+                  : 'Kapsul dashboard preview'}
+              </p>
+              <a
+                href="/kapsul_admin_dash.pdf"
+                target="_blank"
+                rel="noopener noreferrer"
+                style={{
+                  padding: '8px 16px',
+                  background: '#2563EB', color: '#fff',
+                  borderRadius: 8, fontSize: 12,
+                  fontWeight: 700, textDecoration: 'none',
+                }}>
+                {lang === 'fr' ? 'Voir le PDF →' : 'View PDF →'}
+              </a>
+            </div>
+          </object>
         </div>
 
         <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
           {[
-            { fr: 'Vue d\'ensemble', en: 'Overview' },
-            { fr: 'Maîtrise & Alertes', en: 'Mastery & Alerts' },
+            { fr: 'Page 1 — Vue d\'ensemble', en: 'Page 1 — Overview' },
+            { fr: 'Page 2 — Maîtrise & Alertes', en: 'Page 2 — Mastery & Alerts' },
           ].map((label, i) => (
             <button
               key={i}
