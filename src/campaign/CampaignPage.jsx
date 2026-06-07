@@ -222,31 +222,170 @@ const COURSES = [
   { id: 'marketing', emoji: '📊', title: 'Marketing Management', subtitle: 'Marketing stratégique' },
 ];
 
-const CoursePicker = ({ selected, onSelect, lang }) => (
-  <div>
-    <p style={{ fontSize: 13, fontWeight: 700, color: C.muted, marginBottom: 10,
-      textTransform: 'uppercase', letterSpacing: '0.06em' }}>
-      {lang === 'fr' ? 'Choisis ton cours' : 'Choose your course'}
-    </p>
-    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10 }}>
-      {COURSES.map(c => (
-        <button key={c.id} onClick={() => onSelect(c.id)}
-          style={{
-            padding: '14px 10px', border: `2px solid ${selected === c.id ? C.blue : C.border}`,
-            borderRadius: 12, background: selected === c.id ? C.blueBg : C.white,
-            cursor: 'pointer', textAlign: 'center', transition: 'all 0.15s',
-            fontFamily: 'inherit',
-          }}>
-          <div style={{ fontSize: 24, marginBottom: 6 }}>{c.emoji}</div>
-          <div style={{ fontSize: 12, fontWeight: 700, color: selected === c.id ? C.blue : C.text }}>
-            {c.title}
+const DASHBOARD_SCREENSHOTS = [
+  '/dashboard-1.png',
+  '/dashboard-2.png',
+];
+
+const CoursePicker = ({ selected, onSelect, lang, onUpload, uploadedCourse }) => {
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState('');
+  const fileInputRef = useRef(null);
+
+  const handleFileUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploading(true);
+    setUploadError('');
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+      const res = await fetch(`${API_BASE}/campaign/upload`, {
+        method: 'POST',
+        body: formData,
+      });
+      const data = await res.json();
+      if (data.success) {
+        onUpload(data);
+        onSelect('__uploaded__');
+      } else {
+        setUploadError(data.error || 'Upload failed');
+      }
+    } catch {
+      setUploadError(lang === 'fr' ? 'Erreur de connexion. Réessayez.' : 'Connection error. Try again.');
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  return (
+    <div>
+      <p style={{
+        fontSize: 11, fontWeight: 700, color: '#6B7280', marginBottom: 10,
+        textTransform: 'uppercase', letterSpacing: '0.06em',
+      }}>
+        {lang === 'fr' ? 'CHOISISSEZ UN COURS' : 'CHOOSE YOUR COURSE'}
+      </p>
+
+      <div style={{
+        display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8,
+        marginBottom: 10,
+      }}>
+        {COURSES.map(c => (
+          <button key={c.id} onClick={() => onSelect(c.id)}
+            style={{
+              padding: '12px 8px',
+              border: `2px solid ${selected === c.id ? '#2563EB' : '#E5E7EB'}`,
+              borderRadius: 12,
+              background: selected === c.id ? '#EFF6FF' : '#fff',
+              cursor: 'pointer', textAlign: 'center',
+              transition: 'all 0.15s', fontFamily: 'inherit',
+            }}>
+            <div style={{ fontSize: 20, marginBottom: 5 }}>{c.emoji}</div>
+            <div style={{
+              fontSize: 11, fontWeight: 700,
+              color: selected === c.id ? '#2563EB' : '#1E293B',
+            }}>
+              {c.title}
+            </div>
+            <div style={{ fontSize: 10, color: '#94A3B8', marginTop: 2 }}>
+              {c.subtitle}
+            </div>
+          </button>
+        ))}
+      </div>
+
+      <div style={{
+        display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10,
+      }}>
+        <div style={{ flex: 1, height: 1, background: '#F1F5F9' }} />
+        <span style={{ fontSize: 11, color: '#94A3B8', fontWeight: 600 }}>
+          {lang === 'fr' ? 'ou' : 'or'}
+        </span>
+        <div style={{ flex: 1, height: 1, background: '#F1F5F9' }} />
+      </div>
+
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept=".pdf,.txt,.md"
+        onChange={handleFileUpload}
+        style={{ display: 'none' }}
+      />
+
+      {uploadedCourse && selected === '__uploaded__' ? (
+        <div style={{
+          padding: '10px 14px',
+          border: '2px solid #22C55E',
+          borderRadius: 12, background: '#F0FDF4',
+          display: 'flex', alignItems: 'center', gap: 10,
+        }}>
+          <span style={{ fontSize: 18 }}>📄</span>
+          <div style={{ flex: 1 }}>
+            <div style={{ fontSize: 12, fontWeight: 700, color: '#15803D' }}>
+              {uploadedCourse.filename}
+            </div>
+            <div style={{ fontSize: 11, color: '#6B7280' }}>
+              {uploadedCourse.char_count?.toLocaleString()} {lang === 'fr' ? 'caractères extraits' : 'characters extracted'}
+            </div>
           </div>
-          <div style={{ fontSize: 11, color: C.muted, marginTop: 3 }}>{c.subtitle}</div>
+          <button
+            onClick={() => {
+              onUpload(null);
+              onSelect('strategy');
+              if (fileInputRef.current) fileInputRef.current.value = '';
+            }}
+            style={{
+              background: 'none', border: 'none',
+              color: '#94A3B8', cursor: 'pointer', fontSize: 16,
+            }}>×</button>
+        </div>
+      ) : (
+        <button
+          onClick={() => fileInputRef.current?.click()}
+          disabled={uploading}
+          style={{
+            width: '100%', padding: '11px',
+            border: '2px dashed #E5E7EB',
+            borderRadius: 12, background: uploading ? '#F8FAFC' : '#fff',
+            color: '#6B7280', fontSize: 12, fontWeight: 600,
+            cursor: uploading ? 'default' : 'pointer',
+            fontFamily: 'inherit', transition: 'all 0.15s',
+            display: 'flex', alignItems: 'center',
+            justifyContent: 'center', gap: 8,
+          }}>
+          {uploading ? (
+            <>
+              <div style={{
+                width: 14, height: 14, borderRadius: '50%',
+                border: '2px solid #E5E7EB',
+                borderTopColor: '#2563EB',
+                animation: 'spin 0.7s linear infinite',
+              }} />
+              {lang === 'fr' ? 'Traitement...' : 'Processing...'}
+            </>
+          ) : (
+            <>
+              📤 {lang === 'fr'
+                ? 'Importer votre propre cours (PDF, TXT, MD)'
+                : 'Upload your own course (PDF, TXT, MD)'}
+            </>
+          )}
         </button>
-      ))}
+      )}
+
+      {uploadError && (
+        <div style={{
+          marginTop: 8, padding: '8px 12px',
+          background: '#FEF2F2', border: '1px solid #FECACA',
+          borderRadius: 8, fontSize: 12, color: '#EF4444',
+        }}>
+          {uploadError}
+        </div>
+      )}
     </div>
-  </div>
-);
+  );
+};
 
 // ── Demo Chat ─────────────────────────────────────────────────
 const MODES = [
@@ -1062,8 +1201,10 @@ function downloadDocument(courseTitle, courseSubtitle, docBlocks, lang, courseId
   setTimeout(() => URL.revokeObjectURL(url), 10000);
 }
 
-const DemoChat = ({ lang, onMessageSent, messageCount }) => {
+const DemoChat = ({ lang, onMessageSent, messageCount, onCourseChange }) => {
   const [courseId, setCourseId] = useState('strategy');
+  const [uploadedCourse, setUploadedCourse] = useState(null);
+  const [uploadSessionId, setUploadSessionId] = useState(null);
   const [activeMode, setActiveMode] = useState('explication');
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState('');
@@ -1076,8 +1217,17 @@ const DemoChat = ({ lang, onMessageSent, messageCount }) => {
 
   const mode = MODES.find(m => m.id === activeMode);
 
+  const getCourseName = () => {
+    if (courseId === '__uploaded__' && uploadedCourse) {
+      return uploadedCourse.filename
+        .replace(/\.(pdf|txt|md)$/i, '')
+        .replace(/_/g, ' ');
+    }
+    return COURSES.find(c => c.id === courseId)?.title || 'Strategy';
+  };
+
   useEffect(() => {
-    const courseName = COURSES.find(c => c.id === courseId)?.title || 'Strategy';
+    const courseName = getCourseName();
     setMessages([{
       role: 'assistant',
       content: lang === 'fr'
@@ -1096,7 +1246,7 @@ const DemoChat = ({ lang, onMessageSent, messageCount }) => {
             'What do you want to create flashcards on?'
           }`,
     }]);
-  }, [courseId, activeMode, lang]);
+  }, [courseId, activeMode, lang, uploadedCourse]);
 
   useEffect(() => {
     if (messages.length > 1) {
@@ -1131,13 +1281,14 @@ const DemoChat = ({ lang, onMessageSent, messageCount }) => {
       const res = await campaignFetch('/campaign/chat', {
         method: 'POST',
         body: JSON.stringify({
-          course_id: courseId,
+          course_id: courseId === '__uploaded__' ? 'uploaded' : courseId,
           message: text,
           history: messages,
           language: lang,
           active_sources: activeSources,
           mode: activeMode,
           mode_system_prompt: modeSystem,
+          upload_session_id: uploadSessionId,
         }),
         signal: controller.signal,
       });
@@ -1192,12 +1343,37 @@ const DemoChat = ({ lang, onMessageSent, messageCount }) => {
     }
   };
 
-  const suggestions = SUGGESTED_QUESTIONS[courseId]?.[lang] || [];
+  const suggestions = courseId === '__uploaded__'
+    ? []
+    : (SUGGESTED_QUESTIONS[courseId]?.[lang] || []);
+
+  const courseTitle = getCourseName();
+  const courseSubtitle = courseId === '__uploaded__'
+    ? (lang === 'fr' ? 'Cours importé' : 'Uploaded course')
+    : COURSES.find(c => c.id === courseId)?.subtitle;
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
       <div data-tour="courses">
-        <CoursePicker selected={courseId} onSelect={(id) => { setCourseId(id); }} lang={lang} />
+        <CoursePicker
+          selected={courseId}
+          onSelect={(id) => {
+            setCourseId(id);
+            setMessages([]);
+            onCourseChange?.(id === '__uploaded__' ? 'uploaded' : id);
+          }}
+          lang={lang}
+          uploadedCourse={uploadedCourse}
+          onUpload={(data) => {
+            if (data) {
+              setUploadedCourse(data);
+              setUploadSessionId(data.session_id);
+            } else {
+              setUploadedCourse(null);
+              setUploadSessionId(null);
+            }
+          }}
+        />
       </div>
 
       <div style={{
@@ -1269,7 +1445,7 @@ const DemoChat = ({ lang, onMessageSent, messageCount }) => {
             <div style={{ flex: 1 }}>
               <div style={{ fontSize: 12, fontWeight: 700, color: C.text }}>Kapsul</div>
               <div style={{ fontSize: 10, color: C.green, fontWeight: 600 }}>
-                ● RAG active on {COURSES.find(c => c.id === courseId)?.title}
+                ● RAG active on {courseTitle}
               </div>
             </div>
             <div style={{
@@ -1542,18 +1718,20 @@ const DemoChat = ({ lang, onMessageSent, messageCount }) => {
               margin: '0 0 4px', fontSize: 22,
               fontWeight: 800, letterSpacing: '-0.02em', color: C.text,
             }}>
-              {COURSES.find(c => c.id === courseId)?.title}
+              {courseTitle}
             </h1>
             <p style={{
               margin: '0 0 20px', fontSize: 12, color: C.muted,
             }}>
-              {COURSES.find(c => c.id === courseId)?.subtitle}
+              {courseSubtitle}
             </p>
 
             {(() => {
-              const preview = COURSE_PREVIEWS[courseId]?.[lang]
-                || COURSE_PREVIEWS[courseId]?.en
-                || '';
+              const preview = courseId === '__uploaded__' && uploadedCourse
+                ? `## ${courseTitle}\n\n${uploadedCourse.content || uploadedCourse.preview || ''}`
+                : (COURSE_PREVIEWS[courseId]?.[lang]
+                  || COURSE_PREVIEWS[courseId]?.en
+                  || '');
               const sections = renderCourseDocument(preview, lang);
 
               return sections.map(({ title: rawTitle, body, suggestion, index: i }) => (
@@ -1808,6 +1986,469 @@ const DemoChat = ({ lang, onMessageSent, messageCount }) => {
   );
 };
 
+function StarRating({ value, onChange }) {
+  const [hovered, setHovered] = useState(0);
+  return (
+    <div style={{ display: 'flex', gap: 4 }}>
+      {[1, 2, 3, 4, 5].map(star => (
+        <button
+          key={star}
+          type="button"
+          onMouseEnter={() => setHovered(star)}
+          onMouseLeave={() => setHovered(0)}
+          onClick={() => onChange(star)}
+          style={{
+            background: 'none', border: 'none',
+            fontSize: 24, cursor: 'pointer', padding: 2,
+            color: star <= (hovered || value) ? '#F59E0B' : '#E5E7EB',
+            transition: 'color 0.1s',
+          }}>
+          ★
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function StudentFeedbackForm({ lang, courseId }) {
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState('');
+  const [school, setSchool] = useState('');
+  const [feedback, setFeedback] = useState('');
+  const [rating, setRating] = useState(0);
+  const [submitted, setSubmitted] = useState(false);
+  const [loading, setLoading] = useState(false);
+
+  const handleSubmit = async () => {
+    if (!feedback.trim()) return;
+    setLoading(true);
+    try {
+      await campaignFetch('/campaign/feedback', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: name.trim() || null,
+          school: school.trim() || null,
+          feedback: feedback.trim(),
+          rating: rating || null,
+          role: 'student',
+          course_used: courseId,
+          language: lang,
+        }),
+      });
+      setSubmitted(true);
+    } catch (e) {
+      console.error('[feedback]', e);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  if (!open) {
+    return (
+      <div style={{ textAlign: 'center', padding: '32px 0 16px' }}>
+        <button
+          onClick={() => setOpen(true)}
+          style={{
+            display: 'inline-flex', alignItems: 'center', gap: 8,
+            padding: '14px 28px',
+            background: 'linear-gradient(135deg, #2563EB, #06B6D4)',
+            color: '#fff', border: 'none', borderRadius: 14,
+            fontSize: 15, fontWeight: 700, cursor: 'pointer',
+            fontFamily: 'inherit',
+            boxShadow: '0 4px 16px rgba(37,99,235,0.3)',
+            transition: 'all 0.2s',
+          }}>
+          ✦ {lang === 'fr' ? 'Donnez votre avis sur Kapsul' : 'Share your feedback on Kapsul'}
+        </button>
+        <p style={{ margin: '10px 0 0', fontSize: 12, color: '#94A3B8' }}>
+          {lang === 'fr'
+            ? '2 minutes · Anonyme si vous le souhaitez'
+            : '2 minutes · Anonymous if you prefer'}
+        </p>
+      </div>
+    );
+  }
+
+  if (submitted) {
+    return (
+      <div style={{
+        margin: '24px 0', padding: 28, textAlign: 'center',
+        background: 'linear-gradient(135deg, #F0FDF4, #ECFDF5)',
+        border: '1px solid #BBF7D0', borderRadius: 16,
+      }}>
+        <div style={{ fontSize: 40, marginBottom: 12 }}>🎉</div>
+        <h3 style={{ margin: '0 0 8px', fontSize: 18, fontWeight: 700 }}>
+          {lang === 'fr' ? 'Merci pour votre retour !' : 'Thank you for your feedback!'}
+        </h3>
+        <p style={{ margin: 0, fontSize: 13, color: '#6B7280' }}>
+          {lang === 'fr'
+            ? 'Votre avis aide Kapsul à s\'améliorer pour les étudiants.'
+            : 'Your feedback helps Kapsul improve for students.'}
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div style={{
+      margin: '24px 0', padding: 24,
+      background: '#fff',
+      border: '1px solid #E5E7EB', borderRadius: 16,
+      boxShadow: '0 4px 20px rgba(0,0,0,0.06)',
+    }}>
+      <div style={{
+        display: 'flex', alignItems: 'center',
+        justifyContent: 'space-between', marginBottom: 20,
+      }}>
+        <div>
+          <h3 style={{ margin: '0 0 4px', fontSize: 18, fontWeight: 700 }}>
+            {lang === 'fr' ? '✦ Votre expérience avec Kapsul' : '✦ Your experience with Kapsul'}
+          </h3>
+          <p style={{ margin: 0, fontSize: 12, color: '#6B7280' }}>
+            {lang === 'fr'
+              ? 'Anonyme si vous laissez le nom vide'
+              : 'Anonymous if you leave name empty'}
+          </p>
+        </div>
+        <button onClick={() => setOpen(false)} style={{
+          background: 'none', border: 'none',
+          fontSize: 20, color: '#9CA3AF', cursor: 'pointer',
+        }}>×</button>
+      </div>
+
+      <div style={{ marginBottom: 16 }}>
+        <label style={{
+          display: 'block', fontSize: 12, fontWeight: 700,
+          color: '#374151', marginBottom: 8,
+          textTransform: 'uppercase', letterSpacing: '0.05em',
+        }}>
+          {lang === 'fr' ? 'Note globale' : 'Overall rating'}
+        </label>
+        <StarRating value={rating} onChange={setRating} />
+      </div>
+
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+          <div>
+            <label style={{
+              display: 'block', fontSize: 11, fontWeight: 700,
+              color: '#6B7280', marginBottom: 5,
+              textTransform: 'uppercase', letterSpacing: '0.05em',
+            }}>
+              {lang === 'fr' ? 'Prénom (optionnel)' : 'First name (optional)'}
+            </label>
+            <input
+              value={name}
+              onChange={e => setName(e.target.value)}
+              placeholder={lang === 'fr' ? 'Marie' : 'Marie'}
+              style={{
+                width: '100%', padding: '10px 12px',
+                border: '1px solid #E5E7EB', borderRadius: 8,
+                fontSize: 13, fontFamily: 'inherit',
+                outline: 'none', boxSizing: 'border-box',
+              }}
+            />
+          </div>
+          <div>
+            <label style={{
+              display: 'block', fontSize: 11, fontWeight: 700,
+              color: '#6B7280', marginBottom: 5,
+              textTransform: 'uppercase', letterSpacing: '0.05em',
+            }}>
+              {lang === 'fr' ? 'École / Université' : 'School / University'}
+            </label>
+            <input
+              value={school}
+              onChange={e => setSchool(e.target.value)}
+              placeholder="SKEMA, HEC, Sorbonne..."
+              style={{
+                width: '100%', padding: '10px 12px',
+                border: '1px solid #E5E7EB', borderRadius: 8,
+                fontSize: 13, fontFamily: 'inherit',
+                outline: 'none', boxSizing: 'border-box',
+              }}
+            />
+          </div>
+        </div>
+        <div>
+          <label style={{
+            display: 'block', fontSize: 11, fontWeight: 700,
+            color: '#6B7280', marginBottom: 5,
+            textTransform: 'uppercase', letterSpacing: '0.05em',
+          }}>
+            {lang === 'fr' ? 'Votre retour *' : 'Your feedback *'}
+          </label>
+          <textarea
+            value={feedback}
+            onChange={e => setFeedback(e.target.value)}
+            rows={4}
+            placeholder={
+              lang === 'fr'
+                ? 'Ce que vous avez aimé, ce qui pourrait être amélioré, comment vous utiliseriez Kapsul dans vos études...'
+                : 'What you liked, what could be improved, how you would use Kapsul in your studies...'
+            }
+            style={{
+              width: '100%', padding: '10px 12px',
+              border: `1px solid ${feedback.trim() ? '#2563EB' : '#E5E7EB'}`,
+              borderRadius: 8, fontSize: 13, fontFamily: 'inherit',
+              outline: 'none', resize: 'vertical', boxSizing: 'border-box',
+              lineHeight: 1.6, transition: 'border-color 0.2s',
+            }}
+          />
+        </div>
+        <button
+          onClick={handleSubmit}
+          disabled={!feedback.trim() || loading}
+          style={{
+            padding: '13px',
+            background: feedback.trim() && !loading
+              ? 'linear-gradient(135deg, #2563EB, #06B6D4)'
+              : '#E5E7EB',
+            color: feedback.trim() && !loading ? '#fff' : '#9CA3AF',
+            border: 'none', borderRadius: 10,
+            fontSize: 14, fontWeight: 700,
+            cursor: feedback.trim() && !loading ? 'pointer' : 'default',
+            fontFamily: 'inherit', transition: 'all 0.2s',
+          }}>
+          {loading
+            ? (lang === 'fr' ? 'Envoi...' : 'Sending...')
+            : (lang === 'fr' ? 'Envoyer mon avis →' : 'Send my feedback →')}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function ProfessorResultScreen({ lang, score, surveyAnswers, onBack }) {
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [institution, setInstitution] = useState('');
+  const [submitted, setSubmitted] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [activeImg, setActiveImg] = useState(0);
+
+  const handleSubmit = async () => {
+    if (!email.trim()) return;
+    setLoading(true);
+    try {
+      await campaignFetch('/campaign/lead', {
+        method: 'POST',
+        body: JSON.stringify({
+          email: email.trim(),
+          name: name.trim() || null,
+          institution: institution.trim() || null,
+          role: 'professor',
+          language: lang,
+          page1_score: score,
+          page2_answers: surveyAnswers,
+        }),
+      });
+      setSubmitted(true);
+    } catch (e) {
+      console.error('[prof lead]', e);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
+      <div style={{
+        background: score < 50
+          ? 'linear-gradient(135deg, #FEF2F2, #FFF7ED)'
+          : 'linear-gradient(135deg, #EFF6FF, #F0FDF4)',
+        border: `1px solid ${score < 50 ? '#FECACA' : '#DBEAFE'}`,
+        borderRadius: 16, padding: 24, textAlign: 'center',
+      }}>
+        <div style={{
+          fontSize: 52, fontWeight: 800,
+          color: score < 40 ? '#EF4444' : score < 70 ? '#F97316' : '#22C55E',
+          lineHeight: 1, marginBottom: 8,
+        }}>
+          {score}%
+        </div>
+        <div style={{ fontSize: 16, fontWeight: 700, color: '#1E293B', marginBottom: 8 }}>
+          {lang === 'fr'
+            ? score < 50
+              ? 'Visibilité insuffisante sur l\'IA dans vos cours'
+              : 'Visibilité partielle — Kapsul peut compléter ce manque'
+            : score < 50
+              ? 'Insufficient visibility into AI in your courses'
+              : 'Partial visibility — Kapsul can fill the gap'}
+        </div>
+        <p style={{ margin: 0, fontSize: 13, color: '#6B7280' }}>
+          {lang === 'fr'
+            ? 'Voici ce que Kapsul permettrait à votre institution de voir et de contrôler :'
+            : 'Here is what Kapsul would allow your institution to see and control:'}
+        </p>
+      </div>
+
+      <div>
+        <div style={{
+          fontSize: 11, fontWeight: 700, color: '#94A3B8',
+          letterSpacing: '0.08em', textTransform: 'uppercase',
+          marginBottom: 12,
+        }}>
+          {lang === 'fr'
+            ? '📊 Le tableau de bord que vous auriez avec Kapsul'
+            : '📊 The dashboard you would have with Kapsul'}
+        </div>
+
+        <div style={{
+          border: '1px solid #E5E7EB', borderRadius: 14,
+          overflow: 'hidden',
+          boxShadow: '0 4px 20px rgba(0,0,0,0.08)',
+        }}>
+          <img
+            src={DASHBOARD_SCREENSHOTS[activeImg]}
+            alt="Kapsul professor dashboard"
+            style={{ width: '100%', height: 'auto', display: 'block' }}
+          />
+        </div>
+
+        <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
+          {[
+            { fr: 'Vue d\'ensemble', en: 'Overview' },
+            { fr: 'Maîtrise & Alertes', en: 'Mastery & Alerts' },
+          ].map((label, i) => (
+            <button
+              key={i}
+              onClick={() => setActiveImg(i)}
+              style={{
+                flex: 1, padding: '8px',
+                border: `1.5px solid ${activeImg === i ? '#2563EB' : '#E5E7EB'}`,
+                borderRadius: 8,
+                background: activeImg === i ? '#EFF6FF' : '#fff',
+                color: activeImg === i ? '#2563EB' : '#6B7280',
+                fontSize: 12, fontWeight: 600,
+                cursor: 'pointer', fontFamily: 'inherit',
+                transition: 'all 0.15s',
+              }}>
+              {lang === 'fr' ? label.fr : label.en}
+            </button>
+          ))}
+        </div>
+
+        <div style={{
+          display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)',
+          gap: 10, marginTop: 14,
+        }}>
+          {[
+            { value: '284', label: lang === 'fr' ? 'Utilisateurs actifs' : 'Active users', color: '#2563EB' },
+            { value: '76%', label: lang === 'fr' ? 'Taux d\'engagement' : 'Engagement rate', color: '#22C55E' },
+            { value: '12 480', label: lang === 'fr' ? 'Interactions IA' : 'AI interactions', color: '#7C3AED' },
+          ].map((metric, i) => (
+            <div key={i} style={{
+              background: '#F8FAFC', border: '1px solid #F1F5F9',
+              borderRadius: 10, padding: '12px 10px', textAlign: 'center',
+            }}>
+              <div style={{
+                fontSize: 20, fontWeight: 800,
+                color: metric.color, marginBottom: 4,
+              }}>{metric.value}</div>
+              <div style={{
+                fontSize: 10, color: '#6B7280', fontWeight: 600,
+              }}>{metric.label}</div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {!submitted ? (
+        <div style={{
+          background: '#fff', border: '2px solid #2563EB',
+          borderRadius: 16, padding: 22,
+        }}>
+          <h3 style={{ margin: '0 0 4px', fontSize: 17, fontWeight: 700 }}>
+            {lang === 'fr'
+              ? 'Accès prioritaire au pilote SKEMA — Septembre 2026'
+              : 'Priority access to SKEMA pilot — September 2026'}
+          </h3>
+          <p style={{ margin: '0 0 16px', fontSize: 12, color: '#6B7280' }}>
+            {lang === 'fr'
+              ? 'Rejoignez les premiers professeurs à piloter Kapsul. Déploiement en 1 semaine.'
+              : 'Join the first professors to pilot Kapsul. Deployed in 1 week.'}
+          </p>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            {[
+              { val: name, set: setName, ph: lang === 'fr' ? 'Votre nom' : 'Your name', req: false },
+              { val: email, set: setEmail, ph: lang === 'fr' ? 'Email institutionnel *' : 'Institutional email *', req: true },
+              { val: institution, set: setInstitution, ph: lang === 'fr' ? 'Votre institution (SKEMA, HEC...)' : 'Your institution (SKEMA, HEC...)', req: false },
+            ].map((f, i) => (
+              <input
+                key={i}
+                value={f.val}
+                onChange={e => f.set(e.target.value)}
+                placeholder={f.ph}
+                style={{
+                  padding: '11px 14px',
+                  border: `1px solid ${f.req && !f.val && email ? '#EF4444' : '#E5E7EB'}`,
+                  borderRadius: 10, fontSize: 13,
+                  fontFamily: 'inherit', outline: 'none',
+                  width: '100%', boxSizing: 'border-box',
+                }}
+              />
+            ))}
+            <button
+              onClick={handleSubmit}
+              disabled={!email.trim() || loading}
+              style={{
+                padding: '13px',
+                background: email.trim() && !loading ? '#2563EB' : '#E5E7EB',
+                color: email.trim() && !loading ? '#fff' : '#9CA3AF',
+                border: 'none', borderRadius: 10,
+                fontSize: 14, fontWeight: 700,
+                cursor: email.trim() && !loading ? 'pointer' : 'default',
+                fontFamily: 'inherit', transition: 'all 0.2s',
+              }}>
+              {loading
+                ? (lang === 'fr' ? 'Envoi...' : 'Sending...')
+                : (lang === 'fr'
+                    ? 'Demander l\'accès pilote →'
+                    : 'Request pilot access →')}
+            </button>
+          </div>
+          <p style={{
+            margin: '10px 0 0', fontSize: 10,
+            color: '#9CA3AF', textAlign: 'center',
+          }}>
+            {lang === 'fr'
+              ? '🔒 Données stockées en Europe · RGPD compliant · Aucun spam'
+              : '🔒 Data stored in Europe · GDPR compliant · No spam'}
+          </p>
+        </div>
+      ) : (
+        <div style={{
+          padding: 24, textAlign: 'center',
+          background: 'linear-gradient(135deg, #F0FDF4, #ECFDF5)',
+          border: '1px solid #BBF7D0', borderRadius: 16,
+        }}>
+          <div style={{ fontSize: 36, marginBottom: 10 }}>✅</div>
+          <h3 style={{ margin: '0 0 8px', fontSize: 18, fontWeight: 700 }}>
+            {lang === 'fr' ? 'Vous êtes sur la liste !' : 'You\'re on the list!'}
+          </h3>
+          <p style={{ margin: 0, fontSize: 13, color: '#6B7280' }}>
+            {lang === 'fr'
+              ? 'Nous vous contacterons pour le pilote de septembre 2026.'
+              : 'We\'ll reach out for the September 2026 pilot.'}
+          </p>
+        </div>
+      )}
+
+      <button
+        onClick={onBack}
+        style={{
+          background: 'none', border: 'none',
+          color: '#94A3B8', fontSize: 12, cursor: 'pointer',
+          fontFamily: 'inherit', textAlign: 'center',
+          padding: '4px 0',
+        }}>
+        {lang === 'fr' ? '← Refaire le diagnostic' : '← Redo the diagnostic'}
+      </button>
+    </div>
+  );
+}
+
 // ── Professor Survey ──────────────────────────────────────────
 const SURVEY_PAGE1 = {
   fr: [
@@ -1844,7 +2485,7 @@ const ProfessorSurvey = ({ lang }) => {
   const [answers1, setAnswers1] = useState({});
   const [answers2, setAnswers2] = useState({});
   const [score, setScore] = useState(null);
-  const [showCapture, setShowCapture] = useState(false);
+  const [showResults, setShowResults] = useState(false);
 
   const questions1 = SURVEY_PAGE1[lang];
   const questions2 = SURVEY_PAGE2[lang];
@@ -1864,7 +2505,7 @@ const ProfessorSurvey = ({ lang }) => {
   };
 
   const finish = () => {
-    setShowCapture(true);
+    setShowResults(true);
   };
 
   const scoreColor = score !== null
@@ -1881,6 +2522,8 @@ const ProfessorSurvey = ({ lang }) => {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+      {!showResults && (
+      <>
       {/* Page indicator */}
       <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
         {[1, 2].map(p => (
@@ -2018,11 +2661,15 @@ const ProfessorSurvey = ({ lang }) => {
           </button>
         </div>
       )}
+      </>
+      )}
 
-      {showCapture && (
-        <EmailCapture lang={lang} role="professor"
+      {showResults && (
+        <ProfessorResultScreen
+          lang={lang}
           score={score}
-          surveyData={{ page1: answers1, page2: answers2 }}
+          surveyAnswers={{ page1: answers1, page2: answers2 }}
+          onBack={() => setShowResults(false)}
         />
       )}
     </div>
@@ -2043,18 +2690,17 @@ const EmailCapture = ({ lang, role, score, surveyData }) => {
     try {
       await campaignFetch('/campaign/lead', {
         method: 'POST',
-        body: JSON.stringify({ email, name, institution, role, language: lang }),
+        body: JSON.stringify({
+          email: email.trim(),
+          name: name.trim() || null,
+          institution: institution.trim() || null,
+          role,
+          language: lang,
+          ...(role === 'professor' && score != null
+            ? { page1_score: score, page2_answers: surveyData }
+            : {}),
+        }),
       });
-      if (role === 'professor' && surveyData) {
-        await campaignFetch('/campaign/survey', {
-          method: 'POST',
-          body: JSON.stringify({
-            email,
-            page1_score: score,
-            page2_answers: surveyData,
-          }),
-        });
-      }
       setSubmitted(true);
     } catch (e) {
       console.error(e);
@@ -2137,6 +2783,7 @@ export default function CampaignPage() {
   const [lang, setLang] = useState('fr');
   const [tab, setTab] = useState('student');
   const [messageCount, setMessageCount] = useState(0);
+  const [studentCourseId, setStudentCourseId] = useState('strategy');
   const [showOnboarding, setShowOnboarding] = useState(true);
 
   useEffect(() => {
@@ -2442,6 +3089,7 @@ export default function CampaignPage() {
                 lang={lang}
                 messageCount={messageCount}
                 onMessageSent={() => setMessageCount(prev => prev + 1)}
+                onCourseChange={setStudentCourseId}
               />
             ) : (
               <div style={{ padding: 20 }}>
@@ -2449,6 +3097,13 @@ export default function CampaignPage() {
               </div>
             )}
           </div>
+
+          {tab === 'student' && (
+            <StudentFeedbackForm
+              lang={lang}
+              courseId={studentCourseId}
+            />
+          )}
         </div>
 
         <div style={{

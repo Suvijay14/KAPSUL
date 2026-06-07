@@ -47,6 +47,18 @@ export default defineConfig({
         timeout: 600000,
         proxyTimeout: 600000,
       },
+      '/campaign/feedback': {
+        target: 'http://localhost:8000',
+        changeOrigin: true,
+        timeout: 600000,
+        proxyTimeout: 600000,
+      },
+      '/campaign/upload': {
+        target: 'http://localhost:8000',
+        changeOrigin: true,
+        timeout: 600000,
+        proxyTimeout: 600000,
+      },
     },
   },
 });

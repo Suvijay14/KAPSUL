@@ -3709,6 +3709,10 @@ async def _fetch_live_data(
     return context, sources_used
 
 
+# Ephemeral in-memory store for campaign uploads (cleared on restart)
+campaign_uploads = {}
+
+
 # ── Campaign: demo chat ───────────────────────────────────────
 @app.post("/campaign/chat")
 async def campaign_chat(body: dict = Body(...)):
@@ -3720,13 +3724,22 @@ async def campaign_chat(body: dict = Body(...)):
     active_sources = body.get("active_sources", [])
     mode = body.get("mode", "explication")
     mode_system_prompt = body.get("mode_system_prompt", "")
+    upload_session_id = body.get("upload_session_id")
 
     if not message.strip():
         return JSONResponse({"error": "Empty message"}, status_code=400)
 
-    course = CAMPAIGN_COURSES.get(course_id)
-    if not course:
-        return JSONResponse({"error": "Course not found"}, status_code=404)
+    course = None
+    if upload_session_id and upload_session_id in campaign_uploads:
+        uploaded = campaign_uploads[upload_session_id]
+        course = {
+            "title": uploaded["filename"].replace(".pdf", "").replace(".txt", "").replace(".md", "").replace("_", " ").title(),
+            "content": uploaded["content"],
+        }
+    else:
+        course = CAMPAIGN_COURSES.get(course_id)
+        if not course:
+            return JSONResponse({"error": "Course not found"}, status_code=404)
 
     try:
         live_data_context, sources_used = await asyncio.wait_for(
@@ -3909,55 +3922,150 @@ STRICT MERMAID RULES - VERY IMPORTANT:
 # ── Campaign: save lead ───────────────────────────────────────
 @app.post("/campaign/lead")
 async def save_campaign_lead(body: dict = Body(...)):
-    """Save email, name, institution from campaign page."""
-    email = body.get("email", "").strip()
+    """Save lead — fixed version with proper error logging."""
+    email = body.get("email", "").strip().lower()
     name = body.get("name", "").strip()
     institution = body.get("institution", "").strip()
     role = body.get("role", "student")
     language = body.get("language", "fr")
-    source = body.get("source", "campaign")
+    survey_p1_score = body.get("page1_score")
+    survey_p2 = body.get("page2_answers", {})
 
     if not email:
         return JSONResponse({"error": "Email required"}, status_code=400)
 
     db = get_db()
     if not db:
-        return JSONResponse({"success": True, "message": "Saved locally"})
+        print("[campaign/lead] WARNING: No Supabase connection")
+        return JSONResponse({"success": True, "warning": "no_db"})
 
     try:
         existing = db.table("campaign_leads")\
             .select("id")\
             .eq("email", email)\
-            .limit(1).execute()
+            .execute()
 
-        if existing.data:
-            db.table("campaign_leads")\
-                .update({
-                    "name": name or None,
-                    "institution": institution or None,
-                    "role": role,
-                    "updated_at": "now()",
-                })\
-                .eq("email", email).execute()
-            return JSONResponse({"success": True, "status": "updated"})
-
-        result = db.table("campaign_leads").insert({
+        payload = {
             "email": email,
             "name": name or None,
             "institution": institution or None,
             "role": role,
             "language": language,
-            "source": source,
+            "source": "campaign",
+            "survey_completed": bool(survey_p1_score),
+            "survey_page1_score": survey_p1_score,
+            "survey_page2_answers": survey_p2,
+        }
+
+        if existing.data and len(existing.data) > 0:
+            db.table("campaign_leads")\
+                .update(payload)\
+                .eq("email", email)\
+                .execute()
+            print(f"[campaign/lead] Updated: {email}")
+            return JSONResponse({"success": True, "status": "updated"})
+        else:
+            result = db.table("campaign_leads")\
+                .insert(payload)\
+                .execute()
+            print(f"[campaign/lead] Created: {email} result={result.data}")
+            return JSONResponse({
+                "success": True,
+                "status": "created",
+                "id": result.data[0]["id"] if result.data else None,
+            })
+    except Exception as e:
+        print(f"[campaign/lead] ERROR: {e}")
+        import traceback
+        traceback.print_exc()
+        return JSONResponse({"error": str(e)}, status_code=500)
+
+
+@app.post("/campaign/feedback")
+async def save_campaign_feedback(body: dict = Body(...)):
+    """Save student or professor feedback."""
+    feedback_text = body.get("feedback", "").strip()
+    if not feedback_text:
+        return JSONResponse({"error": "Feedback required"}, status_code=400)
+
+    db = get_db()
+    if not db:
+        return JSONResponse({"success": True, "warning": "no_db"})
+
+    try:
+        result = db.table("campaign_feedback").insert({
+            "name": body.get("name", "").strip() or None,
+            "school": body.get("school", "").strip() or None,
+            "feedback": feedback_text,
+            "role": body.get("role", "student"),
+            "rating": body.get("rating"),
+            "course_used": body.get("course_used"),
+            "language": body.get("language", "fr"),
         }).execute()
+        print(f"[campaign/feedback] Saved: {result.data}")
+        return JSONResponse({"success": True})
+    except Exception as e:
+        print(f"[campaign/feedback] ERROR: {e}")
+        return JSONResponse({"error": str(e)}, status_code=500)
+
+
+@app.post("/campaign/upload")
+async def campaign_upload(file: UploadFile = File(...)):
+    """Accept a PDF/TXT/MD upload, extract text, store in memory only."""
+    if not file.filename or not file.filename.lower().endswith(('.pdf', '.txt', '.md')):
+        return JSONResponse(
+            {"error": "Only PDF, TXT, or MD files supported"},
+            status_code=400,
+        )
+
+    session_id = str(uuid.uuid4())
+
+    try:
+        contents = await file.read()
+        text = ""
+
+        if file.filename.lower().endswith('.pdf'):
+            try:
+                pdf_doc = fitz.open(stream=contents, filetype="pdf")
+                for page in pdf_doc:
+                    text += page.get_text() + "\n"
+                pdf_doc.close()
+            except Exception as e:
+                return JSONResponse(
+                    {"error": f"Could not extract PDF text: {e}"},
+                    status_code=400,
+                )
+        else:
+            text = contents.decode('utf-8', errors='ignore')
+
+        if not text.strip():
+            return JSONResponse(
+                {"error": "Could not extract text from file"},
+                status_code=400,
+            )
+
+        text = text[:8000]
+
+        campaign_uploads[session_id] = {
+            "filename": file.filename,
+            "content": text,
+            "char_count": len(text),
+        }
+
+        print(f"[campaign/upload] Stored session {session_id}: {file.filename} ({len(text)} chars)")
 
         return JSONResponse({
             "success": True,
-            "status": "created",
-            "id": result.data[0]["id"] if result.data else None
+            "session_id": session_id,
+            "filename": file.filename,
+            "char_count": len(text),
+            "content": text,
+            "preview": text[:200] + "..." if len(text) > 200 else text,
         })
+
     except Exception as e:
-        print(f"[save_campaign_lead] error: {e}")
-        return JSONResponse({"error": "Erreur de sauvegarde"}, status_code=500)
+        print(f"[campaign/upload] ERROR: {e}")
+        return JSONResponse({"error": str(e)}, status_code=500)
 
 
 # ── Campaign: save survey ─────────────────────────────────────
