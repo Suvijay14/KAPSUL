@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { COURSE_PREVIEWS } from './coursePreviews';
-import { OnboardingOverlay } from './OnboardingOverlay';
+import { OnboardingOverlay } from './OnboardingOverlay.jsx';
 
 // Self-contained API helper for campaign page — works locally and in production
 const API_BASE = (() => {
@@ -2784,11 +2784,19 @@ export default function CampaignPage() {
   const [tab, setTab] = useState('student');
   const [messageCount, setMessageCount] = useState(0);
   const [studentCourseId, setStudentCourseId] = useState('strategy');
-  const [showOnboarding, setShowOnboarding] = useState(true);
+  const [showOnboarding, setShowOnboarding] = useState(false);
 
   useEffect(() => {
     const browserLang = navigator.language?.toLowerCase();
     if (browserLang && !browserLang.startsWith('fr')) setLang('en');
+  }, []);
+
+  useEffect(() => {
+    const done = localStorage.getItem('kapsul_onboarding_done');
+    if (!done) {
+      const timer = setTimeout(() => setShowOnboarding(true), 800);
+      return () => clearTimeout(timer);
+    }
   }, []);
 
   const T = {
@@ -2824,7 +2832,6 @@ export default function CampaignPage() {
       <OnboardingOverlay
         isVisible={showOnboarding && tab === 'student'}
         onComplete={() => setShowOnboarding(false)}
-        onSkip={() => setShowOnboarding(false)}
         lang={lang}
       />
 
@@ -3038,6 +3045,24 @@ export default function CampaignPage() {
               );
             })}
           </div>
+
+          {!showOnboarding && tab === 'student' && (
+            <div style={{ textAlign: 'center', marginTop: 12 }}>
+              <button
+                onClick={() => {
+                  localStorage.removeItem('kapsul_onboarding_done');
+                  setShowOnboarding(true);
+                }}
+                style={{
+                  background: 'none', border: 'none',
+                  fontSize: 12, color: '#94A3B8',
+                  cursor: 'pointer', fontFamily: 'inherit',
+                  textDecoration: 'underline',
+                }}>
+                {lang === 'fr' ? '▶ Revoir la visite guidée' : '▶ Replay guided tour'}
+              </button>
+            </div>
+          )}
         </div>
 
         <div style={{
