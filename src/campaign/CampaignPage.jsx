@@ -769,51 +769,144 @@ function DiagramModal({ isOpen, onClose, onAddToDoc, suggestionText, courseId, l
   );
 }
 
-function downloadDocument(courseTitle, courseSubtitle, docBlocks, lang) {
-  const blockHTML = docBlocks.map(block => {
-    const modeColors = {
-      explication: '#2563EB',
-      socratique: '#7C3AED',
-      entrainement: '#F97316',
-      verification: '#22C55E',
-      revision: '#6D28D9',
-      diagram: '#0EA5E9',
-    };
-    const color = modeColors[block.type || block.mode] || '#2563EB';
-    const label = block.type === 'diagram'
-      ? (lang === 'fr' ? 'SCHÉMA' : 'DIAGRAM')
-      : (block.mode || 'NOTE').toUpperCase();
+function downloadDocument(courseTitle, courseSubtitle, docBlocks, lang, courseId) {
+  const coursePreview = COURSE_PREVIEWS[courseId]?.[lang]
+    || COURSE_PREVIEWS[courseId]?.en
+    || '';
 
-    if (block.type === 'diagram') {
-      return `
-        <div style="margin:24px 0;border:1px solid #E5E7EB;border-left:4px solid ${color};border-radius:10px;overflow:hidden">
-          <div style="padding:8px 14px;background:#F0F9FF;border-bottom:1px solid #E5E7EB">
-            <span style="font-size:10px;font-weight:800;color:${color};letter-spacing:0.08em;text-transform:uppercase">
-              ✦ ${label} — ${block.title || ''}
-            </span>
-          </div>
-          <div style="padding:16px;text-align:center;background:#FAFAFE">
-            ${block.svgData || ''}
-          </div>
-          ${block.explanation ? `
-          <div style="padding:8px 14px;font-size:12px;color:#6B7280;font-style:italic;border-top:1px solid #F1F5F9">
-            ${block.explanation}
-          </div>` : ''}
-        </div>`;
-    }
+  function mdToPdfHtml(text) {
+    if (!text) return '';
+    return text
+      .replace(/^## (.*$)/gm,
+        '<h2 style="margin:28px 0 10px;font-size:20px;font-weight:800;color:#111827;letter-spacing:-0.01em;border-bottom:2px solid #F1F5F9;padding-bottom:8px">$1</h2>')
+      .replace(/^### (.*$)/gm,
+        '<h3 style="margin:20px 0 8px;font-size:16px;font-weight:700;color:#1E293B">$1</h3>')
+      .replace(/^#### (.*$)/gm,
+        '<h4 style="margin:14px 0 6px;font-size:14px;font-weight:700;color:#374151">$1</h4>')
+      .replace(/\*\*(.*?)\*\*/g,
+        '<strong style="font-weight:700;color:#111827">$1</strong>')
+      .replace(/\*(.*?)\*/g, '<em>$1</em>')
+      .replace(/`(.*?)`/g,
+        '<code style="background:#F1F5F9;padding:1px 5px;border-radius:3px;font-size:12px;font-family:monospace;color:#1E293B">$1</code>')
+      .replace(/^> (.*$)/gm,
+        '<blockquote style="margin:12px 0;padding:10px 16px;border-left:3px solid #2563EB;background:#EFF6FF;font-size:13px;color:#1D4ED8;font-style:italic;border-radius:0 8px 8px 0">$1</blockquote>')
+      .replace(/^- (.*$)/gm,
+        '<li style="margin:5px 0;font-size:14px;color:#374151;line-height:1.7">$1</li>')
+      .replace(/^\* (.*$)/gm,
+        '<li style="margin:5px 0;font-size:14px;color:#374151;line-height:1.7">$1</li>')
+      .replace(/^(\d+)\. (.*$)/gm,
+        '<li style="margin:5px 0;font-size:14px;color:#374151;line-height:1.7" value="$1">$2</li>')
+      .replace(/(<li[^>]*>.*?<\/li>\n?)+/gs,
+        '<ul style="margin:10px 0;padding-left:20px;list-style-type:disc">$&</ul>')
+      .replace(/^\| (.*)/gm, (match, content) => {
+        const cells = content.split(' | ').map(c =>
+          `<td style="padding:8px 12px;border:1px solid #E5E7EB;font-size:13px;color:#374151">${c}</td>`
+        ).join('');
+        return `<tr style="border-bottom:1px solid #E5E7EB">${cells}</tr>`;
+      })
+      .replace(/(<tr[^>]*>.*?<\/tr>\n?)+/gs,
+        '<table style="width:100%;border-collapse:collapse;margin:14px 0;border:1px solid #E5E7EB;border-radius:8px;overflow:hidden">$&</table>')
+      .replace(/\n\n/g,
+        '</p><p style="margin:10px 0;font-size:14px;color:#374151;line-height:1.75">')
+      .replace(/\n/g, '<br/>');
+  }
+
+  const sections = coursePreview.split(/(?=^## )/m).filter(Boolean);
+
+  const courseHTML = sections.map((section, i) => {
+    const lines = section.trim().split('\n');
+    const title = lines[0].replace(/^#+\s*/, '').trim();
+    const body = lines.slice(1).join('\n').trim();
+
+    const isLastSection = i === sections.length - 1;
+    const addedBlocksHTML = isLastSection && docBlocks.length > 0
+      ? `<div style="margin-top:32px">
+          <h2 style="margin:0 0 16px;font-size:18px;font-weight:800;color:#111827;
+            border-bottom:2px solid #F1F5F9;padding-bottom:8px">
+            ${lang === 'fr' ? 'Éléments ajoutés' : 'Added Elements'}
+          </h2>
+          ${docBlocks.map(block => {
+            const modeColors = {
+              explication: '#2563EB', socratique: '#7C3AED',
+              entrainement: '#F97316', verification: '#22C55E',
+              revision: '#6D28D9', diagram: '#0EA5E9',
+            };
+            const color = modeColors[block.type === 'diagram' ? 'diagram' : block.mode] || '#2563EB';
+            const label = block.type === 'diagram'
+              ? (lang === 'fr' ? 'SCHÉMA' : 'DIAGRAM')
+              : (block.mode || 'NOTE').toUpperCase();
+
+            if (block.type === 'diagram') {
+              return `
+                <div style="margin:20px 0;border:1px solid #E0F2FE;
+                  border-left:4px solid ${color};border-radius:10px;
+                  overflow:hidden;page-break-inside:avoid">
+                  <div style="padding:8px 16px;background:#F0F9FF;
+                    border-bottom:1px solid #E0F2FE;display:flex;
+                    align-items:center;gap:8px">
+                    <span style="font-size:10px;font-weight:800;
+                      color:${color};letter-spacing:0.08em;
+                      text-transform:uppercase">
+                      ✦ ${label}${block.title ? ' — ' + block.title : ''}
+                    </span>
+                    <span style="margin-left:auto;font-size:10px;color:#9CA3AF">
+                      ${block.addedAt || ''}
+                    </span>
+                  </div>
+                  <div style="padding:16px;background:#FAFAFE;
+                    text-align:center">
+                    ${block.svgData || ''}
+                  </div>
+                  ${block.explanation ? `
+                  <div style="padding:8px 16px;font-size:12px;
+                    color:#6B7280;font-style:italic;
+                    border-top:1px solid #F1F5F9">
+                    ${block.explanation}
+                  </div>` : ''}
+                </div>`;
+            }
+
+            const modeIcons = {
+              explication: '📖', socratique: '❓',
+              entrainement: '🏋', verification: '✅', revision: '↻',
+            };
+            const icon = modeIcons[block.mode] || '📝';
+
+            return `
+              <div style="margin:16px 0;border:1px solid ${color}20;
+                border-left:4px solid ${color};border-radius:10px;
+                overflow:hidden;page-break-inside:avoid">
+                <div style="padding:8px 16px;background:${color}08;
+                  border-bottom:1px solid ${color}15;
+                  display:flex;align-items:center;gap:6px">
+                  <span>${icon}</span>
+                  <span style="font-size:10px;font-weight:800;
+                    color:${color};letter-spacing:0.08em;
+                    text-transform:uppercase">${label}</span>
+                  <span style="margin-left:auto;font-size:10px;
+                    color:#9CA3AF">${block.addedAt || ''}</span>
+                </div>
+                <div style="padding:14px 16px;font-size:13px;
+                  line-height:1.7;color:#374151">
+                  ${renderMarkdown(block.content || '')}
+                </div>
+              </div>`;
+          }).join('')}
+        </div>`
+      : '';
 
     return `
-      <div style="margin:20px 0;border:1px solid #E5E7EB;border-left:4px solid ${color};border-radius:10px;overflow:hidden">
-        <div style="padding:8px 14px;background:#F8FAFC;border-bottom:1px solid #F1F5F9">
-          <span style="font-size:10px;font-weight:800;color:${color};letter-spacing:0.08em;text-transform:uppercase">
-            ${label}
-          </span>
-          <span style="float:right;font-size:10px;color:#9CA3AF">${block.addedAt || ''}</span>
-        </div>
-        <div style="padding:14px 16px;font-size:13px;line-height:1.7;color:#374151;font-family:DM Sans,Inter,sans-serif">
-          ${renderMarkdown(block.content || '')}
-        </div>
-      </div>`;
+      <h2 style="margin:28px 0 10px;font-size:20px;font-weight:800;
+        color:#111827;letter-spacing:-0.01em;
+        border-bottom:2px solid #F1F5F9;padding-bottom:8px">
+        ${title}
+      </h2>
+      <div>
+        <p style="margin:0;font-size:14px;color:#374151;line-height:1.75">
+          ${mdToPdfHtml(body)}
+        </p>
+      </div>
+      ${addedBlocksHTML}`;
   }).join('');
 
   const html = `<!DOCTYPE html>
@@ -822,87 +915,151 @@ function downloadDocument(courseTitle, courseSubtitle, docBlocks, lang) {
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>${courseTitle} — Kapsul</title>
-  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,wght@0,400;0,500;0,600;0,700;0,800;0,900;1,400&display=swap" rel="stylesheet">
   <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; }
+    * { box-sizing: border-box; }
     body {
       font-family: 'DM Sans', Inter, system-ui, sans-serif;
-      color: #1E293B; background: #fff;
-      max-width: 800px; margin: 0 auto; padding: 48px 40px;
+      color: #1E293B;
+      background: #fff;
+      margin: 0;
+      padding: 0;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+    .page {
+      max-width: 800px;
+      margin: 0 auto;
+      padding: 48px 48px 64px;
     }
     .kapsul-header {
-      display: flex; align-items: center; gap: 10px;
-      padding-bottom: 24px; border-bottom: 2px solid #F1F5F9;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding-bottom: 24px;
+      border-bottom: 2px solid #F1F5F9;
       margin-bottom: 32px;
     }
-    .kapsul-logo {
-      width: 36px; height: 36px; border-radius: 10px;
+    .logo {
+      width: 40px; height: 40px; border-radius: 12px;
       background: linear-gradient(135deg, #2563EB, #06B6D4);
       display: flex; align-items: center; justify-content: center;
-      color: #fff; font-weight: 900; font-size: 18px;
-      text-decoration: none;
+      color: #fff; font-weight: 900; font-size: 20px;
+      flex-shrink: 0;
     }
-    .course-label {
+    .course-meta {
       font-size: 10px; font-weight: 700; color: #94A3B8;
-      letter-spacing: 0.08em; text-transform: uppercase;
-      margin-bottom: 4px;
+      letter-spacing: 0.1em; text-transform: uppercase;
+      margin-bottom: 6px;
     }
     .course-title {
-      font-size: 28px; font-weight: 800;
-      letter-spacing: -0.02em; color: #111827; margin: 8px 0 4px;
+      font-size: 32px; font-weight: 800;
+      letter-spacing: -0.02em; color: #111827;
+      margin: 0 0 4px;
     }
-    .course-sub { font-size: 14px; color: #64748B; }
-    .footer {
-      margin-top: 48px; padding-top: 20px;
-      border-top: 1px solid #F1F5F9;
-      font-size: 11px; color: #94A3B8; text-align: center;
+    .course-sub {
+      font-size: 14px; color: #64748B; margin: 0;
     }
     svg { max-width: 100%; height: auto; }
+    .footer {
+      margin-top: 48px;
+      padding-top: 16px;
+      border-top: 1px solid #F1F5F9;
+      font-size: 11px;
+      color: #94A3B8;
+      text-align: center;
+    }
     @media print {
-      body { padding: 24px; }
-      .kapsul-header { margin-bottom: 20px; }
+      body { background: #fff !important; }
+      .page { padding: 20px 24px; }
+      .no-print { display: none !important; }
+      h2, h3 { page-break-after: avoid; }
+      .page-break { page-break-before: always; }
+    }
+    .print-btn {
+      position: fixed;
+      top: 20px; right: 20px;
+      display: flex; gap: 8px;
+      z-index: 999;
+    }
+    .print-btn button {
+      padding: 10px 20px;
+      border: none; border-radius: 10px;
+      font-family: 'DM Sans', sans-serif;
+      font-size: 13px; font-weight: 700;
+      cursor: pointer;
+    }
+    .btn-pdf {
+      background: #2563EB; color: #fff;
+      box-shadow: 0 4px 12px rgba(37,99,235,0.3);
+    }
+    .btn-close {
+      background: #F1F5F9; color: #374151;
+    }
+    @media print {
+      .print-btn { display: none !important; }
     }
   </style>
 </head>
 <body>
-  <div class="kapsul-header">
-    <div class="kapsul-logo">K</div>
-    <div>
-      <div style="font-weight:800;font-size:18px;color:#111827">Kapsul</div>
-      <div style="font-size:11px;color:#64748B">${lang === 'fr' ? 'Document étudiant' : 'Student document'}</div>
-    </div>
-    <div style="margin-left:auto;font-size:11px;color:#94A3B8">
-      ${new Date().toLocaleDateString(lang === 'fr' ? 'fr-FR' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}
-    </div>
+  <div class="print-btn no-print">
+    <button class="btn-pdf" onclick="window.print()">
+      ⬇ Save as PDF
+    </button>
+    <button class="btn-close" onclick="window.close()">
+      Close
+    </button>
   </div>
 
-  <div class="course-label">MASTER MD · SESSION RAG</div>
-  <h1 class="course-title">${courseTitle}</h1>
-  <p class="course-sub">${courseSubtitle}</p>
+  <div class="page">
+    <div class="kapsul-header">
+      <div class="logo">K</div>
+      <div style="flex:1">
+        <div style="font-weight:800;font-size:18px;color:#111827">
+          Kapsul
+        </div>
+        <div style="font-size:11px;color:#64748B">
+          ${lang === 'fr' ? 'Document étudiant · IA pédagogique souveraine' : 'Student document · Sovereign Academic AI'}
+        </div>
+      </div>
+      <div style="font-size:11px;color:#94A3B8;text-align:right">
+        ${new Date().toLocaleDateString(lang === 'fr' ? 'fr-FR' : 'en-GB', {
+          day: 'numeric', month: 'long', year: 'numeric',
+        })}
+      </div>
+    </div>
 
-  <div style="margin-top: 32px">
-    ${blockHTML || `<p style="color:#94A3B8;font-size:14px;font-style:italic;text-align:center;padding:40px 0">
-      ${lang === 'fr' ? 'Aucun bloc ajouté au document.' : 'No blocks added to the document yet.'}
-    </p>`}
-  </div>
+    <div class="course-meta">MASTER MD · SESSION RAG</div>
+    <h1 class="course-title">${courseTitle}</h1>
+    <p class="course-sub">${courseSubtitle}</p>
 
-  <div class="footer">
-    ${lang === 'fr'
-      ? `Document généré avec Kapsul · IA pédagogique souveraine · ${new Date().getFullYear()}`
-      : `Document generated with Kapsul · Sovereign Academic AI · ${new Date().getFullYear()}`}
+    <div style="margin-top: 28px">
+      ${courseHTML}
+    </div>
+
+    <div class="footer">
+      ${lang === 'fr'
+        ? `Document généré avec Kapsul · IA pédagogique souveraine · ${new Date().getFullYear()}`
+        : `Document generated with Kapsul · Sovereign Academic AI · ${new Date().getFullYear()}`}
+    </div>
   </div>
 </body>
 </html>`;
 
   const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
   const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `kapsul-${courseTitle.toLowerCase().replace(/\s+/g, '-')}-${Date.now()}.html`;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
+  const newTab = window.open(url, '_blank');
+  if (newTab) {
+    newTab.focus();
+  } else {
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `kapsul-${courseTitle.toLowerCase().replace(/\s+/g, '-')}.html`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+  }
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
 }
 
 const DemoChat = ({ lang, onMessageSent, messageCount }) => {
@@ -1591,25 +1748,27 @@ const DemoChat = ({ lang, onMessageSent, messageCount }) => {
                   course?.subtitle || '',
                   docBlocks,
                   lang,
+                  courseId,
                 );
               }}
-              disabled={docBlocks.length === 0}
               style={{
                 flex: 1, padding: '10px',
-                background: docBlocks.length > 0 ? C.blue : C.surface,
-                color: docBlocks.length > 0 ? '#fff' : C.muted,
+                background: C.blue,
+                color: '#fff',
                 border: 'none', borderRadius: 10,
                 fontSize: 13, fontWeight: 700,
-                cursor: docBlocks.length > 0 ? 'pointer' : 'default',
+                cursor: 'pointer',
                 fontFamily: 'inherit', transition: 'all 0.2s',
                 display: 'flex', alignItems: 'center',
                 justifyContent: 'center', gap: 6,
               }}>
-              ⬇ {docBlocks.length > 0
+              {docBlocks.length > 0
                 ? (lang === 'fr'
-                    ? `Télécharger (${docBlocks.length} bloc${docBlocks.length > 1 ? 's' : ''})`
-                    : `Download (${docBlocks.length} block${docBlocks.length > 1 ? 's' : ''})`)
-                : (lang === 'fr' ? 'Télécharger le document' : 'Download document')}
+                    ? `⬇ Télécharger en PDF (${docBlocks.length} ajout${docBlocks.length > 1 ? 's' : ''})`
+                    : `⬇ Download as PDF (${docBlocks.length} addition${docBlocks.length > 1 ? 's' : ''})`)
+                : (lang === 'fr'
+                    ? '⬇ Télécharger en PDF'
+                    : '⬇ Download as PDF')}
             </button>
             {docBlocks.length > 0 && (
               <button
