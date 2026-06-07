@@ -6,7 +6,7 @@ const ROLE_IDS = { Étudiant: 'student', Prof: 'professor', Admin: 'admin' };
 
 const SCREENS_BY_ROLE = {
   student: [['auth', 'Auth'], ['dashboard', 'Hub'], ['chat', 'AI Chat']],
-  professor: [['auth', 'Auth'], ['studio', 'Studio'], ['classes', 'Classes'], ['radar', 'Radar']],
+  professor: [['auth', 'Auth'], ['studio', 'Studio'], ['classes', 'Classes'], ['analytics', 'Analytics']],
   admin: [['auth', 'Auth'], ['pulse', 'Pulse'], ['store', 'Store'], ['rag', 'RAG Hub']],
 };
 
@@ -22,7 +22,7 @@ export function DevTweaks() {
     if (r === 'student' && !['dashboard', 'chat', 'todo', 'collab', 'word', 'ppt', 'excel'].includes(screen)) {
       setScreen('dashboard');
     }
-    if (r === 'professor' && !['studio', 'classes', 'grader', 'synth', 'translator', 'radar'].includes(screen)) {
+    if (r === 'professor' && !['studio', 'classes', 'grader', 'synth', 'translator', 'analytics', 'radar'].includes(screen)) {
       setScreen('studio');
     }
     if (r === 'admin' && !['pulse', 'license', 'store', 'apikeys', 'rag'].includes(screen)) {

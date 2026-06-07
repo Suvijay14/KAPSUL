@@ -3,11 +3,19 @@
 }
 
 html,
-body,
-#root {
-  height: 100%;
+body {
   margin: 0;
   padding: 0;
+  overflow-x: hidden;
+}
+
+#root {
+  min-height: 100vh;
+}
+
+/* Main app routes: lock viewport, scroll inside panes */
+#root:has(.kapsul-app-shell) {
+  height: 100vh;
   overflow: hidden;
 }
 
