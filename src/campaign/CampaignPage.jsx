@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
+import { COURSE_PREVIEWS } from './coursePreviews';
 
 // Self-contained API helper for campaign page — works locally and in production
 const API_BASE = (() => {
@@ -34,6 +35,75 @@ function renderMarkdown(text) {
     .replace(/\[ \]/g, '<span style="display:inline-block;width:14px;height:14px;border:1.5px solid #D1D5DB;border-radius:3px;margin-right:6px;vertical-align:middle"></span>')
     .replace(/\[x\]/gi, '<span style="display:inline-block;width:14px;height:14px;background:#2563EB;border-radius:3px;margin-right:6px;vertical-align:middle;color:white;font-size:10px;text-align:center;line-height:14px">✓</span>')
     .replace(/\n\n/g, '</p><p style="margin:8px 0;font-size:13px;color:#374151;line-height:1.6">')
+    .replace(/\n/g, '<br/>');
+}
+
+function renderCourseDocument(markdownContent, lang) {
+  if (!markdownContent) return [];
+
+  const sections = markdownContent.split(/(?=^## )/m).filter(Boolean);
+
+  return sections.map((section, index) => {
+    const lines = section.trim().split('\n');
+    const title = lines[0].replace(/^#+\s*/, '').trim();
+    const body = lines.slice(1).join('\n').trim();
+
+    const suggestions = {
+      fr: [
+        `Ajoutez des exemples concrets d'entreprises pour illustrer "${title}"`,
+        `Précisez les indicateurs clés de performance liés à "${title}"`,
+        `Liez "${title}" à un cas réel étudié en cours`,
+        `Ajoutez une définition formelle de "${title}"`,
+        `Incluez des données chiffrées pour appuyer "${title}"`,
+      ],
+      en: [
+        `Add concrete company examples to illustrate "${title}"`,
+        `Specify key performance indicators related to "${title}"`,
+        `Link "${title}" to a real case studied in class`,
+        `Add a formal definition of "${title}"`,
+        `Include quantitative data to support "${title}"`,
+      ],
+    };
+    const suggestionList = suggestions[lang] || suggestions.en;
+    const suggestion = suggestionList[index % suggestionList.length];
+
+    return { title, body, suggestion, index };
+  });
+}
+
+function mdToHtml(text) {
+  if (!text) return '';
+  return text
+    .replace(/^### (.*$)/gm,
+      '<h4 style="margin:14px 0 6px;font-size:14px;font-weight:700;color:#111827;letter-spacing:-0.01em">$1</h4>')
+    .replace(/^#### (.*$)/gm,
+      '<h5 style="margin:10px 0 4px;font-size:13px;font-weight:700;color:#374151">$1</h5>')
+    .replace(/\*\*(.*?)\*\*/g,
+      '<strong style="font-weight:700;color:#111827">$1</strong>')
+    .replace(/\*(.*?)\*/g,
+      '<em>$1</em>')
+    .replace(/`(.*?)`/g,
+      '<code style="background:#F1F5F9;padding:1px 5px;border-radius:4px;font-size:12px;font-family:monospace;color:#1E293B">$1</code>')
+    .replace(/^\| (.*)/gm, (match, content) => {
+      const cells = content.split(' | ').map(c =>
+        `<td style="padding:6px 10px;border:1px solid #E5E7EB;font-size:12px">${c}</td>`
+      ).join('');
+      return `<tr>${cells}</tr>`;
+    })
+    .replace(/(<tr>.*<\/tr>\n?)+/g,
+      '<table style="width:100%;border-collapse:collapse;margin:10px 0">$&</table>')
+    .replace(/^- (.*$)/gm,
+      '<li style="margin:4px 0;font-size:13px;color:#374151;line-height:1.6;padding-left:4px">$1</li>')
+    .replace(/^\* (.*$)/gm,
+      '<li style="margin:4px 0;font-size:13px;color:#374151;line-height:1.6;padding-left:4px">$1</li>')
+    .replace(/^(\d+)\. (.*$)/gm,
+      '<li style="margin:4px 0;font-size:13px;color:#374151;line-height:1.6" value="$1">$2</li>')
+    .replace(/(<li[^>]*>.*?<\/li>\n?)+/gs,
+      '<ul style="margin:8px 0;padding-left:18px;list-style-type:disc">$&</ul>')
+    .replace(/^> (.*$)/gm,
+      '<blockquote style="margin:10px 0;padding:8px 14px;border-left:3px solid #2563EB;background:#EFF6FF;font-size:13px;color:#1D4ED8;font-style:italic;border-radius:0 6px 6px 0">$1</blockquote>')
+    .replace(/\n\n/g,
+      '</p><p style="margin:8px 0;font-size:13px;color:#374151;line-height:1.7">')
     .replace(/\n/g, '<br/>');
 }
 
@@ -780,7 +850,7 @@ const DemoChat = ({ lang, onMessageSent, messageCount }) => {
           </div>
         </div>
 
-        {/* RIGHT PANEL — Document editor */}
+        {/* RIGHT PANEL — Live course document */}
         <div style={{
           display: 'flex', flexDirection: 'column',
           background: C.white, border: `1px solid ${C.border}`,
@@ -789,24 +859,32 @@ const DemoChat = ({ lang, onMessageSent, messageCount }) => {
         }}>
 
           <div style={{
-            padding: '10px 14px', borderBottom: `1px solid ${C.border}`,
+            padding: '10px 16px', borderBottom: `1px solid ${C.border}`,
             display: 'flex', alignItems: 'center', gap: 8,
-            background: C.surface,
+            background: C.white,
           }}>
             <div style={{
-              fontSize: 11, fontWeight: 700, color: C.blue,
-              background: C.blueBg, padding: '3px 8px',
-              borderRadius: 5, border: `1px solid ${C.blueBorder}`,
+              display: 'flex', alignItems: 'center', gap: 6,
+              padding: '5px 10px',
+              border: `1px solid ${C.blue}`,
+              borderRadius: 8, fontSize: 12,
+              fontWeight: 700, color: C.blue,
+              background: C.white,
             }}>
-              ✦ Kapsul Publisher
+              <span style={{ fontSize: 12 }}>✦</span>
+              Kapsul Publisher
+              <span style={{
+                width: 6, height: 6, borderRadius: '50%',
+                background: C.blue,
+              }} />
             </div>
             <div style={{ flex: 1 }} />
             <div style={{
-              fontSize: 10, color: C.green, fontWeight: 700,
-              display: 'flex', alignItems: 'center', gap: 4,
+              fontSize: 11, color: C.green, fontWeight: 700,
+              display: 'flex', alignItems: 'center', gap: 5,
             }}>
               <span style={{
-                width: 5, height: 5, borderRadius: '50%',
+                width: 6, height: 6, borderRadius: '50%',
                 background: C.green,
               }} />
               {lang === 'fr' ? 'Auto-sauvegardé' : 'Auto-saved'}
@@ -814,152 +892,164 @@ const DemoChat = ({ lang, onMessageSent, messageCount }) => {
           </div>
 
           <div style={{
-            flex: 1, overflowY: 'auto', padding: 16,
-            maxHeight: 500,
+            flex: 1, overflowY: 'auto',
+            padding: '20px 24px',
+            maxHeight: 560,
           }}>
-            {docBlocks.length === 0 ? (
-              <div>
-                <div style={{
-                  border: `1px solid ${C.blueBorder}`,
-                  borderLeft: `3px solid ${C.blue}`,
-                  borderRadius: 10, padding: 14,
-                  background: C.blueBg, marginBottom: 16,
-                }}>
-                  <div style={{
-                    display: 'flex', alignItems: 'center', gap: 6,
-                    marginBottom: 8,
-                  }}>
-                    <div style={{
-                      width: 18, height: 18, borderRadius: 5,
-                      background: C.blue,
-                      display: 'flex', alignItems: 'center', justifyContent: 'center',
-                      color: '#fff', fontSize: 10,
-                    }}>✦</div>
-                    <span style={{
-                      fontSize: 9, fontWeight: 800, color: C.blue,
-                      letterSpacing: '0.08em', textTransform: 'uppercase',
-                    }}>
-                      {lang === 'fr' ? 'SUGGESTION KAPSUL' : 'KAPSUL SUGGESTION'}
-                    </span>
-                  </div>
-                  <p style={{
-                    margin: '0 0 10px', fontSize: 12,
-                    color: '#1D4ED8', lineHeight: 1.5,
-                  }}>
-                    {lang === 'fr'
-                      ? 'Commence à poser des questions dans le chat. Chaque réponse peut être ajoutée à ton document en cliquant sur "+ Ajouter au document".'
-                      : 'Start asking questions in the chat. Each answer can be added to your document by clicking "+ Add to document".'}
-                  </p>
-                  <div style={{ display: 'flex', gap: 8 }}>
-                    <div style={{
-                      padding: '5px 10px',
-                      background: C.blue, color: '#fff',
-                      borderRadius: 6, fontSize: 11,
-                      fontWeight: 600,
-                    }}>
-                      {lang === 'fr' ? 'Comment ça marche' : 'How it works'}
-                    </div>
-                    <div style={{
-                      padding: '5px 10px',
-                      border: `1px solid ${C.blueBorder}`,
-                      borderRadius: 6, fontSize: 11,
-                      color: C.blue, fontWeight: 600,
-                      display: 'flex', alignItems: 'center', gap: 4,
-                    }}>
-                      ✦ {lang === 'fr' ? 'Transformer en schéma' : 'Transform into diagram'}
-                    </div>
-                  </div>
-                </div>
 
-                <p style={{
-                  fontSize: 11, color: C.muted, textAlign: 'center',
-                  marginTop: 40, lineHeight: 1.6,
-                }}>
-                  {lang === 'fr'
-                    ? 'Ton document se construira ici au fil de tes questions. Explications, quiz, flashcards — tout sera organisé automatiquement.'
-                    : 'Your document will build here as you ask questions. Explanations, quizzes, flashcards — all organized automatically.'}
-                </p>
-              </div>
-            ) : (
-              docBlocks.map((block) => {
-                const blockMode = MODES.find(m => m.id === block.mode);
-                return (
-                  <div key={block.id} style={{
-                    marginBottom: 16,
-                    border: `1px solid ${blockMode?.color}20`,
-                    borderLeft: `3px solid ${blockMode?.color}`,
-                    borderRadius: 10, overflow: 'hidden',
-                  }}>
-                    <div style={{
-                      padding: '7px 12px',
-                      background: blockMode?.bgColor,
-                      display: 'flex', alignItems: 'center',
-                      gap: 6,
-                      borderBottom: `1px solid ${blockMode?.color}20`,
+            <div style={{
+              fontSize: 10, fontWeight: 700, color: C.muted,
+              letterSpacing: '0.08em', textTransform: 'uppercase',
+              marginBottom: 12,
+            }}>
+              MASTER MD · SESSION RAG
+            </div>
+
+            <h1 style={{
+              margin: '0 0 4px', fontSize: 22,
+              fontWeight: 800, letterSpacing: '-0.02em', color: C.text,
+            }}>
+              {COURSES.find(c => c.id === courseId)?.title}
+            </h1>
+            <p style={{
+              margin: '0 0 20px', fontSize: 12, color: C.muted,
+            }}>
+              {COURSES.find(c => c.id === courseId)?.subtitle}
+            </p>
+
+            {(() => {
+              const preview = COURSE_PREVIEWS[courseId]?.[lang]
+                || COURSE_PREVIEWS[courseId]?.en
+                || '';
+              const sections = renderCourseDocument(preview, lang);
+
+              return sections.map(({ title: rawTitle, body, suggestion, index: i }) => (
+                  <div key={i}>
+                    <h2 style={{
+                      margin: '20px 0 8px', fontSize: 17,
+                      fontWeight: 800, color: C.text,
+                      letterSpacing: '-0.01em',
                     }}>
-                      <span style={{ fontSize: 12 }}>{blockMode?.icon}</span>
-                      <span style={{
-                        fontSize: 10, fontWeight: 700,
-                        color: blockMode?.color,
-                        textTransform: 'uppercase',
-                        letterSpacing: '0.05em',
-                      }}>
-                        {lang === 'fr' ? blockMode?.labelFr : blockMode?.labelEn}
-                      </span>
-                      <span style={{
-                        marginLeft: 'auto', fontSize: 9,
-                        color: C.muted,
-                      }}>{block.addedAt}</span>
-                      <button
-                        onClick={() => setDocBlocks(prev => prev.filter(b => b.id !== block.id))}
-                        style={{
-                          background: 'none', border: 'none',
-                          color: C.muted, cursor: 'pointer',
-                          fontSize: 14, padding: 0,
-                        }}>×</button>
-                    </div>
-                    <div style={{ padding: '10px 12px' }}
+                      {rawTitle}
+                    </h2>
+
+                    <div
+                      style={{ marginBottom: 16 }}
                       dangerouslySetInnerHTML={{
-                        __html: `<div style="font-size:12px;line-height:1.6;color:#374151">${renderMarkdown(block.content)}</div>`,
+                        __html: `<div style="font-size:13px;line-height:1.7;color:#374151">${mdToHtml(body)}</div>`,
                       }}
                     />
-                  </div>
-                );
-              })
-            )}
-          </div>
 
-          {docBlocks.length > 0 && (
-            <div style={{
-              padding: '10px 14px',
-              borderTop: `1px solid ${C.border}`,
-              display: 'flex', gap: 8,
-            }}>
-              <button style={{
-                flex: 1, padding: '9px',
-                background: C.blue, color: '#fff',
-                border: 'none', borderRadius: 8,
-                fontSize: 12, fontWeight: 700,
-                cursor: 'pointer', fontFamily: 'inherit',
-              }}>
-                {lang === 'fr'
-                  ? `⬇ Exporter (${docBlocks.length} bloc${docBlocks.length > 1 ? 's' : ''})`
-                  : `⬇ Export (${docBlocks.length} block${docBlocks.length > 1 ? 's' : ''})`}
-              </button>
-              <button
-                onClick={() => setDocBlocks([])}
-                style={{
-                  padding: '9px 12px',
-                  background: C.surface,
-                  border: `1px solid ${C.border}`,
-                  borderRadius: 8, fontSize: 11,
-                  color: C.muted, cursor: 'pointer',
-                  fontFamily: 'inherit',
-                }}>
-                {lang === 'fr' ? 'Effacer' : 'Clear'}
-              </button>
-            </div>
-          )}
+                    <div style={{
+                      border: `1px solid ${C.blueBorder}`,
+                      borderLeft: `3px solid ${C.blue}`,
+                      borderRadius: 10, padding: 14,
+                      background: C.blueBg, marginBottom: 20,
+                    }}>
+                      <div style={{
+                        display: 'flex', alignItems: 'center', gap: 6,
+                        marginBottom: 8,
+                      }}>
+                        <div style={{
+                          width: 20, height: 20, borderRadius: 6,
+                          background: C.blue,
+                          display: 'flex', alignItems: 'center',
+                          justifyContent: 'center',
+                          color: '#fff', fontSize: 11,
+                        }}>✦</div>
+                        <span style={{
+                          fontSize: 9, fontWeight: 800, color: C.blue,
+                          letterSpacing: '0.08em', textTransform: 'uppercase',
+                        }}>
+                          {lang === 'fr' ? 'SUGGESTION KAPSUL' : 'KAPSUL SUGGESTION'}
+                        </span>
+                      </div>
+                      <p style={{
+                        margin: '0 0 10px', fontSize: 12,
+                        color: '#1D4ED8', lineHeight: 1.5,
+                      }}>
+                        {suggestion}
+                      </p>
+                      <div style={{ display: 'flex', gap: 8 }}>
+                        <button style={{
+                          padding: '5px 12px', background: C.blue,
+                          color: '#fff', border: 'none', borderRadius: 6,
+                          fontSize: 11, fontWeight: 700,
+                          cursor: 'pointer', fontFamily: 'inherit',
+                        }}>
+                          {lang === 'fr' ? '+ Ajouter' : '+ Add'}
+                        </button>
+                        <button style={{
+                          padding: '5px 12px',
+                          border: `1px solid ${C.blueBorder}`,
+                          background: 'transparent',
+                          borderRadius: 6, fontSize: 11,
+                          color: C.blue, fontWeight: 600,
+                          cursor: 'pointer', fontFamily: 'inherit',
+                          display: 'flex', alignItems: 'center', gap: 4,
+                        }}>
+                          ✦ {lang === 'fr' ? 'Transformer en schéma' : 'Transform into diagram'}
+                        </button>
+                        <button style={{
+                          padding: '5px 10px', background: 'transparent',
+                          border: 'none', color: C.muted,
+                          fontSize: 11, cursor: 'pointer',
+                          fontFamily: 'inherit',
+                        }}>
+                          {lang === 'fr' ? 'Ignorer' : 'Ignore'}
+                        </button>
+                      </div>
+                    </div>
+
+                    {docBlocks
+                      .filter((_, bi) => bi === i)
+                      .map(block => {
+                        const bMode = MODES.find(m => m.id === block.mode);
+                        return (
+                          <div key={block.id} style={{
+                            marginBottom: 14,
+                            border: `1px solid ${bMode?.color}20`,
+                            borderLeft: `3px solid ${bMode?.color}`,
+                            borderRadius: 8, overflow: 'hidden',
+                          }}>
+                            <div style={{
+                              padding: '6px 12px',
+                              background: bMode?.bgColor,
+                              display: 'flex', alignItems: 'center', gap: 6,
+                              borderBottom: `1px solid ${bMode?.color}20`,
+                            }}>
+                              <span style={{ fontSize: 11 }}>{bMode?.icon}</span>
+                              <span style={{
+                                fontSize: 10, fontWeight: 700,
+                                color: bMode?.color,
+                                textTransform: 'uppercase', letterSpacing: '0.05em',
+                              }}>
+                                {lang === 'fr' ? bMode?.labelFr : bMode?.labelEn}
+                              </span>
+                              <span style={{
+                                marginLeft: 'auto', fontSize: 9, color: C.muted,
+                              }}>{block.addedAt}</span>
+                              <button
+                                onClick={() => setDocBlocks(prev =>
+                                  prev.filter(b => b.id !== block.id)
+                                )}
+                                style={{
+                                  background: 'none', border: 'none',
+                                  color: C.muted, cursor: 'pointer', fontSize: 13,
+                                }}>×</button>
+                            </div>
+                            <div style={{ padding: '10px 12px' }}
+                              dangerouslySetInnerHTML={{
+                                __html: `<div style="font-size:12px;line-height:1.6;color:#374151">${renderMarkdown(block.content)}</div>`,
+                              }}
+                            />
+                          </div>
+                        );
+                      })}
+                  </div>
+              ));
+            })()}
+          </div>
         </div>
 
         {showCapture && (
