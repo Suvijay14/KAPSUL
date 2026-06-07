@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { COURSE_PREVIEWS } from './coursePreviews';
+import { OnboardingOverlay } from './OnboardingOverlay';
 
 // Self-contained API helper for campaign page — works locally and in production
 const API_BASE = (() => {
@@ -575,17 +576,27 @@ const DemoChat = ({ lang, onMessageSent, messageCount }) => {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-      <CoursePicker selected={courseId} onSelect={(id) => { setCourseId(id); }} lang={lang} />
+      <div data-tour="courses">
+        <CoursePicker selected={courseId} onSelect={(id) => { setCourseId(id); }} lang={lang} />
+      </div>
 
       <div style={{
         display: 'grid',
         gridTemplateColumns: '1fr 1fr',
         gap: 16,
         minHeight: 600,
+        padding: 20,
+        background: 'transparent',
+        border: 'none',
+        borderRadius: 0,
+        overflow: 'visible',
+        boxShadow: 'none',
       }}>
 
         {/* LEFT PANEL — Chat */}
-        <div style={{
+        <div
+          data-tour="chat"
+          style={{
           display: 'flex', flexDirection: 'column',
           background: C.white, border: `1px solid ${C.border}`,
           borderRadius: 16, overflow: 'hidden',
@@ -851,7 +862,9 @@ const DemoChat = ({ lang, onMessageSent, messageCount }) => {
         </div>
 
         {/* RIGHT PANEL — Live course document */}
-        <div style={{
+        <div
+          data-tour="document"
+          style={{
           display: 'flex', flexDirection: 'column',
           background: C.white, border: `1px solid ${C.border}`,
           borderRadius: 16, overflow: 'hidden',
@@ -1393,6 +1406,7 @@ export default function CampaignPage() {
   const [lang, setLang] = useState('fr');
   const [tab, setTab] = useState('student');
   const [messageCount, setMessageCount] = useState(0);
+  const [showOnboarding, setShowOnboarding] = useState(true);
 
   useEffect(() => {
     const browserLang = navigator.language?.toLowerCase();
@@ -1400,143 +1414,343 @@ export default function CampaignPage() {
   }, []);
 
   const T = {
-    heroTitle: {
-      fr: "L'IA académique souveraine",
-      en: "Sovereign Academic AI",
+    hero: {
+      badge: { fr: 'SKEMA Business School · Paris · Lille', en: 'SKEMA Business School · Paris · Lille' },
+      title1: { fr: 'Sovereign Academic', en: 'Sovereign Academic' },
+      title2: { fr: 'AI', en: 'AI' },
+      sub: {
+        fr: 'Kapsul connecte vos cours, vos étudiants et vos professeurs dans une seule plateforme — souveraine, pédagogique, mesurable.',
+        en: 'Kapsul connects your courses, students, and professors in one platform — sovereign, pedagogical, measurable.',
+      },
     },
-    heroSub: {
-      fr: "Kapsul connecte vos cours, vos étudiants et vos professeurs dans une seule plateforme — souveraine, pédagogique, mesurable.",
-      en: "Kapsul connects your courses, students, and professors in one platform — sovereign, pedagogical, measurable.",
-    },
-    studentHeadline: {
-      fr: "Essaie Kapsul sur un vrai cours",
-      en: "Try Kapsul on a real course",
-    },
-    studentSub: {
-      fr: "Choisis un cours, pose une question, vois comment Kapsul répond uniquement à partir du contenu de tes professeurs — pas d'internet, pas de réponses génériques.",
-      en: "Choose a course, ask a question, see how Kapsul answers only from your professors' content — no internet, no generic answers.",
-    },
-    profHeadline: {
-      fr: "Avez-vous le contrôle sur l'IA dans votre cours ?",
-      en: "Do you have control over AI in your course?",
-    },
-    profSub: {
-      fr: "4 questions pour mesurer votre visibilité réelle sur l'usage de l'IA par vos étudiants.",
-      en: "4 questions to measure your real visibility into your students' AI usage.",
+    roles: {
+      student: {
+        title: { fr: 'Je suis étudiant', en: 'I am a student' },
+        sub: { fr: 'Apprendre, réviser, progresser', en: 'Learn, revise, progress' },
+      },
+      professor: {
+        title: { fr: 'Je suis professeur', en: 'I am a professor' },
+        sub: { fr: 'Préparer, publier, mesurer', en: 'Prepare, publish, measure' },
+      },
     },
   };
 
   return (
     <div style={{
       minHeight: '100vh',
-      background: '#FAFBFF',
-      fontFamily: "'DM Sans', 'Inter', sans-serif",
+      fontFamily: "'DM Sans', 'Inter', system-ui, sans-serif",
+      color: '#1E293B',
       overflowX: 'hidden',
     }}>
-      {/* Nav */}
+
+      <OnboardingOverlay
+        isVisible={showOnboarding && tab === 'student'}
+        onComplete={() => setShowOnboarding(false)}
+        onSkip={() => setShowOnboarding(false)}
+        lang={lang}
+      />
+
+      <div style={{
+        position: 'fixed', inset: 0, zIndex: 0,
+        background: 'linear-gradient(135deg, #FAF7FF 0%, #F0F4FF 30%, #FFF5F0 60%, #F0F9FF 100%)',
+        pointerEvents: 'none',
+      }}>
+        <div style={{
+          position: 'absolute', top: -200, left: -200,
+          width: 600, height: 600, borderRadius: '50%',
+          background: 'radial-gradient(circle, rgba(99,102,241,0.12) 0%, transparent 70%)',
+        }} />
+        <div style={{
+          position: 'absolute', top: 100, right: -100,
+          width: 500, height: 500, borderRadius: '50%',
+          background: 'radial-gradient(circle, rgba(249,115,22,0.10) 0%, transparent 70%)',
+        }} />
+        <div style={{
+          position: 'absolute', bottom: 0, left: '30%',
+          width: 400, height: 400, borderRadius: '50%',
+          background: 'radial-gradient(circle, rgba(6,182,212,0.08) 0%, transparent 70%)',
+        }} />
+      </div>
+
       <nav style={{
         position: 'sticky', top: 0, zIndex: 100,
-        background: 'rgba(255,255,255,0.95)', backdropFilter: 'blur(10px)',
-        borderBottom: `1px solid ${C.border}`,
-        padding: '0 24px', height: 60,
-        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+        background: 'rgba(255,255,255,0.75)',
+        backdropFilter: 'blur(20px)',
+        WebkitBackdropFilter: 'blur(20px)',
+        borderBottom: '1px solid rgba(226,232,240,0.6)',
+        padding: '0 40px', height: 60,
+        display: 'flex', alignItems: 'center',
+        justifyContent: 'space-between',
       }}>
-        <KapsulLogo />
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <div style={{
+            width: 36, height: 36, borderRadius: 10,
+            background: 'linear-gradient(135deg, #2563EB 0%, #06B6D4 50%, #F97316 100%)',
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+            color: '#fff', fontWeight: 900, fontSize: 18,
+            letterSpacing: '-0.02em',
+            boxShadow: '0 4px 12px rgba(37,99,235,0.3)',
+          }}>K</div>
           <span style={{
-            fontSize: 11, fontWeight: 700, color: C.blue, background: C.blueBg,
-            border: `1px solid ${C.blueBorder}`, padding: '4px 10px', borderRadius: 20,
-            letterSpacing: '0.04em',
-          }}>PILOTE SEPT. 2026</span>
+            fontWeight: 800, fontSize: 20,
+            letterSpacing: '-0.03em', color: '#111827',
+          }}>Kapsul</span>
+        </div>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
           <LangToggle lang={lang} setLang={setLang} />
+          <div style={{
+            display: 'flex', alignItems: 'center', gap: 6,
+            background: '#F0FDF4', border: '1px solid #BBF7D0',
+            borderRadius: 20, padding: '5px 12px',
+            fontSize: 12, fontWeight: 700, color: '#15803D',
+          }}>
+            <span style={{
+              width: 6, height: 6, borderRadius: '50%',
+              background: '#22C55E',
+            }} />
+            SecNumCloud
+          </div>
         </div>
       </nav>
 
-      {/* Hero */}
-      <div style={{
-        maxWidth: 860, margin: '0 auto', padding: '64px 24px 40px',
-        textAlign: 'center',
-      }}>
+      <div style={{ position: 'relative', zIndex: 1 }}>
+
         <div style={{
-          display: 'inline-flex', alignItems: 'center', gap: 8,
-          background: C.blueBg, border: `1px solid ${C.blueBorder}`,
-          borderRadius: 20, padding: '6px 14px', marginBottom: 24,
-          fontSize: 12, fontWeight: 700, color: C.blue,
+          maxWidth: 960, margin: '0 auto',
+          padding: '80px 24px 60px',
+          textAlign: 'center',
         }}>
-          ● SKEMA Business School · Paris · Lille
-        </div>
-        <h1 style={{
-          margin: '0 0 16px', fontSize: 48, fontWeight: 800,
-          letterSpacing: '-0.03em', lineHeight: 1.1, color: C.text,
-        }}>
-          {T.heroTitle[lang]}
-        </h1>
-        <p style={{
-          margin: '0 0 40px', fontSize: 17, color: C.muted,
-          lineHeight: 1.7, maxWidth: 600, marginLeft: 'auto', marginRight: 'auto',
-        }}>
-          {T.heroSub[lang]}
-        </p>
 
-        {/* Trust bar */}
+          <div style={{
+            display: 'inline-flex', alignItems: 'center', gap: 8,
+            background: 'rgba(255,255,255,0.8)',
+            border: '1px solid rgba(226,232,240,0.8)',
+            borderRadius: 20, padding: '6px 16px',
+            marginBottom: 28,
+            fontSize: 12, fontWeight: 700, color: '#475569',
+            backdropFilter: 'blur(8px)',
+          }}>
+            <span style={{
+              width: 6, height: 6, borderRadius: '50%',
+              background: '#2563EB',
+            }} />
+            {T.hero.badge[lang]}
+          </div>
+
+          <h1 style={{
+            margin: '0 0 20px',
+            fontSize: 'clamp(40px, 6vw, 72px)',
+            fontWeight: 800,
+            letterSpacing: '-0.03em',
+            lineHeight: 1.05,
+            color: '#111827',
+          }}>
+            {T.hero.title1[lang]}{' '}
+            <span style={{
+              background: 'linear-gradient(135deg, #2563EB, #06B6D4, #F97316)',
+              WebkitBackgroundClip: 'text',
+              backgroundClip: 'text',
+              WebkitTextFillColor: 'transparent',
+            }}>
+              {T.hero.title2[lang]}
+            </span>
+          </h1>
+
+          <p style={{
+            margin: '0 0 36px', fontSize: 18, color: '#64748B',
+            lineHeight: 1.7, maxWidth: 600,
+            marginLeft: 'auto', marginRight: 'auto',
+          }}>
+            {T.hero.sub[lang]}
+          </p>
+
+          <div style={{
+            display: 'flex', justifyContent: 'center',
+            gap: 10, flexWrap: 'wrap', marginBottom: 52,
+          }}>
+            {[
+              { icon: '🇫🇷', label: 'Mistral AI' },
+              { icon: '🔒', label: 'RGPD' },
+              { icon: '☁️', label: 'OVHcloud' },
+              { icon: '🎓', label: 'SKEMA' },
+            ].map(item => (
+              <div key={item.label} style={{
+                display: 'flex', alignItems: 'center', gap: 7,
+                background: 'rgba(255,255,255,0.8)',
+                border: '1px solid rgba(226,232,240,0.8)',
+                borderRadius: 20, padding: '7px 14px',
+                fontSize: 13, fontWeight: 600, color: '#374151',
+                backdropFilter: 'blur(8px)',
+              }}>
+                <span style={{ fontSize: 14 }}>{item.icon}</span>
+                {item.label}
+              </div>
+            ))}
+          </div>
+
+          <div style={{
+            display: 'grid',
+            gridTemplateColumns: '1fr 1fr',
+            gap: 16, maxWidth: 600,
+            margin: '0 auto',
+          }}>
+            {[
+              {
+                id: 'student',
+                icon: '🎓',
+                iconBg: '#EFF6FF',
+              },
+              {
+                id: 'professor',
+                icon: '💬',
+                iconBg: '#F8FAFC',
+                arrow: true,
+              },
+            ].map(role => {
+              const isActive = tab === role.id;
+              return (
+                <button
+                  key={role.id}
+                  onClick={() => setTab(role.id)}
+                  style={{
+                    display: 'flex', alignItems: 'center', gap: 14,
+                    padding: '18px 20px',
+                    background: isActive
+                      ? 'rgba(255,255,255,0.95)'
+                      : 'rgba(255,255,255,0.6)',
+                    border: isActive
+                      ? '2px solid #2563EB'
+                      : '2px solid rgba(226,232,240,0.7)',
+                    borderRadius: 16,
+                    cursor: 'pointer', fontFamily: 'inherit',
+                    textAlign: 'left',
+                    transition: 'all 0.2s',
+                    boxShadow: isActive
+                      ? '0 4px 20px rgba(37,99,235,0.12)'
+                      : 'none',
+                  }}>
+                  <div style={{
+                    width: 40, height: 40, borderRadius: 12,
+                    background: isActive ? '#EFF6FF' : role.iconBg,
+                    display: 'flex', alignItems: 'center',
+                    justifyContent: 'center', fontSize: 18,
+                    flexShrink: 0,
+                  }}>
+                    {role.icon}
+                  </div>
+                  <div style={{ flex: 1, textAlign: 'left' }}>
+                    <div style={{
+                      fontSize: 15, fontWeight: 700,
+                      color: isActive ? '#2563EB' : '#1E293B',
+                      marginBottom: 2,
+                    }}>
+                      {T.roles[role.id].title[lang]}
+                    </div>
+                    <div style={{
+                      fontSize: 12, color: '#94A3B8', fontWeight: 500,
+                    }}>
+                      {T.roles[role.id].sub[lang]}
+                    </div>
+                  </div>
+                  {role.arrow && (
+                    <span style={{ color: '#CBD5E1', fontSize: 16 }}>→</span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
         <div style={{
-          display: 'flex', justifyContent: 'center', gap: 24, flexWrap: 'wrap',
-          marginBottom: 48, fontSize: 13, color: C.muted, fontWeight: 600,
+          maxWidth: 1200, margin: '0 auto',
+          padding: '0 24px 80px',
         }}>
-          {['🇫🇷 Mistral AI', '🔒 RGPD', '☁️ OVHcloud', '🎓 SKEMA'].map(item => (
-            <span key={item}>{item}</span>
-          ))}
+
+          <div style={{ textAlign: 'center', marginBottom: 40 }}>
+            <h2 style={{
+              margin: '0 0 12px',
+              fontSize: 'clamp(28px, 4vw, 40px)',
+              fontWeight: 800,
+              letterSpacing: '-0.02em',
+              color: '#111827',
+            }}>
+              {tab === 'student'
+                ? (lang === 'fr'
+                    ? <>Essayez Kapsul sur un <span style={{ color: '#F97316' }}>vrai cours</span></>
+                    : <>Try Kapsul on a <span style={{ color: '#F97316' }}>real course</span></>)
+                : (lang === 'fr'
+                    ? <>Avez-vous le <span style={{ color: '#2563EB' }}>contrôle</span> sur l'IA ?</>
+                    : <>Do you have <span style={{ color: '#2563EB' }}>control</span> over AI?</>)}
+            </h2>
+            <p style={{
+              margin: 0, fontSize: 16, color: '#64748B',
+              lineHeight: 1.7, maxWidth: 580,
+              marginLeft: 'auto', marginRight: 'auto',
+            }}>
+              {tab === 'student'
+                ? (lang === 'fr'
+                    ? 'Choisissez un cours, posez une question, voyez comment Kapsul répond uniquement à partir du contenu de vos professeurs.'
+                    : 'Choose a course, ask a question, see how Kapsul answers only from your professors\' content.')
+                : (lang === 'fr'
+                    ? '4 questions pour mesurer votre visibilité réelle sur l\'usage de l\'IA par vos étudiants.'
+                    : '4 questions to measure your real visibility into your students\' AI usage.')}
+            </p>
+          </div>
+
+          <div style={{
+            background: 'rgba(255,255,255,0.7)',
+            backdropFilter: 'blur(20px)',
+            border: '1px solid rgba(226,232,240,0.7)',
+            borderRadius: 24,
+            padding: 4,
+            boxShadow: '0 8px 40px rgba(15,23,42,0.08)',
+          }}>
+            {tab === 'student' ? (
+              <DemoChat
+                lang={lang}
+                messageCount={messageCount}
+                onMessageSent={() => setMessageCount(prev => prev + 1)}
+              />
+            ) : (
+              <div style={{ padding: 20 }}>
+                <ProfessorSurvey lang={lang} />
+              </div>
+            )}
+          </div>
         </div>
 
-        {/* Tab switcher */}
-        <TabSwitcher active={tab} onChange={setTab} lang={lang} />
-      </div>
-
-      {/* Tab content */}
-      <div style={{ maxWidth: 1100, margin: '0 auto', padding: '0 24px 80px', width: '100%' }}>
-        {tab === 'student' && (
-          <div>
-            <div style={{ marginBottom: 24, textAlign: 'center' }}>
-              <h2 style={{ margin: '0 0 8px', fontSize: 24, fontWeight: 700, color: C.text }}>
-                {T.studentHeadline[lang]}
-              </h2>
-              <p style={{ margin: 0, fontSize: 14, color: C.muted, lineHeight: 1.6 }}>
-                {T.studentSub[lang]}
-              </p>
-            </div>
-            <DemoChat
-              lang={lang}
-              messageCount={messageCount}
-              onMessageSent={() => setMessageCount(prev => prev + 1)}
-            />
+        <div style={{
+          borderTop: '1px solid rgba(226,232,240,0.6)',
+          padding: '28px 40px',
+          display: 'flex', alignItems: 'center',
+          justifyContent: 'space-between',
+          background: 'rgba(255,255,255,0.5)',
+          backdropFilter: 'blur(10px)',
+        }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <div style={{
+              width: 28, height: 28, borderRadius: 8,
+              background: 'linear-gradient(135deg,#2563EB,#06B6D4)',
+              display: 'flex', alignItems: 'center',
+              justifyContent: 'center', color: '#fff',
+              fontWeight: 900, fontSize: 14,
+            }}>K</div>
+            <span style={{
+              fontWeight: 700, fontSize: 16,
+              color: '#111827', letterSpacing: '-0.01em',
+            }}>Kapsul</span>
           </div>
-        )}
-
-        {tab === 'professor' && (
-          <div>
-            <div style={{ marginBottom: 24, textAlign: 'center' }}>
-              <h2 style={{ margin: '0 0 8px', fontSize: 24, fontWeight: 700, color: C.text }}>
-                {T.profHeadline[lang]}
-              </h2>
-              <p style={{ margin: 0, fontSize: 14, color: C.muted, lineHeight: 1.6 }}>
-                {T.profSub[lang]}
-              </p>
-            </div>
-            <ProfessorSurvey lang={lang} />
-          </div>
-        )}
-      </div>
-
-      {/* Footer */}
-      <div style={{
-        borderTop: `1px solid ${C.border}`, padding: '24px',
-        textAlign: 'center', fontSize: 12, color: C.muted,
-      }}>
-        <KapsulLogo />
-        <p style={{ margin: '12px 0 0' }}>
-          © 2026 Kapsul · {lang === 'fr' ? 'Tous droits réservés' : 'All rights reserved'} ·{' '}
-          <a href="mailto:contact@kapsul.ai" style={{ color: C.blue }}>contact@kapsul.ai</a>
-        </p>
+          <p style={{
+            margin: 0, fontSize: 12, color: '#94A3B8',
+          }}>
+            © 2026 Kapsul ·{' '}
+            <a href="mailto:contact@kapsul.ai"
+              style={{ color: '#2563EB', textDecoration: 'none' }}>
+              contact@kapsul.ai
+            </a>
+          </p>
+        </div>
       </div>
     </div>
   );
