@@ -7,6 +7,10 @@
       "source": "/api/:path*",
       "destination": "https://kapsul.onrender.com/api/:path*"
     },
+    {
+      "source": "/campaign/:path*",
+      "destination": "https://kapsul.onrender.com/campaign/:path*"
+    },
     { "source": "/(.*)", "destination": "/index.html" }
   ]
 }

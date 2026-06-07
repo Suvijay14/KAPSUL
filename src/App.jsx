@@ -1,14 +1,14 @@
-import { Component } from 'react';
+import { Component, useEffect } from 'react';
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { KapsulProvider, useKapsul, SidebarV1, SidebarV2, KAPSUL_THEME, StudentDashboardScreen } from './kapsul/shell.jsx';
 import { AppHeader } from './kapsul/AppHeader.jsx';
 import { AuthScreen } from './kapsul/screens-auth.jsx';
-import { ChatScreen } from './kapsul/screens-student.jsx';
 import {
   StudioScreen, PulseScreen, StoreScreen, RagScreen, PlaceholderScreen,
   LicenseScreen, ApiKeysScreen,
 } from './kapsul/screens-admin.jsx';
 import { ProfessorClasses } from './kapsul/professor/ProfessorClasses.jsx';
-import { ProfessorRadar } from './kapsul/professor/ProfessorRadar.jsx';
+import { ProfessorAnalytics } from './kapsul/professor/ProfessorAnalytics.jsx';
 import { ProfessorToolScreen } from './kapsul/professor/ProfessorTools.jsx';
 import { AdminLibrary } from './kapsul/chat-mvp/AdminLibrary.jsx';
 import { StudentLibrary } from './kapsul/chat-mvp/StudentLibrary.jsx';
@@ -17,6 +17,7 @@ import { OrganiserScreen } from './kapsul/student/OrganiserScreen.jsx';
 import { DevTweaks } from './DevTweaks.jsx';
 import { AuthProvider } from './kapsul/auth/AuthContext.jsx';
 import { AdminPanel } from './kapsul/admin/AdminPanel.jsx';
+import CampaignPage from './campaign/CampaignPage.jsx';
 
 const TWEAK_DEFAULTS = {
   version: 'v1',
@@ -33,7 +34,7 @@ function parseHash() {
   return { version: parts[0], role: parts[1], screen: parts[2], lang: parts[3] };
 }
 
-export default function App() {
+function KapsulApp() {
   // Admin panel — no auth required, accessible at #admin
   const hash = location.hash || '';
   if (hash === '#admin' || hash.includes('admin-panel')) {
@@ -50,6 +51,19 @@ export default function App() {
         {import.meta.env.DEV && <DevTweaks />}
       </KapsulProvider>
     </AuthProvider>
+  );
+}
+
+export default function App() {
+  return (
+    <BrowserRouter>
+      <Routes>
+        <Route path="/" element={<Navigate to="/campaign" replace />} />
+        <Route path="/campaign" element={<CampaignPage />} />
+        <Route path="/app/*" element={<KapsulApp />} />
+        <Route path="*" element={<Navigate to="/campaign" replace />} />
+      </Routes>
+    </BrowserRouter>
   );
 }
 
@@ -115,13 +129,21 @@ class ScreenErrorBoundary extends Component {
 }
 
 function AppShell() {
-  const { version, role, screen, t } = useKapsul();
+  const { version, role, screen, setScreen, t } = useKapsul();
   const k = KAPSUL_THEME[version];
   const isV2 = version === 'v2';
 
-  if (screen === 'auth') {
+  useEffect(() => {
+    if (role === 'professor' && screen === 'chat') {
+      setScreen('studio');
+    }
+  }, [role, screen, setScreen]);
+
+  const activeScreen = role === 'professor' && screen === 'chat' ? 'studio' : screen;
+
+  if (activeScreen === 'auth') {
     return (
-      <div className="kapsul-screen" key={`${version}-auth`} style={{ width: '100%', height: '100%' }}>
+      <div className="kapsul-app-shell kapsul-screen" key={`${version}-auth`} style={{ width: '100%', height: '100%' }}>
         <AuthScreen />
       </div>
     );
@@ -130,10 +152,11 @@ function AppShell() {
   const Sidebar = isV2 ? SidebarV2 : SidebarV1;
   const screens = {
     dashboard: StudentDashboardScreen,
-    chat: role === 'student' ? StudentLibrary : ChatScreen,
+    chat: StudentLibrary,
     studio: StudioScreen,
     classes: ProfessorClasses,
-    radar: ProfessorRadar,
+    analytics: ProfessorAnalytics,
+    radar: ProfessorAnalytics,
     grader: () => <ProfessorToolScreen tool="grader" />,
     synth: () => <ProfessorToolScreen tool="synth" />,
     translator: () => <ProfessorToolScreen tool="translator" />,
@@ -143,24 +166,22 @@ function AppShell() {
     license: LicenseScreen,
     apikeys: ApiKeysScreen,
   };
-  const Screen = screens[screen] || (() => <PlaceholderScreen label={screen} />);
+  const Screen = screens[activeScreen] || (() => <PlaceholderScreen label={activeScreen} />);
 
   const headerTitleMap = {
     dashboard: t.kapsulHub,
     chat: t.aiChat,
     studio: t.studioLabel,
     classes: t.myClasses,
-    radar: t.radar,
+    analytics: t.professorAnalytics,
+    radar: t.professorAnalytics,
     pulse: t.pulseTitle,
     store: t.storeTitle,
     rag: t.ragTitle,
   };
 
-  const professorFullBleed = role === 'professor' && ['studio', 'radar'].includes(screen);
-  const isStaff = role === 'professor' || role === 'admin';
-  const showAppHeader = !isV2 && (
-    (screen !== 'pulse' && !professorFullBleed && (screen !== 'chat' || isStaff))
-  );
+  const professorFullBleed = role === 'professor' && ['studio', 'radar', 'analytics'].includes(activeScreen);
+  const showAppHeader = !isV2 && activeScreen !== 'chat' && activeScreen !== 'pulse' && !professorFullBleed;
   const screenShellStyle = {
     flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0, minWidth: 0,
   };
@@ -176,10 +197,10 @@ function AppShell() {
     collab: () => <OrganiserScreen view="collab" />,
   };
 
-  const StudentScreen = studentScreens[screen];
+  const StudentScreen = studentScreens[activeScreen];
 
   return (
-    <div style={{
+    <div className="kapsul-app-shell" style={{
       width: '100%', height: '100%', display: 'flex',
       background: k.bg, color: k.text,
       fontFamily: k.fontUI,
@@ -190,24 +211,24 @@ function AppShell() {
         minWidth: 0, minHeight: 0, position: 'relative',
       }}>
         {showAppHeader && (
-          <AppHeader title={headerTitleMap[screen] || ''} k={k} isV2={isV2} />
+          <AppHeader title={headerTitleMap[activeScreen] || ''} k={k} isV2={isV2} />
         )}
         {isStudent ? (
-          Object.keys(studentScreens).includes(screen) ? (
+          Object.keys(studentScreens).includes(activeScreen) ? (
             <div className="kapsul-screen" style={screenShellStyle}>
-              <ScreenErrorBoundary key={`${version}-student-${screen}`} active>
+              <ScreenErrorBoundary key={`${version}-student-${activeScreen}`} active>
                 <StudentScreen />
               </ScreenErrorBoundary>
             </div>
           ) : (
-            <ScreenErrorBoundary key={`${version}-${role}-${screen}`} active>
+            <ScreenErrorBoundary key={`${version}-${role}-${activeScreen}`} active>
               <div className="kapsul-screen" style={screenShellStyle}>
-                <PlaceholderScreen label={screen} />
+                <PlaceholderScreen label={activeScreen} />
               </div>
             </ScreenErrorBoundary>
           )
         ) : (
-          <ScreenErrorBoundary key={`${version}-${role}-${screen}`} active>
+          <ScreenErrorBoundary key={`${version}-${role}-${activeScreen}`} active>
             <div className="kapsul-screen" style={screenShellStyle}>
               <Screen />
             </div>

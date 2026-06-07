@@ -85,10 +85,9 @@ export const KAPSUL_NAV = {
       { id: 'classes', t: 'myClasses', icon: 'Users' },
       { id: 'grader', t: 'autoGrader', icon: 'Check' },
       { id: 'translator', t: 'translator', icon: 'Languages' },
-      { id: 'radar', t: 'radar', icon: 'Pulse' },
+      { id: 'analytics', t: 'professorAnalytics', icon: 'Pulse' },
     ]},
     { label: 'aiTools', items: [
-      { id: 'chat', t: 'aiChat', icon: 'Chat' },
       { id: 'synth', t: 'synthesizer', icon: 'Sparkle' },
     ]},
   ],

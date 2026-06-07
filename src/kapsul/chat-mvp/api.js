@@ -537,3 +537,49 @@ export async function generateDiagram(sessionId, text, suggestion) {
   if (!res.ok) throw new Error(`generateDiagram failed ${res.status}`);
   return res.json();
 }
+
+// ── Professor analytics ───────────────────────────────────────────────────────
+
+export async function getProfessorAnalyticsSummary(sessionId, timePeriod = 'this_week') {
+  const res = await apiFetch(
+    `/api/professor/analytics/${sessionId}/summary?time_period=${encodeURIComponent(timePeriod)}`,
+    { headers: getAuthHeaders() },
+  );
+  if (!res.ok) return { total_questions: 0, top_topics: [], mode_breakdown: {} };
+  return res.json();
+}
+
+export async function getProfessorBottlenecks(sessionId, timePeriod = 'this_week') {
+  const res = await apiFetch(
+    `/api/professor/analytics/${sessionId}/bottlenecks?time_period=${encodeURIComponent(timePeriod)}`,
+    { headers: getAuthHeaders() },
+  );
+  if (!res.ok) return { bottlenecks: [] };
+  return res.json();
+}
+
+export async function getProfessorEngagement(sessionId, timePeriod = 'this_week') {
+  const res = await apiFetch(
+    `/api/professor/analytics/${sessionId}/engagement?time_period=${encodeURIComponent(timePeriod)}`,
+    { headers: getAuthHeaders() },
+  );
+  if (!res.ok) return { active_students: 0, total_students: 0, trend: [], top_students: [] };
+  return res.json();
+}
+
+export async function getProfessorQuestionLog(sessionId, timePeriod = 'this_week', filters = {}) {
+  const params = new URLSearchParams({ time_period: timePeriod });
+  if (filters.search_text) params.set('search_text', filters.search_text);
+  if (filters.topic_filter) params.set('topic_filter', filters.topic_filter);
+  if (filters.difficulty_filter) params.set('difficulty_filter', filters.difficulty_filter);
+  if (filters.mode_filter) params.set('mode_filter', filters.mode_filter);
+  if (filters.limit != null) params.set('limit', String(filters.limit));
+  if (filters.offset != null) params.set('offset', String(filters.offset));
+
+  const res = await apiFetch(
+    `/api/professor/analytics/${sessionId}/questions?${params}`,
+    { headers: getAuthHeaders() },
+  );
+  if (!res.ok) return { questions: [], total: 0 };
+  return res.json();
+}
