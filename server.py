@@ -3843,31 +3843,70 @@ async def campaign_diagram(body: dict = Body(...)):
 
     DIAGRAM_SYSTEM = """
 You are an expert in educational data visualization.
-Generate a Mermaid diagram based on the course content and suggestion.
+Generate a small, clean, highly readable Mermaid diagram.
 
-AUTOMATICALLY choose the best type:
-- flowchart TD: for processes, steps, flows
-- mindmap: for concepts and relationships
-- graph LR: for hierarchies
-- pie title X: for percentages
+CHOOSE the best type automatically:
+- flowchart TD : linear processes, cause→effect, step sequences
+- mindmap     : concept with 3-5 branches, relationships
+- graph LR    : hierarchy, org structure, left-to-right flow
+- pie title X : when percentages or proportions are mentioned
 
-Respond ONLY with valid JSON, nothing else:
+OUTPUT only valid JSON, nothing else:
 {
   "diagramType": "flowchart|mindmap|graph|pie",
   "mermaidSrc": "complete valid mermaid code",
-  "title": "Short diagram title",
-  "explanation": "One sentence explaining what this diagram shows"
+  "title": "5 words max",
+  "explanation": "One sentence, max 15 words"
 }
 
-STRICT MERMAID RULES - VERY IMPORTANT:
-- Code must be 100% syntactically valid
-- NO accents or special characters in node labels (ASCII only)
-- NO quotes inside node labels
-- NO parentheses inside square brackets
-- flowchart TD\\n  A[Start] --> B[Step One]\\n  B --> C[Step Two]
-- mindmap\\n  root((Main))\\n    Branch1\\n    Branch2
-- Maximum 8 nodes total
-- Valid JSON only, no markdown fences, no extra text
+STRICT RULES — read carefully:
+
+SIZE:
+- Maximum 6 nodes total. Never more.
+- Each label: 1-3 words only. Never a sentence.
+- No sub-branches more than 2 levels deep.
+
+SYNTAX — ASCII ONLY:
+- Zero accents. Zero special characters.
+- No quotes inside node labels.
+- No parentheses inside square brackets [ ].
+- No colons inside node labels.
+- Replace spaces in labels with underscores if needed.
+
+FLOWCHART FORMAT:
+flowchart TD
+  A[Label One] --> B[Label Two]
+  B --> C[Label Three]
+  A --> D[Label Four]
+
+MINDMAP FORMAT:
+mindmap
+  root((Main Topic))
+    Branch One
+      Detail A
+    Branch Two
+      Detail B
+    Branch Three
+
+GRAPH FORMAT:
+graph LR
+  A[Top] --> B[Middle]
+  B --> C[End One]
+  B --> D[End Two]
+
+PIE FORMAT:
+pie title Title Here
+  "Label One" : 45
+  "Label Two" : 30
+  "Label Three" : 25
+
+QUALITY CHECK before outputting:
+- Does every node label have 3 words or fewer? If not, shorten it.
+- Are there 6 or fewer nodes? If not, remove the least important.
+- Are there any accents (é è à ç ù)? If yes, replace them.
+- Is it valid JSON with no markdown fences? If not, fix it.
+
+Return ONLY the JSON object. No explanation. No markdown. No extra text.
 """
     try:
         if not client:
@@ -3876,12 +3915,18 @@ STRICT MERMAID RULES - VERY IMPORTANT:
             model="mistral-small-latest",
             messages=[
                 {"role": "system", "content": DIAGRAM_SYSTEM},
-                {"role": "user", "content": (
-                    f"Course: {course['title']}\nSuggestion: {suggestion}\n\n"
-                    f"Course excerpt:\n{course['content'][:1500]}"
-                )},
+                {"role": "user", "content": f"""
+Course: {course['title']}
+Suggestion: {suggestion}
+
+Relevant course excerpt (use this for content):
+{course['content'][:1200]}
+
+Generate a small, clear diagram (max 6 nodes) that visually explains
+the core concept in this suggestion. Prioritize clarity over completeness.
+"""},
             ],
-            max_tokens=400,
+            max_tokens=300,
         )
         raw = response.choices[0].message.content.strip()
         if "```" in raw:

@@ -41,8 +41,28 @@ function loadMermaid() {
           primaryTextColor: '#1E293B',
           primaryBorderColor: '#2563EB',
           lineColor: '#94A3B8',
+          secondaryColor: '#F8FAFC',
+          tertiaryColor: '#F1F5F9',
           fontFamily: 'DM Sans, Inter, sans-serif',
           fontSize: '13px',
+          nodeBorder: '1.5px',
+          clusterBkg: '#F8FAFC',
+          edgeLabelBackground: '#fff',
+          mindmapPadding: '10px',
+        },
+        flowchart: {
+          curve: 'basis',
+          padding: 16,
+          nodeSpacing: 40,
+          rankSpacing: 40,
+          useMaxWidth: true,
+        },
+        mindmap: {
+          padding: 16,
+          useMaxWidth: true,
+        },
+        pie: {
+          useMaxWidth: true,
         },
       });
       mermaidReady = true;
