@@ -3717,6 +3717,8 @@ async def campaign_chat(body: dict = Body(...)):
     history = body.get("history", [])
     language = body.get("language", "fr")
     active_sources = body.get("active_sources", [])
+    mode = body.get("mode", "explication")
+    mode_system_prompt = body.get("mode_system_prompt", "")
 
     if not message.strip():
         return JSONResponse({"error": "Empty message"}, status_code=400)
@@ -3736,19 +3738,22 @@ async def campaign_chat(body: dict = Body(...)):
         live_data_context, sources_used = "", []
 
     lang_word = "français" if language == "fr" else "English"
-    system_prompt = f"""Tu es Kapsul, un assistant pédagogique IA pour étudiants de grandes écoles.
-Tu aides à comprendre le cours : {course['title']}.
+    system_prompt = f"""Tu es Kapsul, assistant pédagogique IA pour grandes écoles françaises.
+Cours chargé: {course['title']}
 
 CONTENU DU COURS:
 {course['content'][:6000]}
 {live_data_context}
 
-RÈGLES:
-- Réponds uniquement à partir du contenu du cours
+MODE ACTIF: {mode.upper()}
+{mode_system_prompt}
+
+RÈGLES ABSOLUES:
+- Réponds UNIQUEMENT à partir du contenu du cours fourni
+- Respecte STRICTEMENT la structure du mode actif ci-dessus
 - Si des données live sont disponibles, cite leur source entre crochets
-- Sois pédagogique, concret, avec des exemples du cours
 - Réponds en {lang_word}
-- Maximum 200 mots"""
+- Ne dépasse pas 350 mots"""
 
     messages_to_send = []
     for h in history[-4:]:
@@ -3775,11 +3780,11 @@ RÈGLES:
                 model="mistral-small-latest",
                 messages=[{"role": "system", "content": system_prompt}]
                          + messages_to_send,
-                max_tokens=350,
+                max_tokens=500,
             )
             answer = response.choices[0].message.content.strip()
         except Exception as e:
-            print(f"[campaign_chat] Mistral error: {e}")
+            print(f"[campaign_chat] error: {e}")
             if language == "fr":
                 answer = (
                     "Désolé, je n'ai pas pu générer une réponse. "

@@ -21,6 +21,22 @@ async function campaignFetch(path, options = {}) {
   return res;
 }
 
+function renderMarkdown(text) {
+  if (!text) return '';
+  return text
+    .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+    .replace(/\*(.*?)\*/g, '<em>$1</em>')
+    .replace(/^### (.*$)/gm, '<h4 style="margin:12px 0 6px;font-size:13px;font-weight:700;color:#111827">$1</h4>')
+    .replace(/^## (.*$)/gm, '<h3 style="margin:14px 0 8px;font-size:14px;font-weight:700;color:#111827">$1</h3>')
+    .replace(/^\* (.*$)/gm, '<li style="margin:3px 0;font-size:13px;color:#374151;line-height:1.6">$1</li>')
+    .replace(/^- (.*$)/gm, '<li style="margin:3px 0;font-size:13px;color:#374151;line-height:1.6">$1</li>')
+    .replace(/(<li[^>]*>.*<\/li>\n?)+/g, '<ul style="margin:8px 0;padding-left:20px">$&</ul>')
+    .replace(/\[ \]/g, '<span style="display:inline-block;width:14px;height:14px;border:1.5px solid #D1D5DB;border-radius:3px;margin-right:6px;vertical-align:middle"></span>')
+    .replace(/\[x\]/gi, '<span style="display:inline-block;width:14px;height:14px;background:#2563EB;border-radius:3px;margin-right:6px;vertical-align:middle;color:white;font-size:10px;text-align:center;line-height:14px">✓</span>')
+    .replace(/\n\n/g, '</p><p style="margin:8px 0;font-size:13px;color:#374151;line-height:1.6">')
+    .replace(/\n/g, '<br/>');
+}
+
 // ── Design tokens ─────────────────────────────────────────────
 const C = {
   blue: '#2563EB',
@@ -131,6 +147,200 @@ const CoursePicker = ({ selected, onSelect, lang }) => (
 );
 
 // ── Demo Chat ─────────────────────────────────────────────────
+const MODES = [
+  {
+    id: 'explication',
+    labelFr: 'Explication',
+    labelEn: 'Explanation',
+    icon: '📖',
+    color: '#2563EB',
+    bgColor: '#EFF6FF',
+    systemFr: `Tu expliques de façon pédagogique avec cette structure EXACTE:
+
+**RÉSUMÉ**
+[2-3 phrases claires résumant le concept]
+
+**EXPLICATION ÉTAPE PAR ÉTAPE**
+* [Étape 1 avec contexte]
+* [Étape 2 avec détail]
+* [Étape 3 avec implication]
+
+**EXEMPLE DU COURS**
+[Exemple concret tiré du cours avec application réelle]
+
+**MINI-CHECK**
+Quelle affirmation est correcte ?
+* [ ] [Option incorrecte]
+* [ ] [Réponse correcte]
+* [ ] [Option incorrecte]
+* [ ] [Option incorrecte]`,
+    systemEn: `You explain pedagogically with this EXACT structure:
+
+**SHORT ANSWER**
+[2-3 clear sentences summarizing the concept]
+
+**STEP-BY-STEP EXPLANATION**
+* [Step 1 with context]
+* [Step 2 with detail]
+* [Step 3 with implication]
+
+**COURSE-RELATED EXAMPLE**
+[Concrete example from the course with real application]
+
+**MINI-CHECK**
+Which statement is correct?
+* [ ] [Incorrect option]
+* [ ] [Correct answer]
+* [ ] [Incorrect option]
+* [ ] [Incorrect option]`,
+  },
+  {
+    id: 'socratique',
+    labelFr: 'Socratique',
+    labelEn: 'Socratic',
+    icon: '❓',
+    color: '#7C3AED',
+    bgColor: '#FAF5FF',
+    systemFr: `Tu guides l'étudiant par des questions socratiques. Structure:
+
+**QUESTION GUIDANTE** (ne donne pas la réponse directement)
+[Une question qui amène l'étudiant à réfléchir]
+
+**INDICE**
+[Un indice subtil lié au cours]
+
+[Après 3 échanges, résume la compréhension atteinte]`,
+    systemEn: `You guide the student through Socratic questions. Structure:
+
+**GUIDING QUESTION** (don't give the answer directly)
+[A question that leads the student to think]
+
+**HINT**
+[A subtle hint from the course content]
+
+[After 3 exchanges, summarize the understanding reached]`,
+  },
+  {
+    id: 'entrainement',
+    labelFr: 'Entraînement',
+    labelEn: 'Training',
+    icon: '🏋',
+    color: '#F97316',
+    bgColor: '#FFF7ED',
+    systemFr: `Tu génères des exercices pratiques. Structure:
+
+**CONTEXTE**
+[Mise en situation réaliste liée au cours]
+
+**EXERCICES**
+1. [Question d'application directe]
+2. [Question d'analyse]
+3. [Question de synthèse]
+
+**CORRECTION**
+1. [Réponse détaillée Q1]
+2. [Réponse détaillée Q2]
+3. [Réponse détaillée Q3]`,
+    systemEn: `You generate practical exercises. Structure:
+
+**CONTEXT**
+[Realistic scenario from the course]
+
+**EXERCISES**
+1. [Direct application question]
+2. [Analysis question]
+3. [Synthesis question]
+
+**ANSWER KEY**
+1. [Detailed answer Q1]
+2. [Detailed answer Q2]
+3. [Detailed answer Q3]`,
+  },
+  {
+    id: 'verification',
+    labelFr: 'Vérification',
+    labelEn: 'Verification',
+    icon: '✅',
+    color: '#22C55E',
+    bgColor: '#F0FDF4',
+    systemFr: `Tu crées un quiz de vérification. Structure:
+
+**QUESTION 1** — [Concept clé]
+* [ ] [Option A]
+* [ ] [Option B — correcte]
+* [ ] [Option C]
+* [ ] [Option D]
+
+**QUESTION 2** — [Concept clé]
+[même format]
+
+**QUESTION 3** — [Concept clé]
+[même format]
+
+**CORRECTION**
+Q1: [Lettre] — [Explication]
+Q2: [Lettre] — [Explication]
+Q3: [Lettre] — [Explication]`,
+    systemEn: `You create a verification quiz. Structure:
+
+**QUESTION 1** — [Key concept]
+* [ ] [Option A]
+* [ ] [Option B — correct]
+* [ ] [Option C]
+* [ ] [Option D]
+
+**QUESTION 2** — [Key concept]
+[same format]
+
+**CORRECTION**
+Q1: [Letter] — [Explanation]
+Q2: [Letter] — [Explanation]
+Q3: [Letter] — [Explanation]`,
+  },
+  {
+    id: 'revision',
+    labelFr: 'Révision',
+    labelEn: 'Revision',
+    icon: '↻',
+    color: '#6D28D9',
+    bgColor: '#F5F3FF',
+    systemFr: `Tu crées des flashcards de révision. Structure:
+
+**FLASHCARD 1**
+🔵 CONCEPT: [Nom du concept]
+⚪ DÉFINITION: [Définition claire et concise]
+🟢 EXEMPLE: [Exemple mémorable du cours]
+
+**FLASHCARD 2**
+[même format]
+
+**FLASHCARD 3**
+[même format]
+
+**POINTS CLÉS À RETENIR**
+* [Point 1]
+* [Point 2]
+* [Point 3]`,
+    systemEn: `You create revision flashcards. Structure:
+
+**FLASHCARD 1**
+🔵 CONCEPT: [Concept name]
+⚪ DEFINITION: [Clear, concise definition]
+🟢 EXAMPLE: [Memorable example from the course]
+
+**FLASHCARD 2**
+[same format]
+
+**FLASHCARD 3**
+[same format]
+
+**KEY TAKEAWAYS**
+* [Point 1]
+* [Point 2]
+* [Point 3]`,
+  },
+];
+
 const SOURCES = [
   {
     id: 'world_bank',
@@ -179,12 +389,44 @@ const SUGGESTED_QUESTIONS = {
 
 const DemoChat = ({ lang, onMessageSent, messageCount }) => {
   const [courseId, setCourseId] = useState('strategy');
+  const [activeMode, setActiveMode] = useState('explication');
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [showCapture, setShowCapture] = useState(false);
   const [activeSources, setActiveSources] = useState([]);
+  const [docBlocks, setDocBlocks] = useState([]);
   const messagesEndRef = useRef(null);
+
+  const mode = MODES.find(m => m.id === activeMode);
+
+  useEffect(() => {
+    const courseName = COURSES.find(c => c.id === courseId)?.title || 'Strategy';
+    setMessages([{
+      role: 'assistant',
+      content: lang === 'fr'
+        ? `Bonjour ! J'ai chargé **${courseName}** en mode **${mode?.labelFr}**. ${
+            activeMode === 'explication' ? 'Pose-moi une question — je réponds uniquement à partir du contenu de tes professeurs.' :
+            activeMode === 'socratique' ? 'Je vais te guider par des questions pour t\'aider à comprendre.' :
+            activeMode === 'entrainement' ? 'Dis-moi sur quel concept tu veux t\'entraîner.' :
+            activeMode === 'verification' ? 'Sur quel sujet veux-tu tester tes connaissances ?' :
+            'Sur quoi veux-tu créer des flashcards ?'
+          }`
+        : `Hello! I've loaded **${courseName}** in **${mode?.labelEn}** mode. ${
+            activeMode === 'explication' ? 'Ask me anything — I only answer from your professors\' actual content.' :
+            activeMode === 'socratique' ? 'I\'ll guide you through questions to help you understand.' :
+            activeMode === 'entrainement' ? 'Tell me which concept you want to practice.' :
+            activeMode === 'verification' ? 'Which topic do you want to test your knowledge on?' :
+            'What do you want to create flashcards on?'
+          }`,
+    }]);
+  }, [courseId, activeMode, lang]);
+
+  useEffect(() => {
+    if (messages.length > 1) {
+      messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    }
+  }, [messages]);
 
   const toggleSource = (sourceId) => {
     setActiveSources(prev =>
@@ -194,34 +436,22 @@ const DemoChat = ({ lang, onMessageSent, messageCount }) => {
     );
   };
 
-  useEffect(() => {
-    setMessages([{
-      role: 'assistant',
-      content: lang === 'fr'
-        ? `Bonjour ! Je suis Kapsul, ton assistant pédagogique. J'ai chargé le cours **${COURSES.find(c => c.id === courseId)?.title}**. Pose-moi n'importe quelle question sur ce cours — je réponds uniquement à partir du contenu de tes professeurs.`
-        : `Hello! I'm Kapsul, your AI learning assistant. I've loaded **${COURSES.find(c => c.id === courseId)?.title}**. Ask me anything about this course — I only answer from your professors' actual content.`,
-    }]);
-  }, [courseId, lang]);
-
-  useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages]);
-
   const sendMessage = async (text) => {
     if (!text.trim() || loading) return;
     if (messageCount >= 3) { setShowCapture(true); return; }
-
-    console.log('[sendMessage] called with:', text);
-    console.log('[sendMessage] API_BASE:', API_BASE);
-    console.log('[sendMessage] courseId:', courseId);
 
     const userMsg = { role: 'user', content: text };
     setMessages(prev => [...prev, userMsg]);
     setInput('');
     setLoading(true);
 
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 30000);
+
     try {
-      console.log('[sendMessage] sending fetch...');
+      const modeObj = MODES.find(m => m.id === activeMode);
+      const modeSystem = lang === 'fr' ? modeObj?.systemFr : modeObj?.systemEn;
+
       const res = await campaignFetch('/campaign/chat', {
         method: 'POST',
         body: JSON.stringify({
@@ -229,32 +459,46 @@ const DemoChat = ({ lang, onMessageSent, messageCount }) => {
           message: text,
           history: messages,
           language: lang,
-          active_sources: activeSources || [],
+          active_sources: activeSources,
+          mode: activeMode,
+          mode_system_prompt: modeSystem,
         }),
+        signal: controller.signal,
       });
-      console.log('[sendMessage] response status:', res.status);
+      clearTimeout(timeoutId);
       const data = await res.json();
-      console.log('[sendMessage] response data:', data);
-
       setMessages(prev => [...prev, {
         role: 'assistant',
-        content: data.answer || 'No answer received',
+        content: data.answer,
         hadLiveData: data.had_live_data,
         sourcesUsed: data.sources_used || [],
+        mode: activeMode,
       }]);
       onMessageSent();
       if (messageCount + 1 >= 3) setShowCapture(true);
     } catch (e) {
-      console.error('[sendMessage] error:', e);
+      clearTimeout(timeoutId);
       setMessages(prev => [...prev, {
         role: 'assistant',
         content: lang === 'fr'
-          ? `Erreur: ${e.message}. Vérifiez que le serveur tourne sur localhost:8000`
-          : `Error: ${e.message}. Check the server is running on localhost:8000`,
+          ? 'Erreur de connexion. Réessayez.'
+          : 'Connection error. Please retry.',
+        mode: activeMode,
       }]);
     } finally {
       setLoading(false);
     }
+  };
+
+  const addToDoc = (message) => {
+    setDocBlocks(prev => [...prev, {
+      id: Date.now(),
+      content: message.content,
+      mode: message.mode,
+      addedAt: new Date().toLocaleTimeString('fr-FR', {
+        hour: '2-digit', minute: '2-digit',
+      }),
+    }]);
   };
 
   const suggestions = SUGGESTED_QUESTIONS[courseId]?.[lang] || [];
@@ -263,228 +507,469 @@ const DemoChat = ({ lang, onMessageSent, messageCount }) => {
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
       <CoursePicker selected={courseId} onSelect={(id) => { setCourseId(id); }} lang={lang} />
 
-      {/* Chat window */}
       <div style={{
-        background: C.white, border: `1px solid ${C.border}`, borderRadius: 16,
-        overflow: 'hidden', boxShadow: '0 4px 24px rgba(0,0,0,0.06)',
+        display: 'grid',
+        gridTemplateColumns: '1fr 1fr',
+        gap: 16,
+        minHeight: 600,
       }}>
-        {/* Header */}
+
+        {/* LEFT PANEL — Chat */}
         <div style={{
-          padding: '12px 16px', borderBottom: `1px solid ${C.border}`,
-          display: 'flex', alignItems: 'center', gap: 10, background: C.surface,
+          display: 'flex', flexDirection: 'column',
+          background: C.white, border: `1px solid ${C.border}`,
+          borderRadius: 16, overflow: 'hidden',
+          boxShadow: '0 4px 24px rgba(0,0,0,0.06)',
         }}>
+
           <div style={{
-            width: 28, height: 28, borderRadius: 8,
-            background: 'linear-gradient(135deg, #2563EB, #06B6D4)',
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            color: '#fff', fontWeight: 900, fontSize: 13,
-          }}>K</div>
-          <div>
-            <div style={{ fontSize: 13, fontWeight: 700, color: C.text }}>Kapsul</div>
-            <div style={{ fontSize: 11, color: C.green, fontWeight: 600 }}>
-              ● {lang === 'fr' ? 'RAG activé sur' : 'RAG active on'} {COURSES.find(c => c.id === courseId)?.title}
-            </div>
-          </div>
-          <div style={{ marginLeft: 'auto', fontSize: 11, color: C.muted }}>
-            {3 - messageCount} {lang === 'fr' ? 'questions restantes' : 'questions left'}
-          </div>
-        </div>
-
-        {/* Messages */}
-        <div style={{ height: 320, overflowY: 'auto', padding: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
-          {messages.map((m, i) => (
-            m.role === 'assistant' ? (
-              <div key={i} style={{ display: 'flex', gap: 8 }}>
-                <div style={{
-                  width: 28, height: 28, borderRadius: '50%', flexShrink: 0,
-                  background: 'linear-gradient(135deg,#2563EB,#06B6D4)',
-                  display: 'flex', alignItems: 'center', justifyContent: 'center',
-                  color: '#fff', fontSize: 11, fontWeight: 700,
-                }}>K</div>
-                <div style={{ maxWidth: '75%' }}>
-                  {m.hadLiveData && (
-                    <div style={{
-                      display: 'inline-flex', alignItems: 'center', gap: 4,
-                      background: C.greenBg, border: `1px solid ${C.green}30`,
-                      borderRadius: 6, padding: '2px 8px', marginBottom: 6,
-                      fontSize: 10, fontWeight: 700, color: C.green,
-                    }}>
-                      ● {lang === 'fr' ? 'Données en temps réel incluses' : 'Live data included'}
-                      {m.sourcesUsed?.map(s => (
-                        <span key={s} style={{
-                          marginLeft: 4, opacity: 0.8, fontWeight: 600,
-                        }}>{s}</span>
-                      ))}
-                    </div>
-                  )}
-                  <div style={{
-                    padding: '10px 14px', borderRadius: 14,
-                    background: C.white,
-                    border: `1px solid ${C.blueBorder}`,
-                    fontSize: 13, lineHeight: 1.6, color: C.text,
-                  }}>
-                    {m.content}
-                  </div>
-                </div>
-              </div>
-            ) : (
-              <div key={i} style={{
-                display: 'flex', gap: 8, flexDirection: 'row-reverse',
-              }}>
-                <div style={{
-                  width: 28, height: 28, borderRadius: '50%', flexShrink: 0,
-                  background: '#7C3AED',
-                  display: 'flex', alignItems: 'center', justifyContent: 'center',
-                  color: '#fff', fontSize: 11, fontWeight: 700,
-                }}>👤</div>
-                <div style={{
-                  maxWidth: '75%', padding: '10px 14px', borderRadius: 14,
-                  background: C.surface,
-                  border: `1px solid ${C.border}`,
-                  fontSize: 13, lineHeight: 1.6, color: C.text,
-                }}>
-                  {m.content}
-                </div>
-              </div>
-            )
-          ))}
-          {loading && (
-            <div style={{ display: 'flex', gap: 8 }}>
-              <div style={{
-                width: 28, height: 28, borderRadius: '50%',
-                background: 'linear-gradient(135deg,#2563EB,#06B6D4)',
-                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                color: '#fff', fontSize: 11, fontWeight: 700,
-              }}>K</div>
-              <div style={{
-                padding: '10px 14px', borderRadius: 14,
-                background: C.white, border: `1px solid ${C.blueBorder}`,
-                fontSize: 13, color: C.muted,
-              }}>
-                {lang === 'fr' ? 'Kapsul analyse le cours...' : 'Kapsul is analyzing the course...'}
-              </div>
-            </div>
-          )}
-          <div ref={messagesEndRef} />
-        </div>
-
-        {/* Suggested questions */}
-        {messages.length <= 1 && (
-          <div style={{ padding: '0 16px 12px', display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            {suggestions.map((q, i) => (
-              <button key={i} onClick={() => sendMessage(q)}
-                style={{
-                  padding: '6px 12px', background: C.blueBg, border: `1px solid ${C.blueBorder}`,
-                  borderRadius: 20, fontSize: 12, color: C.blue, fontWeight: 600,
-                  cursor: 'pointer', fontFamily: 'inherit',
-                }}>
-                {q}
-              </button>
-            ))}
-          </div>
-        )}
-
-        {/* Input area */}
-        <div style={{ borderTop: `1px solid ${C.border}` }}>
-          <div style={{
-            padding: '10px 16px 0',
-            display: 'flex',
-            alignItems: 'center',
-            gap: 6,
-            flexWrap: 'wrap',
+            display: 'flex', gap: 0,
+            borderBottom: `1px solid ${C.border}`,
+            overflowX: 'auto', padding: '0 4px',
+            scrollbarWidth: 'none',
           }}>
-            <span style={{
-              fontSize: 10, fontWeight: 700, color: C.muted,
-              letterSpacing: '0.08em', textTransform: 'uppercase',
-              marginRight: 2, flexShrink: 0,
-            }}>
-              SOURCES:
-            </span>
-            {SOURCES.map(source => {
-              const isActive = activeSources.includes(source.id);
+            {MODES.map(m => {
+              const isActive = activeMode === m.id;
               return (
-                <button
-                  key={source.id}
-                  onClick={() => toggleSource(source.id)}
-                  title={source.description}
+                <button key={m.id}
+                  onClick={() => setActiveMode(m.id)}
                   style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 5,
-                    padding: '4px 10px',
-                    border: `1.5px solid ${isActive ? source.color : C.border}`,
-                    borderRadius: 20,
-                    background: isActive ? `${source.color}12` : C.white,
-                    color: isActive ? source.color : C.muted,
-                    fontSize: 11,
-                    fontWeight: isActive ? 700 : 600,
-                    cursor: 'pointer',
-                    fontFamily: 'inherit',
-                    transition: 'all 0.15s',
-                  }}
-                >
-                  <span style={{ fontSize: 12 }}>{source.icon}</span>
-                  {source.label}
-                  {isActive && (
-                    <span style={{
-                      width: 6, height: 6, borderRadius: '50%',
-                      background: source.color, flexShrink: 0,
-                    }} />
-                  )}
+                    display: 'flex', alignItems: 'center', gap: 5,
+                    padding: '10px 12px',
+                    border: 'none',
+                    borderBottom: isActive
+                      ? `2px solid ${m.color}`
+                      : '2px solid transparent',
+                    background: 'transparent',
+                    color: isActive ? m.color : C.muted,
+                    fontSize: 12, fontWeight: isActive ? 700 : 600,
+                    cursor: 'pointer', fontFamily: 'inherit',
+                    whiteSpace: 'nowrap', transition: 'all 0.15s',
+                    flexShrink: 0,
+                  }}>
+                  <span style={{ fontSize: 12 }}>{m.icon}</span>
+                  {lang === 'fr' ? m.labelFr : m.labelEn}
                 </button>
               );
             })}
-            {activeSources.length > 0 && (
-              <span style={{
-                fontSize: 10, color: C.green, fontWeight: 700, marginLeft: 4,
+          </div>
+
+          <div style={{
+            padding: '10px 14px', borderBottom: `1px solid ${C.border}`,
+            display: 'flex', alignItems: 'center', gap: 10,
+            background: C.surface,
+          }}>
+            <div style={{
+              width: 28, height: 28, borderRadius: 8,
+              background: 'linear-gradient(135deg,#2563EB,#06B6D4)',
+              display: 'flex', alignItems: 'center', justifyContent: 'center',
+              color: '#fff', fontWeight: 900, fontSize: 13,
+            }}>K</div>
+            <div style={{ flex: 1 }}>
+              <div style={{ fontSize: 12, fontWeight: 700, color: C.text }}>Kapsul</div>
+              <div style={{ fontSize: 10, color: C.green, fontWeight: 600 }}>
+                ● RAG active on {COURSES.find(c => c.id === courseId)?.title}
+              </div>
+            </div>
+            <div style={{
+              fontSize: 10, fontWeight: 600,
+              background: mode?.bgColor, color: mode?.color,
+              padding: '3px 8px', borderRadius: 6,
+            }}>
+              {lang === 'fr' ? mode?.labelFr : mode?.labelEn}
+            </div>
+            <div style={{ fontSize: 11, color: C.muted }}>
+              {3 - messageCount} left
+            </div>
+          </div>
+
+          <div style={{
+            flex: 1, overflowY: 'auto', padding: 14,
+            display: 'flex', flexDirection: 'column', gap: 12,
+            minHeight: 300, maxHeight: 400,
+          }}>
+            {messages.map((m, i) => (
+              <div key={i} style={{
+                display: 'flex', gap: 8,
+                flexDirection: m.role === 'user' ? 'row-reverse' : 'row',
               }}>
-                {activeSources.length} active
-              </span>
+                <div style={{
+                  width: 26, height: 26, borderRadius: '50%', flexShrink: 0,
+                  background: m.role === 'user'
+                    ? '#7C3AED'
+                    : 'linear-gradient(135deg,#2563EB,#06B6D4)',
+                  display: 'flex', alignItems: 'center',
+                  justifyContent: 'center',
+                  color: '#fff', fontSize: 10, fontWeight: 700,
+                }}>
+                  {m.role === 'user' ? '👤' : 'K'}
+                </div>
+                <div style={{ maxWidth: '80%' }}>
+                  {m.hadLiveData && (
+                    <div style={{
+                      display: 'inline-flex', alignItems: 'center', gap: 4,
+                      background: C.greenBg,
+                      border: `1px solid ${C.green}30`,
+                      borderRadius: 5, padding: '2px 7px',
+                      marginBottom: 5, fontSize: 10,
+                      fontWeight: 700, color: C.green,
+                    }}>
+                      ● Live data · {m.sourcesUsed?.join(', ')}
+                    </div>
+                  )}
+                  <div style={{
+                    padding: '10px 13px', borderRadius: 12,
+                    background: m.role === 'user' ? C.surface : C.white,
+                    border: `1px solid ${m.role === 'user' ? C.border : C.blueBorder}`,
+                    fontSize: 13, lineHeight: 1.6, color: C.text,
+                  }}
+                    dangerouslySetInnerHTML={{
+                      __html: m.role === 'assistant'
+                        ? `<p style="margin:0 0 4px;font-size:13px;line-height:1.6;color:#374151">${renderMarkdown(m.content)}</p>`
+                        : m.content,
+                    }}
+                  />
+                  {m.role === 'assistant' && i > 0 && (
+                    <button
+                      onClick={() => addToDoc(m)}
+                      style={{
+                        marginTop: 5, padding: '4px 10px',
+                        background: 'transparent',
+                        border: `1px solid ${C.border}`,
+                        borderRadius: 6, fontSize: 11,
+                        color: C.muted, cursor: 'pointer',
+                        fontFamily: 'inherit', fontWeight: 600,
+                        display: 'flex', alignItems: 'center', gap: 4,
+                      }}>
+                      + {lang === 'fr' ? 'Ajouter au document' : 'Add to document'}
+                    </button>
+                  )}
+                </div>
+              </div>
+            ))}
+            {loading && (
+              <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
+                <div style={{
+                  width: 26, height: 26, borderRadius: '50%',
+                  background: 'linear-gradient(135deg,#2563EB,#06B6D4)',
+                  display: 'flex', alignItems: 'center',
+                  justifyContent: 'center', color: '#fff',
+                  fontSize: 10, fontWeight: 700, flexShrink: 0,
+                }}>K</div>
+                <div style={{
+                  padding: '10px 13px', borderRadius: 12,
+                  background: mode?.bgColor || C.white,
+                  border: `1px solid ${mode?.color}30`,
+                  fontSize: 12, color: mode?.color,
+                  display: 'flex', alignItems: 'center', gap: 8,
+                }}>
+                  <div style={{
+                    width: 14, height: 14, borderRadius: '50%',
+                    border: `2px solid ${mode?.color}40`,
+                    borderTopColor: mode?.color,
+                    animation: 'spin 0.7s linear infinite',
+                  }} />
+                  {lang === 'fr'
+                    ? `Kapsul analyse en mode ${mode?.labelFr}...`
+                    : `Kapsul analyzing in ${mode?.labelEn} mode...`}
+                </div>
+              </div>
+            )}
+            <div ref={messagesEndRef} />
+          </div>
+
+          {messages.length <= 1 && (
+            <div style={{
+              padding: '0 14px 10px',
+              display: 'flex', gap: 6, flexWrap: 'wrap',
+            }}>
+              {suggestions.map((q, i) => (
+                <button key={i} onClick={() => sendMessage(q)}
+                  style={{
+                    padding: '5px 10px',
+                    background: mode?.bgColor,
+                    border: `1px solid ${mode?.color}30`,
+                    borderRadius: 20, fontSize: 11,
+                    color: mode?.color, fontWeight: 600,
+                    cursor: 'pointer', fontFamily: 'inherit',
+                  }}>
+                  {q}
+                </button>
+              ))}
+            </div>
+          )}
+
+          <div style={{ borderTop: `1px solid ${C.border}` }}>
+            <div style={{
+              padding: '8px 14px 0',
+              display: 'flex', alignItems: 'center',
+              gap: 5, flexWrap: 'wrap',
+            }}>
+              <span style={{
+                fontSize: 9, fontWeight: 700, color: C.muted,
+                letterSpacing: '0.08em', textTransform: 'uppercase',
+                marginRight: 3, flexShrink: 0,
+              }}>SOURCES:</span>
+              {SOURCES.map(source => {
+                const isActive = activeSources.includes(source.id);
+                return (
+                  <button key={source.id}
+                    onClick={() => toggleSource(source.id)}
+                    style={{
+                      display: 'inline-flex', alignItems: 'center', gap: 4,
+                      padding: '3px 8px',
+                      border: `1.5px solid ${isActive ? source.color : C.border}`,
+                      borderRadius: 20,
+                      background: isActive ? `${source.color}12` : C.white,
+                      color: isActive ? source.color : C.muted,
+                      fontSize: 10, fontWeight: isActive ? 700 : 600,
+                      cursor: 'pointer', fontFamily: 'inherit',
+                      transition: 'all 0.15s',
+                    }}>
+                    <span style={{ fontSize: 10 }}>{source.icon}</span>
+                    {source.label}
+                    {isActive && (
+                      <span style={{
+                        width: 5, height: 5, borderRadius: '50%',
+                        background: source.color, flexShrink: 0,
+                      }} />
+                    )}
+                  </button>
+                );
+              })}
+              {activeSources.length > 0 && (
+                <span style={{ fontSize: 9, color: C.green, fontWeight: 700 }}>
+                  {activeSources.length} active(s)
+                </span>
+              )}
+            </div>
+
+            <div style={{ padding: '8px 14px 12px', display: 'flex', gap: 8 }}>
+              <input
+                value={input}
+                onChange={e => setInput(e.target.value)}
+                onKeyDown={e => e.key === 'Enter' && sendMessage(input)}
+                placeholder={
+                  lang === 'fr'
+                    ? `${mode?.icon} Mode ${mode?.labelFr} — pose ta question...`
+                    : `${mode?.icon} ${mode?.labelEn} mode — ask your question...`
+                }
+                disabled={messageCount >= 3}
+                style={{
+                  flex: 1, padding: '9px 12px',
+                  border: `1px solid ${activeMode !== 'explication' ? mode?.color + '60' : C.border}`,
+                  borderRadius: 10, fontSize: 12,
+                  fontFamily: 'inherit', outline: 'none',
+                  background: messageCount >= 3 ? C.surface : C.white,
+                }}
+              />
+              <button
+                onClick={() => sendMessage(input)}
+                disabled={!input.trim() || loading || messageCount >= 3}
+                style={{
+                  width: 36, height: 36, borderRadius: 10,
+                  border: 'none',
+                  background: input.trim() && !loading && messageCount < 3
+                    ? mode?.color
+                    : C.border,
+                  color: '#fff', cursor: input.trim() ? 'pointer' : 'default',
+                  display: 'flex', alignItems: 'center',
+                  justifyContent: 'center', fontSize: 14,
+                }}>↑</button>
+            </div>
+          </div>
+        </div>
+
+        {/* RIGHT PANEL — Document editor */}
+        <div style={{
+          display: 'flex', flexDirection: 'column',
+          background: C.white, border: `1px solid ${C.border}`,
+          borderRadius: 16, overflow: 'hidden',
+          boxShadow: '0 4px 24px rgba(0,0,0,0.06)',
+        }}>
+
+          <div style={{
+            padding: '10px 14px', borderBottom: `1px solid ${C.border}`,
+            display: 'flex', alignItems: 'center', gap: 8,
+            background: C.surface,
+          }}>
+            <div style={{
+              fontSize: 11, fontWeight: 700, color: C.blue,
+              background: C.blueBg, padding: '3px 8px',
+              borderRadius: 5, border: `1px solid ${C.blueBorder}`,
+            }}>
+              ✦ Kapsul Publisher
+            </div>
+            <div style={{ flex: 1 }} />
+            <div style={{
+              fontSize: 10, color: C.green, fontWeight: 700,
+              display: 'flex', alignItems: 'center', gap: 4,
+            }}>
+              <span style={{
+                width: 5, height: 5, borderRadius: '50%',
+                background: C.green,
+              }} />
+              {lang === 'fr' ? 'Auto-sauvegardé' : 'Auto-saved'}
+            </div>
+          </div>
+
+          <div style={{
+            flex: 1, overflowY: 'auto', padding: 16,
+            maxHeight: 500,
+          }}>
+            {docBlocks.length === 0 ? (
+              <div>
+                <div style={{
+                  border: `1px solid ${C.blueBorder}`,
+                  borderLeft: `3px solid ${C.blue}`,
+                  borderRadius: 10, padding: 14,
+                  background: C.blueBg, marginBottom: 16,
+                }}>
+                  <div style={{
+                    display: 'flex', alignItems: 'center', gap: 6,
+                    marginBottom: 8,
+                  }}>
+                    <div style={{
+                      width: 18, height: 18, borderRadius: 5,
+                      background: C.blue,
+                      display: 'flex', alignItems: 'center', justifyContent: 'center',
+                      color: '#fff', fontSize: 10,
+                    }}>✦</div>
+                    <span style={{
+                      fontSize: 9, fontWeight: 800, color: C.blue,
+                      letterSpacing: '0.08em', textTransform: 'uppercase',
+                    }}>
+                      {lang === 'fr' ? 'SUGGESTION KAPSUL' : 'KAPSUL SUGGESTION'}
+                    </span>
+                  </div>
+                  <p style={{
+                    margin: '0 0 10px', fontSize: 12,
+                    color: '#1D4ED8', lineHeight: 1.5,
+                  }}>
+                    {lang === 'fr'
+                      ? 'Commence à poser des questions dans le chat. Chaque réponse peut être ajoutée à ton document en cliquant sur "+ Ajouter au document".'
+                      : 'Start asking questions in the chat. Each answer can be added to your document by clicking "+ Add to document".'}
+                  </p>
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    <div style={{
+                      padding: '5px 10px',
+                      background: C.blue, color: '#fff',
+                      borderRadius: 6, fontSize: 11,
+                      fontWeight: 600,
+                    }}>
+                      {lang === 'fr' ? 'Comment ça marche' : 'How it works'}
+                    </div>
+                    <div style={{
+                      padding: '5px 10px',
+                      border: `1px solid ${C.blueBorder}`,
+                      borderRadius: 6, fontSize: 11,
+                      color: C.blue, fontWeight: 600,
+                      display: 'flex', alignItems: 'center', gap: 4,
+                    }}>
+                      ✦ {lang === 'fr' ? 'Transformer en schéma' : 'Transform into diagram'}
+                    </div>
+                  </div>
+                </div>
+
+                <p style={{
+                  fontSize: 11, color: C.muted, textAlign: 'center',
+                  marginTop: 40, lineHeight: 1.6,
+                }}>
+                  {lang === 'fr'
+                    ? 'Ton document se construira ici au fil de tes questions. Explications, quiz, flashcards — tout sera organisé automatiquement.'
+                    : 'Your document will build here as you ask questions. Explanations, quizzes, flashcards — all organized automatically.'}
+                </p>
+              </div>
+            ) : (
+              docBlocks.map((block) => {
+                const blockMode = MODES.find(m => m.id === block.mode);
+                return (
+                  <div key={block.id} style={{
+                    marginBottom: 16,
+                    border: `1px solid ${blockMode?.color}20`,
+                    borderLeft: `3px solid ${blockMode?.color}`,
+                    borderRadius: 10, overflow: 'hidden',
+                  }}>
+                    <div style={{
+                      padding: '7px 12px',
+                      background: blockMode?.bgColor,
+                      display: 'flex', alignItems: 'center',
+                      gap: 6,
+                      borderBottom: `1px solid ${blockMode?.color}20`,
+                    }}>
+                      <span style={{ fontSize: 12 }}>{blockMode?.icon}</span>
+                      <span style={{
+                        fontSize: 10, fontWeight: 700,
+                        color: blockMode?.color,
+                        textTransform: 'uppercase',
+                        letterSpacing: '0.05em',
+                      }}>
+                        {lang === 'fr' ? blockMode?.labelFr : blockMode?.labelEn}
+                      </span>
+                      <span style={{
+                        marginLeft: 'auto', fontSize: 9,
+                        color: C.muted,
+                      }}>{block.addedAt}</span>
+                      <button
+                        onClick={() => setDocBlocks(prev => prev.filter(b => b.id !== block.id))}
+                        style={{
+                          background: 'none', border: 'none',
+                          color: C.muted, cursor: 'pointer',
+                          fontSize: 14, padding: 0,
+                        }}>×</button>
+                    </div>
+                    <div style={{ padding: '10px 12px' }}
+                      dangerouslySetInnerHTML={{
+                        __html: `<div style="font-size:12px;line-height:1.6;color:#374151">${renderMarkdown(block.content)}</div>`,
+                      }}
+                    />
+                  </div>
+                );
+              })
             )}
           </div>
 
-          <div style={{ padding: '8px 16px 12px', display: 'flex', gap: 10 }}>
-            <input
-              value={input}
-              onChange={e => setInput(e.target.value)}
-              onKeyDown={e => e.key === 'Enter' && sendMessage(input)}
-              placeholder={
-                activeSources.length > 0
-                  ? (lang === 'fr'
-                      ? `Pose une question avec données ${SOURCES.filter(s => activeSources.includes(s.id)).map(s => s.label).join(', ')}...`
-                      : `Ask with ${SOURCES.filter(s => activeSources.includes(s.id)).map(s => s.label).join(', ')} data...`)
-                  : (lang === 'fr'
-                      ? `Pose une question sur ${COURSES.find(c => c.id === courseId)?.title}...`
-                      : `Ask about ${COURSES.find(c => c.id === courseId)?.title}...`)
-              }
-              disabled={messageCount >= 3}
-              style={{
-                flex: 1, padding: '10px 14px',
-                border: `1px solid ${activeSources.length > 0 ? C.blue : C.border}`,
-                borderRadius: 10, fontSize: 13, fontFamily: 'inherit',
-                outline: 'none',
-                background: messageCount >= 3 ? C.surface : C.white,
-                transition: 'border-color 0.2s',
-              }}
-            />
-            <button
-              onClick={() => sendMessage(input)}
-              disabled={!input.trim() || loading || messageCount >= 3}
-              style={{
-                width: 38, height: 38, borderRadius: 10, border: 'none',
-                background: input.trim() && !loading && messageCount < 3 ? C.blue : C.border,
-                color: '#fff',
-                cursor: input.trim() && !loading ? 'pointer' : 'default',
-                display: 'flex', alignItems: 'center',
-                justifyContent: 'center', fontSize: 16,
-                transition: 'all 0.2s',
-              }}
-            >↑</button>
-          </div>
+          {docBlocks.length > 0 && (
+            <div style={{
+              padding: '10px 14px',
+              borderTop: `1px solid ${C.border}`,
+              display: 'flex', gap: 8,
+            }}>
+              <button style={{
+                flex: 1, padding: '9px',
+                background: C.blue, color: '#fff',
+                border: 'none', borderRadius: 8,
+                fontSize: 12, fontWeight: 700,
+                cursor: 'pointer', fontFamily: 'inherit',
+              }}>
+                {lang === 'fr'
+                  ? `⬇ Exporter (${docBlocks.length} bloc${docBlocks.length > 1 ? 's' : ''})`
+                  : `⬇ Export (${docBlocks.length} block${docBlocks.length > 1 ? 's' : ''})`}
+              </button>
+              <button
+                onClick={() => setDocBlocks([])}
+                style={{
+                  padding: '9px 12px',
+                  background: C.surface,
+                  border: `1px solid ${C.border}`,
+                  borderRadius: 8, fontSize: 11,
+                  color: C.muted, cursor: 'pointer',
+                  fontFamily: 'inherit',
+                }}>
+                {lang === 'fr' ? 'Effacer' : 'Clear'}
+              </button>
+            </div>
+          )}
         </div>
-      </div>
 
-      {showCapture && <EmailCapture lang={lang} role="student" />}
+        {showCapture && (
+          <div style={{ gridColumn: 'span 2' }}>
+            <EmailCapture lang={lang} role="student" />
+          </div>
+        )}
+
+        <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
+      </div>
     </div>
   );
 };
@@ -918,7 +1403,7 @@ export default function CampaignPage() {
       </div>
 
       {/* Tab content */}
-      <div style={{ maxWidth: 720, margin: '0 auto', padding: '0 24px 80px', width: '100%' }}>
+      <div style={{ maxWidth: 1100, margin: '0 auto', padding: '0 24px 80px', width: '100%' }}>
         {tab === 'student' && (
           <div>
             <div style={{ marginBottom: 24, textAlign: 'center' }}>
