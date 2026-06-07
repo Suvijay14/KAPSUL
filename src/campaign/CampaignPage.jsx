@@ -2913,12 +2913,12 @@ function FoundersSection({ lang }) {
             color: '#374151', lineHeight: 1.7,
           }}>
             {lang === 'fr'
-              ? 'Étudiant à SKEMA Paris, Suvijay a construit Kapsul en réponse directe à un problème qu\'il vivait chaque semestre : des cours difficiles, des outils fragmentés, et aucune visibilité sur sa progression réelle. Il a conçu et développé l\'architecture technique de Kapsul — RAG, modes pédagogiques, et plateforme complète.'
-              : 'A student at SKEMA Paris, Suvijay built Kapsul in direct response to a problem he faced every semester: difficult courses, fragmented tools, and no visibility into real progress. He designed and built Kapsul\'s entire technical architecture — RAG pipeline, learning modes, and the full platform.'}
+              ? 'Étudiant à SKEMA Paris en MS Entrepreneuriat & Innovation, Suvijay a construit Kapsul de A à Z. Ancien Software Intern chez LTIMindtree (implémentation de solutions IA pour Lloyd\'s Bank), Technical Lead chez Google Developer Student Clubs, et CEO de Cut The Chaos — il apporte une expérience technique rare pour un étudiant en grande école.'
+              : 'A student at SKEMA Paris in MS Entrepreneurship & Innovation, Suvijay built Kapsul from scratch. Former Software Intern at LTIMindtree (building generative AI solutions for Lloyd\'s Bank), Technical Lead at Google Developer Student Clubs, and CEO of Cut The Chaos — he brings rare technical depth for a business school student.'}
           </p>
 
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-            {['Full-Stack', 'AI / RAG', 'FastAPI', 'React'].map(tag => (
+            {['MS Entrepreneuriat', 'LTIMindtree · AI', 'Google DSC', 'Full-Stack · RAG'].map(tag => (
               <span key={tag} style={{
                 fontSize: 11, fontWeight: 600,
                 color: '#475569', background: '#F1F5F9',
@@ -2928,7 +2928,7 @@ function FoundersSection({ lang }) {
           </div>
 
           <a
-            href="https://www.linkedin.com/in/suvijay-in-france/"
+            href="https://www.linkedin.com/in/suvijay-mahendru-a96932230/"
             target="_blank"
             rel="noopener noreferrer"
             style={{
@@ -2993,12 +2993,12 @@ function FoundersSection({ lang }) {
             color: '#374151', lineHeight: 1.7,
           }}>
             {lang === 'fr'
-              ? 'Étudiant à SKEMA Lille, Victor a conçu l\'expérience utilisateur et la vision produit de Kapsul. Passé par les classes préparatoires HEC et incubé chez EuraTechnologies — le hub d\'innovation classé Top 30 européen — il apporte la rigueur académique et la sensibilité design qui donnent à Kapsul son identité.'
-              : 'A student at SKEMA Lille, Victor designed the user experience and product vision for Kapsul. Having gone through the HEC preparatory classes and incubated at EuraTechnologies — Europe\'s Top 30 innovation hub — he brings the academic rigour and design sensibility that give Kapsul its identity.'}
+              ? 'Étudiant à SKEMA Lille en PGE Track Expertise Comptable et Audit, Victor a conçu l\'expérience et la vision produit de Kapsul. Passé par la Prépa HEC (mathématiques approfondies, géopolitique), incubé chez EuraTechnologies — Top 30 hub d\'innovation européen — et auteur publié, il apporte la rigueur académique et la sensibilité design qui donnent à Kapsul son identité.'
+              : 'A student at SKEMA Lille in PGE Track Accounting & Audit, Victor designed the experience and product vision for Kapsul. Having come through HEC preparatory classes (advanced mathematics, geopolitics), incubated at EuraTechnologies — Europe\'s Top 30 innovation hub — and a published author, he brings the academic rigour and design sensibility that define Kapsul.'}
           </p>
 
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-            {['Product', 'UX Design', 'EuraTechnologies', 'Prépa HEC'].map(tag => (
+            {['PGE · Track ECA', 'EuraTechnologies', 'Prépa HEC', 'Product · UX'].map(tag => (
               <span key={tag} style={{
                 fontSize: 11, fontWeight: 600,
                 color: '#475569', background: '#F1F5F9',
@@ -3008,7 +3008,7 @@ function FoundersSection({ lang }) {
           </div>
 
           <a
-            href="https://www.linkedin.com/in/victorhaquin/"
+            href="https://www.linkedin.com/in/victor-haquin-hv2/"
             target="_blank"
             rel="noopener noreferrer"
             style={{
@@ -3037,14 +3037,14 @@ function FoundersSection({ lang }) {
           fontStyle: 'italic',
         }}>
           {lang === 'fr'
-            ? '"Nous n\'avons pas construit Kapsul pour des institutions. Nous l\'avons construit pour l\'étudiant qui rentre chez lui avec un cours qu\'il ne comprend pas."'
-            : '"We didn\'t build Kapsul for institutions. We built it for the student who goes home with a course they don\'t understand."'}
+            ? '"Nous n\'avons pas construit Kapsul dans un incubateur. Nous l\'avons construit dans les mêmes amphis que vous, avec les mêmes frustrations que vous."'
+            : '"We didn\'t build Kapsul in an incubator. We built it in the same lecture halls as you, with the same frustrations as you."'}
         </p>
         <div style={{
           marginTop: 10, fontSize: 12,
           fontWeight: 700, color: '#94A3B8',
         }}>
-          — Suvijay & Victor, SKEMA 2025
+          — Suvijay & Victor, SKEMA · Paris & Lille
         </div>
       </div>
     </div>
