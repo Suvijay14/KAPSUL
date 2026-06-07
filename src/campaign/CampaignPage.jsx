@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { COURSE_PREVIEWS } from './coursePreviews';
 import { OnboardingOverlay } from './OnboardingOverlay';
 
@@ -21,6 +21,37 @@ async function campaignFetch(path, options = {}) {
     },
   });
   return res;
+}
+
+let mermaidReady = false;
+let mermaidPromise = null;
+
+function loadMermaid() {
+  if (mermaidReady) return Promise.resolve(window.mermaid);
+  if (mermaidPromise) return mermaidPromise;
+  mermaidPromise = new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    script.src = 'https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js';
+    script.onload = () => {
+      window.mermaid.initialize({
+        startOnLoad: false,
+        theme: 'base',
+        themeVariables: {
+          primaryColor: '#EFF6FF',
+          primaryTextColor: '#1E293B',
+          primaryBorderColor: '#2563EB',
+          lineColor: '#94A3B8',
+          fontFamily: 'DM Sans, Inter, sans-serif',
+          fontSize: '13px',
+        },
+      });
+      mermaidReady = true;
+      resolve(window.mermaid);
+    };
+    script.onerror = reject;
+    document.head.appendChild(script);
+  });
+  return mermaidPromise;
 }
 
 function renderMarkdown(text) {
@@ -458,6 +489,377 @@ const SUGGESTED_QUESTIONS = {
   },
 };
 
+function DiagramModal({ isOpen, onClose, onAddToDoc, suggestionText, courseId, lang }) {
+  const [loading, setLoading] = useState(false);
+  const [diagramData, setDiagramData] = useState(null);
+  const [svgOutput, setSvgOutput] = useState('');
+  const [error, setError] = useState('');
+  const [inserting, setInserting] = useState(false);
+
+  const generateDiagram = useCallback(async () => {
+    if (!suggestionText) return;
+    setLoading(true);
+    setError('');
+    setDiagramData(null);
+    setSvgOutput('');
+    try {
+      const res = await campaignFetch('/campaign/diagram', {
+        method: 'POST',
+        body: JSON.stringify({
+          course_id: courseId,
+          suggestion: suggestionText,
+          language: lang,
+        }),
+      });
+      const data = await res.json();
+      setDiagramData(data);
+      try {
+        const mermaid = await loadMermaid();
+        const id = `diag-${Date.now()}`;
+        const { svg } = await mermaid.render(id, data.mermaidSrc);
+        setSvgOutput(svg);
+      } catch (e) {
+        setError(lang === 'fr'
+          ? 'Rendu impossible — affichage du code source.'
+          : 'Render failed — showing source code.');
+        console.error('[mermaid]', e);
+      }
+    } catch {
+      setError(lang === 'fr'
+        ? 'Erreur de génération. Réessayez.'
+        : 'Generation error. Please retry.');
+    } finally {
+      setLoading(false);
+    }
+  }, [suggestionText, courseId, lang]);
+
+  useEffect(() => {
+    if (!isOpen || !suggestionText) return;
+    generateDiagram();
+  }, [isOpen, suggestionText, generateDiagram]);
+
+  const handleAddToDoc = async () => {
+    if (!diagramData || !svgOutput) return;
+    setInserting(true);
+    await onAddToDoc({
+      type: 'diagram',
+      title: diagramData.title,
+      svgData: svgOutput,
+      mermaidSrc: diagramData.mermaidSrc,
+      explanation: diagramData.explanation,
+      diagramType: diagramData.diagramType,
+      sourceText: suggestionText,
+    });
+    setInserting(false);
+    onClose();
+  };
+
+  if (!isOpen) return null;
+
+  return (
+    <div
+      onClick={e => { if (e.target === e.currentTarget) onClose(); }}
+      style={{
+        position: 'fixed', inset: 0, zIndex: 9999,
+        background: 'rgba(15,23,42,0.6)',
+        display: 'flex', alignItems: 'center', justifyContent: 'center',
+        padding: 24,
+      }}>
+      <div style={{
+        background: '#fff', borderRadius: 20,
+        width: '100%', maxWidth: 700,
+        maxHeight: '88vh', overflow: 'hidden',
+        display: 'flex', flexDirection: 'column',
+        boxShadow: '0 24px 64px rgba(15,23,42,0.2)',
+      }}>
+        <div style={{
+          padding: '14px 20px',
+          borderBottom: '1px solid #F1F5F9',
+          display: 'flex', alignItems: 'center', gap: 10,
+        }}>
+          <div style={{
+            fontSize: 10, fontWeight: 800, color: '#2563EB',
+            letterSpacing: '0.08em', textTransform: 'uppercase',
+          }}>
+            ✦ {lang === 'fr' ? 'SCHÉMA KAPSUL' : 'KAPSUL DIAGRAM'}
+          </div>
+          <div style={{ flex: 1 }} />
+          <button onClick={onClose} style={{
+            background: '#F8FAFC', border: '1px solid #E5E7EB',
+            borderRadius: 8, width: 30, height: 30,
+            cursor: 'pointer', fontSize: 16, color: '#6B7280',
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+          }}>×</button>
+        </div>
+
+        {diagramData?.title && (
+          <div style={{ padding: '12px 20px 0' }}>
+            <h3 style={{
+              margin: 0, fontSize: 18, fontWeight: 700, color: '#111827',
+            }}>
+              {diagramData.title}
+            </h3>
+          </div>
+        )}
+
+        {suggestionText && (
+          <div style={{
+            margin: '10px 20px 0',
+            padding: '8px 14px',
+            background: '#EFF6FF',
+            border: '1px solid #DBEAFE',
+            borderRadius: 8,
+          }}>
+            <span style={{
+              fontSize: 10, fontWeight: 700, color: '#2563EB',
+              marginRight: 6,
+            }}>
+              {lang === 'fr' ? 'Suggestion :' : 'Suggestion:'}
+            </span>
+            <span style={{ fontSize: 12, color: '#374151' }}>
+              {suggestionText}
+            </span>
+          </div>
+        )}
+
+        <div style={{
+          flex: 1, overflow: 'auto',
+          padding: 20, minHeight: 280,
+          display: 'flex', alignItems: 'center',
+          justifyContent: 'center',
+          background: '#FAFAFE',
+        }}>
+          {loading && (
+            <div style={{ textAlign: 'center' }}>
+              <div style={{
+                width: 36, height: 36, borderRadius: '50%',
+                border: '3px solid #DBEAFE',
+                borderTopColor: '#2563EB',
+                animation: 'spin 0.8s linear infinite',
+                margin: '0 auto 12px',
+              }} />
+              <div style={{ fontSize: 13, color: '#6B7280' }}>
+                {lang === 'fr'
+                  ? 'Kapsul choisit le type de schéma...'
+                  : 'Kapsul is choosing the diagram type...'}
+              </div>
+            </div>
+          )}
+          {error && !loading && (
+            <div style={{ textAlign: 'center', color: '#E11D48', fontSize: 13 }}>
+              {error}
+              <button onClick={generateDiagram} style={{
+                display: 'block', margin: '10px auto 0',
+                padding: '8px 16px', background: '#EFF6FF',
+                border: '1px solid #DBEAFE', borderRadius: 8,
+                color: '#2563EB', fontWeight: 600,
+                cursor: 'pointer', fontSize: 12, fontFamily: 'inherit',
+              }}>
+                {lang === 'fr' ? 'Réessayer' : 'Retry'}
+              </button>
+            </div>
+          )}
+          {svgOutput && !loading && (
+            <div
+              style={{ width: '100%', maxWidth: 580 }}
+              dangerouslySetInnerHTML={{ __html: svgOutput }}
+            />
+          )}
+        </div>
+
+        {diagramData?.explanation && svgOutput && (
+          <div style={{
+            padding: '0 20px 10px',
+            fontSize: 12, color: '#6B7280',
+            fontStyle: 'italic', textAlign: 'center',
+          }}>
+            {diagramData.explanation}
+          </div>
+        )}
+
+        <div style={{
+          display: 'flex', gap: 10,
+          padding: '12px 20px 16px',
+          borderTop: '1px solid #F1F5F9',
+        }}>
+          <button onClick={generateDiagram} disabled={loading} style={{
+            padding: '10px 16px',
+            border: '1px solid #E5E7EB',
+            borderRadius: 10, background: '#F8FAFC',
+            color: '#374151', fontSize: 13, fontWeight: 600,
+            fontFamily: 'inherit',
+            cursor: loading ? 'default' : 'pointer',
+          }}>
+            ↺ {lang === 'fr' ? 'Régénérer' : 'Regenerate'}
+          </button>
+          <button onClick={onClose} style={{
+            padding: '10px 16px',
+            border: '1px solid #E5E7EB',
+            borderRadius: 10, background: '#F8FAFC',
+            color: '#374151', fontSize: 13, fontWeight: 600,
+            fontFamily: 'inherit', cursor: 'pointer',
+          }}>
+            {lang === 'fr' ? 'Annuler' : 'Cancel'}
+          </button>
+          <button
+            onClick={handleAddToDoc}
+            disabled={!svgOutput || loading || inserting}
+            style={{
+              flex: 1, padding: '10px',
+              border: 'none', borderRadius: 10,
+              background: svgOutput && !loading ? '#2563EB' : '#E5E7EB',
+              color: svgOutput && !loading ? '#fff' : '#9CA3AF',
+              fontSize: 13, fontWeight: 700,
+              fontFamily: 'inherit',
+              cursor: svgOutput && !loading ? 'pointer' : 'default',
+              transition: 'all 0.2s',
+            }}>
+            {inserting
+              ? (lang === 'fr' ? 'Insertion...' : 'Inserting...')
+              : (lang === 'fr' ? '+ Ajouter au document' : '+ Add to document')}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function downloadDocument(courseTitle, courseSubtitle, docBlocks, lang) {
+  const blockHTML = docBlocks.map(block => {
+    const modeColors = {
+      explication: '#2563EB',
+      socratique: '#7C3AED',
+      entrainement: '#F97316',
+      verification: '#22C55E',
+      revision: '#6D28D9',
+      diagram: '#0EA5E9',
+    };
+    const color = modeColors[block.type || block.mode] || '#2563EB';
+    const label = block.type === 'diagram'
+      ? (lang === 'fr' ? 'SCHÉMA' : 'DIAGRAM')
+      : (block.mode || 'NOTE').toUpperCase();
+
+    if (block.type === 'diagram') {
+      return `
+        <div style="margin:24px 0;border:1px solid #E5E7EB;border-left:4px solid ${color};border-radius:10px;overflow:hidden">
+          <div style="padding:8px 14px;background:#F0F9FF;border-bottom:1px solid #E5E7EB">
+            <span style="font-size:10px;font-weight:800;color:${color};letter-spacing:0.08em;text-transform:uppercase">
+              ✦ ${label} — ${block.title || ''}
+            </span>
+          </div>
+          <div style="padding:16px;text-align:center;background:#FAFAFE">
+            ${block.svgData || ''}
+          </div>
+          ${block.explanation ? `
+          <div style="padding:8px 14px;font-size:12px;color:#6B7280;font-style:italic;border-top:1px solid #F1F5F9">
+            ${block.explanation}
+          </div>` : ''}
+        </div>`;
+    }
+
+    return `
+      <div style="margin:20px 0;border:1px solid #E5E7EB;border-left:4px solid ${color};border-radius:10px;overflow:hidden">
+        <div style="padding:8px 14px;background:#F8FAFC;border-bottom:1px solid #F1F5F9">
+          <span style="font-size:10px;font-weight:800;color:${color};letter-spacing:0.08em;text-transform:uppercase">
+            ${label}
+          </span>
+          <span style="float:right;font-size:10px;color:#9CA3AF">${block.addedAt || ''}</span>
+        </div>
+        <div style="padding:14px 16px;font-size:13px;line-height:1.7;color:#374151;font-family:DM Sans,Inter,sans-serif">
+          ${renderMarkdown(block.content || '')}
+        </div>
+      </div>`;
+  }).join('');
+
+  const html = `<!DOCTYPE html>
+<html lang="${lang}">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>${courseTitle} — Kapsul</title>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'DM Sans', Inter, system-ui, sans-serif;
+      color: #1E293B; background: #fff;
+      max-width: 800px; margin: 0 auto; padding: 48px 40px;
+    }
+    .kapsul-header {
+      display: flex; align-items: center; gap: 10px;
+      padding-bottom: 24px; border-bottom: 2px solid #F1F5F9;
+      margin-bottom: 32px;
+    }
+    .kapsul-logo {
+      width: 36px; height: 36px; border-radius: 10px;
+      background: linear-gradient(135deg, #2563EB, #06B6D4);
+      display: flex; align-items: center; justify-content: center;
+      color: #fff; font-weight: 900; font-size: 18px;
+      text-decoration: none;
+    }
+    .course-label {
+      font-size: 10px; font-weight: 700; color: #94A3B8;
+      letter-spacing: 0.08em; text-transform: uppercase;
+      margin-bottom: 4px;
+    }
+    .course-title {
+      font-size: 28px; font-weight: 800;
+      letter-spacing: -0.02em; color: #111827; margin: 8px 0 4px;
+    }
+    .course-sub { font-size: 14px; color: #64748B; }
+    .footer {
+      margin-top: 48px; padding-top: 20px;
+      border-top: 1px solid #F1F5F9;
+      font-size: 11px; color: #94A3B8; text-align: center;
+    }
+    svg { max-width: 100%; height: auto; }
+    @media print {
+      body { padding: 24px; }
+      .kapsul-header { margin-bottom: 20px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="kapsul-header">
+    <div class="kapsul-logo">K</div>
+    <div>
+      <div style="font-weight:800;font-size:18px;color:#111827">Kapsul</div>
+      <div style="font-size:11px;color:#64748B">${lang === 'fr' ? 'Document étudiant' : 'Student document'}</div>
+    </div>
+    <div style="margin-left:auto;font-size:11px;color:#94A3B8">
+      ${new Date().toLocaleDateString(lang === 'fr' ? 'fr-FR' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}
+    </div>
+  </div>
+
+  <div class="course-label">MASTER MD · SESSION RAG</div>
+  <h1 class="course-title">${courseTitle}</h1>
+  <p class="course-sub">${courseSubtitle}</p>
+
+  <div style="margin-top: 32px">
+    ${blockHTML || `<p style="color:#94A3B8;font-size:14px;font-style:italic;text-align:center;padding:40px 0">
+      ${lang === 'fr' ? 'Aucun bloc ajouté au document.' : 'No blocks added to the document yet.'}
+    </p>`}
+  </div>
+
+  <div class="footer">
+    ${lang === 'fr'
+      ? `Document généré avec Kapsul · IA pédagogique souveraine · ${new Date().getFullYear()}`
+      : `Document generated with Kapsul · Sovereign Academic AI · ${new Date().getFullYear()}`}
+  </div>
+</body>
+</html>`;
+
+  const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `kapsul-${courseTitle.toLowerCase().replace(/\s+/g, '-')}-${Date.now()}.html`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
 const DemoChat = ({ lang, onMessageSent, messageCount }) => {
   const [courseId, setCourseId] = useState('strategy');
   const [activeMode, setActiveMode] = useState('explication');
@@ -467,6 +869,7 @@ const DemoChat = ({ lang, onMessageSent, messageCount }) => {
   const [showCapture, setShowCapture] = useState(false);
   const [activeSources, setActiveSources] = useState([]);
   const [docBlocks, setDocBlocks] = useState([]);
+  const [diagramModal, setDiagramModal] = useState({ open: false, suggestion: '' });
   const messagesEndRef = useRef(null);
 
   const mode = MODES.find(m => m.id === activeMode);
@@ -561,15 +964,30 @@ const DemoChat = ({ lang, onMessageSent, messageCount }) => {
     }
   };
 
-  const addToDoc = (message) => {
-    setDocBlocks(prev => [...prev, {
-      id: Date.now(),
-      content: message.content,
-      mode: message.mode,
-      addedAt: new Date().toLocaleTimeString('fr-FR', {
-        hour: '2-digit', minute: '2-digit',
-      }),
-    }]);
+  const addToDoc = (item) => {
+    const timeStr = new Date().toLocaleTimeString(
+      lang === 'fr' ? 'fr-FR' : 'en-GB',
+      { hour: '2-digit', minute: '2-digit' },
+    );
+    if (item.type === 'diagram') {
+      setDocBlocks(prev => [...prev, {
+        id: Date.now(),
+        type: 'diagram',
+        title: item.title,
+        svgData: item.svgData,
+        mermaidSrc: item.mermaidSrc,
+        explanation: item.explanation,
+        addedAt: timeStr,
+      }]);
+    } else {
+      setDocBlocks(prev => [...prev, {
+        id: Date.now(),
+        type: 'chat',
+        content: item.content,
+        mode: item.mode,
+        addedAt: timeStr,
+      }]);
+    }
   };
 
   const suggestions = SUGGESTED_QUESTIONS[courseId]?.[lang] || [];
@@ -992,7 +1410,9 @@ const DemoChat = ({ lang, onMessageSent, messageCount }) => {
                         }}>
                           {lang === 'fr' ? '+ Ajouter' : '+ Add'}
                         </button>
-                        <button style={{
+                        <button
+                          onClick={() => setDiagramModal({ open: true, suggestion })}
+                          style={{
                           padding: '5px 12px',
                           border: `1px solid ${C.blueBorder}`,
                           background: 'transparent',
@@ -1017,6 +1437,55 @@ const DemoChat = ({ lang, onMessageSent, messageCount }) => {
                     {docBlocks
                       .filter((_, bi) => bi === i)
                       .map(block => {
+                        if (block.type === 'diagram') {
+                          return (
+                            <div key={block.id} style={{
+                              marginBottom: 16,
+                              border: '1px solid #E0F2FE',
+                              borderLeft: '3px solid #0EA5E9',
+                              borderRadius: 10, overflow: 'hidden',
+                            }}>
+                              <div style={{
+                                padding: '7px 12px',
+                                background: '#F0F9FF',
+                                display: 'flex', alignItems: 'center', gap: 6,
+                                borderBottom: '1px solid #E0F2FE',
+                              }}>
+                                <span style={{ fontSize: 12 }}>✦</span>
+                                <span style={{
+                                  fontSize: 10, fontWeight: 700, color: '#0EA5E9',
+                                  textTransform: 'uppercase', letterSpacing: '0.05em',
+                                }}>
+                                  {lang === 'fr' ? 'SCHÉMA' : 'DIAGRAM'} — {block.title}
+                                </span>
+                                <span style={{ marginLeft: 'auto', fontSize: 9, color: C.muted }}>
+                                  {block.addedAt}
+                                </span>
+                                <button
+                                  onClick={() => setDocBlocks(prev => prev.filter(b => b.id !== block.id))}
+                                  style={{
+                                    background: 'none', border: 'none',
+                                    color: C.muted, cursor: 'pointer', fontSize: 13,
+                                  }}>×</button>
+                              </div>
+                              <div
+                                style={{ padding: 12, background: '#FAFAFE', textAlign: 'center' }}
+                                dangerouslySetInnerHTML={{ __html: block.svgData }}
+                              />
+                              {block.explanation && (
+                                <div style={{
+                                  padding: '6px 12px',
+                                  fontSize: 11, color: '#6B7280',
+                                  fontStyle: 'italic',
+                                  borderTop: '1px solid #F1F5F9',
+                                }}>
+                                  {block.explanation}
+                                </div>
+                              )}
+                            </div>
+                          );
+                        }
+
                         const bMode = MODES.find(m => m.id === block.mode);
                         return (
                           <div key={block.id} style={{
@@ -1063,6 +1532,55 @@ const DemoChat = ({ lang, onMessageSent, messageCount }) => {
               ));
             })()}
           </div>
+
+          <div style={{
+            padding: '10px 14px',
+            borderTop: `1px solid ${C.border}`,
+            display: 'flex', gap: 8,
+          }}>
+            <button
+              onClick={() => {
+                const course = COURSES.find(c => c.id === courseId);
+                downloadDocument(
+                  course?.title || 'Document',
+                  course?.subtitle || '',
+                  docBlocks,
+                  lang,
+                );
+              }}
+              disabled={docBlocks.length === 0}
+              style={{
+                flex: 1, padding: '10px',
+                background: docBlocks.length > 0 ? C.blue : C.surface,
+                color: docBlocks.length > 0 ? '#fff' : C.muted,
+                border: 'none', borderRadius: 10,
+                fontSize: 13, fontWeight: 700,
+                cursor: docBlocks.length > 0 ? 'pointer' : 'default',
+                fontFamily: 'inherit', transition: 'all 0.2s',
+                display: 'flex', alignItems: 'center',
+                justifyContent: 'center', gap: 6,
+              }}>
+              ⬇ {docBlocks.length > 0
+                ? (lang === 'fr'
+                    ? `Télécharger (${docBlocks.length} bloc${docBlocks.length > 1 ? 's' : ''})`
+                    : `Download (${docBlocks.length} block${docBlocks.length > 1 ? 's' : ''})`)
+                : (lang === 'fr' ? 'Télécharger le document' : 'Download document')}
+            </button>
+            {docBlocks.length > 0 && (
+              <button
+                onClick={() => setDocBlocks([])}
+                style={{
+                  padding: '10px 14px',
+                  background: C.surface,
+                  border: `1px solid ${C.border}`,
+                  borderRadius: 10, fontSize: 12,
+                  color: C.muted, cursor: 'pointer',
+                  fontFamily: 'inherit',
+                }}>
+                {lang === 'fr' ? 'Effacer' : 'Clear'}
+              </button>
+            )}
+          </div>
         </div>
 
         {showCapture && (
@@ -1073,6 +1591,15 @@ const DemoChat = ({ lang, onMessageSent, messageCount }) => {
 
         <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
       </div>
+
+      <DiagramModal
+        isOpen={diagramModal.open}
+        onClose={() => setDiagramModal({ open: false, suggestion: '' })}
+        onAddToDoc={addToDoc}
+        suggestionText={diagramModal.suggestion}
+        courseId={courseId}
+        lang={lang}
+      />
     </div>
   );
 };

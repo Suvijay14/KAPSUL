@@ -3815,6 +3815,85 @@ RÈGLES ABSOLUES:
     })
 
 
+# ── Campaign: diagram generation ──────────────────────────────
+@app.post("/campaign/diagram")
+async def campaign_diagram(body: dict = Body(...)):
+    """Generate a Mermaid diagram from a suggestion text."""
+    course_id = body.get("course_id", "strategy")
+    suggestion = body.get("suggestion", "")
+    language = body.get("language", "fr")
+
+    course = CAMPAIGN_COURSES.get(course_id)
+    if not course:
+        return JSONResponse({"error": "Course not found"}, status_code=404)
+
+    lang_word = "français" if language == "fr" else "English"
+
+    DIAGRAM_SYSTEM = f"""
+Tu es un expert en visualisation pédagogique.
+Génère un diagramme Mermaid basé sur le contenu du cours et la suggestion.
+
+Choisis automatiquement le type le plus adapté :
+- flowchart TD : processus, étapes, flux
+- mindmap : concepts et relations
+- graph LR : hiérarchies
+- pie title X : données en pourcentage
+
+Réponds UNIQUEMENT en JSON valide, rien d'autre :
+{{
+  "diagramType": "flowchart|mindmap|graph|pie",
+  "mermaidSrc": "code mermaid complet et valide",
+  "title": "Titre court du schéma",
+  "explanation": "Une phrase expliquant ce que montre ce schéma en {lang_word}"
+}}
+
+RÈGLES MERMAID STRICTES :
+- Code 100% valide syntaxiquement
+- Pas d'accents dans les nœuds Mermaid (utilise ASCII)
+- flowchart TD\\n  A[Start] --> B[Step]
+- mindmap\\n  root((Concept))\\n    Branch1\\n    Branch2
+- Maximum 8-10 nœuds
+- JSON strict uniquement, aucun autre texte
+"""
+
+    try:
+        if not client:
+            raise RuntimeError("Mistral not configured")
+        response = client.chat.complete(
+            model="mistral-small-latest",
+            messages=[
+                {"role": "system", "content": DIAGRAM_SYSTEM},
+                {"role": "user", "content": (
+                    f"Cours: {course['title']}\nSuggestion: {suggestion}\n\n"
+                    f"Contenu (extrait):\n{course['content'][:2000]}"
+                )},
+            ],
+            max_tokens=500,
+        )
+        raw = response.choices[0].message.content.strip()
+        if raw.startswith("```"):
+            raw = raw.split("```")[1]
+            if raw.startswith("json"):
+                raw = raw[4:]
+        raw = raw.strip()
+        parsed = json.loads(raw)
+        return JSONResponse(parsed)
+    except Exception as e:
+        print(f"[campaign_diagram] error: {e}")
+        return JSONResponse({
+            "diagramType": "flowchart",
+            "title": "Diagram",
+            "explanation": "Visualization of key concepts",
+            "mermaidSrc": (
+                "flowchart TD\n"
+                "  A[Main Concept] --> B[Element 1]\n"
+                "  A --> C[Element 2]\n"
+                "  B --> D[Detail]\n"
+                "  C --> E[Detail]"
+            ),
+        })
+
+
 # ── Campaign: save lead ───────────────────────────────────────
 @app.post("/campaign/lead")
 async def save_campaign_lead(body: dict = Body(...)):
