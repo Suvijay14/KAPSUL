@@ -496,41 +496,71 @@ function DiagramModal({ isOpen, onClose, onAddToDoc, suggestionText, courseId, l
   const [error, setError] = useState('');
   const [inserting, setInserting] = useState(false);
 
-  const generateDiagram = useCallback(async () => {
+  const generateDiagram = useCallback(() => {
     if (!suggestionText) return;
     setLoading(true);
     setError('');
     setDiagramData(null);
     setSvgOutput('');
-    try {
-      const res = await campaignFetch('/campaign/diagram', {
-        method: 'POST',
-        body: JSON.stringify({
-          course_id: courseId,
-          suggestion: suggestionText,
-          language: lang,
-        }),
-      });
-      const data = await res.json();
-      setDiagramData(data);
-      try {
-        const mermaid = await loadMermaid();
-        const id = `diag-${Date.now()}`;
-        const { svg } = await mermaid.render(id, data.mermaidSrc);
-        setSvgOutput(svg);
-      } catch (e) {
+
+    campaignFetch('/campaign/diagram', {
+      method: 'POST',
+      body: JSON.stringify({
+        course_id: courseId,
+        suggestion: suggestionText,
+        language: lang,
+      }),
+    })
+      .then(r => r.json())
+      .then(async (data) => {
+        setDiagramData(data);
+        try {
+          const mermaid = await loadMermaid();
+          const id = `kapsul-diag-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+
+          let src = data.mermaidSrc || '';
+          src = src
+            .replace(/[àáâãäå]/g, 'a')
+            .replace(/[èéêë]/g, 'e')
+            .replace(/[ìíîï]/g, 'i')
+            .replace(/[òóôõö]/g, 'o')
+            .replace(/[ùúûü]/g, 'u')
+            .replace(/[ç]/g, 'c')
+            .replace(/[ñ]/g, 'n')
+            .replace(/[ÀÁÂÃÄÅ]/g, 'A')
+            .replace(/[ÈÉÊË]/g, 'E')
+            .replace(/[ÌÍÎÏ]/g, 'I')
+            .replace(/[ÒÓÔÕÖ]/g, 'O')
+            .replace(/[ÙÚÛÜ]/g, 'U')
+            .replace(/[Ç]/g, 'C')
+            .replace(/[«»""]/g, '"')
+            .replace(/['']/g, "'");
+
+          await new Promise(resolve => setTimeout(resolve, 100));
+
+          const { svg } = await mermaid.render(id, src);
+          setSvgOutput(svg);
+        } catch (renderErr) {
+          console.error('[mermaid render error]', renderErr);
+          try {
+            const mermaid = await loadMermaid();
+            const fallbackId = `kapsul-fallback-${Date.now()}`;
+            const fallbackSrc = 'flowchart TD\n  A[Main Concept] --> B[Key Point 1]\n  A --> C[Key Point 2]\n  B --> D[Detail]\n  C --> E[Detail]';
+            const { svg } = await mermaid.render(fallbackId, fallbackSrc);
+            setSvgOutput(svg);
+          } catch {
+            setError(lang === 'fr'
+              ? 'Rendu du schéma impossible. Cliquez sur Régénérer.'
+              : 'Diagram render failed. Click Regenerate.');
+          }
+        }
+      })
+      .catch(() => {
         setError(lang === 'fr'
-          ? 'Rendu impossible — affichage du code source.'
-          : 'Render failed — showing source code.');
-        console.error('[mermaid]', e);
-      }
-    } catch {
-      setError(lang === 'fr'
-        ? 'Erreur de génération. Réessayez.'
-        : 'Generation error. Please retry.');
-    } finally {
-      setLoading(false);
-    }
+          ? 'Erreur de génération. Réessayez.'
+          : 'Generation error. Please retry.');
+      })
+      .finally(() => setLoading(false));
   }, [suggestionText, courseId, lang]);
 
   useEffect(() => {
@@ -560,17 +590,32 @@ function DiagramModal({ isOpen, onClose, onAddToDoc, suggestionText, courseId, l
     <div
       onClick={e => { if (e.target === e.currentTarget) onClose(); }}
       style={{
-        position: 'fixed', inset: 0, zIndex: 9999,
-        background: 'rgba(15,23,42,0.6)',
-        display: 'flex', alignItems: 'center', justifyContent: 'center',
-        padding: 24,
+        position: 'fixed',
+        top: 0,
+        left: 0,
+        right: 0,
+        bottom: 0,
+        zIndex: 99999,
+        background: 'rgba(15,23,42,0.65)',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: '20px',
+        backdropFilter: 'blur(4px)',
+        WebkitBackdropFilter: 'blur(4px)',
       }}>
       <div style={{
-        background: '#fff', borderRadius: 20,
-        width: '100%', maxWidth: 700,
-        maxHeight: '88vh', overflow: 'hidden',
-        display: 'flex', flexDirection: 'column',
-        boxShadow: '0 24px 64px rgba(15,23,42,0.2)',
+        background: '#ffffff',
+        borderRadius: 20,
+        width: '100%',
+        maxWidth: 660,
+        maxHeight: 'calc(100vh - 40px)',
+        overflow: 'hidden',
+        display: 'flex',
+        flexDirection: 'column',
+        boxShadow: '0 32px 80px rgba(15,23,42,0.25)',
+        position: 'relative',
+        zIndex: 100000,
       }}>
         <div style={{
           padding: '14px 20px',

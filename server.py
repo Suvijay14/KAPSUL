@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import unicodedata
 import math
 import os
 import pathlib
@@ -3827,35 +3828,34 @@ async def campaign_diagram(body: dict = Body(...)):
     if not course:
         return JSONResponse({"error": "Course not found"}, status_code=404)
 
-    lang_word = "français" if language == "fr" else "English"
+    DIAGRAM_SYSTEM = """
+You are an expert in educational data visualization.
+Generate a Mermaid diagram based on the course content and suggestion.
 
-    DIAGRAM_SYSTEM = f"""
-Tu es un expert en visualisation pédagogique.
-Génère un diagramme Mermaid basé sur le contenu du cours et la suggestion.
+AUTOMATICALLY choose the best type:
+- flowchart TD: for processes, steps, flows
+- mindmap: for concepts and relationships
+- graph LR: for hierarchies
+- pie title X: for percentages
 
-Choisis automatiquement le type le plus adapté :
-- flowchart TD : processus, étapes, flux
-- mindmap : concepts et relations
-- graph LR : hiérarchies
-- pie title X : données en pourcentage
-
-Réponds UNIQUEMENT en JSON valide, rien d'autre :
-{{
+Respond ONLY with valid JSON, nothing else:
+{
   "diagramType": "flowchart|mindmap|graph|pie",
-  "mermaidSrc": "code mermaid complet et valide",
-  "title": "Titre court du schéma",
-  "explanation": "Une phrase expliquant ce que montre ce schéma en {lang_word}"
-}}
+  "mermaidSrc": "complete valid mermaid code",
+  "title": "Short diagram title",
+  "explanation": "One sentence explaining what this diagram shows"
+}
 
-RÈGLES MERMAID STRICTES :
-- Code 100% valide syntaxiquement
-- Pas d'accents dans les nœuds Mermaid (utilise ASCII)
-- flowchart TD\\n  A[Start] --> B[Step]
-- mindmap\\n  root((Concept))\\n    Branch1\\n    Branch2
-- Maximum 8-10 nœuds
-- JSON strict uniquement, aucun autre texte
+STRICT MERMAID RULES - VERY IMPORTANT:
+- Code must be 100% syntactically valid
+- NO accents or special characters in node labels (ASCII only)
+- NO quotes inside node labels
+- NO parentheses inside square brackets
+- flowchart TD\\n  A[Start] --> B[Step One]\\n  B --> C[Step Two]
+- mindmap\\n  root((Main))\\n    Branch1\\n    Branch2
+- Maximum 8 nodes total
+- Valid JSON only, no markdown fences, no extra text
 """
-
     try:
         if not client:
             raise RuntimeError("Mistral not configured")
@@ -3864,32 +3864,44 @@ RÈGLES MERMAID STRICTES :
             messages=[
                 {"role": "system", "content": DIAGRAM_SYSTEM},
                 {"role": "user", "content": (
-                    f"Cours: {course['title']}\nSuggestion: {suggestion}\n\n"
-                    f"Contenu (extrait):\n{course['content'][:2000]}"
+                    f"Course: {course['title']}\nSuggestion: {suggestion}\n\n"
+                    f"Course excerpt:\n{course['content'][:1500]}"
                 )},
             ],
-            max_tokens=500,
+            max_tokens=400,
         )
         raw = response.choices[0].message.content.strip()
-        if raw.startswith("```"):
-            raw = raw.split("```")[1]
-            if raw.startswith("json"):
-                raw = raw[4:]
+        if "```" in raw:
+            parts = raw.split("```")
+            for part in parts:
+                part = part.strip()
+                if part.startswith("json"):
+                    part = part[4:].strip()
+                if part.startswith("{"):
+                    raw = part
+                    break
         raw = raw.strip()
         parsed = json.loads(raw)
+
+        src = parsed.get("mermaidSrc", "")
+        src = unicodedata.normalize('NFKD', src)
+        src = src.encode('ascii', 'ignore').decode('ascii')
+        parsed["mermaidSrc"] = src
+
         return JSONResponse(parsed)
     except Exception as e:
         print(f"[campaign_diagram] error: {e}")
         return JSONResponse({
             "diagramType": "flowchart",
-            "title": "Diagram",
-            "explanation": "Visualization of key concepts",
+            "title": "Key Concepts",
+            "explanation": "Visualization of the main concepts from this section.",
             "mermaidSrc": (
                 "flowchart TD\n"
-                "  A[Main Concept] --> B[Element 1]\n"
-                "  A --> C[Element 2]\n"
-                "  B --> D[Detail]\n"
-                "  C --> E[Detail]"
+                "  A[Main Concept] --> B[Point 1]\n"
+                "  A --> C[Point 2]\n"
+                "  A --> D[Point 3]\n"
+                "  B --> E[Detail]\n"
+                "  C --> F[Detail]"
             ),
         })
 
