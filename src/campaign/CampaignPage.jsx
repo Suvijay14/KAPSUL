@@ -2814,6 +2814,243 @@ const EmailCapture = ({ lang, role, score, surveyData }) => {
   );
 };
 
+function FoundersSection({ lang }) {
+  return (
+    <div style={{
+      maxWidth: 860, margin: '0 auto',
+      padding: '0 24px 64px',
+    }}>
+
+      <div style={{
+        display: 'flex', alignItems: 'center', gap: 16,
+        marginBottom: 40,
+      }}>
+        <div style={{ flex: 1, height: 1, background: 'rgba(226,232,240,0.6)' }} />
+        <span style={{
+          fontSize: 11, fontWeight: 700, color: '#94A3B8',
+          letterSpacing: '0.1em', textTransform: 'uppercase',
+        }}>
+          {lang === 'fr' ? 'L\'équipe fondatrice' : 'The founding team'}
+        </span>
+        <div style={{ flex: 1, height: 1, background: 'rgba(226,232,240,0.6)' }} />
+      </div>
+
+      <div style={{ textAlign: 'center', marginBottom: 36 }}>
+        <h2 style={{
+          margin: '0 0 12px',
+          fontSize: 'clamp(24px, 3vw, 32px)',
+          fontWeight: 800, letterSpacing: '-0.02em',
+          color: '#111827',
+        }}>
+          {lang === 'fr'
+            ? 'Construit par deux étudiants SKEMA'
+            : 'Built by two SKEMA students'}
+        </h2>
+        <p style={{
+          margin: 0, fontSize: 15, color: '#64748B',
+          lineHeight: 1.7, maxWidth: 520,
+          marginLeft: 'auto', marginRight: 'auto',
+        }}>
+          {lang === 'fr'
+            ? 'Pas depuis un bureau. Depuis les mêmes amphis, les mêmes examens, les mêmes frustrations que vous.'
+            : 'Not from a boardroom. From the same lecture halls, the same exams, the same frustrations as you.'}
+        </p>
+      </div>
+
+      <div style={{
+        display: 'grid',
+        gridTemplateColumns: 'repeat(2, 1fr)',
+        gap: 20,
+      }}>
+
+        <div style={{
+          background: 'rgba(255,255,255,0.8)',
+          backdropFilter: 'blur(12px)',
+          border: '1px solid rgba(226,232,240,0.8)',
+          borderRadius: 20, padding: 28,
+          transition: 'all 0.2s',
+        }}>
+          <img
+            src="/founder-suvijay.png"
+            alt="Suvijay"
+            style={{
+              width: 52, height: 52, borderRadius: 16,
+              objectFit: 'cover', marginBottom: 16,
+              boxShadow: '0 4px 12px rgba(37,99,235,0.25)',
+            }}
+          />
+
+          <div style={{ marginBottom: 12 }}>
+            <div style={{
+              fontSize: 18, fontWeight: 800,
+              color: '#111827', marginBottom: 4,
+              letterSpacing: '-0.01em',
+            }}>
+              Suvijay
+            </div>
+            <div style={{
+              display: 'flex', alignItems: 'center', gap: 6,
+              flexWrap: 'wrap',
+            }}>
+              <span style={{
+                fontSize: 11, fontWeight: 700,
+                color: '#2563EB', background: '#EFF6FF',
+                padding: '3px 8px', borderRadius: 6,
+              }}>
+                SKEMA Paris
+              </span>
+              <span style={{
+                fontSize: 11, fontWeight: 600,
+                color: '#94A3B8',
+              }}>
+                PGE · Global BBA
+              </span>
+            </div>
+          </div>
+
+          <p style={{
+            margin: '0 0 16px', fontSize: 13,
+            color: '#374151', lineHeight: 1.7,
+          }}>
+            {lang === 'fr'
+              ? 'Étudiant à SKEMA Paris, Suvijay a construit Kapsul en réponse directe à un problème qu\'il vivait chaque semestre : des cours difficiles, des outils fragmentés, et aucune visibilité sur sa progression réelle. Il a conçu et développé l\'architecture technique de Kapsul — RAG, modes pédagogiques, et plateforme complète.'
+              : 'A student at SKEMA Paris, Suvijay built Kapsul in direct response to a problem he faced every semester: difficult courses, fragmented tools, and no visibility into real progress. He designed and built Kapsul\'s entire technical architecture — RAG pipeline, learning modes, and the full platform.'}
+          </p>
+
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            {['Full-Stack', 'AI / RAG', 'FastAPI', 'React'].map(tag => (
+              <span key={tag} style={{
+                fontSize: 11, fontWeight: 600,
+                color: '#475569', background: '#F1F5F9',
+                padding: '4px 9px', borderRadius: 6,
+              }}>{tag}</span>
+            ))}
+          </div>
+
+          <a
+            href="https://www.linkedin.com/in/suvijay-in-france/"
+            target="_blank"
+            rel="noopener noreferrer"
+            style={{
+              display: 'inline-flex', alignItems: 'center', gap: 6,
+              marginTop: 16, fontSize: 12, fontWeight: 700,
+              color: '#2563EB', textDecoration: 'none',
+            }}>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="#2563EB">
+              <path d="M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433a2.062 2.062 0 01-2.063-2.065 2.064 2.064 0 112.063 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z"/>
+            </svg>
+            LinkedIn →
+          </a>
+        </div>
+
+        <div style={{
+          background: 'rgba(255,255,255,0.8)',
+          backdropFilter: 'blur(12px)',
+          border: '1px solid rgba(226,232,240,0.8)',
+          borderRadius: 20, padding: 28,
+          transition: 'all 0.2s',
+        }}>
+          <img
+            src="/founder-victor.png"
+            alt="Victor Haquin"
+            style={{
+              width: 52, height: 52, borderRadius: 16,
+              objectFit: 'cover', marginBottom: 16,
+              boxShadow: '0 4px 12px rgba(124,58,237,0.25)',
+            }}
+          />
+
+          <div style={{ marginBottom: 12 }}>
+            <div style={{
+              fontSize: 18, fontWeight: 800,
+              color: '#111827', marginBottom: 4,
+              letterSpacing: '-0.01em',
+            }}>
+              Victor Haquin
+            </div>
+            <div style={{
+              display: 'flex', alignItems: 'center', gap: 6,
+              flexWrap: 'wrap',
+            }}>
+              <span style={{
+                fontSize: 11, fontWeight: 700,
+                color: '#7C3AED', background: '#FAF5FF',
+                padding: '3px 8px', borderRadius: 6,
+              }}>
+                SKEMA Lille
+              </span>
+              <span style={{
+                fontSize: 11, fontWeight: 600,
+                color: '#94A3B8',
+              }}>
+                PGE · Track ECA
+              </span>
+            </div>
+          </div>
+
+          <p style={{
+            margin: '0 0 16px', fontSize: 13,
+            color: '#374151', lineHeight: 1.7,
+          }}>
+            {lang === 'fr'
+              ? 'Étudiant à SKEMA Lille, Victor a conçu l\'expérience utilisateur et la vision produit de Kapsul. Passé par les classes préparatoires HEC et incubé chez EuraTechnologies — le hub d\'innovation classé Top 30 européen — il apporte la rigueur académique et la sensibilité design qui donnent à Kapsul son identité.'
+              : 'A student at SKEMA Lille, Victor designed the user experience and product vision for Kapsul. Having gone through the HEC preparatory classes and incubated at EuraTechnologies — Europe\'s Top 30 innovation hub — he brings the academic rigour and design sensibility that give Kapsul its identity.'}
+          </p>
+
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            {['Product', 'UX Design', 'EuraTechnologies', 'Prépa HEC'].map(tag => (
+              <span key={tag} style={{
+                fontSize: 11, fontWeight: 600,
+                color: '#475569', background: '#F1F5F9',
+                padding: '4px 9px', borderRadius: 6,
+              }}>{tag}</span>
+            ))}
+          </div>
+
+          <a
+            href="https://www.linkedin.com/in/victorhaquin/"
+            target="_blank"
+            rel="noopener noreferrer"
+            style={{
+              display: 'inline-flex', alignItems: 'center', gap: 6,
+              marginTop: 16, fontSize: 12, fontWeight: 700,
+              color: '#7C3AED', textDecoration: 'none',
+            }}>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="#7C3AED">
+              <path d="M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433a2.062 2.062 0 01-2.063-2.065 2.064 2.064 0 112.063 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z"/>
+            </svg>
+            LinkedIn →
+          </a>
+        </div>
+      </div>
+
+      <div style={{
+        marginTop: 32, padding: '20px 28px',
+        background: 'rgba(255,255,255,0.6)',
+        backdropFilter: 'blur(8px)',
+        border: '1px solid rgba(226,232,240,0.6)',
+        borderRadius: 16, textAlign: 'center',
+      }}>
+        <p style={{
+          margin: 0, fontSize: 14,
+          color: '#374151', lineHeight: 1.7,
+          fontStyle: 'italic',
+        }}>
+          {lang === 'fr'
+            ? '"Nous n\'avons pas construit Kapsul pour des institutions. Nous l\'avons construit pour l\'étudiant qui rentre chez lui avec un cours qu\'il ne comprend pas."'
+            : '"We didn\'t build Kapsul for institutions. We built it for the student who goes home with a course they don\'t understand."'}
+        </p>
+        <div style={{
+          marginTop: 10, fontSize: 12,
+          fontWeight: 700, color: '#94A3B8',
+        }}>
+          — Suvijay & Victor, SKEMA 2025
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // ── Main Campaign Page ────────────────────────────────────────
 export default function CampaignPage() {
   const [lang, setLang] = useState('fr');
@@ -3166,6 +3403,8 @@ export default function CampaignPage() {
             />
           )}
         </div>
+
+        <FoundersSection lang={lang} />
 
         <div style={{
           borderTop: '1px solid rgba(226,232,240,0.6)',
