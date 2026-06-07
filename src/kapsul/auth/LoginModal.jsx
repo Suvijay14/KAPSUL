@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useAuth } from './AuthContext.jsx';
+import { pingApi } from '../api-base.js';
 
 export function LoginModal({ onSuccess, defaultRole = 'Étudiant' }) {
   const { login, register } = useAuth();
@@ -10,11 +11,15 @@ export function LoginModal({ onSuccess, defaultRole = 'Étudiant' }) {
   const [fullName, setFullName] = useState('');
   const [error,    setError]    = useState('');
   const [loading,  setLoading]  = useState(false);
+  const [status,   setStatus]   = useState('');
+
+  useEffect(() => { pingApi(); }, []);
 
   async function handleSubmit(e) {
     e.preventDefault();
     setError('');
     setLoading(true);
+    setStatus('Connexion en cours…');
     try {
       if (mode === 'login') {
         await login(email, password);
@@ -26,6 +31,7 @@ export function LoginModal({ onSuccess, defaultRole = 'Étudiant' }) {
       setError(err.message);
     } finally {
       setLoading(false);
+      setStatus('');
     }
   }
 
@@ -47,6 +53,10 @@ export function LoginModal({ onSuccess, defaultRole = 'Étudiant' }) {
     color: primary ? '#FFFFFF' : '#64748B',
     marginTop: primary ? 4 : 0,
   });
+
+  const btnLabel = loading
+    ? status || 'Connexion…'
+    : mode === 'login' ? 'Se connecter' : 'Créer mon compte';
 
   return (
     <div style={{
@@ -118,8 +128,17 @@ export function LoginModal({ onSuccess, defaultRole = 'Étudiant' }) {
           </div>
         )}
 
-        <button type="submit" style={btn(true)}>
-          {loading ? '...' : mode === 'login' ? 'Se connecter' : 'Créer mon compte'}
+        {loading && (
+          <div style={{
+            fontSize: 12, color: '#64748B', textAlign: 'center',
+            marginBottom: 8,
+          }}>
+            Le serveur peut mettre jusqu&apos;à 30 s à démarrer la première fois.
+          </div>
+        )}
+
+        <button type="submit" style={btn(true)} disabled={loading}>
+          {btnLabel}
         </button>
       </form>
 
@@ -130,7 +149,7 @@ export function LoginModal({ onSuccess, defaultRole = 'Étudiant' }) {
             <span
               style={{ color: '#2563EB', cursor: 'pointer', fontWeight: 600 }}
               onClick={() => { setMode('register'); setError(''); }}
-            >S'inscrire</span>
+            >S&apos;inscrire</span>
           </>
         ) : (
           <>Déjà un compte ?{' '}
