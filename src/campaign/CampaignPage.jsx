@@ -2923,7 +2923,7 @@ function FoundersSection({ lang }) {
                 fontSize: 11, fontWeight: 600,
                 color: '#94A3B8',
               }}>
-                PGE · Global BBA
+                MSc Entrepreneurship and Innovation
               </span>
             </div>
           </div>
