@@ -2933,8 +2933,8 @@ function FoundersSection({ lang }) {
             color: '#374151', lineHeight: 1.7,
           }}>
             {lang === 'fr'
-              ? 'Étudiant à SKEMA Paris en MS Entrepreneuriat & Innovation, Suvijay a construit Kapsul de A à Z. Ancien Software Intern chez LTIMindtree (implémentation de solutions IA pour Lloyd\'s Bank), Technical Lead chez Google Developer Student Clubs, et CEO de Cut The Chaos — il apporte une expérience technique rare pour un étudiant en grande école.'
-              : 'A student at SKEMA Paris in MS Entrepreneurship & Innovation, Suvijay built Kapsul from scratch. Former Software Intern at LTIMindtree (building generative AI solutions for Lloyd\'s Bank), Technical Lead at Google Developer Student Clubs, and CEO of Cut The Chaos — he brings rare technical depth for a business school student.'}
+              ? 'Étudiant à SKEMA Paris en MS Entrepreneuriat & Innovation, j\'ai construit Kapsul de A à Z — le pipeline RAG, les modes pédagogiques, toute la plateforme. Avant Kapsul, j\'étais Software Intern chez LTIMindtree (solutions IA générative pour Lloyd\'s Bank) et Technical Lead chez Google Developer Student Clubs. Je dirige aussi Cut The Chaos. J\'ai construit Kapsul parce que j\'ai vécu ce problème chaque semestre.'
+              : 'I\'m a student at SKEMA Paris in MS Entrepreneurship & Innovation. I built Kapsul from scratch — the RAG pipeline, the learning modes, the full platform. Before Kapsul, I was a Software Intern at LTIMindtree building generative AI solutions for Lloyd\'s Bank, and Technical Lead at Google Developer Student Clubs. I also run Cut The Chaos. I built Kapsul because I lived the problem every semester.'}
           </p>
 
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
@@ -3013,8 +3013,8 @@ function FoundersSection({ lang }) {
             color: '#374151', lineHeight: 1.7,
           }}>
             {lang === 'fr'
-              ? 'Étudiant à SKEMA Lille en PGE Track Expertise Comptable et Audit, Victor a conçu l\'expérience et la vision produit de Kapsul. Passé par la Prépa HEC (mathématiques approfondies, géopolitique), incubé chez EuraTechnologies — Top 30 hub d\'innovation européen — et auteur publié, il apporte la rigueur académique et la sensibilité design qui donnent à Kapsul son identité.'
-              : 'A student at SKEMA Lille in PGE Track Accounting & Audit, Victor designed the experience and product vision for Kapsul. Having come through HEC preparatory classes (advanced mathematics, geopolitics), incubated at EuraTechnologies — Europe\'s Top 30 innovation hub — and a published author, he brings the academic rigour and design sensibility that define Kapsul.'}
+              ? 'Étudiant à SKEMA Lille en PGE Track Expertise Comptable et Audit, j\'ai conçu l\'expérience utilisateur et la vision produit de Kapsul. Passé par la Prépa HEC (mathématiques approfondies, géopolitique), incubé chez EuraTechnologies — Top 30 hub d\'innovation européen — et auteur publié. J\'ai rejoint Kapsul parce que j\'ai vu à quel point l\'expérience étudiante avec l\'IA était vraiment cassée.'
+              : 'I\'m a student at SKEMA Lille in PGE Track Accounting & Audit. I designed the experience and product vision for Kapsul. I came through HEC preparatory classes in advanced mathematics and geopolitics, was incubated at EuraTechnologies — Europe\'s Top 30 innovation hub — and I\'m also a published author. I joined Kapsul because I saw how broken the student experience with AI really was.'}
           </p>
 
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
