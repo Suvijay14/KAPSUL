@@ -4,8 +4,10 @@ import { useAuth } from '../auth/AuthContext.jsx';
 import {
   uploadFiles, addFilesToSession, streamChat, socraticChat, practiceChat, verifyChat,
   revisionChat, getSession, saveMessages, generateReport, getStorageStats, SESSION_STORAGE_KEY,
+  generateKnowledgeMap, recordConceptMastery,
   normalizeEnabledSources,
 } from './api.js';
+import { KnowledgeMap } from './KnowledgeMap.jsx';
 import { FileDropzone } from './FileDropzone.jsx';
 import { ProcessingScreen } from './ProcessingScreen.jsx';
 import { StorageStatus } from './StorageStatus.jsx';
@@ -147,6 +149,9 @@ export function ChatMvp() {
   const [processStep, setProcessStep] = useState('extract');
   const [storedDocs, setStoredDocs] = useState([]);
   const [processingFileList, setProcessingFileList] = useState([]);
+  const [knowledgeMap, setKnowledgeMap] = useState(null);
+  const [mapOpen, setMapOpen] = useState(false);
+  const [mapGenerating, setMapGenerating] = useState(false);
   const addFilesInputRef = useRef(null);
   const bottomRef = useRef(null);
   const stepTimersRef = useRef([]);
@@ -170,6 +175,32 @@ export function ChatMvp() {
     stepTimersRef.current.push(id);
     return id;
   };
+
+  const triggerMapGeneration = useCallback(async (sid) => {
+    if (!sid) return;
+    setMapGenerating(true);
+    try {
+      const mapData = await generateKnowledgeMap(sid);
+      if (mapData?.concepts?.length) {
+        setKnowledgeMap(mapData);
+        console.log('[knowledge_map] Generated:', mapData.concepts.length, 'concepts');
+      }
+    } catch (e) {
+      console.error('[knowledge_map] Error:', e);
+    } finally {
+      setMapGenerating(false);
+    }
+  }, []);
+
+  const handleConceptMastery = useCallback(async (conceptName, correct) => {
+    if (!sessionId || !conceptName) return;
+    try {
+      const updated = await recordConceptMastery(sessionId, conceptName, correct);
+      if (updated) setKnowledgeMap(updated);
+    } catch (e) {
+      console.error('[knowledge_map] mastery error:', e);
+    }
+  }, [sessionId]);
 
   const startProcessAnimation = () => {
     clearStepTimers();
@@ -252,6 +283,11 @@ export function ChatMvp() {
           persistMessagesLocal(sid, restored);
         }
         setLastSaved(new Date().toISOString());
+        if (data?.knowledge_map?.concepts?.length) {
+          setKnowledgeMap(data.knowledge_map);
+        } else {
+          triggerMapGeneration(sid);
+        }
         setPhase('chat');
       })
       .catch(() => {
@@ -321,6 +357,7 @@ export function ChatMvp() {
       newFiles.forEach((f) => { readyStates[f.name] = 'ready'; });
       setDocStates((prev) => ({ ...prev, ...readyStates }));
       scheduleStep(600, () => setPhase('chat'));
+      triggerMapGeneration(sessionId);
     } catch (e) {
       clearStepTimers();
       const msg = e.message || (fr ? 'Échec de l\'ajout' : 'Add files failed');
@@ -373,6 +410,7 @@ export function ChatMvp() {
       })));
       sessionStorage.setItem(SESSION_STORAGE_KEY, data.session_id);
       scheduleStep(600, () => setPhase('chat'));
+      triggerMapGeneration(data.session_id);
     } catch (e) {
       clearStepTimers();
       alert(e.message || 'Upload failed');
@@ -652,6 +690,8 @@ export function ChatMvp() {
     setIsSyncing(false);
     setStoredDocs([]);
     setProcessStep('extract');
+    setKnowledgeMap(null);
+    setMapOpen(false);
   };
 
   if (phase === 'processing') {
@@ -822,6 +862,28 @@ export function ChatMvp() {
           </button>
           <button
             type="button"
+            onClick={() => setMapOpen((o) => !o)}
+            disabled={mapGenerating}
+            style={{
+              height: 30,
+              padding: '0 12px',
+              border: `1px solid ${mapOpen ? '#2563EB' : k.border}`,
+              borderRadius: 6,
+              background: mapOpen ? (isV2 ? 'rgba(37,99,235,0.15)' : '#EFF6FF') : (isV2 ? k.surfaceAlt : '#fff'),
+              color: '#2563EB',
+              fontSize: 12,
+              fontWeight: 600,
+              cursor: mapGenerating ? 'wait' : 'pointer',
+              fontFamily: 'inherit',
+              display: 'flex',
+              alignItems: 'center',
+              gap: 4,
+            }}
+          >
+            {mapGenerating ? '⏳' : '🗺'} {fr ? 'Carte' : 'Map'}
+          </button>
+          <button
+            type="button"
             onClick={() => setShowReportModal(true)}
             disabled={streaming || loading || reportGenerating}
             style={{
@@ -917,6 +979,7 @@ export function ChatMvp() {
                     msg={msg}
                     isLatest={i === visible.length - 1}
                     onSocraticAnswer={handleSocraticAnswer}
+                    onConceptMastery={handleConceptMastery}
                     streaming={streaming && i === visible.length - 1 && msg.role === 'assistant'}
                   />
                 ));
@@ -949,7 +1012,22 @@ export function ChatMvp() {
         />
       </div>
 
-      {showPreview && !mobilePreview && typeof window !== 'undefined' && window.innerWidth >= 768 && (
+      {mapOpen && (
+        <div style={{
+          width: 380, flexShrink: 0, borderLeft: `1px solid ${k.border}`,
+          background: isV2 ? k.surfaceAlt : '#fff', display: 'flex', flexDirection: 'column',
+          minHeight: 0, position: 'relative',
+        }}>
+          <KnowledgeMap
+            mapData={knowledgeMap}
+            sessionId={sessionId}
+            fr={fr}
+            onClose={() => setMapOpen(false)}
+          />
+        </div>
+      )}
+
+      {showPreview && !mobilePreview && typeof window !== 'undefined' && window.innerWidth >= 768 && !mapOpen && (
         <MasterMDPreview k={k} isV2={isV2} masterMD={masterMD} lang={lang} />
       )}
       {mobilePreview && (

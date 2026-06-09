@@ -34,9 +34,13 @@ create table if not exists library_chunks (
 create table if not exists student_sessions (
   id              text primary key,
   document_ids    uuid[] not null default '{}',
+  knowledge_map   jsonb,
   created_at      timestamptz not null default now(),
   updated_at      timestamptz not null default now()
 );
+
+-- If student_sessions already exists, run manually:
+-- alter table student_sessions add column if not exists knowledge_map jsonb;
 
 create table if not exists student_messages (
   id            uuid primary key default gen_random_uuid(),

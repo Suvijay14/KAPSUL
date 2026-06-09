@@ -210,7 +210,7 @@ function CitationBlock({ sources, isV2 }) {
   );
 }
 
-function MiniCheckMCQ({ content }) {
+function MiniCheckMCQ({ content, onMasteryCheck }) {
   const [selected, setSelected] = React.useState(null);
   const [revealed, setRevealed] = React.useState(false);
 
@@ -361,7 +361,12 @@ function MiniCheckMCQ({ content }) {
 
       <button
         type="button"
-        onClick={() => { if (selected !== null) setRevealed(true); }}
+        onClick={() => {
+          if (selected === null || revealed) return;
+          setRevealed(true);
+          const correct = options[selected]?.isCorrect ?? false;
+          onMasteryCheck?.(correct, question);
+        }}
         disabled={selected === null || revealed}
         style={{
           marginTop: 14,
@@ -393,7 +398,7 @@ function MiniCheckMCQ({ content }) {
   );
 }
 
-function AssistantBody({ content, streaming, textColor }) {
+function AssistantBody({ content, streaming, textColor, onConceptMastery }) {
   if (streaming && !content) {
     return (
       <div className="kapsul-mvp-md" style={{ minHeight: '1.5em' }}>
@@ -455,7 +460,12 @@ function AssistantBody({ content, streaming, textColor }) {
                   fontSize: 14, lineHeight: 1.65,
                 }}>
                   {section.key === 'minicheck'
-                    ? <MiniCheckMCQ content={section.content} />
+                    ? (
+                      <MiniCheckMCQ
+                        content={section.content}
+                        onMasteryCheck={(correct, q) => onConceptMastery?.(q, correct)}
+                      />
+                    )
                     : <ReactMarkdown remarkPlugins={[remarkGfm]} components={MD_COMPONENTS}>{section.content}</ReactMarkdown>}
                 </div>
               </div>
@@ -485,7 +495,9 @@ function AssistantBody({ content, streaming, textColor }) {
   );
 }
 
-export function ChatMessage({ k, isV2, msg, streaming, lang = 'fr', onAddToDoc, onSocraticAnswer, isLatest }) {
+export function ChatMessage({
+  k, isV2, msg, streaming, lang = 'fr', onAddToDoc, onSocraticAnswer, onConceptMastery, isLatest,
+}) {
   if (msg.role === 'assistant' && msg.socraticThinking) {
     return (
       <div style={{ marginBottom: 16 }}>
@@ -597,7 +609,12 @@ export function ChatMessage({ k, isV2, msg, streaming, lang = 'fr', onAddToDoc, 
           {user ? (
             msg.content
           ) : (
-            <AssistantBody content={msg.content} streaming={streaming} textColor={k.textMuted} />
+            <AssistantBody
+              content={msg.content}
+              streaming={streaming}
+              textColor={k.textMuted}
+              onConceptMastery={onConceptMastery}
+            />
           )}
           {showCitations && <CitationBlock sources={msg.sources} isV2={isV2} />}
           {msg.role === 'assistant' && msg.content && !streaming && (

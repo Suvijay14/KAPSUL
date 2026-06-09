@@ -54,6 +54,7 @@ from db import (
     db_save_message,
     db_set_session_user_id,
     db_sync_session_messages,
+    db_save_knowledge_map,
     db_update_session_master_md,
     get_db,
     get_db_status,
@@ -64,7 +65,7 @@ from db_library import (
     lib_get_all_documents, lib_get_indexed_documents, lib_delete_document,
     lib_save_chunks, lib_get_chunks_for_documents, lib_get_master_mds_for_documents,
     lib_create_student_session, lib_get_student_session,
-    lib_save_student_message, lib_get_student_messages,
+    lib_save_knowledge_map, lib_save_student_message, lib_get_student_messages,
 )
 
 load_dotenv(".env.local")
@@ -241,6 +242,80 @@ def get_session_with_fallback(session_id: str) -> Optional[dict]:
             f"{len(db_session.get('messages', []))} messages"
         )
     return db_session
+
+
+def _resolve_session_for_knowledge_map(session_id: str) -> Optional[dict]:
+    """Load session from memory, Supabase upload sessions, or library sessions."""
+    if session_id in sessions:
+        return sessions[session_id]
+
+    db_session = get_session_with_fallback(session_id)
+    if db_session:
+        return db_session
+
+    lib_sess = lib_get_student_session(session_id)
+    if lib_sess:
+        doc_ids = lib_sess.get("document_ids") or []
+        combined_master_md = lib_get_master_mds_for_documents(doc_ids)
+        knowledge_map = lib_sess.get("knowledge_map")
+        if isinstance(knowledge_map, str):
+            try:
+                knowledge_map = json.loads(knowledge_map)
+            except Exception:
+                knowledge_map = None
+        sess = {
+            "master_md": combined_master_md,
+            "files": doc_ids,
+            "chunks": lib_get_chunks_for_documents(doc_ids),
+            "messages": lib_get_student_messages(session_id),
+            "is_library": True,
+        }
+        if knowledge_map:
+            sess["knowledge_map"] = knowledge_map
+        sessions[session_id] = sess
+        return sess
+
+    return None
+
+
+def _persist_knowledge_map(session_id: str, graph: dict, session: dict) -> None:
+    """Save knowledge map to memory and Supabase (upload or library session)."""
+    session["knowledge_map"] = graph
+    sessions[session_id] = session
+    if session.get("is_library"):
+        lib_save_knowledge_map(session_id, graph)
+    else:
+        db_save_knowledge_map(session_id, graph)
+
+
+def _parse_mistral_knowledge_json(raw: str) -> dict:
+    result_text = raw.strip()
+    if "```json" in result_text:
+        result_text = result_text.split("```json")[1].split("```")[0].strip()
+    elif "```" in result_text:
+        result_text = result_text.split("```")[1].split("```")[0].strip()
+    return json.loads(result_text)
+
+
+def _match_concept(concepts: list[dict], concept_id: str = "", concept_name: str = "") -> Optional[dict]:
+    if concept_id:
+        for c in concepts:
+            if c.get("id") == concept_id:
+                return c
+    needle = (concept_name or concept_id or "").strip().lower()
+    if not needle:
+        return None
+    for c in concepts:
+        if c.get("id", "").lower() == needle:
+            return c
+        if c.get("name", "").lower() == needle:
+            return c
+    for c in concepts:
+        name = c.get("name", "").lower()
+        if needle in name or name in needle:
+            return c
+    return None
+
 
 MASTER_MD_SYSTEM = """Tu es un assistant académique expert. Tu vas recevoir le contenu brut de plusieurs fichiers académiques.
 Ta mission : synthétiser tout ce contenu en un seul document Markdown structuré appelé "Référence Maître".
@@ -864,6 +939,87 @@ async def add_files(session_id: str, files: list[UploadFile] = File(...)):
     }
 
 
+@app.post("/api/session/{session_id}/generate-knowledge-map")
+async def generate_session_knowledge_map(session_id: str):
+    """Extract concepts and relationships from master_md to build a knowledge graph."""
+    session = _resolve_session_for_knowledge_map(session_id)
+    if not session:
+        raise HTTPException(status_code=404, detail="Session not found")
+
+    master_md = session.get("master_md", "")
+    if not master_md:
+        return {"concepts": [], "relationships": [], "critical_gaps": []}
+
+    if not client:
+        raise HTTPException(status_code=500, detail="MISTRAL_API_KEY not configured")
+
+    prompt = f"""Analyze this course content and extract a knowledge graph.
+
+Content:
+{master_md[:2000]}
+
+Return ONLY valid JSON (no markdown, no preamble):
+{{
+  "concepts": [
+    {{"id": "concept_1", "name": "Concept Name", "definition": "short definition", "type": "core|supporting|example"}},
+    ...
+  ],
+  "relationships": [
+    {{"from": "concept_1", "to": "concept_2", "type": "prerequisite|related|depends_on"}},
+    ...
+  ],
+  "critical_gaps": [
+    {{"from": "concept_A", "to": "concept_B", "reason": "concept_B depends on concept_A but students often skip it"}}
+  ]
+}}"""
+
+    try:
+        response = client.chat.complete(
+            model="mistral-small-latest",
+            messages=[{"role": "user", "content": prompt}],
+            max_tokens=2000,
+            temperature=0.3,
+        )
+        graph = _parse_mistral_knowledge_json(response.choices[0].message.content)
+        _persist_knowledge_map(session_id, graph, session)
+        print(f"[knowledge_map] Generated {len(graph.get('concepts', []))} concepts for {session_id}")
+        return graph
+    except Exception as e:
+        print(f"[knowledge_map] Error: {e}")
+        return {"concepts": [], "relationships": [], "critical_gaps": [], "error": str(e)}
+
+
+@app.get("/api/session/{session_id}/knowledge-map")
+async def get_session_knowledge_map(session_id: str):
+    """Retrieve stored knowledge map for a session."""
+    session = _resolve_session_for_knowledge_map(session_id)
+    if not session:
+        raise HTTPException(status_code=404, detail="Session not found")
+    return session.get("knowledge_map") or {"concepts": [], "relationships": [], "critical_gaps": []}
+
+
+@app.post("/api/session/{session_id}/concept-mastery")
+async def update_concept_mastery(session_id: str, body: dict = Body(...)):
+    """Update mastery status for a concept after a mini-check."""
+    session = _resolve_session_for_knowledge_map(session_id)
+    if not session:
+        raise HTTPException(status_code=404, detail="Session not found")
+
+    graph = session.get("knowledge_map") or {"concepts": [], "relationships": [], "critical_gaps": []}
+    concepts = graph.get("concepts", [])
+    concept_id = body.get("concept_id", "")
+    concept_name = body.get("concept_name", "")
+    status = body.get("status") or ("mastered" if body.get("correct") else "fading")
+
+    concept = _match_concept(concepts, concept_id=concept_id, concept_name=concept_name)
+    if concept:
+        concept["mastery"] = status
+        graph["concepts"] = concepts
+        _persist_knowledge_map(session_id, graph, session)
+
+    return graph
+
+
 @app.get("/api/session/{session_id}")
 def get_session(session_id: str):
     session = get_session_with_fallback(session_id)
@@ -884,6 +1040,7 @@ def get_session(session_id: str):
         "char_count": session.get("char_count", 0),
         "messages": messages,
         "user_id": session.get("user_id"),
+        "knowledge_map": session.get("knowledge_map"),
     }
 
 

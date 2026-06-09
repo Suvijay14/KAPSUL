@@ -148,6 +148,41 @@ export async function getSession(sessionId) {
   return res.json();
 }
 
+export async function generateKnowledgeMap(sessionId) {
+  const res = await apiFetch(`/api/session/${sessionId}/generate-knowledge-map`, {
+    method: 'POST',
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(formatApiError(err, `Knowledge map generation failed (${res.status})`, res.status));
+  }
+  return parseJsonResponse(res, 'Knowledge map');
+}
+
+export async function getKnowledgeMap(sessionId) {
+  try {
+    const res = await apiFetch(`/api/session/${sessionId}/knowledge-map`);
+    if (!res.ok) return { concepts: [], relationships: [], critical_gaps: [] };
+    return parseJsonResponse(res, 'Knowledge map');
+  } catch {
+    return { concepts: [], relationships: [], critical_gaps: [] };
+  }
+}
+
+export async function recordConceptMastery(sessionId, conceptName, correct) {
+  const res = await apiFetch(`/api/session/${sessionId}/concept-mastery`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      concept_name: conceptName,
+      correct,
+      status: correct ? 'mastered' : 'fading',
+    }),
+  });
+  if (!res.ok) return null;
+  return parseJsonResponse(res, 'Concept mastery');
+}
+
 export async function saveMessages(sessionId, messages, userId = null) {
   const toSave = messages
     .filter((m) => m.content && !m.socraticData && !m.socraticThinking)

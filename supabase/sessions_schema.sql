@@ -11,9 +11,13 @@ create table if not exists sessions (
   master_md      text default '',
   char_count     int default 0,
   blocked_count  int default 0,
+  knowledge_map  jsonb,
   created_at     timestamptz not null default now(),
   updated_at     timestamptz not null default now()
 );
+
+-- If sessions already exists, run manually:
+-- alter table sessions add column if not exists knowledge_map jsonb;
 
 create table if not exists chunks (
   id            bigserial primary key,

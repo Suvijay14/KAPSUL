@@ -193,6 +193,9 @@ export function StudentChatPanel({
   sourceCount = 0,
   onOpenSources,
   onBackToDocuments,
+  mapOpen,
+  mapGenerating,
+  onToggleMap,
   onSocraticAnswer,
   enabledSources = [],
   onSourceToggle,
@@ -305,6 +308,22 @@ export function StudentChatPanel({
         )}
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 8 }}>
           <ModePicker mode={mode} setMode={onModeChange} />
+          {onToggleMap && (
+            <button
+              type="button"
+              onClick={onToggleMap}
+              disabled={mapGenerating}
+              style={{
+                display: 'inline-flex', alignItems: 'center', gap: 6,
+                background: mapOpen ? '#EFF6FF' : '#F8FAFC',
+                color: '#2563EB', border: `1px solid ${mapOpen ? '#BFDBFE' : '#E2E8F0'}`,
+                padding: '5px 11px', borderRadius: 9999, fontSize: 11, fontWeight: 700,
+                fontFamily: 'inherit', cursor: mapGenerating ? 'wait' : 'pointer',
+              }}
+            >
+              {mapGenerating ? '⏳' : '🗺'} {fr ? 'Carte' : 'Map'}
+            </button>
+          )}
           <button type="button" onClick={onOpenSources} style={{
             display: 'inline-flex', alignItems: 'center', gap: 6, marginLeft: 'auto',
             background: '#F0FDFA', color: '#0891B2', border: '1px solid #A5F3FC',

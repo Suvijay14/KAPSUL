@@ -131,6 +131,22 @@ def db_update_session_master_md(session_id: str, master_md: str,
         return False
 
 
+def db_save_knowledge_map(session_id: str, knowledge_map: dict) -> bool:
+    """Persist generated knowledge graph on a personal upload session."""
+    db = get_db()
+    if not db:
+        return False
+    try:
+        db.table("sessions").update({
+            "knowledge_map": knowledge_map,
+            "updated_at": datetime.now(timezone.utc).isoformat(),
+        }).eq("id", session_id).execute()
+        return True
+    except Exception as e:
+        print(f"[db] save_knowledge_map failed: {e}")
+        return False
+
+
 def db_get_session(session_id: str) -> Optional[dict]:
     """
     Load a full session from Supabase including chunks and messages.
@@ -180,7 +196,15 @@ def db_get_session(session_id: str) -> Optional[dict]:
             if m.get("role") in ("user", "assistant") and m.get("content")
         ]
 
-        return {
+        knowledge_map = row.get("knowledge_map")
+        if isinstance(knowledge_map, str):
+            import json as _json
+            try:
+                knowledge_map = _json.loads(knowledge_map)
+            except Exception:
+                knowledge_map = None
+
+        result = {
             "master_md":     row.get("master_md", ""),
             "files":         row.get("files", []),
             "char_count":    row.get("char_count", 0),
@@ -189,6 +213,9 @@ def db_get_session(session_id: str) -> Optional[dict]:
             "chunks":        chunks,
             "messages":      messages,
         }
+        if knowledge_map:
+            result["knowledge_map"] = knowledge_map
+        return result
     except Exception as e:
         print(f"[db] get_session failed: {e}")
         return None

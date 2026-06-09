@@ -252,6 +252,23 @@ def lib_create_student_session(session_id: str, document_ids: list[str]) -> bool
         return False
 
 
+def lib_save_knowledge_map(session_id: str, knowledge_map: dict) -> bool:
+    """Persist knowledge graph on a library student session."""
+    db = get_db()
+    if not db:
+        return False
+    try:
+        from datetime import datetime, timezone
+        db.table("student_sessions").update({
+            "knowledge_map": knowledge_map,
+            "updated_at": datetime.now(timezone.utc).isoformat(),
+        }).eq("id", session_id).execute()
+        return True
+    except Exception as e:
+        print(f"[lib_db] save_knowledge_map failed: {e}")
+        return False
+
+
 def lib_get_student_session(session_id: str) -> Optional[dict]:
     """Get a student session with its linked document IDs."""
     db = get_db()

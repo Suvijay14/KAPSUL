@@ -10,6 +10,8 @@ import { StudentChatPanel } from './StudentChatPanel.jsx';
 import { EditorPanel } from './EditorPanel.jsx';
 import { LibrarySourcesModal } from './LibrarySourcesModal.jsx';
 import { DocumentPicker } from './DocumentPicker.jsx';
+import { KnowledgeMap } from './KnowledgeMap.jsx';
+import { generateKnowledgeMap, getKnowledgeMap } from './api.js';
 import { MODE_TO_API } from './studentChatModes.js';
 import { StudentChatIcon } from './StudentChatIcon.jsx';
 import { chatPersist } from './chatPersist.js';
@@ -41,6 +43,9 @@ export function StudentLibrary() {
   const [editorHighlight, setEditorHighlight] = useState(false);
   const [uiReady, setUiReady] = useState(false);
   const [enabledSources, setEnabledSources] = useState([]);
+  const [knowledgeMap, setKnowledgeMap] = useState(null);
+  const [mapOpen, setMapOpen] = useState(false);
+  const [mapGenerating, setMapGenerating] = useState(false);
   const enabledSourcesRef = useRef(enabledSources);
   enabledSourcesRef.current = enabledSources;
 
@@ -118,6 +123,22 @@ export function StudentLibrary() {
     return () => { cancelled = true; };
   }, [fr, libraryRetry]);
 
+  const triggerMapGeneration = useCallback(async (sid) => {
+    if (!sid) return;
+    setMapGenerating(true);
+    try {
+      const mapData = await generateKnowledgeMap(sid);
+      if (mapData?.concepts?.length) {
+        setKnowledgeMap(mapData);
+        console.log('[knowledge_map] Generated:', mapData.concepts.length, 'concepts');
+      }
+    } catch (e) {
+      console.error('[knowledge_map] Error:', e);
+    } finally {
+      setMapGenerating(false);
+    }
+  }, []);
+
   useEffect(() => {
     const saved = sessionStorage.getItem(LIBRARY_SESSION_KEY);
     if (!saved || sessionId) return undefined;
@@ -152,6 +173,10 @@ export function StudentLibrary() {
         }
         setChatActive(true);
         chatPersist.chatActive = true;
+        getKnowledgeMap(sid).then((map) => {
+          if (map?.concepts?.length) setKnowledgeMap(map);
+          else triggerMapGeneration(sid);
+        });
       })
       .catch(() => {
         sessionStorage.removeItem(LIBRARY_SESSION_KEY);
@@ -180,11 +205,12 @@ export function StudentLibrary() {
       sessionStorage.setItem(LIBRARY_SESSION_KEY, sid);
       setChatActive(true);
       chatPersist.chatActive = true;
+      triggerMapGeneration(sid);
       return sid;
     } finally {
       setStartingSession(false);
     }
-  }, [selected]);
+  }, [selected, triggerMapGeneration]);
 
   const handleStartChat = useCallback(async () => {
     if (!selected.length) return;
@@ -254,6 +280,8 @@ export function StudentLibrary() {
     setChatActive(false);
     chatPersist.sessionId = null;
     chatPersist.chatActive = false;
+    setKnowledgeMap(null);
+    setMapOpen(false);
   }, [setMessages]);
 
   const selectedDocs = documents.filter((d) => selected.includes(d?.id));
@@ -337,6 +365,9 @@ export function StudentLibrary() {
             sourceCount={selected.length}
             onOpenSources={handleChangeSources}
             onBackToDocuments={handleBackToDocuments}
+            mapOpen={mapOpen}
+            mapGenerating={mapGenerating}
+            onToggleMap={() => setMapOpen((o) => !o)}
             enabledSources={enabledSources}
             onSourceToggle={(sourceId) => {
               setEnabledSources((prev) => (
@@ -348,7 +379,20 @@ export function StudentLibrary() {
             fr={fr}
           />
 
-          {editorOpen ? (
+          {mapOpen ? (
+            <div style={{
+              width: 360, flexShrink: 0, borderLeft: '1px solid #E5E7EB',
+              background: '#fff', display: 'flex', flexDirection: 'column', minHeight: 0,
+              position: 'relative',
+            }}>
+              <KnowledgeMap
+                mapData={knowledgeMap}
+                sessionId={sessionId}
+                fr={fr}
+                onClose={() => setMapOpen(false)}
+              />
+            </div>
+          ) : editorOpen ? (
             <EditorPanel
               lang={lang}
               highlight={editorHighlight}
