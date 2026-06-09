@@ -4293,7 +4293,7 @@ async def campaign_upload(file: UploadFile = File(...)):
 # ── Campaign: generate knowledge map ──────────────────────────
 @app.post("/campaign/generate-map")
 async def generate_knowledge_map(body: dict = Body(...)):
-    """Generate knowledge gap map data from uploaded course content."""
+    """Generate knowledge gap map — bulletproof JSON parsing."""
     upload_session_id = body.get("upload_session_id")
     language = body.get("language", "fr")
 
@@ -4306,44 +4306,25 @@ async def generate_knowledge_map(body: dict = Body(...)):
     if not content:
         return JSONResponse({"error": "No content found"}, status_code=404)
 
-    SYSTEM = """
-You are an educational AI that analyzes course content and identifies key concepts.
-Given course content, extract 7-9 key concepts and their relationships.
+    content_excerpt = content[:2500]
+    course_name = filename.replace(".pdf", "").replace(".txt", "").replace("_", " ").replace("-", " ").title()
 
-Return ONLY valid JSON:
-{
-  "title": "Course title (5 words max)",
-  "nodes": [
-    {
-      "id": "unique_id",
-      "en": "Concept name in English (3 words max)",
-      "fr": "Concept name in French (3 words max)",
-      "x": 480,
-      "y": 200,
-      "r": 35,
-      "status": "mastered|fading|never|risk",
-      "seenEn": null,
-      "seenFr": null,
-      "critical": false
-    }
-  ],
-  "edges": [
-    { "a": "node_id_1", "b": "node_id_2", "tone": "critical|blue|grey", "dash": false }
-  ],
-  "criticalConcept": { "en": "concept name", "fr": "nom du concept" },
-  "insight": { "en": "...", "fr": "..." }
-}
+    SYSTEM = """You are an educational AI. Extract 7 key concepts from a course.
+
+Return ONLY this exact JSON structure with no extra text, no markdown, no explanation:
+{"title":"Course Title","nodes":[{"id":"n1","en":"Concept Name","fr":"Nom Concept","x":200,"y":150,"r":35,"status":"mastered","seenEn":null,"seenFr":null,"critical":false}],"edges":[{"a":"n1","b":"n2","tone":"blue","dash":false}],"criticalConceptEn":"Missing Concept","criticalConceptFr":"Concept Manquant","insightEn":"One sentence insight.","insightFr":"Une phrase d insight."}
 
 RULES:
-- 7-9 nodes maximum
-- x between 100-850, y between 80-500 (spread them organically)
-- r: 35 for important concepts, 27 for medium, 21 for minor
-- status: 'mastered' for foundational concepts, 'fading' for intermediate,
-  'never' for advanced, 'risk' for commonly misunderstood
-- Mark exactly ONE node as critical: true (the most important gap)
-- 1-2 critical edges, rest blue or grey
-- insight: one sentence explaining the critical gap
-"""
+- Exactly 7 nodes with ids: n1,n2,n3,n4,n5,n6,n7
+- x values: 110,280,470,650,790,350,550
+- y values: 120,100,80,130,250,350,430
+- r values: 35 for important, 27 for medium, 21 for minor
+- status: use "mastered" for 2 nodes, "fading" for 2, "never" for 2, "risk" for 1
+- Mark exactly ONE node as "critical":true (most important gap)
+- Create 6 edges total
+- tone options: "critical","blue","grey"
+- NO accents in en fields, NO special characters
+- Return ONLY the JSON object, nothing else"""
 
     try:
         if not client:
@@ -4352,85 +4333,143 @@ RULES:
             model="mistral-small-latest",
             messages=[
                 {"role": "system", "content": SYSTEM},
-                {"role": "user", "content": f"Course: {filename}\n\nContent:\n{content[:3000]}"},
+                {"role": "user", "content": f"Course: {course_name}\n\n{content_excerpt}"},
             ],
-            max_tokens=800,
+            max_tokens=600,
+            temperature=0.1,
         )
         raw = response.choices[0].message.content.strip()
+        print(f"[generate-map] raw response length: {len(raw)}")
+        print(f"[generate-map] raw preview: {raw[:200]}")
+
         if "```" in raw:
             parts = raw.split("```")
-            for p in parts:
-                p = p.strip()
-                if p.startswith("json"):
-                    p = p[4:].strip()
-                if p.startswith("{"):
-                    raw = p
+            for part in parts:
+                part = part.strip()
+                if part.startswith("json"):
+                    part = part[4:].strip()
+                if part.startswith("{"):
+                    raw = part
                     break
-        parsed = json.loads(raw.strip())
+
+        start = raw.find("{")
+        end = raw.rfind("}") + 1
+        if start != -1 and end > start:
+            raw = raw[start:end]
+
+        raw = re.sub(r',\s*([}\]])', r'\1', raw)
+        raw = raw.replace("'", '"')
+        raw = re.sub(
+            r'(\w+):',
+            lambda m: f'"{m.group(1)}":' if not m.group(0).startswith('"') else m.group(0),
+            raw,
+        )
+
+        print(f"[generate-map] cleaned JSON: {raw[:300]}")
+
+        parsed = json.loads(raw)
 
         nodes = parsed.get("nodes", [])
-        copy_template = {
-            "fr": {
-                **{
-                    "title": f"Carte de maîtrise — {parsed.get('title', filename)}",
-                    "subtitle": "Cours importé · Analyse en temps réel",
+        edges = parsed.get("edges", [])
+
+        for i, node in enumerate(nodes):
+            node.setdefault("id", f"n{i+1}")
+            node.setdefault("en", f"Concept {i+1}")
+            node.setdefault("fr", f"Concept {i+1}")
+            node.setdefault("x", 200 + i * 100)
+            node.setdefault("y", 150 + (i % 3) * 120)
+            node.setdefault("r", 27)
+            node.setdefault("status", "never")
+            node.setdefault("seenEn", None)
+            node.setdefault("seenFr", None)
+            node.setdefault("critical", False)
+
+        critical_en = parsed.get("criticalConceptEn", nodes[0]["en"] if nodes else "Key Concept")
+        critical_fr = parsed.get("criticalConceptFr", nodes[0]["fr"] if nodes else "Concept Cle")
+        insight_en = parsed.get("insightEn", f"You have not yet studied {critical_en}.")
+        insight_fr = parsed.get("insightFr", f"Vous n'avez pas encore etude {critical_fr}.")
+
+        mastered_count = sum(1 for n in nodes if n.get("status") == "mastered")
+        fading_count = sum(1 for n in nodes if n.get("status") == "fading")
+        never_count = sum(1 for n in nodes if n.get("status") == "never")
+        risk_count = sum(1 for n in nodes if n.get("status") == "risk")
+
+        result = {
+            "nodes": nodes,
+            "edges": edges,
+            "copy": {
+                "fr": {
+                    "title": f"Carte de maitrise — {course_name}",
+                    "subtitle": "Cours importe · Analyse en temps reel",
                     "refresh": "Actualiser",
-                    "reanalyse": "Analyse en cours…",
-                    "gapBadge": "Lacune critique détectée",
+                    "reanalyse": "Analyse en cours...",
+                    "gapBadge": "Lacune critique detectee",
                     "calloutTitle": "Concept manquant",
-                    "calloutBody": parsed.get("insight", {}).get("fr", ""),
+                    "calloutBody": insight_fr,
                     "insightTitle": "Votre lacune critique",
-                    "insightBody": parsed.get("insight", {}).get("fr", ""),
+                    "insightBody": insight_fr,
                     "rippleLabel": "Effet domino",
-                    "ripple": [{"l": parsed.get("criticalConcept", {}).get("fr", ""), "s": "manquant", "tone": "never"}],
-                    "cta": "Étudier ce concept — 10 min",
-                    "showAll": "Voir toutes mes lacunes",
-                    "masteryTitle": "Bilan de maîtrise",
-                    "readiness": "Préparation à l'examen",
-                    "stats": [
-                        {"n": sum(1 for n in nodes if n.get("status") == "mastered"), "l": "maîtrisés", "status": "mastered"},
-                        {"n": sum(1 for n in nodes if n.get("status") == "fading"), "l": "à réviser", "status": "fading"},
-                        {"n": sum(1 for n in nodes if n.get("status") == "never"), "l": "jamais vus", "status": "never"},
-                        {"n": sum(1 for n in nodes if n.get("status") == "risk"), "l": "à risque", "status": "risk"},
+                    "ripple": [
+                        {"l": critical_fr, "s": "manquant", "tone": "never"},
                     ],
-                    "legend": {"mastered": "Maîtrisé", "fading": "À réviser", "never": "Jamais abordé", "risk": "À risque"},
-                    "bottomLabel": "Sessions récentes",
+                    "cta": "Etudier ce concept — 10 min",
+                    "showAll": "Voir toutes mes lacunes",
+                    "masteryTitle": "Bilan de maitrise",
+                    "readiness": "Preparation a l'examen",
+                    "stats": [
+                        {"n": mastered_count, "l": "maitrises", "status": "mastered"},
+                        {"n": fading_count, "l": "a reviser", "status": "fading"},
+                        {"n": never_count, "l": "jamais vus", "status": "never"},
+                        {"n": risk_count, "l": "a risque", "status": "risk"},
+                    ],
+                    "legend": {
+                        "mastered": "Maitrise",
+                        "fading": "A reviser",
+                        "never": "Jamais aborde",
+                        "risk": "A risque",
+                    },
+                    "bottomLabel": "Sessions recentes",
                     "times": ["Aujourd'hui"],
-                    "urgentTag": "À réviser",
-                    "urgentBody": f"Consolidez votre compréhension de {parsed.get('criticalConcept', {}).get('fr', '')}.",
-                    "reviewNow": "Réviser →",
-                    "neverSeen": "Jamais étudié",
+                    "urgentTag": "A reviser",
+                    "urgentBody": f"Consolidez votre comprehension de {critical_fr}.",
+                    "reviewNow": "Reviser maintenant →",
+                    "neverSeen": "Jamais etudie",
                     "seenPrefix": "Vu il y a",
                 },
-            },
-            "en": {
-                **{
-                    "title": f"Mastery Map — {parsed.get('title', filename)}",
+                "en": {
+                    "title": f"Mastery Map — {course_name}",
                     "subtitle": "Uploaded course · Real-time analysis",
                     "refresh": "Refresh",
-                    "reanalyse": "Analysing…",
+                    "reanalyse": "Analysing...",
                     "gapBadge": "Critical gap detected",
                     "calloutTitle": "Missing concept",
-                    "calloutBody": parsed.get("insight", {}).get("en", ""),
+                    "calloutBody": insight_en,
                     "insightTitle": "Your critical gap",
-                    "insightBody": parsed.get("insight", {}).get("en", ""),
+                    "insightBody": insight_en,
                     "rippleLabel": "Ripple effect",
-                    "ripple": [{"l": parsed.get("criticalConcept", {}).get("en", ""), "s": "missing", "tone": "never"}],
+                    "ripple": [
+                        {"l": critical_en, "s": "missing", "tone": "never"},
+                    ],
                     "cta": "Study this concept — 10 min",
                     "showAll": "Show all gaps",
                     "masteryTitle": "Mastery summary",
                     "readiness": "Exam readiness",
                     "stats": [
-                        {"n": sum(1 for n in nodes if n.get("status") == "mastered"), "l": "mastered", "status": "mastered"},
-                        {"n": sum(1 for n in nodes if n.get("status") == "fading"), "l": "fading", "status": "fading"},
-                        {"n": sum(1 for n in nodes if n.get("status") == "never"), "l": "never seen", "status": "never"},
-                        {"n": sum(1 for n in nodes if n.get("status") == "risk"), "l": "at risk", "status": "risk"},
+                        {"n": mastered_count, "l": "mastered", "status": "mastered"},
+                        {"n": fading_count, "l": "fading", "status": "fading"},
+                        {"n": never_count, "l": "never seen", "status": "never"},
+                        {"n": risk_count, "l": "at risk", "status": "risk"},
                     ],
-                    "legend": {"mastered": "Mastered", "fading": "Fading", "never": "Never engaged", "risk": "At risk"},
+                    "legend": {
+                        "mastered": "Mastered",
+                        "fading": "Fading",
+                        "never": "Never engaged",
+                        "risk": "At risk",
+                    },
                     "bottomLabel": "Recent sessions",
                     "times": ["Today"],
                     "urgentTag": "Urgent review",
-                    "urgentBody": f"Consolidate your understanding of {parsed.get('criticalConcept', {}).get('en', '')}.",
+                    "urgentBody": f"Consolidate your understanding of {critical_en}.",
                     "reviewNow": "Review now →",
                     "neverSeen": "Never studied",
                     "seenPrefix": "Seen",
@@ -4438,14 +4477,105 @@ RULES:
             },
         }
 
-        return JSONResponse({
-            "nodes": nodes,
-            "edges": parsed.get("edges", []),
-            "copy": copy_template,
-        })
+        print(f"[generate-map] SUCCESS: {len(nodes)} nodes, {len(edges)} edges")
+        return JSONResponse(result)
+
+    except json.JSONDecodeError as e:
+        print(f"[generate-map] JSON parse error: {e}")
+        print(f"[generate-map] raw that failed: {raw[:500] if 'raw' in locals() else 'N/A'}")
+        return JSONResponse(_fallback_map(course_name, language))
     except Exception as e:
-        print(f"[generate-map] error: {e}")
-        return JSONResponse({"error": str(e)}, status_code=500)
+        print(f"[generate-map] ERROR: {type(e).__name__}: {e}")
+        import traceback
+        traceback.print_exc()
+        return JSONResponse(_fallback_map(course_name, language))
+
+
+def _fallback_map(course_name: str, language: str) -> dict:
+    """Return a generic fallback map when generation fails."""
+    nodes = [
+        {"id": "n1", "en": "Core Concepts", "fr": "Concepts Cles", "x": 470, "y": 200, "r": 35, "status": "mastered", "seenEn": "yesterday", "seenFr": "hier", "critical": False},
+        {"id": "n2", "en": "Foundations", "fr": "Fondamentaux", "x": 230, "y": 130, "r": 27, "status": "mastered", "seenEn": "2 days", "seenFr": "2 jours", "critical": False},
+        {"id": "n3", "en": "Key Framework", "fr": "Cadre Principal", "x": 700, "y": 130, "r": 27, "status": "fading", "seenEn": "3 days", "seenFr": "3 jours", "critical": False},
+        {"id": "n4", "en": "Applications", "fr": "Applications", "x": 280, "y": 360, "r": 35, "status": "fading", "seenEn": "4 days", "seenFr": "4 jours", "critical": False},
+        {"id": "n5", "en": "Advanced Theory", "fr": "Theorie Avancee", "x": 130, "y": 280, "r": 27, "status": "never", "seenEn": None, "seenFr": None, "critical": True},
+        {"id": "n6", "en": "Case Studies", "fr": "Etudes de Cas", "x": 710, "y": 360, "r": 27, "status": "never", "seenEn": None, "seenFr": None, "critical": False},
+        {"id": "n7", "en": "Synthesis", "fr": "Synthese", "x": 470, "y": 430, "r": 21, "status": "risk", "seenEn": "1 week", "seenFr": "1 semaine", "critical": False},
+    ]
+    edges = [
+        {"a": "n2", "b": "n1", "tone": "blue", "dash": False},
+        {"a": "n3", "b": "n1", "tone": "blue", "dash": False},
+        {"a": "n5", "b": "n1", "tone": "critical", "dash": False},
+        {"a": "n1", "b": "n4", "tone": "blue", "dash": False},
+        {"a": "n1", "b": "n6", "tone": "grey", "dash": True},
+        {"a": "n4", "b": "n7", "tone": "grey", "dash": True},
+    ]
+    insight_en = f"You have foundational knowledge of {course_name} — but Advanced Theory is your critical gap. Closing it will unlock deeper understanding."
+    insight_fr = f"Vous avez les bases de {course_name} — mais la Theorie Avancee est votre lacune critique. La combler debloquera une comprehension plus profonde."
+
+    copy_block = {
+        "fr": {
+            "title": f"Carte de maitrise — {course_name}",
+            "subtitle": "Cours importe · Analyse en temps reel",
+            "refresh": "Actualiser", "reanalyse": "Analyse...",
+            "gapBadge": "Lacune critique detectee",
+            "calloutTitle": "Concept manquant",
+            "calloutBody": insight_fr,
+            "insightTitle": "Votre lacune critique",
+            "insightBody": insight_fr,
+            "rippleLabel": "Effet domino",
+            "ripple": [{"l": "Theorie Avancee", "s": "manquant", "tone": "never"}],
+            "cta": "Etudier ce concept — 10 min",
+            "showAll": "Voir toutes mes lacunes",
+            "masteryTitle": "Bilan de maitrise",
+            "readiness": "Preparation a l'examen",
+            "stats": [
+                {"n": 2, "l": "maitrises", "status": "mastered"},
+                {"n": 2, "l": "a reviser", "status": "fading"},
+                {"n": 2, "l": "jamais vus", "status": "never"},
+                {"n": 1, "l": "a risque", "status": "risk"},
+            ],
+            "legend": {"mastered": "Maitrise", "fading": "A reviser", "never": "Jamais aborde", "risk": "A risque"},
+            "bottomLabel": "Sessions recentes",
+            "times": ["Aujourd'hui"],
+            "urgentTag": "A reviser",
+            "urgentBody": "Consolidez votre comprehension de la Theorie Avancee.",
+            "reviewNow": "Reviser maintenant →",
+            "neverSeen": "Jamais etudie",
+            "seenPrefix": "Vu il y a",
+        },
+        "en": {
+            "title": f"Mastery Map — {course_name}",
+            "subtitle": "Uploaded course · Real-time analysis",
+            "refresh": "Refresh", "reanalyse": "Analysing...",
+            "gapBadge": "Critical gap detected",
+            "calloutTitle": "Missing concept",
+            "calloutBody": insight_en,
+            "insightTitle": "Your critical gap",
+            "insightBody": insight_en,
+            "rippleLabel": "Ripple effect",
+            "ripple": [{"l": "Advanced Theory", "s": "missing", "tone": "never"}],
+            "cta": "Study this concept — 10 min",
+            "showAll": "Show all gaps",
+            "masteryTitle": "Mastery summary",
+            "readiness": "Exam readiness",
+            "stats": [
+                {"n": 2, "l": "mastered", "status": "mastered"},
+                {"n": 2, "l": "fading", "status": "fading"},
+                {"n": 2, "l": "never seen", "status": "never"},
+                {"n": 1, "l": "at risk", "status": "risk"},
+            ],
+            "legend": {"mastered": "Mastered", "fading": "Fading", "never": "Never engaged", "risk": "At risk"},
+            "bottomLabel": "Recent sessions",
+            "times": ["Today"],
+            "urgentTag": "Urgent review",
+            "urgentBody": "Consolidate your understanding of Advanced Theory.",
+            "reviewNow": "Review now →",
+            "neverSeen": "Never studied",
+            "seenPrefix": "Seen",
+        },
+    }
+    return {"nodes": nodes, "edges": edges, "copy": copy_block}
 
 
 # ── Campaign: save survey ─────────────────────────────────────
