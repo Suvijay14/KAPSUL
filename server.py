@@ -850,22 +850,25 @@ async def upload(request: Request, files: list[UploadFile] = File(...)):
     except Exception as e:
         raise HTTPException(status_code=502, detail=f"Analysis failed: {e}") from e
 
+    # Store master_md in session immediately so knowledge map reads fresh synthesis
+    session = sessions[session_id] = sessions.get(session_id, {})
+    session["master_md"] = master_md
+    session["user_id"] = user_id
+    session["files"] = filenames
+    session["char_count"] = len(combined)
+    db_update_session_master_md(session_id, master_md, len(combined), filenames)
+
     print(f"[upload] Embedding {len(chunks_all)} chunks for session {session_id}...")
     chunks_all = embed_chunks(chunks_all)
     embedded_count = sum(1 for c in chunks_all if c["embedding"] is not None)
 
-    sessions[session_id] = {
-        "user_id":       user_id,
-        "master_md":     master_md,
-        "files":         filenames,
-        "char_count":    len(combined),
+    session.update({
         "chunks":        chunks_all,
         "messages":      [],
         "blocked_count": 0,
-    }
+    })
+    sessions[session_id] = session
 
-    # Persist to Supabase (non-blocking — don't fail upload if DB write fails)
-    db_update_session_master_md(session_id, master_md, len(combined), filenames)
     db_save_chunks(chunks_all)
 
     # TEMPORARILY DISABLED — knowledge map is NOT generated during upload.
@@ -876,10 +879,12 @@ async def upload(request: Request, files: list[UploadFile] = File(...)):
 
     return {
         "session_id":     session_id,
+        "documents":      filenames,
         "master_md":      master_md,
         "file_count":     len(filenames),
         "char_count":     len(combined),
         "chunks_indexed": embedded_count,
+        "message":        "Documents uploaded. Knowledge map generating...",
     }
 
 

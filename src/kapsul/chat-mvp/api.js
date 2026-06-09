@@ -174,7 +174,7 @@ export function generateMapAfterUpload(sessionId, { onComplete, onError, onStart
         console.log('[knowledge_map] background generation done');
       })
       .catch((e) => {
-        console.log('[knowledge_map] background generation:', e);
+        console.log('Map generation started in background', e);
         onError?.(e);
       });
   }, 100);

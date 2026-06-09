@@ -1537,7 +1537,32 @@ const DemoChat = ({ lang, onMessageSent, messageCount, onCourseChange }) => {
             ].map(tab => (
               <button
                 key={tab.id}
-                onClick={() => setActivePanel(tab.id)}
+                onClick={() => {
+                  setActivePanel(tab.id);
+                  if (
+                    tab.id === 'map' &&
+                    courseId === '__uploaded__' &&
+                    uploadSessionId &&
+                    !uploadedMapData &&
+                    !mapLoading
+                  ) {
+                    setMapLoading(true);
+                    campaignFetch('/campaign/generate-map', {
+                      method: 'POST',
+                      body: JSON.stringify({
+                        upload_session_id: uploadSessionId,
+                        language: lang,
+                      }),
+                    })
+                      .then(r => r.json())
+                      .then(data => {
+                        if (!data.error) setUploadedMapData(data);
+                        else console.error('[generate-map]', data.error);
+                      })
+                      .catch(e => console.error('[generate-map]', e))
+                      .finally(() => setMapLoading(false));
+                  }
+                }}
                 style={{
                   flex: 1, padding: '10px',
                   border: 'none', borderRadius: 10,
@@ -1851,8 +1876,8 @@ const DemoChat = ({ lang, onMessageSent, messageCount, onCourseChange }) => {
         }}>
           <KnowledgeGapMap
             lang={lang}
-            courseId={courseId === '__uploaded__' ? 'uploaded' : courseId}
-            uploadedMapData={courseId === '__uploaded__' ? uploadedMapData : null}
+            courseId={courseId}
+            uploadedMapData={uploadedMapData}
             mapLoading={mapLoading}
             onStudyConcept={handleStudyConcept}
           />

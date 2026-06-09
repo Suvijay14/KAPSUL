@@ -473,24 +473,33 @@ export function KnowledgeGapMap({
   mapLoading = false,
   onStudyConcept,
 }) {
+  // DEBUG — remove after fix confirmed
+  console.log('[KGM] courseId:', courseId);
+  console.log('[KGM] uploadedMapData:', uploadedMapData);
+  console.log('[KGM] COURSE_DATA keys:', Object.keys(COURSE_DATA));
+
   const [hovered, setHovered] = useState(null);
   const [selected, setSelected] = useState(null);
   const [loading, setLoading] = useState(false);
   const mapRef = useRef(null);
   const [mapSize, setMapSize] = useState({ w: 700, h: 420 });
 
-  const courseData = uploadedMapData
-    ? uploadedMapData
-    : COURSE_DATA[courseId] || COURSE_DATA.strategy;
-
-  const activeNodes = courseData.nodes || NODES;
-  const activeEdges = courseData.edges || EDGES;
-  const c = courseData.copy?.[lang] || courseData.copy?.en || COPY[lang];
-  const mapId = uploadedMapData ? 'uploaded' : courseId;
-
-  const masteredCount = c.stats?.find(s => s.status === 'mastered')?.n ?? 0;
-  const totalCount = c.stats?.reduce((sum, s) => sum + s.n, 0) || activeNodes.length;
-  const readinessPct = totalCount ? Math.round((masteredCount / totalCount) * 100) : 34;
+  let courseData;
+  if (courseId === '__uploaded__' || courseId === 'uploaded') {
+    if (uploadedMapData?.nodes?.length > 0) {
+      courseData = uploadedMapData;
+      console.log('[KGM] using uploadedMapData');
+    } else {
+      courseData = null;
+      console.log('[KGM] uploaded course — waiting for map data');
+    }
+  } else if (courseId && COURSE_DATA[courseId]) {
+    courseData = COURSE_DATA[courseId];
+    console.log('[KGM] using COURSE_DATA for:', courseId);
+  } else {
+    courseData = COURSE_DATA.strategy;
+    console.log('[KGM] FALLBACK to strategy — courseId was:', courseId);
+  }
 
   useEffect(() => {
     setHovered(null);
@@ -523,6 +532,41 @@ export function KnowledgeGapMap({
     setLoading(true);
     setTimeout(() => setLoading(false), 1800);
   };
+
+  if (!courseData) {
+    return (
+      <div style={{
+        display: 'flex', flexDirection: 'column',
+        alignItems: 'center', justifyContent: 'center',
+        height: '100%', gap: 16, background: '#F8FAFC',
+      }}>
+        <div style={{
+          width: 40, height: 40, borderRadius: '50%',
+          border: '3px solid #DBEAFE', borderTopColor: '#2563EB',
+          animation: 'kgmSpin 0.8s linear infinite',
+        }} />
+        <div style={{ fontSize: 14, color: '#64748B', fontWeight: 600 }}>
+          {lang === 'fr'
+            ? 'Génération de votre carte de maîtrise...'
+            : 'Generating your knowledge map...'}
+        </div>
+        <div style={{ fontSize: 12, color: '#94A3B8' }}>
+          {lang === 'fr'
+            ? 'Kapsul analyse votre cours pour identifier les concepts clés'
+            : 'Kapsul is analysing your course to identify key concepts'}
+        </div>
+      </div>
+    );
+  }
+
+  const activeNodes = courseData.nodes;
+  const activeEdges = courseData.edges;
+  const c = courseData.copy?.[lang] || courseData.copy?.en || COPY[lang];
+  const mapId = (courseId === '__uploaded__' || courseId === 'uploaded') ? 'uploaded' : courseId;
+
+  const masteredCount = c.stats?.find(s => s.status === 'mastered')?.n ?? 0;
+  const totalCount = c.stats?.reduce((sum, s) => sum + s.n, 0) || activeNodes.length;
+  const readinessPct = totalCount ? Math.round((masteredCount / totalCount) * 100) : 34;
 
   return (
     <div style={{
