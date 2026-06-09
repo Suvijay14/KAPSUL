@@ -73,8 +73,17 @@ load_dotenv()
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Run Supabase table probe once at startup — never per-request."""
-    init_database()
+    """Probe Supabase in background — never block port binding on Render."""
+    init_task = asyncio.create_task(asyncio.to_thread(init_database))
+
+    def _log_init_done(task: asyncio.Task) -> None:
+        try:
+            task.result()
+        except Exception as e:
+            print(f"[db] init_database failed: {e}")
+
+    init_task.add_done_callback(_log_init_done)
+    print("Kapsul API: listening — Supabase probe running in background")
     yield
 
 
