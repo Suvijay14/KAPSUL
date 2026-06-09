@@ -134,11 +134,116 @@ const COPY = {
   },
 };
 
+const COURSE_DATA = {
+  strategy: {
+    nodes: NODES,
+    edges: EDGES,
+    copy: COPY,
+    criticalId: 'industry',
+  },
+  international_finance: {
+    nodes: [
+      { id: 'fx',   fr: 'Risque de change',        en: 'FX Risk',               x: 480, y: 200, r: 35, status: 'mastered', seenFr: 'hier',    seenEn: 'yesterday' },
+      { id: 'ppp',  fr: 'Parité des pouvoirs',      en: 'PPP',                   x: 200, y: 140, r: 27, status: 'mastered', seenFr: '2 jours', seenEn: '2 days' },
+      { id: 'irp',  fr: 'Parité des taux',          en: 'IRP',                   x: 720, y: 120, r: 27, status: 'fading',   seenFr: '2 jours', seenEn: '2 days' },
+      { id: 'fwd',  fr: 'Couverture à terme',       en: 'Forward Hedge',         x: 260, y: 340, r: 35, status: 'mastered', seenFr: '3 jours', seenEn: '3 days' },
+      { id: 'bop',  fr: 'Balance des paiements',    en: 'Balance of Payments',   x: 110, y: 300, r: 27, status: 'never',    seenFr: null,      seenEn: null, critical: true },
+      { id: 'opt',  fr: 'Couverture options',       en: 'Options Hedge',         x: 680, y: 360, r: 27, status: 'never',    seenFr: null,      seenEn: null },
+      { id: 'mmh',  fr: 'Couverture monétaire',     en: 'Money Market Hedge',    x: 480, y: 420, r: 21, status: 'fading',   seenFr: '4 jours', seenEn: '4 days' },
+      { id: 'ims',  fr: 'SMI / Bretton Woods',      en: 'IMS / Bretton Woods',   x: 790, y: 240, r: 21, status: 'never',    seenFr: null,      seenEn: null },
+      { id: 'exp',  fr: "Types d'exposition",       en: 'FX Exposure Types',     x: 200, y: 460, r: 27, status: 'risk',     seenFr: '6 jours', seenEn: '6 days' },
+    ],
+    edges: [
+      { a: 'bop', b: 'fx',   tone: 'critical', dash: false },
+      { a: 'ppp', b: 'fx',   tone: 'blue',     dash: false },
+      { a: 'irp', b: 'fx',   tone: 'blue',     dash: false },
+      { a: 'fx',  b: 'fwd',  tone: 'blue',     dash: false },
+      { a: 'fx',  b: 'opt',  tone: 'blue',     dash: false },
+      { a: 'fx',  b: 'mmh',  tone: 'blue',     dash: false },
+      { a: 'exp', b: 'fwd',  tone: 'blue',     dash: true  },
+      { a: 'ims', b: 'bop',  tone: 'grey',     dash: true  },
+    ],
+    copy: {
+      fr: {
+        ...COPY.fr,
+        title: 'Carte de maîtrise — Finance Internationale',
+        insightBody: 'Vous maîtrisez les techniques de couverture — mais vous n\'avez jamais étudié la Balance des paiements, qui explique POURQUOI les taux évoluent.',
+        ripple: [
+          { l: 'Balance des paiements', s: 'manquant',             tone: 'never' },
+          { l: 'Risque de change',      s: 'partiellement bloqué', tone: 'risk'  },
+          { l: 'Couverture à terme',    s: 'affecté',              tone: 'risk'  },
+        ],
+        urgentBody: 'La Parité des taux s\'efface — formules clés pour l\'examen. 3 questions, 2 minutes.',
+      },
+      en: {
+        ...COPY.en,
+        title: 'Mastery Map — International Finance',
+        insightBody: 'You understand FX hedging — but you\'ve never studied the Balance of Payments, which explains WHY exchange rates move.',
+        ripple: [
+          { l: 'Balance of Payments', s: 'missing',           tone: 'never' },
+          { l: 'FX Risk',            s: 'partially blocked', tone: 'risk'  },
+          { l: 'Forward Hedge',      s: 'affected',          tone: 'risk'  },
+        ],
+        urgentBody: 'IRP is fading — covers core exam formulas. 3 questions, 2 minutes.',
+      },
+    },
+    criticalId: 'bop',
+  },
+  marketing: {
+    nodes: [
+      { id: 'stp',   fr: 'Cadre STP',          en: 'STP Framework',       x: 480, y: 190, r: 35, status: 'mastered', seenFr: '1 jour',  seenEn: '1 day' },
+      { id: 'seg',   fr: 'Segmentation',        en: 'Segmentation',        x: 220, y: 120, r: 27, status: 'mastered', seenFr: '2 jours', seenEn: '2 days' },
+      { id: 'pos',   fr: 'Positionnement',      en: 'Positioning',         x: 720, y: 120, r: 27, status: 'fading',   seenFr: '2 jours', seenEn: '2 days' },
+      { id: '4p',    fr: 'Mix Marketing 4P',    en: 'Marketing Mix 4Ps',   x: 300, y: 340, r: 35, status: 'mastered', seenFr: '3 jours', seenEn: '3 days' },
+      { id: 'clv',   fr: 'CLV & CAC',           en: 'CLV & CAC',           x: 110, y: 280, r: 27, status: 'never',    seenFr: null,      seenEn: null, critical: true },
+      { id: 'brand', fr: 'Capital de marque',   en: 'Brand Equity',        x: 700, y: 340, r: 27, status: 'never',    seenFr: null,      seenEn: null },
+      { id: 'elast', fr: 'Élasticité-prix',     en: 'Price Elasticity',    x: 480, y: 420, r: 21, status: 'fading',   seenFr: '4 jours', seenEn: '4 days' },
+      { id: 'dig',   fr: 'Marketing Digital',   en: 'Digital Marketing',   x: 790, y: 450, r: 27, status: 'never',    seenFr: null,      seenEn: null },
+      { id: 'roas',  fr: 'ROAS & Attribution',  en: 'ROAS & Attribution',  x: 200, y: 450, r: 21, status: 'risk',     seenFr: '1 sem',   seenEn: '1 week' },
+    ],
+    edges: [
+      { a: 'seg',  b: 'stp',   tone: 'blue',     dash: false },
+      { a: 'pos',  b: 'stp',   tone: 'blue',     dash: false },
+      { a: 'stp',  b: '4p',    tone: 'blue',     dash: false },
+      { a: 'clv',  b: '4p',    tone: 'critical', dash: false },
+      { a: '4p',   b: 'brand', tone: 'grey',     dash: true  },
+      { a: 'elast',b: '4p',    tone: 'blue',     dash: false },
+      { a: 'dig',  b: 'roas',  tone: 'blue',     dash: false },
+      { a: 'clv',  b: 'dig',   tone: 'critical', dash: false },
+    ],
+    copy: {
+      fr: {
+        ...COPY.fr,
+        title: 'Carte de maîtrise — Marketing',
+        insightBody: 'Vous maîtrisez le STP et les 4P — mais le CLV et le CAC sont les métriques qui relient stratégie et résultats. Sans eux, vos recommandations manquent de fondement financier.',
+        ripple: [
+          { l: 'CLV & CAC',        s: 'manquant',             tone: 'never' },
+          { l: 'Marketing Digital', s: 'partiellement bloqué', tone: 'risk'  },
+          { l: 'ROAS & Attribution',s: 'bloqué',               tone: 'never' },
+        ],
+        urgentBody: 'Le Positionnement s\'efface — concept central du STP. 3 questions, 2 minutes.',
+      },
+      en: {
+        ...COPY.en,
+        title: 'Mastery Map — Marketing',
+        insightBody: 'You understand STP and the 4Ps — but CLV and CAC are the metrics connecting strategy to business results. Without them, your recommendations lack financial grounding.',
+        ripple: [
+          { l: 'CLV & CAC',        s: 'missing',           tone: 'never' },
+          { l: 'Digital Marketing', s: 'partially blocked', tone: 'risk'  },
+          { l: 'ROAS & Attribution',s: 'blocked',           tone: 'never' },
+        ],
+        urgentBody: 'Positioning is fading — core STP concept. 3 questions, 2 minutes.',
+      },
+    },
+    criticalId: 'clv',
+  },
+};
+
 function scale(node, W, H) {
   return { x: (node.x / MAP_W) * W, y: (node.y / MAP_H) * H };
 }
 
-function Edges({ W, H, hovered }) {
+function Edges({ W, H, hovered, nodes, edges, mapId = 'default' }) {
   const getStroke = (tone, isHovered) => {
     if (tone === 'critical') return '#ef4444';
     if (isHovered) return '#2563eb';
@@ -153,7 +258,7 @@ function Edges({ W, H, hovered }) {
     }}>
       <defs>
         {['critical', 'blue', 'grey', 'hover'].map(t => (
-          <marker key={t} id={`arr-${t}`}
+          <marker key={t} id={`arr-${mapId}-${t}`}
             markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
             <path d="M0,0 L7,3.5 L0,7 Z" fill={
               t === 'critical' ? '#ef4444'
@@ -164,9 +269,9 @@ function Edges({ W, H, hovered }) {
           </marker>
         ))}
       </defs>
-      {EDGES.map((e, i) => {
-        const na = NODES.find(n => n.id === e.a);
-        const nb = NODES.find(n => n.id === e.b);
+      {edges.map((e, i) => {
+        const na = nodes.find(n => n.id === e.a);
+        const nb = nodes.find(n => n.id === e.b);
         if (!na || !nb) return null;
         const pa = scale(na, W, H);
         const pb = scale(nb, W, H);
@@ -177,7 +282,7 @@ function Edges({ W, H, hovered }) {
         const mx = (pa.x + pb.x) / 2;
         const my = (pa.y + pb.y) / 2 - 22;
         const d = `M${pa.x},${pa.y} Q${mx},${my} ${pb.x},${pb.y}`;
-        const marker = `url(#arr-${isHov ? 'hover' : e.tone})`;
+        const marker = `url(#arr-${mapId}-${isHov ? 'hover' : e.tone})`;
 
         return (
           <path key={i} d={d} fill="none"
@@ -196,14 +301,14 @@ function Edges({ W, H, hovered }) {
   );
 }
 
-function Node({ node, lang, W, H, hovered, onHover, onSelect }) {
+function Node({ node, lang, W, H, hovered, onHover, onSelect, copy }) {
   const { x, y } = scale(node, W, H);
   const cfg = S[node.status];
   const r = node.r;
   const isHov = hovered === node.id;
   const label = lang === 'fr' ? node.fr : node.en;
   const seen = lang === 'fr' ? node.seenFr : node.seenEn;
-  const c = COPY[lang];
+  const c = copy;
 
   return (
     <div
@@ -300,7 +405,7 @@ function Node({ node, lang, W, H, hovered, onHover, onSelect }) {
   );
 }
 
-function MasteryArc({ pct, lang }) {
+function MasteryArc({ pct, copy }) {
   const c = 2 * Math.PI * 28;
   const color = pct >= 60 ? '#22c55e' : pct >= 30 ? '#f59e0b' : '#ef4444';
   return (
@@ -320,14 +425,14 @@ function MasteryArc({ pct, lang }) {
         }}>{pct}%</div>
       </div>
       <div style={{ fontSize: 11, color: '#64748b', fontWeight: 600 }}>
-        {COPY[lang].readiness}
+        {copy.readiness}
       </div>
     </div>
   );
 }
 
-function Legend({ lang }) {
-  const c = COPY[lang];
+function Legend({ copy, lang }) {
+  const c = copy;
   return (
     <div style={{
       display: 'flex', gap: 12, alignItems: 'center',
@@ -361,13 +466,39 @@ function Legend({ lang }) {
   );
 }
 
-export function KnowledgeGapMap({ lang = 'fr' }) {
+export function KnowledgeGapMap({
+  lang = 'fr',
+  courseId = 'strategy',
+  uploadedMapData = null,
+  mapLoading = false,
+  onStudyConcept,
+}) {
   const [hovered, setHovered] = useState(null);
   const [selected, setSelected] = useState(null);
   const [loading, setLoading] = useState(false);
   const mapRef = useRef(null);
   const [mapSize, setMapSize] = useState({ w: 700, h: 420 });
-  const c = COPY[lang];
+
+  const courseData = uploadedMapData
+    ? uploadedMapData
+    : COURSE_DATA[courseId] || COURSE_DATA.strategy;
+
+  const activeNodes = courseData.nodes || NODES;
+  const activeEdges = courseData.edges || EDGES;
+  const c = courseData.copy?.[lang] || courseData.copy?.en || COPY[lang];
+  const mapId = uploadedMapData ? 'uploaded' : courseId;
+
+  const masteredCount = c.stats?.find(s => s.status === 'mastered')?.n ?? 0;
+  const totalCount = c.stats?.reduce((sum, s) => sum + s.n, 0) || activeNodes.length;
+  const readinessPct = totalCount ? Math.round((masteredCount / totalCount) * 100) : 34;
+
+  const urgentConcept = c.ripple?.[0]?.l
+    || (lang === 'fr' ? c.urgentBody?.split('—')[0]?.trim() : 'VRIO Framework');
+
+  useEffect(() => {
+    setHovered(null);
+    setSelected(null);
+  }, [courseId, uploadedMapData]);
 
   useEffect(() => {
     const measure = () => {
@@ -425,7 +556,7 @@ export function KnowledgeGapMap({ lang = 'fr' }) {
           </div>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <Legend lang={lang} />
+          <Legend copy={c} lang={lang} />
           <button
             onClick={handleRefresh}
             style={{
@@ -467,9 +598,16 @@ export function KnowledgeGapMap({ lang = 'fr' }) {
             <rect width="100%" height="100%" fill="url(#kgmGrid)" />
           </svg>
 
-          <Edges W={mapSize.w} H={mapSize.h} hovered={hovered} />
+          <Edges
+            W={mapSize.w}
+            H={mapSize.h}
+            hovered={hovered}
+            nodes={activeNodes}
+            edges={activeEdges}
+            mapId={mapId}
+          />
 
-          {NODES.map(node => (
+          {activeNodes.map(node => (
             <Node
               key={node.id}
               node={node}
@@ -479,8 +617,23 @@ export function KnowledgeGapMap({ lang = 'fr' }) {
               hovered={hovered}
               onHover={setHovered}
               onSelect={setSelected}
+              copy={c}
             />
           ))}
+
+          {mapLoading && (
+            <div style={{
+              position: 'absolute', inset: 0,
+              background: 'rgba(248,250,252,0.85)',
+              display: 'flex', alignItems: 'center', justifyContent: 'center',
+              flexDirection: 'column', gap: 10, zIndex: 40,
+            }}>
+              <div className="kgm-spin" style={{ fontSize: 24 }}>↻</div>
+              <div style={{ fontSize: 12, fontWeight: 600, color: '#64748b' }}>
+                {lang === 'fr' ? 'Génération de la carte…' : 'Generating map…'}
+              </div>
+            </div>
+          )}
 
           <div className="kgm-fadeup" style={{
             position: 'absolute', bottom: 14, left: '50%',
@@ -557,7 +710,9 @@ export function KnowledgeGapMap({ lang = 'fr' }) {
               </div>
             ))}
 
-            <button style={{
+            <button
+              onClick={() => onStudyConcept?.(c.ripple?.[0]?.l || c.cta)}
+              style={{
               marginTop: 12, width: '100%', padding: '9px',
               background: '#2563eb', color: '#fff',
               border: 'none', borderRadius: 8,
@@ -567,7 +722,11 @@ export function KnowledgeGapMap({ lang = 'fr' }) {
             }}>
               {c.cta}
             </button>
-            <div style={{
+            <div
+              onClick={() => onStudyConcept?.(
+                lang === 'fr' ? 'toutes mes lacunes' : 'all my knowledge gaps'
+              )}
+              style={{
               marginTop: 8, textAlign: 'center',
               fontSize: 11, color: '#2563eb', cursor: 'pointer', fontWeight: 600,
             }}>
@@ -604,7 +763,7 @@ export function KnowledgeGapMap({ lang = 'fr' }) {
               </div>
             ))}
             <div style={{ borderTop: '1px solid #f1f5f9', paddingTop: 12, marginTop: 4 }}>
-              <MasteryArc pct={34} lang={lang} />
+              <MasteryArc pct={readinessPct} copy={c} />
             </div>
           </div>
 
@@ -624,7 +783,9 @@ export function KnowledgeGapMap({ lang = 'fr' }) {
             }}>
               {c.urgentBody}
             </p>
-            <button style={{
+            <button
+              onClick={() => onStudyConcept?.(urgentConcept)}
+              style={{
               padding: '6px 12px',
               background: '#f59e0b', color: '#fff',
               border: 'none', borderRadius: 6,
@@ -708,10 +869,10 @@ export function KnowledgeGapMap({ lang = 'fr' }) {
                   fontSize: 11, fontWeight: 600,
                   color: S[selected.status].stroke, marginTop: 2,
                 }}>
-                  {COPY[lang].legend[selected.status]}
+                  {c.legend[selected.status]}
                   {(lang === 'fr' ? selected.seenFr : selected.seenEn) && (
                     <span style={{ color: '#94a3b8', marginLeft: 6 }}>
-                      · {COPY[lang].seenPrefix}{' '}
+                      · {c.seenPrefix}{' '}
                       {lang === 'fr' ? selected.seenFr : selected.seenEn}
                     </span>
                   )}
@@ -719,7 +880,10 @@ export function KnowledgeGapMap({ lang = 'fr' }) {
               </div>
             </div>
             <button
-              onClick={() => setSelected(null)}
+              onClick={() => {
+                onStudyConcept?.(lang === 'fr' ? selected.fr : selected.en);
+                setSelected(null);
+              }}
               style={{
                 width: '100%', padding: '11px',
                 background: '#2563eb', color: '#fff',

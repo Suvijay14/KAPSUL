@@ -1235,6 +1235,9 @@ const DemoChat = ({ lang, onMessageSent, messageCount, onCourseChange }) => {
   const [docBlocks, setDocBlocks] = useState([]);
   const [diagramModal, setDiagramModal] = useState({ open: false, suggestion: '' });
   const [activePanel, setActivePanel] = useState('chat');
+  const [uploadedMapData, setUploadedMapData] = useState(null);
+  const [mapLoading, setMapLoading] = useState(false);
+  const [pendingQuestion, setPendingQuestion] = useState(null);
   const messagesEndRef = useRef(null);
 
   const mode = MODES.find(m => m.id === activeMode);
@@ -1275,6 +1278,15 @@ const DemoChat = ({ lang, onMessageSent, messageCount, onCourseChange }) => {
       messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
     }
   }, [messages]);
+
+  useEffect(() => {
+    if (activePanel === 'chat' && pendingQuestion) {
+      const q = pendingQuestion;
+      setPendingQuestion(null);
+      const t = setTimeout(() => sendMessage(q), 200);
+      return () => clearTimeout(t);
+    }
+  }, [activePanel, pendingQuestion]);
 
   const toggleSource = (sourceId) => {
     setActiveSources(prev =>
@@ -1382,6 +1394,11 @@ const DemoChat = ({ lang, onMessageSent, messageCount, onCourseChange }) => {
           onSelect={(id) => {
             setCourseId(id);
             setMessages([]);
+            if (id !== '__uploaded__') {
+              setUploadedCourse(null);
+              setUploadSessionId(null);
+              setUploadedMapData(null);
+            }
             onCourseChange?.(id === '__uploaded__' ? 'uploaded' : id);
           }}
           lang={lang}
@@ -1390,9 +1407,25 @@ const DemoChat = ({ lang, onMessageSent, messageCount, onCourseChange }) => {
             if (data) {
               setUploadedCourse(data);
               setUploadSessionId(data.session_id);
+              setUploadedMapData(null);
+              setMapLoading(true);
+              campaignFetch('/campaign/generate-map', {
+                method: 'POST',
+                body: JSON.stringify({
+                  upload_session_id: data.session_id,
+                  language: lang,
+                }),
+              })
+                .then(r => r.json())
+                .then(mapData => {
+                  if (!mapData.error) setUploadedMapData(mapData);
+                })
+                .catch(console.error)
+                .finally(() => setMapLoading(false));
             } else {
               setUploadedCourse(null);
               setUploadSessionId(null);
+              setUploadedMapData(null);
             }
           }}
         />
@@ -1404,8 +1437,12 @@ const DemoChat = ({ lang, onMessageSent, messageCount, onCourseChange }) => {
         marginBottom: 10,
       }}>
         {[
-          { id: 'chat', fr: '💬 Chat IA',            en: '💬 AI Chat' },
-          { id: 'map',  fr: '🗺 Carte de maîtrise',  en: '🗺 Knowledge Map' },
+          { id: 'chat', fr: '💬 Chat IA', en: '💬 AI Chat' },
+          {
+            id: 'map',
+            fr: mapLoading ? '🔄 Génération...' : '🗺 Carte de maîtrise',
+            en: mapLoading ? '🔄 Generating...' : '🗺 Knowledge Map',
+          },
         ].map(tab => (
           <button key={tab.id} onClick={() => setActivePanel(tab.id)}
             style={{
@@ -1715,7 +1752,19 @@ const DemoChat = ({ lang, onMessageSent, messageCount, onCourseChange }) => {
           height: 520,
           position: 'relative',
         }}>
-          <KnowledgeGapMap lang={lang} />
+          <KnowledgeGapMap
+            lang={lang}
+            courseId={courseId === '__uploaded__' ? 'uploaded' : courseId}
+            uploadedMapData={courseId === '__uploaded__' ? uploadedMapData : null}
+            mapLoading={mapLoading}
+            onStudyConcept={(concept) => {
+              const q = lang === 'fr'
+                ? `Explique-moi en détail le concept : "${concept}"`
+                : `Explain this concept in detail: "${concept}"`;
+              setPendingQuestion(q);
+              setActivePanel('chat');
+            }}
+          />
         </div>
         )}
 

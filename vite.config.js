@@ -59,6 +59,12 @@ export default defineConfig({
         timeout: 600000,
         proxyTimeout: 600000,
       },
+      '/campaign/generate-map': {
+        target: 'http://localhost:8000',
+        changeOrigin: true,
+        timeout: 600000,
+        proxyTimeout: 600000,
+      },
     },
   },
 });
