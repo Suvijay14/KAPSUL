@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { COURSE_PREVIEWS } from './coursePreviews';
 import { OnboardingOverlay } from './OnboardingOverlay.jsx';
+import { KnowledgeGapMap } from './KnowledgeGapMap.jsx';
 
 // Self-contained API helper for campaign page — works locally and in production
 const API_BASE = (() => {
@@ -1233,6 +1234,7 @@ const DemoChat = ({ lang, onMessageSent, messageCount, onCourseChange }) => {
   const [activeSources, setActiveSources] = useState([]);
   const [docBlocks, setDocBlocks] = useState([]);
   const [diagramModal, setDiagramModal] = useState({ open: false, suggestion: '' });
+  const [activePanel, setActivePanel] = useState('chat');
   const messagesEndRef = useRef(null);
 
   const mode = MODES.find(m => m.id === activeMode);
@@ -1397,6 +1399,32 @@ const DemoChat = ({ lang, onMessageSent, messageCount, onCourseChange }) => {
       </div>
 
       <div style={{
+        display: 'flex', gap: 4, padding: 4,
+        background: '#F1F5F9', borderRadius: 12,
+        marginBottom: 10,
+      }}>
+        {[
+          { id: 'chat', fr: '💬 Chat IA',            en: '💬 AI Chat' },
+          { id: 'map',  fr: '🗺 Carte de maîtrise',  en: '🗺 Knowledge Map' },
+        ].map(tab => (
+          <button key={tab.id} onClick={() => setActivePanel(tab.id)}
+            style={{
+              flex: 1, padding: '8px',
+              border: 'none', borderRadius: 8,
+              background: activePanel === tab.id ? '#fff' : 'transparent',
+              color: activePanel === tab.id ? '#2563EB' : '#64748B',
+              fontSize: 12, fontWeight: activePanel === tab.id ? 700 : 600,
+              cursor: 'pointer', fontFamily: 'inherit',
+              boxShadow: activePanel === tab.id
+                ? '0 1px 4px rgba(0,0,0,0.08)' : 'none',
+              transition: 'all 0.15s',
+            }}>
+            {lang === 'fr' ? tab.fr : tab.en}
+          </button>
+        ))}
+      </div>
+
+      <div style={{
         display: 'grid',
         gridTemplateColumns: '1fr 1fr',
         gap: 16,
@@ -1409,7 +1437,8 @@ const DemoChat = ({ lang, onMessageSent, messageCount, onCourseChange }) => {
         boxShadow: 'none',
       }}>
 
-        {/* LEFT PANEL — Chat */}
+        {/* LEFT PANEL — Chat or Knowledge Map */}
+        {activePanel === 'chat' ? (
         <div
           data-tour="chat"
           style={{
@@ -1676,6 +1705,19 @@ const DemoChat = ({ lang, onMessageSent, messageCount, onCourseChange }) => {
             </div>
           </div>
         </div>
+        ) : (
+        <div style={{
+          background: C.white,
+          border: `1px solid ${C.border}`,
+          borderRadius: 16,
+          overflow: 'hidden',
+          boxShadow: '0 4px 24px rgba(0,0,0,0.06)',
+          height: 520,
+          position: 'relative',
+        }}>
+          <KnowledgeGapMap lang={lang} />
+        </div>
+        )}
 
         {/* RIGHT PANEL — Live course document */}
         <div
