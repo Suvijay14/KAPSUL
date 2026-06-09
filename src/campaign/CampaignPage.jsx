@@ -1237,8 +1237,8 @@ const DemoChat = ({ lang, onMessageSent, messageCount, onCourseChange }) => {
   const [activePanel, setActivePanel] = useState('chat');
   const [uploadedMapData, setUploadedMapData] = useState(null);
   const [mapLoading, setMapLoading] = useState(false);
-  const [pendingQuestion, setPendingQuestion] = useState(null);
   const messagesEndRef = useRef(null);
+  const sendMessageRef = useRef(null);
 
   const mode = MODES.find(m => m.id === activeMode);
 
@@ -1278,15 +1278,6 @@ const DemoChat = ({ lang, onMessageSent, messageCount, onCourseChange }) => {
       messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
     }
   }, [messages]);
-
-  useEffect(() => {
-    if (activePanel === 'chat' && pendingQuestion) {
-      const q = pendingQuestion;
-      setPendingQuestion(null);
-      const t = setTimeout(() => sendMessage(q), 200);
-      return () => clearTimeout(t);
-    }
-  }, [activePanel, pendingQuestion]);
 
   const toggleSource = (sourceId) => {
     setActiveSources(prev =>
@@ -1350,6 +1341,24 @@ const DemoChat = ({ lang, onMessageSent, messageCount, onCourseChange }) => {
       setLoading(false);
     }
   };
+
+  sendMessageRef.current = sendMessage;
+
+  const handleStudyConcept = useCallback((concept) => {
+    const question = lang === 'fr'
+      ? `Explique-moi en détail le concept suivant de mon cours : "${concept}". Donne-moi une définition claire, une explication étape par étape, et un exemple concret tiré du cours.`
+      : `Explain in detail this concept from my course: "${concept}". Give me a clear definition, a step-by-step explanation, and a concrete example from the course.`;
+
+    setActivePanel('chat');
+
+    setTimeout(() => {
+      if (sendMessageRef.current) {
+        sendMessageRef.current(question);
+      } else {
+        setInput(question);
+      }
+    }, 300);
+  }, [lang]);
 
   const addToDoc = (item) => {
     const timeStr = new Date().toLocaleTimeString(
@@ -1432,38 +1441,8 @@ const DemoChat = ({ lang, onMessageSent, messageCount, onCourseChange }) => {
       </div>
 
       <div style={{
-        display: 'flex', gap: 4, padding: 4,
-        background: '#F1F5F9', borderRadius: 12,
-        marginBottom: 10,
-      }}>
-        {[
-          { id: 'chat', fr: '💬 Chat IA', en: '💬 AI Chat' },
-          {
-            id: 'map',
-            fr: mapLoading ? '🔄 Génération...' : '🗺 Carte de maîtrise',
-            en: mapLoading ? '🔄 Generating...' : '🗺 Knowledge Map',
-          },
-        ].map(tab => (
-          <button key={tab.id} onClick={() => setActivePanel(tab.id)}
-            style={{
-              flex: 1, padding: '8px',
-              border: 'none', borderRadius: 8,
-              background: activePanel === tab.id ? '#fff' : 'transparent',
-              color: activePanel === tab.id ? '#2563EB' : '#64748B',
-              fontSize: 12, fontWeight: activePanel === tab.id ? 700 : 600,
-              cursor: 'pointer', fontFamily: 'inherit',
-              boxShadow: activePanel === tab.id
-                ? '0 1px 4px rgba(0,0,0,0.08)' : 'none',
-              transition: 'all 0.15s',
-            }}>
-            {lang === 'fr' ? tab.fr : tab.en}
-          </button>
-        ))}
-      </div>
-
-      <div style={{
         display: 'grid',
-        gridTemplateColumns: '1fr 1fr',
+        gridTemplateColumns: activePanel === 'map' ? '1fr' : '1fr 1fr',
         gap: 16,
         minHeight: 600,
         padding: 20,
@@ -1472,9 +1451,60 @@ const DemoChat = ({ lang, onMessageSent, messageCount, onCourseChange }) => {
         borderRadius: 0,
         overflow: 'visible',
         boxShadow: 'none',
+        transition: 'grid-template-columns 0.3s ease',
       }}>
 
         {/* LEFT PANEL — Chat or Knowledge Map */}
+        <div style={{ display: 'flex', flexDirection: 'column' }}>
+          <div style={{
+            display: 'flex', gap: 4, padding: 4,
+            background: '#F1F5F9', borderRadius: 12,
+            marginBottom: 10,
+          }}>
+            {[
+              { id: 'chat', fr: '💬 AI Chat', en: '💬 AI Chat' },
+              {
+                id: 'map',
+                fr: mapLoading ? '🔄 Génération...' : '🗺 Carte de maîtrise ✦',
+                en: mapLoading ? '🔄 Generating...' : '🗺 Knowledge Map ✦',
+              },
+            ].map(tab => (
+              <button
+                key={tab.id}
+                onClick={() => setActivePanel(tab.id)}
+                style={{
+                  flex: 1, padding: '10px',
+                  border: 'none', borderRadius: 10,
+                  background: activePanel === tab.id
+                    ? tab.id === 'map' ? 'linear-gradient(135deg,#1e3a8a,#2563eb)' : '#fff'
+                    : 'transparent',
+                  color: activePanel === tab.id
+                    ? tab.id === 'map' ? '#fff' : '#2563EB'
+                    : '#64748B',
+                  fontSize: 13,
+                  fontWeight: activePanel === tab.id ? 700 : 600,
+                  cursor: 'pointer',
+                  fontFamily: 'inherit',
+                  boxShadow: activePanel === tab.id
+                    ? tab.id === 'map'
+                      ? '0 4px 12px rgba(37,99,235,0.3)'
+                      : '0 1px 4px rgba(0,0,0,0.08)'
+                    : 'none',
+                  transition: 'all 0.2s',
+                }}>
+                {lang === 'fr' ? tab.fr : tab.en}
+                {tab.id === 'map' && activePanel !== 'map' && !mapLoading && (
+                  <span style={{
+                    marginLeft: 6, fontSize: 9,
+                    background: '#EF4444', color: '#fff',
+                    padding: '2px 5px', borderRadius: 4,
+                    fontWeight: 800, letterSpacing: '0.04em',
+                  }}>NEW</span>
+                )}
+              </button>
+            ))}
+          </div>
+
         {activePanel === 'chat' ? (
         <div
           data-tour="chat"
@@ -1749,26 +1779,23 @@ const DemoChat = ({ lang, onMessageSent, messageCount, onCourseChange }) => {
           borderRadius: 16,
           overflow: 'hidden',
           boxShadow: '0 4px 24px rgba(0,0,0,0.06)',
-          height: 520,
+          height: 600,
           position: 'relative',
+          flex: 1,
         }}>
           <KnowledgeGapMap
             lang={lang}
             courseId={courseId === '__uploaded__' ? 'uploaded' : courseId}
             uploadedMapData={courseId === '__uploaded__' ? uploadedMapData : null}
             mapLoading={mapLoading}
-            onStudyConcept={(concept) => {
-              const q = lang === 'fr'
-                ? `Explique-moi en détail le concept : "${concept}"`
-                : `Explain this concept in detail: "${concept}"`;
-              setPendingQuestion(q);
-              setActivePanel('chat');
-            }}
+            onStudyConcept={handleStudyConcept}
           />
         </div>
         )}
+        </div>
 
         {/* RIGHT PANEL — Live course document */}
+        {activePanel === 'chat' && (
         <div
           data-tour="document"
           style={{
@@ -2075,6 +2102,7 @@ const DemoChat = ({ lang, onMessageSent, messageCount, onCourseChange }) => {
             )}
           </div>
         </div>
+        )}
 
         {showCapture && (
           <div style={{ gridColumn: 'span 2' }}>

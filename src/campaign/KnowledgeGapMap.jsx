@@ -492,9 +492,6 @@ export function KnowledgeGapMap({
   const totalCount = c.stats?.reduce((sum, s) => sum + s.n, 0) || activeNodes.length;
   const readinessPct = totalCount ? Math.round((masteredCount / totalCount) * 100) : 34;
 
-  const urgentConcept = c.ripple?.[0]?.l
-    || (lang === 'fr' ? c.urgentBody?.split('—')[0]?.trim() : 'VRIO Framework');
-
   useEffect(() => {
     setHovered(null);
     setSelected(null);
@@ -711,7 +708,13 @@ export function KnowledgeGapMap({
             ))}
 
             <button
-              onClick={() => onStudyConcept?.(c.ripple?.[0]?.l || c.cta)}
+              onClick={() => {
+                const criticalNode = activeNodes.find(n => n.critical);
+                const conceptName = criticalNode
+                  ? (lang === 'fr' ? criticalNode.fr : criticalNode.en)
+                  : (lang === 'fr' ? c.ripple?.[0]?.l : COPY.en?.ripple?.[0]?.l || '');
+                onStudyConcept?.(conceptName);
+              }}
               style={{
               marginTop: 12, width: '100%', padding: '9px',
               background: '#2563eb', color: '#fff',
@@ -723,9 +726,13 @@ export function KnowledgeGapMap({
               {c.cta}
             </button>
             <div
-              onClick={() => onStudyConcept?.(
-                lang === 'fr' ? 'toutes mes lacunes' : 'all my knowledge gaps'
-              )}
+              onClick={() => {
+                const neverNodes = activeNodes
+                  .filter(n => n.status === 'never' || n.status === 'risk')
+                  .map(n => lang === 'fr' ? n.fr : n.en)
+                  .join(', ');
+                onStudyConcept?.(neverNodes.split(',')[0]?.trim() || 'course gaps');
+              }}
               style={{
               marginTop: 8, textAlign: 'center',
               fontSize: 11, color: '#2563eb', cursor: 'pointer', fontWeight: 600,
@@ -784,7 +791,13 @@ export function KnowledgeGapMap({
               {c.urgentBody}
             </p>
             <button
-              onClick={() => onStudyConcept?.(urgentConcept)}
+              onClick={() => {
+                const fadingNode = activeNodes.find(n => n.status === 'fading');
+                const conceptName = fadingNode
+                  ? (lang === 'fr' ? fadingNode.fr : fadingNode.en)
+                  : 'VRIO Framework';
+                onStudyConcept?.(conceptName);
+              }}
               style={{
               padding: '6px 12px',
               background: '#f59e0b', color: '#fff',
@@ -881,7 +894,8 @@ export function KnowledgeGapMap({
             </div>
             <button
               onClick={() => {
-                onStudyConcept?.(lang === 'fr' ? selected.fr : selected.en);
+                const conceptName = lang === 'fr' ? selected.fr : selected.en;
+                onStudyConcept?.(conceptName);
                 setSelected(null);
               }}
               style={{
@@ -893,9 +907,7 @@ export function KnowledgeGapMap({
               }}>
               {selected.status === 'never'
                 ? (lang === 'fr' ? 'Étudier ce concept →' : 'Study this concept →')
-                : selected.status === 'fading' || selected.status === 'risk'
-                ? (lang === 'fr' ? 'Réviser maintenant →' : 'Review now →')
-                : (lang === 'fr' ? 'Voir dans le cours →' : 'View in course →')}
+                : (lang === 'fr' ? 'Réviser maintenant →' : 'Review now →')}
             </button>
           </div>
         </div>
