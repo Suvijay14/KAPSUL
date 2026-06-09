@@ -254,13 +254,22 @@ const CoursePicker = ({ selected, onSelect, lang, onUpload, uploadedCourse }) =>
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState('');
   const fileInputRef = useRef(null);
+  const uploadingRef = useRef(false);
+
+  // Wake Render silently — never touches uploadError
+  useEffect(() => {
+    fetch(`${API_BASE}/campaign/ping`).catch(() => {});
+  }, []);
 
   const handleFileUpload = async (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+    const file = e.target?.files?.[0];
+    if (!file || uploadingRef.current) return;
+
+    uploadingRef.current = true;
     setUploading(true);
     setUploadError('');
 
+    const startedAt = Date.now();
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 120000);
 
@@ -272,7 +281,6 @@ const CoursePicker = ({ selected, onSelect, lang, onUpload, uploadedCourse }) =>
         body: formData,
         signal: controller.signal,
       });
-      clearTimeout(timeoutId);
 
       let data;
       try {
@@ -287,27 +295,27 @@ const CoursePicker = ({ selected, onSelect, lang, onUpload, uploadedCourse }) =>
       }
 
       if (data.success) {
-        setUploading(false);
         onUpload(data);
         onSelect('__uploaded__');
       } else {
         setUploadError(data.error || 'Upload failed');
       }
     } catch (err) {
-      clearTimeout(timeoutId);
-      if (err?.name === 'AbortError') {
+      if (err?.name === 'AbortError' && Date.now() - startedAt >= 5000) {
         setUploadError(
           lang === 'fr'
             ? 'Délai dépassé — le serveur met trop de temps à répondre. Réessayez dans un instant.'
             : 'Timed out — server took too long. Wait a moment and try again.',
         );
-      } else {
+      } else if (err?.name !== 'AbortError') {
         setUploadError(
           err?.message
           || (lang === 'fr' ? 'Erreur de connexion. Réessayez.' : 'Connection error. Try again.'),
         );
       }
     } finally {
+      clearTimeout(timeoutId);
+      uploadingRef.current = false;
       setUploading(false);
       if (fileInputRef.current) fileInputRef.current.value = '';
     }
@@ -327,7 +335,10 @@ const CoursePicker = ({ selected, onSelect, lang, onUpload, uploadedCourse }) =>
         marginBottom: 10,
       }}>
         {COURSES.map(c => (
-          <button key={c.id} onClick={() => onSelect(c.id)}
+          <button key={c.id} onClick={() => {
+            setUploadError('');
+            onSelect(c.id);
+          }}
             style={{
               padding: '12px 8px',
               border: `2px solid ${selected === c.id ? '#2563EB' : '#E5E7EB'}`,
@@ -364,7 +375,10 @@ const CoursePicker = ({ selected, onSelect, lang, onUpload, uploadedCourse }) =>
         ref={fileInputRef}
         type="file"
         accept=".pdf,.txt,.md"
-        onChange={handleFileUpload}
+        onChange={(e) => {
+          if (!e.target.files?.length) return;
+          handleFileUpload(e);
+        }}
         style={{ display: 'none' }}
       />
 
@@ -439,8 +453,19 @@ const CoursePicker = ({ selected, onSelect, lang, onUpload, uploadedCourse }) =>
           marginTop: 8, padding: '8px 12px',
           background: '#FEF2F2', border: '1px solid #FECACA',
           borderRadius: 8, fontSize: 12, color: '#EF4444',
+          display: 'flex', justifyContent: 'space-between',
+          alignItems: 'center',
         }}>
-          {uploadError}
+          <span>{uploadError}</span>
+          <button
+            type="button"
+            onClick={() => setUploadError('')}
+            style={{
+              background: 'none', border: 'none',
+              color: '#EF4444', cursor: 'pointer',
+              fontSize: 16, padding: 0, marginLeft: 8,
+            }}
+          >×</button>
         </div>
       )}
     </div>
@@ -1457,27 +1482,21 @@ const DemoChat = ({ lang, onMessageSent, messageCount, onCourseChange }) => {
               setUploadSessionId(data.session_id);
               setUploadedMapData(null);
               setMapLoading(true);
-              const mapController = new AbortController();
-              const mapTimeout = setTimeout(() => mapController.abort(), 90000);
-              campaignFetch('/campaign/generate-map', {
-                method: 'POST',
-                body: JSON.stringify({
-                  upload_session_id: data.session_id,
-                  language: lang,
-                }),
-                signal: mapController.signal,
-              })
-                .then(r => r.json())
-                .then(mapData => {
-                  if (!mapData.error) setUploadedMapData(mapData);
+              setTimeout(() => {
+                campaignFetch('/campaign/generate-map', {
+                  method: 'POST',
+                  body: JSON.stringify({
+                    upload_session_id: data.session_id,
+                    language: lang,
+                  }),
                 })
-                .catch((err) => {
-                  console.error('[generate-map]', err);
-                })
-                .finally(() => {
-                  clearTimeout(mapTimeout);
-                  setMapLoading(false);
-                });
+                  .then(r => r.json())
+                  .then(mapData => {
+                    if (!mapData.error) setUploadedMapData(mapData);
+                  })
+                  .catch((err) => console.error('[generate-map]', err))
+                  .finally(() => setMapLoading(false));
+              }, 100);
             } else {
               setUploadedCourse(null);
               setUploadSessionId(null);
