@@ -4,7 +4,7 @@ import { useAuth } from '../auth/AuthContext.jsx';
 import {
   uploadFiles, addFilesToSession, streamChat, socraticChat, practiceChat, verifyChat,
   revisionChat, getSession, saveMessages, generateReport, getStorageStats, SESSION_STORAGE_KEY,
-  generateKnowledgeMap, recordConceptMastery,
+  generateMapAfterUpload, recordConceptMastery,
   normalizeEnabledSources,
 } from './api.js';
 import { KnowledgeMap } from './KnowledgeMap.jsx';
@@ -176,20 +176,16 @@ export function ChatMvp() {
     return id;
   };
 
-  const triggerMapGeneration = useCallback(async (sid) => {
-    if (!sid) return;
-    setMapGenerating(true);
-    try {
-      const mapData = await generateKnowledgeMap(sid);
-      if (mapData?.concepts?.length) {
+  const triggerMapGeneration = useCallback((sid) => {
+    generateMapAfterUpload(sid, {
+      onStart: () => setMapGenerating(true),
+      onComplete: (mapData) => {
         setKnowledgeMap(mapData);
+        setMapGenerating(false);
         console.log('[knowledge_map] Generated:', mapData.concepts.length, 'concepts');
-      }
-    } catch (e) {
-      console.error('[knowledge_map] Error:', e);
-    } finally {
-      setMapGenerating(false);
-    }
+      },
+      onError: () => setMapGenerating(false),
+    });
   }, []);
 
   const handleConceptMastery = useCallback(async (conceptName, correct) => {

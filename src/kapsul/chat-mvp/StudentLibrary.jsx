@@ -11,7 +11,7 @@ import { EditorPanel } from './EditorPanel.jsx';
 import { LibrarySourcesModal } from './LibrarySourcesModal.jsx';
 import { DocumentPicker } from './DocumentPicker.jsx';
 import { KnowledgeMap } from './KnowledgeMap.jsx';
-import { generateKnowledgeMap, getKnowledgeMap } from './api.js';
+import { generateMapAfterUpload, getKnowledgeMap } from './api.js';
 import { MODE_TO_API } from './studentChatModes.js';
 import { StudentChatIcon } from './StudentChatIcon.jsx';
 import { chatPersist } from './chatPersist.js';
@@ -123,20 +123,16 @@ export function StudentLibrary() {
     return () => { cancelled = true; };
   }, [fr, libraryRetry]);
 
-  const triggerMapGeneration = useCallback(async (sid) => {
-    if (!sid) return;
-    setMapGenerating(true);
-    try {
-      const mapData = await generateKnowledgeMap(sid);
-      if (mapData?.concepts?.length) {
+  const triggerMapGeneration = useCallback((sid) => {
+    generateMapAfterUpload(sid, {
+      onStart: () => setMapGenerating(true),
+      onComplete: (mapData) => {
         setKnowledgeMap(mapData);
+        setMapGenerating(false);
         console.log('[knowledge_map] Generated:', mapData.concepts.length, 'concepts');
-      }
-    } catch (e) {
-      console.error('[knowledge_map] Error:', e);
-    } finally {
-      setMapGenerating(false);
-    }
+      },
+      onError: () => setMapGenerating(false),
+    });
   }, []);
 
   useEffect(() => {

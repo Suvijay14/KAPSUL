@@ -868,6 +868,12 @@ async def upload(request: Request, files: list[UploadFile] = File(...)):
     db_update_session_master_md(session_id, master_md, len(combined), filenames)
     db_save_chunks(chunks_all)
 
+    # TEMPORARILY DISABLED — knowledge map is NOT generated during upload.
+    # Keeps upload under proxy timeouts; client calls POST
+    # /api/session/{session_id}/generate-knowledge-map asynchronously after success.
+    # knowledge_map = await generate_session_knowledge_map(session_id)
+    # session["knowledge_map"] = knowledge_map
+
     return {
         "session_id":     session_id,
         "master_md":      master_md,

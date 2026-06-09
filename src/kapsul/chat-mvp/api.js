@@ -159,6 +159,27 @@ export async function generateKnowledgeMap(sessionId) {
   return parseJsonResponse(res, 'Knowledge map');
 }
 
+/** Fire-and-forget map generation after upload — never blocks upload response. */
+export function generateMapAfterUpload(sessionId, { onComplete, onError, onStart } = {}) {
+  if (!sessionId) return;
+  setTimeout(() => {
+    onStart?.();
+    apiFetch(`/api/session/${sessionId}/generate-knowledge-map`, { method: 'POST' })
+      .then(async (r) => {
+        if (!r.ok) throw new Error(`Map generation failed (${r.status})`);
+        return r.json();
+      })
+      .then((data) => {
+        if (data?.concepts?.length) onComplete?.(data);
+        console.log('[knowledge_map] background generation done');
+      })
+      .catch((e) => {
+        console.log('[knowledge_map] background generation:', e);
+        onError?.(e);
+      });
+  }, 100);
+}
+
 export async function getKnowledgeMap(sessionId) {
   try {
     const res = await apiFetch(`/api/session/${sessionId}/knowledge-map`);
