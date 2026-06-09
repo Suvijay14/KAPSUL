@@ -8,6 +8,8 @@ const API_BASE = (() => {
   const host = window.location.hostname;
   const isLocal = host === 'localhost' || host === '127.0.0.1';
   if (isLocal) return 'http://localhost:8000';
+  // Same-origin on Vercel — routes via vercel.json proxy (avoids CORS / Safari upload hangs)
+  if (host.includes('vercel.app') || host.endsWith('kapsul-one.vercel.app')) return '';
   return import.meta.env.VITE_API_URL || 'https://kapsul.onrender.com';
 })();
 
@@ -258,24 +260,56 @@ const CoursePicker = ({ selected, onSelect, lang, onUpload, uploadedCourse }) =>
     if (!file) return;
     setUploading(true);
     setUploadError('');
+
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 120000);
+
     try {
       const formData = new FormData();
       formData.append('file', file);
       const res = await fetch(`${API_BASE}/campaign/upload`, {
         method: 'POST',
         body: formData,
+        signal: controller.signal,
       });
-      const data = await res.json();
+      clearTimeout(timeoutId);
+
+      let data;
+      try {
+        data = await res.json();
+      } catch {
+        throw new Error(lang === 'fr' ? 'Réponse serveur invalide' : 'Invalid server response');
+      }
+
+      if (!res.ok) {
+        setUploadError(data?.error || `Upload failed (${res.status})`);
+        return;
+      }
+
       if (data.success) {
+        setUploading(false);
         onUpload(data);
         onSelect('__uploaded__');
       } else {
         setUploadError(data.error || 'Upload failed');
       }
-    } catch {
-      setUploadError(lang === 'fr' ? 'Erreur de connexion. Réessayez.' : 'Connection error. Try again.');
+    } catch (err) {
+      clearTimeout(timeoutId);
+      if (err?.name === 'AbortError') {
+        setUploadError(
+          lang === 'fr'
+            ? 'Délai dépassé — le serveur met trop de temps à répondre. Réessayez dans un instant.'
+            : 'Timed out — server took too long. Wait a moment and try again.',
+        );
+      } else {
+        setUploadError(
+          err?.message
+          || (lang === 'fr' ? 'Erreur de connexion. Réessayez.' : 'Connection error. Try again.'),
+        );
+      }
     } finally {
       setUploading(false);
+      if (fileInputRef.current) fileInputRef.current.value = '';
     }
   };
 
@@ -383,7 +417,12 @@ const CoursePicker = ({ selected, onSelect, lang, onUpload, uploadedCourse }) =>
                 borderTopColor: '#2563EB',
                 animation: 'spin 0.7s linear infinite',
               }} />
-              {lang === 'fr' ? 'Traitement...' : 'Processing...'}
+              <span>
+                {lang === 'fr' ? 'Traitement...' : 'Processing...'}
+                <span style={{ display: 'block', fontSize: 10, fontWeight: 500, color: '#94A3B8', marginTop: 2 }}>
+                  {lang === 'fr' ? 'Première requête : ~30s si le serveur dort' : 'First request may take ~30s if server is waking up'}
+                </span>
+              </span>
             </>
           ) : (
             <>
@@ -1418,19 +1457,27 @@ const DemoChat = ({ lang, onMessageSent, messageCount, onCourseChange }) => {
               setUploadSessionId(data.session_id);
               setUploadedMapData(null);
               setMapLoading(true);
+              const mapController = new AbortController();
+              const mapTimeout = setTimeout(() => mapController.abort(), 90000);
               campaignFetch('/campaign/generate-map', {
                 method: 'POST',
                 body: JSON.stringify({
                   upload_session_id: data.session_id,
                   language: lang,
                 }),
+                signal: mapController.signal,
               })
                 .then(r => r.json())
                 .then(mapData => {
                   if (!mapData.error) setUploadedMapData(mapData);
                 })
-                .catch(console.error)
-                .finally(() => setMapLoading(false));
+                .catch((err) => {
+                  console.error('[generate-map]', err);
+                })
+                .finally(() => {
+                  clearTimeout(mapTimeout);
+                  setMapLoading(false);
+                });
             } else {
               setUploadedCourse(null);
               setUploadSessionId(null);
