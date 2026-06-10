@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
+import { KnowledgeMapGuide } from './KnowledgeMapGuide.jsx';
 
 const KGM_CSS = `
   @keyframes kgmDash      { to { stroke-dashoffset: -26; } }
@@ -301,7 +302,7 @@ function Edges({ W, H, hovered, nodes, edges, mapId = 'default' }) {
   );
 }
 
-function Node({ node, lang, W, H, hovered, onHover, onSelect, copy }) {
+function Node({ node, lang, W, H, hovered, onHover, onSelect, copy, highlighted }) {
   const { x, y } = scale(node, W, H);
   const cfg = S[node.status];
   const r = node.r;
@@ -365,7 +366,9 @@ function Node({ node, lang, W, H, hovered, onHover, onSelect, copy }) {
           border: `${node.critical ? 3 : 2.5}px ${node.status === 'never' ? 'dashed' : 'solid'} ${node.critical ? '#ef4444' : cfg.stroke}`,
           display: 'flex', alignItems: 'center', justifyContent: 'center',
           fontSize: r * 0.55,
-          boxShadow: isHov
+          boxShadow: highlighted
+            ? '0 0 0 8px rgba(239,68,68,0.3), 0 0 0 16px rgba(239,68,68,0.1), 0 10px 28px rgba(0,0,0,0.12)'
+            : isHov
             ? `0 0 0 6px ${cfg.glow}, 0 10px 28px rgba(0,0,0,0.12)`
             : node.critical
             ? '0 0 0 4px rgba(239,68,68,0.18)'
@@ -472,6 +475,9 @@ export function KnowledgeGapMap({
   uploadedMapData = null,
   mapLoading = false,
   onStudyConcept,
+  showGuide = false,
+  onGuideStudy,
+  onGuideDismiss,
 }) {
   // DEBUG — remove after fix confirmed
   console.log('[KGM] courseId:', courseId);
@@ -483,6 +489,7 @@ export function KnowledgeGapMap({
   const [loading, setLoading] = useState(false);
   const mapRef = useRef(null);
   const [mapSize, setMapSize] = useState({ w: 700, h: 420 });
+  const [nodePositions, setNodePositions] = useState({});
 
   let courseData;
   if (courseId === '__uploaded__' || courseId === 'uploaded') {
@@ -533,6 +540,22 @@ export function KnowledgeGapMap({
     setTimeout(() => setLoading(false), 1800);
   };
 
+  const activeNodes = courseData?.nodes ?? [];
+  const highlightedNodeId = showGuide && courseId === 'strategy' ? 'industry' : null;
+
+  useEffect(() => {
+    if (!activeNodes.length) {
+      setNodePositions({});
+      return;
+    }
+    const positions = {};
+    activeNodes.forEach(node => {
+      const scaled = scale(node, mapSize.w, mapSize.h);
+      positions[node.id] = { x: scaled.x, y: scaled.y, r: node.r };
+    });
+    setNodePositions(positions);
+  }, [activeNodes, mapSize]);
+
   if (!courseData) {
     return (
       <div style={{
@@ -559,7 +582,6 @@ export function KnowledgeGapMap({
     );
   }
 
-  const activeNodes = courseData.nodes;
   const activeEdges = courseData.edges;
   const c = courseData.copy?.[lang] || courseData.copy?.en || COPY[lang];
   const mapId = (courseId === '__uploaded__' || courseId === 'uploaded') ? 'uploaded' : courseId;
@@ -659,8 +681,19 @@ export function KnowledgeGapMap({
               onHover={setHovered}
               onSelect={setSelected}
               copy={c}
+              highlighted={node.id === highlightedNodeId}
             />
           ))}
+
+          {showGuide && courseId === 'strategy' && (
+            <KnowledgeMapGuide
+              isActive={showGuide}
+              lang={lang}
+              nodePositions={nodePositions}
+              onStudyConcept={onGuideStudy}
+              onDismiss={onGuideDismiss}
+            />
+          )}
 
           {mapLoading && (
             <div style={{

@@ -34,6 +34,7 @@ const STEPS = {
       icon: '📄',
     },
     {
+      id: 'map',
       title: 'Votre carte de maîtrise',
       subtitle: 'ÉTAPE 4 SUR 4',
       text: 'Importez n\'importe quel cours et Kapsul génère une carte visuelle de tous les concepts — avec vos lacunes critiques et les dépendances cachées entre notions. Cliquez sur un concept pour l\'étudier immédiatement.',
@@ -76,6 +77,7 @@ const STEPS = {
       icon: '📄',
     },
     {
+      id: 'map',
       title: 'Your knowledge map',
       subtitle: 'STEP 4 OF 4',
       text: 'Upload any course and Kapsul generates a visual map of all concepts — showing your critical gaps and hidden dependencies between topics. Click any concept to study it immediately.',
@@ -87,7 +89,7 @@ const STEPS = {
   ],
 };
 
-export function OnboardingOverlay({ isVisible, onComplete, lang = 'fr' }) {
+export function OnboardingOverlay({ isVisible, onComplete, lang = 'fr', onKnowledgeMapStep }) {
   const [step, setStep] = useState(0);
   const [exiting, setExiting] = useState(false);
 
@@ -117,15 +119,8 @@ export function OnboardingOverlay({ isVisible, onComplete, lang = 'fr' }) {
     if (step < steps.length - 1) {
       setStep(s => s + 1);
     } else {
-      const uploadBtn = document.querySelector('[data-kapsul-upload]');
-      if (uploadBtn) {
-        uploadBtn.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        uploadBtn.style.borderColor = '#2563EB';
-        uploadBtn.style.background = '#EFF6FF';
-        setTimeout(() => {
-          uploadBtn.style.borderColor = '';
-          uploadBtn.style.background = '';
-        }, 2000);
+      if (current.id === 'map' || current.target === 'map') {
+        onKnowledgeMapStep?.();
       }
       handleComplete();
     }

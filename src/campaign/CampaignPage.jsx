@@ -1287,7 +1287,7 @@ function downloadDocument(courseTitle, courseSubtitle, docBlocks, lang, courseId
   setTimeout(() => URL.revokeObjectURL(url), 10000);
 }
 
-const DemoChat = ({ lang, onMessageSent, messageCount, onCourseChange }) => {
+const DemoChat = ({ lang, onMessageSent, messageCount, onCourseChange, mapTabTriggerRef }) => {
   const [courseId, setCourseId] = useState('strategy');
   const [uploadedCourse, setUploadedCourse] = useState(null);
   const [uploadSessionId, setUploadSessionId] = useState(null);
@@ -1302,8 +1302,24 @@ const DemoChat = ({ lang, onMessageSent, messageCount, onCourseChange }) => {
   const [activePanel, setActivePanel] = useState('chat');
   const [uploadedMapData, setUploadedMapData] = useState(null);
   const [mapLoading, setMapLoading] = useState(false);
+  const [showMapGuide, setShowMapGuide] = useState(false);
+  const [guideShown, setGuideShown] = useState(false);
   const messagesEndRef = useRef(null);
   const sendMessageRef = useRef(null);
+
+  useEffect(() => {
+    if (!mapTabTriggerRef) return undefined;
+    mapTabTriggerRef.current = () => {
+      setActivePanel('map');
+      if (courseId === 'strategy' && !guideShown) {
+        setTimeout(() => setShowMapGuide(true), 600);
+        setGuideShown(true);
+      }
+    };
+    return () => {
+      mapTabTriggerRef.current = null;
+    };
+  }, [courseId, guideShown, mapTabTriggerRef]);
 
   const mode = MODES.find(m => m.id === activeMode);
 
@@ -1540,6 +1556,15 @@ const DemoChat = ({ lang, onMessageSent, messageCount, onCourseChange }) => {
                 key={tab.id}
                 onClick={() => {
                   setActivePanel(tab.id);
+                  if (
+                    tab.id === 'map' &&
+                    courseId === 'strategy' &&
+                    !guideShown &&
+                    !uploadedMapData
+                  ) {
+                    setTimeout(() => setShowMapGuide(true), 400);
+                    setGuideShown(true);
+                  }
                   if (
                     tab.id === 'map' &&
                     courseId === '__uploaded__' &&
@@ -1881,6 +1906,12 @@ const DemoChat = ({ lang, onMessageSent, messageCount, onCourseChange }) => {
             uploadedMapData={uploadedMapData}
             mapLoading={mapLoading}
             onStudyConcept={handleStudyConcept}
+            showGuide={showMapGuide && courseId === 'strategy'}
+            onGuideStudy={(concept) => {
+              setShowMapGuide(false);
+              handleStudyConcept(concept);
+            }}
+            onGuideDismiss={() => setShowMapGuide(false)}
           />
         </div>
         )}
@@ -3289,6 +3320,7 @@ export default function CampaignPage() {
   const [messageCount, setMessageCount] = useState(0);
   const [studentCourseId, setStudentCourseId] = useState('strategy');
   const [showOnboarding, setShowOnboarding] = useState(false);
+  const mapTabTriggerRef = useRef(null);
 
   useEffect(() => {
     const browserLang = navigator.language?.toLowerCase();
@@ -3336,6 +3368,11 @@ export default function CampaignPage() {
       <OnboardingOverlay
         isVisible={showOnboarding && tab === 'student'}
         onComplete={() => setShowOnboarding(false)}
+        onKnowledgeMapStep={() => {
+          setShowOnboarding(false);
+          setTab('student');
+          mapTabTriggerRef.current?.();
+        }}
         lang={lang}
       />
 
@@ -3619,6 +3656,7 @@ export default function CampaignPage() {
                 messageCount={messageCount}
                 onMessageSent={() => setMessageCount(prev => prev + 1)}
                 onCourseChange={setStudentCourseId}
+                mapTabTriggerRef={mapTabTriggerRef}
               />
             ) : (
               <div style={{ padding: 20 }}>
