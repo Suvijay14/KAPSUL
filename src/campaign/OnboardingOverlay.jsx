@@ -164,6 +164,8 @@ export function OnboardingOverlay({ isVisible, onComplete, lang = 'fr', onKnowle
         boxShadow: '0 24px 60px rgba(15,23,42,0.2)',
         border: '1px solid rgba(226,232,240,0.8)',
         position: 'relative',
+        maxHeight: '85vh',
+        overflowY: 'auto',
         animation: exiting
           ? 'fadeOut 0.3s ease forwards'
           : 'kgmFadeUp 0.35s ease forwards',
