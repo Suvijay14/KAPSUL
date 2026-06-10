@@ -185,6 +185,8 @@ export function KnowledgeMapGuide({
         background: '#fff',
         borderRadius: 16,
         padding: '18px 20px',
+        maxHeight: '70vh',
+        overflowY: 'auto',
         maxWidth: 300,
         width: 'max-content',
         boxShadow: '0 16px 48px rgba(15,23,42,0.2)',
