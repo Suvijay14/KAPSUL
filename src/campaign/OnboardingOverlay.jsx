@@ -322,7 +322,7 @@ export function OnboardingOverlay({ isVisible, onComplete, lang = 'fr', onKnowle
           </div>
         )}
 
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <div style={{ display: 'flex', justifyContent: 'flex-start', alignItems: 'center' }}>
           <button
             onClick={handleComplete}
             style={{
@@ -333,20 +333,23 @@ export function OnboardingOverlay({ isVisible, onComplete, lang = 'fr', onKnowle
             }}>
             {lang === 'fr' ? 'Passer' : 'Skip'}
           </button>
-          <button
-            onClick={handleNext}
-            style={{
-              padding: '10px 20px',
-              background: 'linear-gradient(135deg, #2563EB, #06B6D4)',
-              color: '#fff', border: 'none', borderRadius: 10,
-              fontSize: 13, fontWeight: 700,
-              cursor: 'pointer', fontFamily: 'inherit',
-              boxShadow: '0 4px 12px rgba(37,99,235,0.3)',
-              transition: 'all 0.2s',
-            }}>
-            {current.cta}
-          </button>
         </div>
+
+        <button
+          onClick={handleNext}
+          style={{
+            marginTop: 20,
+            width: '100%',
+            padding: '10px 20px',
+            background: 'linear-gradient(135deg, #2563EB, #06B6D4)',
+            color: '#fff', border: 'none', borderRadius: 10,
+            fontSize: 13, fontWeight: 700,
+            cursor: 'pointer', fontFamily: 'inherit',
+            boxShadow: '0 4px 12px rgba(37,99,235,0.3)',
+            transition: 'all 0.2s',
+          }}>
+          {current.cta}
+        </button>
       </div>
 
       <style>{`
