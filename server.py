@@ -4533,6 +4533,41 @@ Reply with ONLY the number (1-7) of the concept. Nothing else."""
     return JSONResponse(result)
 
 
+# ── Campaign: founder analytics ───────────────────────────────
+@app.get("/campaign/analytics-data")
+async def campaign_analytics(secret: str = ""):
+    """Private analytics endpoint for founders only."""
+    if secret != "kapsul2026founders":
+        return JSONResponse({"error": "Unauthorized"}, status_code=401)
+
+    db = get_db()
+    if not db:
+        return JSONResponse({"error": "No DB"}, status_code=500)
+
+    try:
+        leads = db.table("campaign_leads").select("*").order("created_at", desc=True).execute()
+        feedback = db.table("campaign_feedback").select("*").order("created_at", desc=True).execute()
+
+        return {
+            "leads": leads.data or [],
+            "feedback": feedback.data or [],
+            "summary": {
+                "total_leads": len(leads.data or []),
+                "total_feedback": len(feedback.data or []),
+                "avg_rating": round(
+                    sum(f.get("rating") or 0 for f in (feedback.data or []) if f.get("rating")) /
+                    max(1, sum(1 for f in (feedback.data or []) if f.get("rating"))), 1
+                ),
+                "schools": list(set(
+                    l.get("institution", "") for l in (leads.data or [])
+                    if l.get("institution")
+                )),
+            }
+        }
+    except Exception as e:
+        return JSONResponse({"error": str(e)}, status_code=500)
+
+
 # ── Campaign: save survey ─────────────────────────────────────
 @app.post("/campaign/survey")
 async def save_campaign_survey(body: dict = Body(...)):

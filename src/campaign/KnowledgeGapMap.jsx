@@ -534,6 +534,22 @@ export function KnowledgeGapMap({
     return () => ro.disconnect();
   }, []);
 
+  // Re-measure map when mobile tab switches to graph
+  useEffect(() => {
+    if (mobileMapTab === 'graph' && mapRef.current) {
+      setTimeout(() => {
+        if (mapRef.current) {
+          const r = mapRef.current.getBoundingClientRect();
+          if (r.width > 0 && r.height > 0) {
+            setMapSize({ w: r.width, h: r.height });
+          } else {
+            setMapSize({ w: window.innerWidth, h: 380 });
+          }
+        }
+      }, 50);
+    }
+  }, [mobileMapTab]);
+
   useEffect(() => {
     if (!document.getElementById('kgm-css')) {
       const s = document.createElement('style');
@@ -684,9 +700,13 @@ export function KnowledgeGapMap({
         <div
           ref={mapRef}
           style={{
-            flex: 1, position: 'relative', overflow: 'hidden',
-            display: isMobile && mobileMapTab !== 'graph' ? 'none' : undefined,
+            flex: 1, overflow: 'hidden',
+            visibility: isMobile && mobileMapTab !== 'graph' ? 'hidden' : 'visible',
+            position: isMobile && mobileMapTab !== 'graph' ? 'absolute' : 'relative',
+            pointerEvents: isMobile && mobileMapTab !== 'graph' ? 'none' : undefined,
+            zIndex: isMobile && mobileMapTab !== 'graph' ? -1 : undefined,
             height: isMobile ? 380 : undefined,
+            minHeight: isMobile ? 380 : undefined,
             flexShrink: isMobile ? 0 : undefined,
             background: `
               radial-gradient(circle at 28% 38%, rgba(37,99,235,.04) 0%, transparent 55%),
