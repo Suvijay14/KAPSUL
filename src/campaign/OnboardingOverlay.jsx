@@ -158,7 +158,10 @@ export function OnboardingOverlay({ isVisible, onComplete, lang = 'fr', onKnowle
       <div style={{
         background: '#fff',
         borderRadius: 20,
-        padding: 28,
+        paddingTop: 20,
+        paddingBottom: 20,
+        paddingLeft: 24,
+        paddingRight: 24,
         maxWidth: 380,
         width: 'calc(100% - 48px)',
         boxShadow: '0 24px 60px rgba(15,23,42,0.2)',
