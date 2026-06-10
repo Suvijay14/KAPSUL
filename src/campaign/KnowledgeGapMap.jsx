@@ -484,10 +484,18 @@ export function KnowledgeGapMap({
   console.log('[KGM] uploadedMapData:', uploadedMapData);
   console.log('[KGM] COURSE_DATA keys:', Object.keys(COURSE_DATA));
 
+  const [isMobile, setIsMobile] = useState(window.innerWidth < 768);
+  const [mobileMapTab, setMobileMapTab] = useState('graph');
   const [hovered, setHovered] = useState(null);
   const [selected, setSelected] = useState(null);
   const [loading, setLoading] = useState(false);
   const mapRef = useRef(null);
+
+  useEffect(() => {
+    const onResize = () => setIsMobile(window.innerWidth < 768);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
   const [mapSize, setMapSize] = useState({ w: 700, h: 420 });
   const [nodePositions, setNodePositions] = useState({});
 
@@ -603,6 +611,8 @@ export function KnowledgeGapMap({
         justifyContent: 'space-between',
         padding: '11px 16px', borderBottom: '1px solid #E5E7EB',
         background: '#fff', flexShrink: 0,
+        flexWrap: isMobile ? 'wrap' : 'nowrap',
+        gap: isMobile ? 8 : 0,
       }}>
         <div>
           <div style={{
@@ -619,7 +629,7 @@ export function KnowledgeGapMap({
           </div>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <Legend copy={c} lang={lang} />
+          {!isMobile && <Legend copy={c} lang={lang} />}
           <button
             onClick={handleRefresh}
             style={{
@@ -635,12 +645,49 @@ export function KnowledgeGapMap({
         </div>
       </div>
 
-      <div style={{ flex: 1, display: 'flex', minHeight: 0, overflow: 'hidden' }}>
+      <div style={{
+        flex: 1,
+        display: 'flex',
+        flexDirection: isMobile ? 'column' : 'row',
+        minHeight: 0,
+        overflow: isMobile ? 'auto' : 'hidden',
+      }}>
+
+        {isMobile && (
+          <div style={{
+            display: 'flex', background: '#F1F5F9',
+            borderRadius: 10, padding: 4, margin: '8px 12px', gap: 4, flexShrink: 0,
+          }}>
+            {[
+              { id: 'graph', label: '🗺 Map' },
+              { id: 'panel', label: '⚡ My Gaps' },
+            ].map(tab => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setMobileMapTab(tab.id)}
+                style={{
+                  flex: 1, padding: '8px 4px', border: 'none', borderRadius: 7,
+                  fontFamily: 'inherit', fontSize: 13, fontWeight: 600, cursor: 'pointer',
+                  background: mobileMapTab === tab.id ? '#fff' : 'transparent',
+                  color: mobileMapTab === tab.id ? '#2563EB' : '#6B7280',
+                  boxShadow: mobileMapTab === tab.id ? '0 1px 4px rgba(0,0,0,0.08)' : 'none',
+                  transition: 'all 0.15s',
+                }}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+        )}
 
         <div
           ref={mapRef}
           style={{
             flex: 1, position: 'relative', overflow: 'hidden',
+            display: isMobile && mobileMapTab !== 'graph' ? 'none' : undefined,
+            height: isMobile ? 380 : undefined,
+            flexShrink: isMobile ? 0 : undefined,
             background: `
               radial-gradient(circle at 28% 38%, rgba(37,99,235,.04) 0%, transparent 55%),
               radial-gradient(circle at 72% 62%, rgba(239,68,68,.03) 0%, transparent 55%),
@@ -738,11 +785,16 @@ export function KnowledgeGapMap({
         </div>
 
         <div className="kgm-slidein" style={{
-          width: 232, background: '#fff',
-          borderLeft: '1px solid #f1f5f9',
-          display: 'flex', flexDirection: 'column',
-          padding: 14, gap: 14,
-          overflowY: 'auto', flexShrink: 0,
+          width: isMobile ? '100%' : 232,
+          background: '#fff',
+          borderLeft: isMobile ? 'none' : '1px solid #f1f5f9',
+          display: isMobile && mobileMapTab !== 'panel' ? 'none' : 'flex',
+          flexDirection: 'column',
+          height: isMobile ? 'auto' : '100%',
+          padding: isMobile ? '0 12px 24px' : 14,
+          gap: 14,
+          overflowY: 'auto',
+          flexShrink: 0,
         }}>
 
           <div style={{
