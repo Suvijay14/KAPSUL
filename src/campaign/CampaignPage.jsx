@@ -250,7 +250,7 @@ const DASHBOARD_SCREENSHOTS = [
   '/kapsul_admin_dash.pdf#page=2',
 ];
 
-const CoursePicker = ({ selected, onSelect, lang, onUpload, uploadedCourse }) => {
+const CoursePicker = ({ selected, onSelect, lang, onUpload, uploadedCourse, isMobile }) => {
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState('');
   const fileInputRef = useRef(null);
@@ -331,7 +331,9 @@ const CoursePicker = ({ selected, onSelect, lang, onUpload, uploadedCourse }) =>
       </p>
 
       <div style={{
-        display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8,
+        display: 'grid',
+        gridTemplateColumns: isMobile ? '1fr' : 'repeat(3, 1fr)',
+        gap: 8,
         marginBottom: 10,
       }}>
         {COURSES.map(c => (
@@ -1287,7 +1289,10 @@ function downloadDocument(courseTitle, courseSubtitle, docBlocks, lang, courseId
   setTimeout(() => URL.revokeObjectURL(url), 10000);
 }
 
-const DemoChat = ({ lang, onMessageSent, messageCount, onCourseChange, mapTabTriggerRef }) => {
+const DEMO_MESSAGE_LIMIT = 5;
+
+const DemoChat = ({ lang, onMessageSent, messageCount, onCourseChange, mapTabTriggerRef, isMobile }) => {
+  const [mobileTab, setMobileTab] = useState('chat');
   const [courseId, setCourseId] = useState('strategy');
   const [uploadedCourse, setUploadedCourse] = useState(null);
   const [uploadSessionId, setUploadSessionId] = useState(null);
@@ -1295,7 +1300,6 @@ const DemoChat = ({ lang, onMessageSent, messageCount, onCourseChange, mapTabTri
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
-  const [showCapture, setShowCapture] = useState(false);
   const [activeSources, setActiveSources] = useState([]);
   const [docBlocks, setDocBlocks] = useState([]);
   const [diagramModal, setDiagramModal] = useState({ open: false, suggestion: '' });
@@ -1311,6 +1315,7 @@ const DemoChat = ({ lang, onMessageSent, messageCount, onCourseChange, mapTabTri
     if (!mapTabTriggerRef) return undefined;
     mapTabTriggerRef.current = () => {
       setActivePanel('map');
+      setMobileTab('map');
       if (courseId === 'strategy' && !guideShown) {
         setTimeout(() => setShowMapGuide(true), 600);
         setGuideShown(true);
@@ -1322,6 +1327,7 @@ const DemoChat = ({ lang, onMessageSent, messageCount, onCourseChange, mapTabTri
   }, [courseId, guideShown, mapTabTriggerRef]);
 
   const mode = MODES.find(m => m.id === activeMode);
+  const remainingDemoMessages = Math.max(0, DEMO_MESSAGE_LIMIT - messageCount);
 
   const getCourseName = () => {
     if (courseId === '__uploaded__' && uploadedCourse) {
@@ -1370,7 +1376,7 @@ const DemoChat = ({ lang, onMessageSent, messageCount, onCourseChange, mapTabTri
 
   const sendMessage = async (text) => {
     if (!text.trim() || loading) return;
-    if (messageCount >= 3) { setShowCapture(true); return; }
+    if (messageCount >= DEMO_MESSAGE_LIMIT) return;
 
     const userMsg = { role: 'user', content: text };
     setMessages(prev => [...prev, userMsg]);
@@ -1408,7 +1414,6 @@ const DemoChat = ({ lang, onMessageSent, messageCount, onCourseChange, mapTabTri
         mode: activeMode,
       }]);
       onMessageSent();
-      if (messageCount + 1 >= 3) setShowCapture(true);
     } catch (e) {
       clearTimeout(timeoutId);
       setMessages(prev => [...prev, {
@@ -1476,10 +1481,47 @@ const DemoChat = ({ lang, onMessageSent, messageCount, onCourseChange, mapTabTri
     ? (lang === 'fr' ? 'Cours importé' : 'Uploaded course')
     : COURSES.find(c => c.id === courseId)?.subtitle;
 
+  const switchPanel = (tabId) => {
+    setActivePanel(tabId);
+    if (
+      tabId === 'map' &&
+      courseId === 'strategy' &&
+      !guideShown &&
+      !uploadedMapData
+    ) {
+      setTimeout(() => setShowMapGuide(true), 400);
+      setGuideShown(true);
+    }
+    if (
+      tabId === 'map' &&
+      courseId === '__uploaded__' &&
+      uploadSessionId &&
+      !uploadedMapData &&
+      !mapLoading
+    ) {
+      setMapLoading(true);
+      campaignFetch('/campaign/generate-map', {
+        method: 'POST',
+        body: JSON.stringify({
+          upload_session_id: uploadSessionId,
+          language: lang,
+        }),
+      })
+        .then(r => r.json())
+        .then(data => {
+          if (!data.error) setUploadedMapData(data);
+          else console.error('[generate-map]', data.error);
+        })
+        .catch(e => console.error('[generate-map]', e))
+        .finally(() => setMapLoading(false));
+    }
+  };
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
       <div data-tour="courses">
         <CoursePicker
+          isMobile={isMobile}
           selected={courseId}
           onSelect={(id) => {
             setCourseId(id);
@@ -1523,8 +1565,40 @@ const DemoChat = ({ lang, onMessageSent, messageCount, onCourseChange, mapTabTri
         />
       </div>
 
+      {isMobile && (
+        <div style={{
+          display: 'flex', background: '#F1F5F9', borderRadius: 12,
+          padding: 4, marginBottom: 12, gap: 4,
+        }}>
+          {[
+            { id: 'chat', label: '💬 Chat' },
+            { id: 'map', label: '🗺 Knowledge Map' },
+            { id: 'doc', label: '📄 Document' },
+          ].map(tab => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => {
+                setMobileTab(tab.id);
+                if (tab.id === 'chat' || tab.id === 'map') switchPanel(tab.id);
+              }}
+              style={{
+                flex: 1, padding: '8px 4px', border: 'none', borderRadius: 8,
+                fontFamily: 'inherit', fontSize: 12, fontWeight: 600, cursor: 'pointer',
+                background: mobileTab === tab.id ? '#fff' : 'transparent',
+                color: mobileTab === tab.id ? '#2563EB' : '#6B7280',
+                boxShadow: mobileTab === tab.id ? '0 1px 4px rgba(0,0,0,0.08)' : 'none',
+                transition: 'all 0.15s',
+              }}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+      )}
+
       <div style={{
-        display: 'grid',
+        display: isMobile ? 'block' : 'grid',
         gridTemplateColumns: activePanel === 'map' ? '1fr' : '1fr 1fr',
         gap: 16,
         minHeight: 600,
@@ -1538,9 +1612,13 @@ const DemoChat = ({ lang, onMessageSent, messageCount, onCourseChange, mapTabTri
       }}>
 
         {/* LEFT PANEL — Chat or Knowledge Map */}
-        <div style={{ display: 'flex', flexDirection: 'column' }}>
+        <div style={{
+          display: isMobile && mobileTab === 'doc' ? 'none' : 'flex',
+          flexDirection: 'column',
+        }}>
           <div style={{
-            display: 'flex', gap: 4, padding: 4,
+            display: isMobile ? 'none' : 'flex',
+            gap: 4, padding: 4,
             background: '#F1F5F9', borderRadius: 12,
             marginBottom: 10,
           }}>
@@ -1554,41 +1632,8 @@ const DemoChat = ({ lang, onMessageSent, messageCount, onCourseChange, mapTabTri
             ].map(tab => (
               <button
                 key={tab.id}
-                onClick={() => {
-                  setActivePanel(tab.id);
-                  if (
-                    tab.id === 'map' &&
-                    courseId === 'strategy' &&
-                    !guideShown &&
-                    !uploadedMapData
-                  ) {
-                    setTimeout(() => setShowMapGuide(true), 400);
-                    setGuideShown(true);
-                  }
-                  if (
-                    tab.id === 'map' &&
-                    courseId === '__uploaded__' &&
-                    uploadSessionId &&
-                    !uploadedMapData &&
-                    !mapLoading
-                  ) {
-                    setMapLoading(true);
-                    campaignFetch('/campaign/generate-map', {
-                      method: 'POST',
-                      body: JSON.stringify({
-                        upload_session_id: uploadSessionId,
-                        language: lang,
-                      }),
-                    })
-                      .then(r => r.json())
-                      .then(data => {
-                        if (!data.error) setUploadedMapData(data);
-                        else console.error('[generate-map]', data.error);
-                      })
-                      .catch(e => console.error('[generate-map]', e))
-                      .finally(() => setMapLoading(false));
-                  }
-                }}
+                type="button"
+                onClick={() => switchPanel(tab.id)}
                 style={{
                   flex: 1, padding: '10px',
                   border: 'none', borderRadius: 10,
@@ -1622,11 +1667,12 @@ const DemoChat = ({ lang, onMessageSent, messageCount, onCourseChange, mapTabTri
             ))}
           </div>
 
-        {activePanel === 'chat' ? (
+        {(isMobile ? mobileTab === 'chat' : activePanel === 'chat') ? (
         <div
           data-tour="chat"
           style={{
-          display: 'flex', flexDirection: 'column',
+          display: isMobile && mobileTab !== 'chat' ? 'none' : 'flex',
+          flexDirection: 'column',
           background: C.white, border: `1px solid ${C.border}`,
           borderRadius: 16, overflow: 'hidden',
           boxShadow: '0 4px 24px rgba(0,0,0,0.06)',
@@ -1689,7 +1735,7 @@ const DemoChat = ({ lang, onMessageSent, messageCount, onCourseChange, mapTabTri
               {lang === 'fr' ? mode?.labelFr : mode?.labelEn}
             </div>
             <div style={{ fontSize: 11, color: C.muted }}>
-              {3 - messageCount} left
+              {remainingDemoMessages} {lang === 'fr' ? 'restantes' : 'left'}
             </div>
           </div>
 
@@ -1860,29 +1906,31 @@ const DemoChat = ({ lang, onMessageSent, messageCount, onCourseChange, mapTabTri
                 onChange={e => setInput(e.target.value)}
                 onKeyDown={e => e.key === 'Enter' && sendMessage(input)}
                 placeholder={
-                  lang === 'fr'
-                    ? `${mode?.icon} Mode ${mode?.labelFr} — pose ta question...`
-                    : `${mode?.icon} ${mode?.labelEn} mode — ask your question...`
+                  remainingDemoMessages === 0
+                    ? (lang === 'fr' ? 'Limite de démo atteinte' : 'Demo limit reached')
+                    : (lang === 'fr'
+                      ? `${mode?.icon} Mode ${mode?.labelFr} — pose ta question...`
+                      : `${mode?.icon} ${mode?.labelEn} mode — ask your question...`)
                 }
-                disabled={messageCount >= 3}
+                disabled={remainingDemoMessages === 0}
                 style={{
                   flex: 1, padding: '9px 12px',
                   border: `1px solid ${activeMode !== 'explication' ? mode?.color + '60' : C.border}`,
                   borderRadius: 10, fontSize: 12,
                   fontFamily: 'inherit', outline: 'none',
-                  background: messageCount >= 3 ? C.surface : C.white,
+                  background: remainingDemoMessages === 0 ? C.surface : C.white,
                 }}
               />
               <button
                 onClick={() => sendMessage(input)}
-                disabled={!input.trim() || loading || messageCount >= 3}
+                disabled={!input.trim() || loading || remainingDemoMessages === 0}
                 style={{
                   width: 36, height: 36, borderRadius: 10,
                   border: 'none',
-                  background: input.trim() && !loading && messageCount < 3
+                  background: input.trim() && !loading && remainingDemoMessages > 0
                     ? mode?.color
                     : C.border,
-                  color: '#fff', cursor: input.trim() ? 'pointer' : 'default',
+                  color: '#fff', cursor: input.trim() && remainingDemoMessages > 0 ? 'pointer' : 'default',
                   display: 'flex', alignItems: 'center',
                   justifyContent: 'center', fontSize: 14,
                 }}>↑</button>
@@ -1891,6 +1939,7 @@ const DemoChat = ({ lang, onMessageSent, messageCount, onCourseChange, mapTabTri
         </div>
         ) : (
         <div style={{
+          display: isMobile && mobileTab !== 'map' ? 'none' : 'block',
           background: C.white,
           border: `1px solid ${C.border}`,
           borderRadius: 16,
@@ -1918,11 +1967,12 @@ const DemoChat = ({ lang, onMessageSent, messageCount, onCourseChange, mapTabTri
         </div>
 
         {/* RIGHT PANEL — Live course document */}
-        {activePanel === 'chat' && (
+        {((isMobile && mobileTab === 'doc') || (!isMobile && activePanel === 'chat')) && (
         <div
           data-tour="document"
           style={{
-          display: 'flex', flexDirection: 'column',
+          display: isMobile && mobileTab !== 'doc' ? 'none' : 'flex',
+          flexDirection: 'column',
           background: C.white, border: `1px solid ${C.border}`,
           borderRadius: 16, overflow: 'hidden',
           boxShadow: '0 4px 24px rgba(0,0,0,0.06)',
@@ -2225,12 +2275,6 @@ const DemoChat = ({ lang, onMessageSent, messageCount, onCourseChange, mapTabTri
             )}
           </div>
         </div>
-        )}
-
-        {showCapture && (
-          <div style={{ gridColumn: 'span 2' }}>
-            <EmailCapture lang={lang} role="student" />
-          </div>
         )}
 
         <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
@@ -3315,12 +3359,25 @@ function FoundersSection({ lang }) {
 
 // ── Main Campaign Page ────────────────────────────────────────
 export default function CampaignPage() {
+  const [isMobile, setIsMobile] = useState(window.innerWidth < 768);
   const [lang, setLang] = useState('fr');
   const [tab, setTab] = useState('student');
   const [messageCount, setMessageCount] = useState(0);
   const [studentCourseId, setStudentCourseId] = useState('strategy');
   const [showOnboarding, setShowOnboarding] = useState(false);
   const mapTabTriggerRef = useRef(null);
+  const [showFeedbackModal, setShowFeedbackModal] = useState(false);
+  const [feedbackRating, setFeedbackRating] = useState(0);
+  const [feedbackName, setFeedbackName] = useState('');
+  const [feedbackSchool, setFeedbackSchool] = useState('');
+  const [feedbackText, setFeedbackText] = useState('');
+  const [feedbackSubmitted, setFeedbackSubmitted] = useState(false);
+
+  useEffect(() => {
+    const handleResize = () => setIsMobile(window.innerWidth < 768);
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
 
   useEffect(() => {
     const browserLang = navigator.language?.toLowerCase();
@@ -3334,6 +3391,14 @@ export default function CampaignPage() {
       return () => clearTimeout(timer);
     }
   }, []);
+
+  useEffect(() => {
+    if (messageCount >= DEMO_MESSAGE_LIMIT) {
+      const timer = setTimeout(() => setShowFeedbackModal(true), 800);
+      return () => clearTimeout(timer);
+    }
+    return undefined;
+  }, [messageCount]);
 
   const T = {
     hero: {
@@ -3653,6 +3718,7 @@ export default function CampaignPage() {
             {tab === 'student' ? (
               <DemoChat
                 lang={lang}
+                isMobile={isMobile}
                 messageCount={messageCount}
                 onMessageSent={() => setMessageCount(prev => prev + 1)}
                 onCourseChange={setStudentCourseId}
@@ -3707,6 +3773,207 @@ export default function CampaignPage() {
           </p>
         </div>
       </div>
+
+      {showFeedbackModal && (
+        <div style={{
+          position: 'fixed', inset: 0, zIndex: 99999,
+          background: 'rgba(15,23,42,0.6)',
+          backdropFilter: 'blur(6px)',
+          WebkitBackdropFilter: 'blur(6px)',
+          display: 'flex', alignItems: 'center', justifyContent: 'center',
+          animation: 'fadeIn 0.3s ease forwards',
+        }}>
+          <div style={{
+            background: '#fff', borderRadius: 24, padding: 32,
+            maxWidth: 480, width: 'calc(100% - 48px)',
+            boxShadow: '0 24px 60px rgba(15,23,42,0.25)',
+            border: '1px solid rgba(226,232,240,0.8)',
+            animation: 'kgmFadeUp 0.35s ease forwards',
+            position: 'relative',
+          }}>
+
+            {feedbackSubmitted && (
+              <button
+                type="button"
+                onClick={() => setShowFeedbackModal(false)}
+                style={{
+                  position: 'absolute', top: 16, right: 16,
+                  background: 'none', border: 'none', cursor: 'pointer',
+                  color: '#9CA3AF', fontSize: 20, lineHeight: 1,
+                }}
+              >×</button>
+            )}
+
+            {!feedbackSubmitted ? (
+              <>
+                <div style={{ marginBottom: 20 }}>
+                  <div style={{ fontSize: 24, marginBottom: 8 }}>✨</div>
+                  <h3 style={{ fontSize: 20, fontWeight: 700, color: '#111827', margin: '0 0 6px' }}>
+                    {lang === 'fr' ? 'Votre expérience avec Kapsul' : 'Your experience with Kapsul'}
+                  </h3>
+                  <p style={{ fontSize: 14, color: '#6B7280', margin: 0 }}>
+                    {lang === 'fr'
+                      ? 'Vous avez utilisé vos 5 messages gratuits. Aidez-nous à nous améliorer — 60 secondes.'
+                      : "You've used your 5 free messages. Help us improve — takes 60 seconds."}
+                  </p>
+                </div>
+
+                <div style={{ marginBottom: 20 }}>
+                  <div style={{ fontSize: 11, fontWeight: 700, color: '#6B7280', letterSpacing: '0.08em', textTransform: 'uppercase', marginBottom: 8 }}>
+                    {lang === 'fr' ? 'Note globale' : 'Overall rating'}
+                  </div>
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    {[1, 2, 3, 4, 5].map(star => (
+                      <button
+                        key={star}
+                        type="button"
+                        onClick={() => setFeedbackRating(star)}
+                        style={{
+                          background: 'none', border: 'none', cursor: 'pointer',
+                          fontSize: 28, padding: 0,
+                          color: star <= feedbackRating ? '#F59E0B' : '#D1D5DB',
+                          transition: 'color 0.15s, transform 0.15s',
+                          transform: star <= feedbackRating ? 'scale(1.1)' : 'scale(1)',
+                        }}
+                      >★</button>
+                    ))}
+                  </div>
+                </div>
+
+                <div style={{ display: 'flex', gap: 12, marginBottom: 16 }}>
+                  <div style={{ flex: 1 }}>
+                    <div style={{ fontSize: 11, fontWeight: 700, color: '#6B7280', letterSpacing: '0.08em', textTransform: 'uppercase', marginBottom: 6 }}>
+                      {lang === 'fr' ? 'Prénom (optionnel)' : 'First name (optional)'}
+                    </div>
+                    <input
+                      value={feedbackName}
+                      onChange={e => setFeedbackName(e.target.value)}
+                      placeholder="Marie"
+                      style={{
+                        width: '100%', padding: '10px 12px', border: '1px solid #E5E7EB',
+                        borderRadius: 8, fontFamily: 'inherit', fontSize: 13,
+                        outline: 'none', boxSizing: 'border-box',
+                        transition: 'border-color 0.15s',
+                      }}
+                    />
+                  </div>
+                  <div style={{ flex: 1 }}>
+                    <div style={{ fontSize: 11, fontWeight: 700, color: '#6B7280', letterSpacing: '0.08em', textTransform: 'uppercase', marginBottom: 6 }}>
+                      {lang === 'fr' ? 'École / Université' : 'School / University'}
+                    </div>
+                    <input
+                      value={feedbackSchool}
+                      onChange={e => setFeedbackSchool(e.target.value)}
+                      placeholder="SKEMA, HEC, Sorbonne…"
+                      style={{
+                        width: '100%', padding: '10px 12px', border: '1px solid #E5E7EB',
+                        borderRadius: 8, fontFamily: 'inherit', fontSize: 13,
+                        outline: 'none', boxSizing: 'border-box',
+                      }}
+                    />
+                  </div>
+                </div>
+
+                <div style={{ marginBottom: 20 }}>
+                  <div style={{ fontSize: 11, fontWeight: 700, color: '#6B7280', letterSpacing: '0.08em', textTransform: 'uppercase', marginBottom: 6 }}>
+                    {lang === 'fr' ? 'Votre retour *' : 'Your feedback *'}
+                  </div>
+                  <textarea
+                    value={feedbackText}
+                    onChange={e => setFeedbackText(e.target.value)}
+                    placeholder={lang === 'fr'
+                      ? 'Qu\'avez-vous aimé ? Que pourrait-on améliorer ? Comment utiliseriez-vous Kapsul dans vos études ?'
+                      : 'What did you like? What could be improved? How would you use Kapsul in your studies?'}
+                    style={{
+                      width: '100%', minHeight: 100, padding: '10px 12px',
+                      border: '1px solid #E5E7EB', borderRadius: 8,
+                      fontFamily: 'inherit', fontSize: 13, resize: 'none',
+                      outline: 'none', boxSizing: 'border-box', lineHeight: 1.5,
+                    }}
+                  />
+                </div>
+
+                <button
+                  type="button"
+                  onClick={async () => {
+                    if (!feedbackText.trim()) return;
+                    try {
+                      await campaignFetch('/campaign/feedback', {
+                        method: 'POST',
+                        body: JSON.stringify({
+                          feedback: feedbackText.trim(),
+                          rating: feedbackRating || null,
+                          name: feedbackName.trim() || null,
+                          school: feedbackSchool.trim() || null,
+                          role: 'student',
+                          course_used: studentCourseId,
+                          language: lang,
+                        }),
+                      });
+                    } catch (e) { /* silent */ }
+                    setFeedbackSubmitted(true);
+                  }}
+                  style={{
+                    width: '100%', padding: '13px 24px',
+                    background: feedbackText.trim() ? 'linear-gradient(135deg, #2563EB, #0EA5E9)' : '#E5E7EB',
+                    color: feedbackText.trim() ? '#fff' : '#9CA3AF',
+                    border: 'none', borderRadius: 10,
+                    fontWeight: 600, fontSize: 15, cursor: feedbackText.trim() ? 'pointer' : 'default',
+                    fontFamily: 'inherit', transition: 'all 0.2s',
+                  }}
+                >
+                  {lang === 'fr' ? 'Envoyer mon avis →' : 'Send my feedback →'}
+                </button>
+
+                <div style={{ textAlign: 'center', marginTop: 12 }}>
+                  <button
+                    type="button"
+                    onClick={() => setShowFeedbackModal(false)}
+                    style={{
+                      background: 'none', border: 'none', cursor: 'pointer',
+                      color: '#9CA3AF', fontSize: 13, fontFamily: 'inherit',
+                    }}
+                  >
+                    {lang === 'fr' ? 'Passer pour l\'instant' : 'Skip for now'}
+                  </button>
+                </div>
+              </>
+            ) : (
+              <div style={{ textAlign: 'center', padding: '20px 0' }}>
+                <div style={{ fontSize: 48, marginBottom: 16 }}>🎉</div>
+                <h3 style={{ fontSize: 20, fontWeight: 700, color: '#111827', marginBottom: 8 }}>
+                  {lang === 'fr' ? 'Merci !' : 'Thank you!'}
+                </h3>
+                <p style={{ fontSize: 14, color: '#6B7280', marginBottom: 24 }}>
+                  {lang === 'fr'
+                    ? 'Votre retour nous aide à construire la meilleure plateforme d\'apprentissage pour les étudiants.'
+                    : 'Your feedback helps us build the best learning platform for students.'}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setShowFeedbackModal(false)}
+                  style={{
+                    padding: '12px 32px',
+                    background: 'linear-gradient(135deg, #2563EB, #0EA5E9)',
+                    color: '#fff', border: 'none', borderRadius: 10,
+                    fontWeight: 600, fontSize: 14, cursor: 'pointer',
+                    fontFamily: 'inherit',
+                  }}
+                >
+                  {lang === 'fr' ? 'Continuer à explorer Kapsul' : 'Continue exploring Kapsul'}
+                </button>
+              </div>
+            )}
+          </div>
+          <style>{`
+            @keyframes fadeIn { from { opacity: 0 } to { opacity: 1 } }
+            @keyframes kgmFadeUp {
+              from { opacity: 0; transform: translateY(12px) }
+              to { opacity: 1; transform: translateY(0) }
+            }
+          `}</style>
+        </div>
+      )}
     </div>
   );
 }
