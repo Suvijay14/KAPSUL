@@ -411,6 +411,7 @@ const CoursePicker = ({ selected, onSelect, lang, onUpload, uploadedCourse }) =>
         </div>
       ) : (
         <button
+          data-kapsul-upload
           onClick={() => fileInputRef.current?.click()}
           disabled={uploading}
           style={{
