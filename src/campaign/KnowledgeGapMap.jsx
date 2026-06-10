@@ -709,6 +709,7 @@ export function KnowledgeGapMap({
             </div>
           )}
 
+          {!showGuide && (
           <div className="kgm-fadeup" style={{
             position: 'absolute', bottom: 14, left: '50%',
             transform: 'translateX(-50%)',
@@ -733,6 +734,7 @@ export function KnowledgeGapMap({
               </div>
             </div>
           </div>
+          )}
         </div>
 
         <div className="kgm-slidein" style={{

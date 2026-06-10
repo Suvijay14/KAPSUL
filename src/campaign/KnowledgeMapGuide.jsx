@@ -171,24 +171,19 @@ export function KnowledgeMapGuide({
 
       <div style={{
         position: 'absolute',
-        ...(targetNode
-          ? {
-              left: targetNode.x > 500 ? targetNode.x - 260 : targetNode.x + 60,
-              top: targetNode.y - 80,
-            }
-          : {
-              bottom: 80,
-              left: '50%',
-              transform: 'translateX(-50%)',
-            }),
+        bottom: 20,
+        left: '50%',
+        transform: 'translateX(-50%)',
         zIndex: 50,
+        pointerEvents: 'auto',
         background: '#fff',
         borderRadius: 16,
-        padding: '18px 20px',
-        maxHeight: '70vh',
+        padding: '16px 18px',
+        maxHeight: 'calc(100% - 40px)',
         overflowY: 'auto',
+        WebkitOverflowScrolling: 'touch',
         maxWidth: 300,
-        width: 'max-content',
+        width: 'min(300px, calc(100% - 32px))',
         boxShadow: '0 16px 48px rgba(15,23,42,0.2)',
         border: '1px solid rgba(226,232,240,0.8)',
         animation: exiting
@@ -296,7 +291,9 @@ export function KnowledgeMapGuide({
         <button
           onClick={handleNext}
           style={{
-            width: '100%', padding: '11px',
+            marginTop: 12,
+            width: '100%',
+            padding: '11px',
             background: current.isFinal
               ? 'linear-gradient(135deg,#2563EB,#06B6D4)'
               : '#2563EB',
@@ -305,23 +302,10 @@ export function KnowledgeMapGuide({
             cursor: 'pointer', fontFamily: 'inherit',
             boxShadow: '0 4px 14px rgba(37,99,235,0.3)',
             transition: 'all 0.2s',
+            flexShrink: 0,
           }}>
           {current.cta}
         </button>
-
-        {targetNode && (
-          <div style={{
-            position: 'absolute',
-            ...(targetNode.x > 500
-              ? { right: -8, top: '50%', transform: 'translateY(-50%) rotate(45deg)' }
-              : { left: -8, top: '50%', transform: 'translateY(-50%) rotate(45deg)' }),
-            width: 14, height: 14,
-            background: '#fff',
-            border: '1px solid rgba(226,232,240,0.8)',
-            borderTop: 'none',
-            borderRight: 'none',
-          }} />
-        )}
       </div>
 
       <style>{`
@@ -330,8 +314,8 @@ export function KnowledgeMapGuide({
           50% { box-shadow: 0 0 0 10px rgba(239,68,68,0), 0 0 20px rgba(239,68,68,0.5); }
         }
         @keyframes kgmGuideIn {
-          from { opacity: 0; transform: translateY(10px) translateX(var(--tx, -50%)); }
-          to { opacity: 1; transform: translateY(0) translateX(var(--tx, -50%)); }
+          from { opacity: 0; transform: translateY(10px) translateX(-50%); }
+          to { opacity: 1; transform: translateY(0) translateX(-50%); }
         }
         @keyframes kgmFadeOut {
           from { opacity: 1; }
