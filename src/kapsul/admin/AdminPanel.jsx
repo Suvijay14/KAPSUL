@@ -1,6 +1,13 @@
 import { useState, useEffect } from 'react';
 
 const BASE = import.meta.env.VITE_API_BASE ?? '';
+const ADMIN_KEY = import.meta.env.VITE_ADMIN_KEY || '';
+
+function adminHeaders(extra = {}) {
+  const headers = { ...extra };
+  if (ADMIN_KEY) headers['X-Admin-Key'] = ADMIN_KEY;
+  return headers;
+}
 
 export function AdminPanel() {
   const [students, setStudents] = useState([]);
@@ -10,8 +17,8 @@ export function AdminPanel() {
 
   useEffect(() => {
     Promise.all([
-      fetch(`${BASE}/api/v1/admin/students`).then(r => r.json()),
-      fetch(`${BASE}/api/v1/admin/learning-pulse`).then(r => r.json()),
+      fetch(`${BASE}/api/v1/admin/students`, { headers: adminHeaders() }).then(r => r.json()),
+      fetch(`${BASE}/api/v1/admin/learning-pulse`, { headers: adminHeaders() }).then(r => r.json()),
     ]).then(([s, k]) => {
       setStudents(s.students || []);
       setKpis(k);
@@ -21,7 +28,10 @@ export function AdminPanel() {
 
   async function toggleStudent(id, currentStatus) {
     const action = currentStatus === 'active' ? 'disable' : 'enable';
-    await fetch(`${BASE}/api/v1/admin/students/${id}/${action}`, { method: 'PATCH' });
+    await fetch(`${BASE}/api/v1/admin/students/${id}/${action}`, {
+      method: 'PATCH',
+      headers: adminHeaders(),
+    });
     setStudents(prev => prev.map(s =>
       s.id === id ? { ...s, status: action === 'disable' ? 'disabled' : 'active' } : s
     ));
@@ -29,7 +39,10 @@ export function AdminPanel() {
 
   async function deleteStudent(id) {
     if (!window.confirm('Supprimer cet étudiant ?')) return;
-    await fetch(`${BASE}/api/v1/admin/students/${id}`, { method: 'DELETE' });
+    await fetch(`${BASE}/api/v1/admin/students/${id}`, {
+      method: 'DELETE',
+      headers: adminHeaders(),
+    });
     setStudents(prev => prev.filter(s => s.id !== id));
   }
 

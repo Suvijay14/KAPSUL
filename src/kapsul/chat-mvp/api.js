@@ -8,6 +8,7 @@ function normalizeApiBase(raw) {
 
 const BASE = normalizeApiBase(import.meta.env.VITE_API_BASE);
 const CHAT_TIMEOUT_MS = 180000;
+const ADMIN_KEY = import.meta.env.VITE_ADMIN_KEY || '';
 
 const API_SETUP_HINT =
   'Configure the API: set VITE_API_BASE to your Render URL (e.g. https://kapsul.onrender.com) in Vercel env vars, or use vercel.json /api proxy.';
@@ -75,6 +76,12 @@ export function getAuthHeaders(extra = {}) {
     || '';
   if (!token) return { ...extra };
   return { ...extra, Authorization: `Bearer ${token}` };
+}
+
+export function getAdminHeaders(extra = {}) {
+  const headers = { ...extra };
+  if (ADMIN_KEY) headers['X-Admin-Key'] = ADMIN_KEY;
+  return headers;
 }
 
 async function apiFetch(url, options = {}) {
@@ -400,6 +407,7 @@ export async function adminUploadToLibrary(files, subject = '', description = ''
   const res = await apiFetch('/api/admin/library/upload', {
     method: 'POST',
     body: form,
+    headers: getAdminHeaders(),
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
@@ -409,13 +417,16 @@ export async function adminUploadToLibrary(files, subject = '', description = ''
 }
 
 export async function adminGetLibrary() {
-  const res = await apiFetch('/api/admin/library');
+  const res = await apiFetch('/api/admin/library', { headers: getAdminHeaders() });
   if (!res.ok) throw new Error('Could not load library');
   return res.json();
 }
 
 export async function adminDeleteDocument(docId) {
-  const res = await apiFetch(`/api/admin/library/${docId}`, { method: 'DELETE' });
+  const res = await apiFetch(`/api/admin/library/${docId}`, {
+    method: 'DELETE',
+    headers: getAdminHeaders(),
+  });
   if (!res.ok) throw new Error('Delete failed');
   return res.json();
 }

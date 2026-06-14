@@ -21,7 +21,7 @@ import fitz
 import httpx
 from docx import Document
 from dotenv import load_dotenv
-from fastapi import Body, FastAPI, File, Form, Header, HTTPException, Request, UploadFile
+from fastapi import Body, Depends, FastAPI, File, Form, Header, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 from mistralai.client import Mistral
@@ -209,15 +209,33 @@ def _campaign_unauthorized() -> JSONResponse:
     return JSONResponse({"error": "Unauthorized"}, status_code=401)
 
 
+ADMIN_API_KEY = os.environ.get("ADMIN_API_KEY", "")
+
+
+def verify_admin(request: Request) -> bool:
+    """Verify request carries the admin API key."""
+    if not ADMIN_API_KEY:
+        return True
+    key = request.headers.get("X-Admin-Key", "")
+    return key == ADMIN_API_KEY
+
+
+async def require_admin(request: Request) -> bool:
+    if not verify_admin(request):
+        raise HTTPException(status_code=401, detail="Admin authentication required")
+    return True
+
+
+_is_production = (
+    os.environ.get("ENV") == "production"
+    or os.environ.get("ENVIRONMENT") == "production"
+)
 _ALLOWED_ORIGINS = [
     "https://kapsul-one.vercel.app",
     "https://kapsul-three.vercel.app",
     "https://kapsul.fr",
 ]
-_is_dev = (
-    os.environ.get("ENV") != "production"
-    and os.environ.get("ENVIRONMENT") != "production"
-)
+_is_dev = not _is_production
 if _is_dev:
     _ALLOWED_ORIGINS.extend([
         "http://localhost:5173",
@@ -244,13 +262,17 @@ async def lifespan(app: FastAPI):
     yield
 
 
-app = FastAPI(title="Kapsul API", lifespan=lifespan)
+_fastapi_kwargs: dict[str, Any] = {"title": "Kapsul API", "lifespan": lifespan}
+if _is_production:
+    _fastapi_kwargs.update(docs_url=None, redoc_url=None, openapi_url=None)
+
+app = FastAPI(**_fastapi_kwargs)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_ALLOWED_ORIGINS,
     allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allow_headers=["Content-Type", "Authorization", "X-Kapsul-Key"],
+    allow_headers=["Content-Type", "Authorization", "X-Kapsul-Key", "X-Admin-Key"],
 )
 
 api_key = os.getenv("MISTRAL_API_KEY")
@@ -1730,6 +1752,7 @@ RÈGLES IMPORTANTES :
 
 @app.post("/api/admin/library/upload")
 async def admin_upload(
+    _: bool = Depends(require_admin),
     files: list[UploadFile] = File(...),
     subject: str = Form(""),
     description: str = Form(""),
@@ -1811,14 +1834,14 @@ async def admin_upload(
 
 
 @app.get("/api/admin/library")
-def admin_get_library():
+def admin_get_library(_: bool = Depends(require_admin)):
     """Get all library documents (admin view — includes processing/error states)."""
     docs = lib_get_all_documents()
     return {"documents": docs, "count": len(docs)}
 
 
 @app.delete("/api/admin/library/{doc_id}")
-def admin_delete_document(doc_id: str):
+def admin_delete_document(doc_id: str, _: bool = Depends(require_admin)):
     """Delete a document from the library (cascades to chunks)."""
     success = lib_delete_document(doc_id)
     if not success:
@@ -1829,7 +1852,7 @@ def admin_delete_document(doc_id: str):
 # ── ADMIN ANALYTICS ───────────────────────────────────────────────────────────
 
 @app.get("/api/admin/analytics/kpis")
-def analytics_kpis():
+def analytics_kpis(_: bool = Depends(require_admin)):
     """
     Returns real KPI data from actual student sessions.
     """
@@ -1949,7 +1972,7 @@ def analytics_kpis():
 
 
 @app.get("/api/admin/analytics/heatmap")
-def analytics_heatmap():
+def analytics_heatmap(_: bool = Depends(require_admin)):
     """
     Returns a 7x13 matrix of message counts.
     Rows = days of week (0=Monday ... 6=Sunday)
@@ -2020,7 +2043,7 @@ def analytics_heatmap():
 
 
 @app.get("/api/admin/analytics/top-documents")
-def analytics_top_documents():
+def analytics_top_documents(_: bool = Depends(require_admin)):
     """
     Returns library documents ranked by how many student sessions use them,
     plus total message count per document.
@@ -2535,16 +2558,16 @@ def auth_login_get():
     return {"method": "POST", "endpoint": "/api/v1/auth/login",
             "note": "Use POST with {email, password}"}
 
-# ── ADMIN (NO AUTH — internal tool only) ──────────────────────────────────────
+# ── ADMIN (protected by X-Admin-Key when ADMIN_API_KEY is set) ───────────────
 
 @app.get("/api/v1/admin/students")
-def admin_get_students():
-    """Admin: get all students. No auth required — internal admin bypass."""
+def admin_get_students(_: bool = Depends(require_admin)):
+    """Admin: get all students."""
     students = get_all_students()
     return {"students": students, "count": len(students)}
 
 @app.patch("/api/v1/admin/students/{user_id}/disable")
-def admin_disable_student(user_id: str):
+def admin_disable_student(user_id: str, _: bool = Depends(require_admin)):
     db = get_db()
     if not db:
         raise HTTPException(500, "DB unavailable")
@@ -2552,7 +2575,7 @@ def admin_disable_student(user_id: str):
     return {"success": True}
 
 @app.patch("/api/v1/admin/students/{user_id}/enable")
-def admin_enable_student(user_id: str):
+def admin_enable_student(user_id: str, _: bool = Depends(require_admin)):
     db = get_db()
     if not db:
         raise HTTPException(500, "DB unavailable")
@@ -2560,7 +2583,7 @@ def admin_enable_student(user_id: str):
     return {"success": True}
 
 @app.delete("/api/v1/admin/students/{user_id}")
-def admin_delete_student(user_id: str):
+def admin_delete_student(user_id: str, _: bool = Depends(require_admin)):
     db = get_db()
     if not db:
         raise HTTPException(500, "DB unavailable")
@@ -2568,7 +2591,7 @@ def admin_delete_student(user_id: str):
     return {"success": True}
 
 @app.get("/api/v1/admin/students/{user_id}/sessions")
-def admin_get_student_sessions(user_id: str):
+def admin_get_student_sessions(user_id: str, _: bool = Depends(require_admin)):
     db = get_db()
     if not db:
         return {"sessions": []}
@@ -2583,20 +2606,20 @@ def admin_get_student_sessions(user_id: str):
         return {"sessions": [], "error": str(e)}
 
 @app.get("/api/v1/admin/learning-pulse")
-def admin_learning_pulse():
+def admin_learning_pulse(_: bool = Depends(require_admin)):
     """Proxy to analytics KPIs."""
     return analytics_kpis()
 
 @app.get("/api/v1/admin/activity/heatmap")
-def admin_activity_heatmap():
+def admin_activity_heatmap(_: bool = Depends(require_admin)):
     return analytics_heatmap()
 
 @app.get("/api/v1/admin/tools/usage")
-def admin_tools_usage():
+def admin_tools_usage(_: bool = Depends(require_admin)):
     return analytics_top_documents()
 
 @app.get("/api/v1/admin/privacy/status")
-def admin_privacy_status():
+def admin_privacy_status(_: bool = Depends(require_admin)):
     db = get_db()
     blocked = 0
     if db:
@@ -2608,19 +2631,19 @@ def admin_privacy_status():
     return {"active": True, "blocked_requests": blocked, "status": "operational"}
 
 @app.get("/api/v1/admin/notifications")
-def admin_notifications():
+def admin_notifications(_: bool = Depends(require_admin)):
     return {"notifications": [], "unread": 0}
 
 @app.get("/api/v1/admin/search")
-def admin_search(q: str = ""):
+def admin_search(q: str = "", _: bool = Depends(require_admin)):
     return {"results": [], "query": q}
 
 @app.get("/api/v1/admin/dropout")
-def admin_dropout():
+def admin_dropout(_: bool = Depends(require_admin)):
     return {"alerts": [], "total": 0}
 
 @app.get("/api/v1/admin/live-users")
-def admin_live_users():
+def admin_live_users(_: bool = Depends(require_admin)):
     db = get_db()
     count = 0
     if db:
@@ -2637,20 +2660,20 @@ def admin_live_users():
     return {"active_users": count, "sparkline": []}
 
 @app.get("/api/v1/admin/usage/tokens")
-def admin_usage_tokens():
+def admin_usage_tokens(_: bool = Depends(require_admin)):
     kpis = analytics_kpis()
     return {"tokens_used": kpis.get("tokens_saved", 0), "quota": 10000000}
 
 @app.post("/api/v1/admin/notify-professor")
-def admin_notify_professor():
+def admin_notify_professor(_: bool = Depends(require_admin)):
     return {"success": True}
 
 @app.post("/api/v1/admin/integrations/{integration_id}/enable")
-def v1_enable_integration(integration_id: str):
+def v1_enable_integration(integration_id: str, _: bool = Depends(require_admin)):
     return {"success": True, "integration": integration_id, "status": "enabled"}
 
 @app.post("/api/v1/admin/integrations/{integration_id}/disable")
-def v1_disable_integration(integration_id: str):
+def v1_disable_integration(integration_id: str, _: bool = Depends(require_admin)):
     return {"success": True, "integration": integration_id, "status": "disabled"}
 
 @app.get("/api/v1/integrations/{provider}/health")
@@ -3470,7 +3493,10 @@ Réponds de façon structurée et professionnelle."""
                              headers={"Cache-Control": "no-cache"})
 
 @app.post("/api/v1/professor/upload-source")
-async def v1_professor_upload(files: list[UploadFile] = File(...)):
+async def v1_professor_upload(
+    _: bool = Depends(require_admin),
+    files: list[UploadFile] = File(...),
+):
     """Alias → admin library upload."""
     return await admin_upload(files=files)
 
