@@ -535,44 +535,6 @@ const MODES = [
     icon: '📖',
     color: '#2563EB',
     bgColor: '#EFF6FF',
-    systemFr: `Tu expliques de façon pédagogique avec cette structure EXACTE:
-
-**RÉSUMÉ**
-[2-3 phrases claires résumant le concept]
-
-**EXPLICATION ÉTAPE PAR ÉTAPE**
-* [Étape 1 avec contexte]
-* [Étape 2 avec détail]
-* [Étape 3 avec implication]
-
-**EXEMPLE DU COURS**
-[Exemple concret tiré du cours avec application réelle]
-
-**MINI-CHECK**
-Quelle affirmation est correcte ?
-* [ ] [Option incorrecte]
-* [ ] [Réponse correcte]
-* [ ] [Option incorrecte]
-* [ ] [Option incorrecte]`,
-    systemEn: `You explain pedagogically with this EXACT structure:
-
-**SHORT ANSWER**
-[2-3 clear sentences summarizing the concept]
-
-**STEP-BY-STEP EXPLANATION**
-* [Step 1 with context]
-* [Step 2 with detail]
-* [Step 3 with implication]
-
-**COURSE-RELATED EXAMPLE**
-[Concrete example from the course with real application]
-
-**MINI-CHECK**
-Which statement is correct?
-* [ ] [Incorrect option]
-* [ ] [Correct answer]
-* [ ] [Incorrect option]
-* [ ] [Incorrect option]`,
   },
   {
     id: 'socratique',
@@ -581,24 +543,6 @@ Which statement is correct?
     icon: '❓',
     color: '#7C3AED',
     bgColor: '#FAF5FF',
-    systemFr: `Tu guides l'étudiant par des questions socratiques. Structure:
-
-**QUESTION GUIDANTE** (ne donne pas la réponse directement)
-[Une question qui amène l'étudiant à réfléchir]
-
-**INDICE**
-[Un indice subtil lié au cours]
-
-[Après 3 échanges, résume la compréhension atteinte]`,
-    systemEn: `You guide the student through Socratic questions. Structure:
-
-**GUIDING QUESTION** (don't give the answer directly)
-[A question that leads the student to think]
-
-**HINT**
-[A subtle hint from the course content]
-
-[After 3 exchanges, summarize the understanding reached]`,
   },
   {
     id: 'entrainement',
@@ -607,34 +551,6 @@ Which statement is correct?
     icon: '🏋',
     color: '#F97316',
     bgColor: '#FFF7ED',
-    systemFr: `Tu génères des exercices pratiques. Structure:
-
-**CONTEXTE**
-[Mise en situation réaliste liée au cours]
-
-**EXERCICES**
-1. [Question d'application directe]
-2. [Question d'analyse]
-3. [Question de synthèse]
-
-**CORRECTION**
-1. [Réponse détaillée Q1]
-2. [Réponse détaillée Q2]
-3. [Réponse détaillée Q3]`,
-    systemEn: `You generate practical exercises. Structure:
-
-**CONTEXT**
-[Realistic scenario from the course]
-
-**EXERCISES**
-1. [Direct application question]
-2. [Analysis question]
-3. [Synthesis question]
-
-**ANSWER KEY**
-1. [Detailed answer Q1]
-2. [Detailed answer Q2]
-3. [Detailed answer Q3]`,
   },
   {
     id: 'verification',
@@ -643,39 +559,6 @@ Which statement is correct?
     icon: '✅',
     color: '#22C55E',
     bgColor: '#F0FDF4',
-    systemFr: `Tu crées un quiz de vérification. Structure:
-
-**QUESTION 1** — [Concept clé]
-* [ ] [Option A]
-* [ ] [Option B — correcte]
-* [ ] [Option C]
-* [ ] [Option D]
-
-**QUESTION 2** — [Concept clé]
-[même format]
-
-**QUESTION 3** — [Concept clé]
-[même format]
-
-**CORRECTION**
-Q1: [Lettre] — [Explication]
-Q2: [Lettre] — [Explication]
-Q3: [Lettre] — [Explication]`,
-    systemEn: `You create a verification quiz. Structure:
-
-**QUESTION 1** — [Key concept]
-* [ ] [Option A]
-* [ ] [Option B — correct]
-* [ ] [Option C]
-* [ ] [Option D]
-
-**QUESTION 2** — [Key concept]
-[same format]
-
-**CORRECTION**
-Q1: [Letter] — [Explanation]
-Q2: [Letter] — [Explanation]
-Q3: [Letter] — [Explanation]`,
   },
   {
     id: 'revision',
@@ -684,40 +567,6 @@ Q3: [Letter] — [Explanation]`,
     icon: '↻',
     color: '#6D28D9',
     bgColor: '#F5F3FF',
-    systemFr: `Tu crées des flashcards de révision. Structure:
-
-**FLASHCARD 1**
-🔵 CONCEPT: [Nom du concept]
-⚪ DÉFINITION: [Définition claire et concise]
-🟢 EXEMPLE: [Exemple mémorable du cours]
-
-**FLASHCARD 2**
-[même format]
-
-**FLASHCARD 3**
-[même format]
-
-**POINTS CLÉS À RETENIR**
-* [Point 1]
-* [Point 2]
-* [Point 3]`,
-    systemEn: `You create revision flashcards. Structure:
-
-**FLASHCARD 1**
-🔵 CONCEPT: [Concept name]
-⚪ DEFINITION: [Clear, concise definition]
-🟢 EXAMPLE: [Memorable example from the course]
-
-**FLASHCARD 2**
-[same format]
-
-**FLASHCARD 3**
-[same format]
-
-**KEY TAKEAWAYS**
-* [Point 1]
-* [Point 2]
-* [Point 3]`,
   },
 ];
 
@@ -1610,9 +1459,6 @@ const DemoChat = ({ lang, onMessageSent, messageCount, onCourseChange, mapTabTri
     const timeoutId = setTimeout(() => controller.abort(), 30000);
 
     try {
-      const modeObj = MODES.find(m => m.id === activeMode);
-      const modeSystem = lang === 'fr' ? modeObj?.systemFr : modeObj?.systemEn;
-
       const res = await campaignFetch('/campaign/chat', {
         method: 'POST',
         body: JSON.stringify({
@@ -1622,7 +1468,6 @@ const DemoChat = ({ lang, onMessageSent, messageCount, onCourseChange, mapTabTri
           language: lang,
           active_sources: activeSources,
           mode: activeMode,
-          mode_system_prompt: modeSystem,
           upload_session_id: uploadSessionId,
         }),
         signal: controller.signal,
@@ -2295,7 +2140,7 @@ const DemoChat = ({ lang, onMessageSent, messageCount, onCourseChange, mapTabTri
 
             {(() => {
               const preview = courseId === '__uploaded__' && uploadedCourse
-                ? `## ${courseTitle}\n\n${uploadedCourse.content || uploadedCourse.preview || ''}`
+                ? `## ${courseTitle}\n\n${uploadedCourse.preview || ''}`
                 : (COURSE_PREVIEWS[courseId]?.[lang]
                   || COURSE_PREVIEWS[courseId]?.en
                   || '');

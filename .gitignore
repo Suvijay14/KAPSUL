@@ -15,6 +15,19 @@ dist
 dist-ssr
 *.local
 
+# Secrets and prompts — never commit
+prompts.py
+secrets.py
+*_secret*
+*_private*
+supabase/.env
+
+# Environment
+.env
+.env.local
+.env.production
+*.env
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
