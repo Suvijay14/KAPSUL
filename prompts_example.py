@@ -1,7 +1,7 @@
 """
 Template for Kapsul prompts — copy to prompts.py (gitignored) and customize.
 
-  cp prompts.example.py prompts.py
+  cp prompts_example.py prompts.py
 
 Or set environment variables on Render (see .env.example).
 Do not commit prompts.py with production prompts to a public repository.
