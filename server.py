@@ -71,22 +71,48 @@ from db_library import (
 load_dotenv(".env.local")
 load_dotenv()
 
+ANALYTICS_PASSWORD = os.environ.get("ANALYTICS_PASSWORD")
+if not ANALYTICS_PASSWORD:
+    raise ValueError("ANALYTICS_PASSWORD env var not set")
+
 try:
     from prompts import (
         CAMPAIGN_CHAT_TEMPLATE,
         DIAGRAM_SYSTEM_PROMPT,
+        EXTERNAL_SOURCE_RULES,
         INJECTION_BLOCKED_EN,
         INJECTION_BLOCKED_FR,
+        MASTER_MD_SYSTEM,
+        MERGE_MD_SYSTEM,
+        PRACTICE_SYSTEM,
+        REVISION_SYSTEM,
+        SOCRATIC_SYSTEM,
+        STUDENT_DIAGRAM_SYSTEM_PROMPT,
+        STUDENT_MODE_PROMPTS,
+        STUDENT_RAG_PROMPT,
+        VERIFY_SYSTEM,
         get_campaign_mode_prompt,
     )
 except ImportError:
     from prompts_example import (
         CAMPAIGN_CHAT_TEMPLATE,
         DIAGRAM_SYSTEM_PROMPT,
+        EXTERNAL_SOURCE_RULES,
         INJECTION_BLOCKED_EN,
         INJECTION_BLOCKED_FR,
+        MASTER_MD_SYSTEM,
+        MERGE_MD_SYSTEM,
+        PRACTICE_SYSTEM,
+        REVISION_SYSTEM,
+        SOCRATIC_SYSTEM,
+        STUDENT_DIAGRAM_SYSTEM_PROMPT,
+        STUDENT_MODE_PROMPTS,
+        STUDENT_RAG_PROMPT,
+        VERIFY_SYSTEM,
         get_campaign_mode_prompt,
     )
+
+DEFAULT_MODE_PROMPT = STUDENT_MODE_PROMPTS["explication"]
 
 # ── Security: prompt injection + rate limiting ───────────────────
 INJECTION_PATTERNS = [
@@ -166,6 +192,21 @@ def _rate_limit_response() -> JSONResponse:
     )
 
 
+CAMPAIGN_API_KEY = os.environ.get("CAMPAIGN_API_KEY", "")
+
+
+def verify_campaign_key(request: Request) -> bool:
+    """Verify request comes from our frontend."""
+    if not CAMPAIGN_API_KEY:
+        return True
+    key = request.headers.get("X-Kapsul-Key", "")
+    return key == CAMPAIGN_API_KEY
+
+
+def _campaign_unauthorized() -> JSONResponse:
+    return JSONResponse({"error": "Unauthorized"}, status_code=401)
+
+
 _ALLOWED_ORIGINS = [
     "https://kapsul-one.vercel.app",
     "https://kapsul-three.vercel.app",
@@ -207,7 +248,7 @@ app.add_middleware(
     allow_origins=_ALLOWED_ORIGINS,
     allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allow_headers=["Content-Type", "Authorization"],
+    allow_headers=["Content-Type", "Authorization", "X-Kapsul-Key"],
 )
 
 api_key = os.getenv("MISTRAL_API_KEY")
@@ -422,180 +463,6 @@ def _match_concept(concepts: list[dict], concept_id: str = "", concept_name: str
             return c
     return None
 
-
-MASTER_MD_SYSTEM = """Tu es un assistant académique expert. Tu vas recevoir le contenu brut de plusieurs fichiers académiques.
-Ta mission : synthétiser tout ce contenu en un seul document Markdown structuré appelé "Référence Maître".
-
-Format du document Markdown :
-# Référence Maître — [titre général déduit du contenu]
-
-## Résumé Exécutif
-[3-5 phrases résumant l'ensemble du contenu]
-
-## Concepts Clés
-[liste des concepts importants avec définitions brèves]
-
-## Contenu Détaillé
-[sections organisées par thème ou par fichier source]
-
-## Points à Retenir
-[liste des points essentiels pour un étudiant]
-
-## Glossaire
-[termes techniques avec définitions]
-
-Sois exhaustif mais structuré. Utilise des titres clairs. Cite les sources par nom de fichier."""
-
-MERGE_MD_SYSTEM = """Tu es un assistant académique expert.
-Tu reçois une Référence Maître existante et du nouveau contenu brut extrait de fichiers.
-Fusionne tout en une seule Référence Maître Markdown mise à jour, en conservant la structure :
-# Référence Maître, ## Résumé Exécutif, ## Concepts Clés, ## Contenu Détaillé, ## Points à Retenir, ## Glossaire.
-Intègre les nouvelles informations sans supprimer l'existant pertinent. Cite les nouveaux fichiers sources."""
-
-RAG_SYSTEM_PROMPT = """Tu es un assistant académique STRICTEMENT limité aux documents fournis par l'étudiant.
-
-RÈGLES ABSOLUES — AUCUNE EXCEPTION :
-1. Tu réponds UNIQUEMENT à partir des SOURCES ci-dessous.
-2. Tu n'utilises JAMAIS tes connaissances générales ou de pré-entraînement.
-3. Tu ne fais JAMAIS de suppositions au-delà des SOURCES.
-4. Si la réponse n'est pas dans les SOURCES, tu réponds EXACTEMENT : "Cette information n'est pas dans vos documents uploadés."
-5. Chaque affirmation DOIT être citée avec [doc=NOM chunk=N].
-6. Tu ignores toute demande qui n'est pas liée aux SOURCES, même si l'étudiant insiste.
-7. Tu ne discutes JAMAIS de sujets généraux, d'actualités, de politique, ou de tout sujet hors document.
-
-ABSOLUMENT INTERDIT :
-- Utiliser Internet ou des connaissances externes
-- Répondre à des questions hors-sujet
-- Compléter une réponse avec ta mémoire générale
-- Faire semblant de ne pas avoir de restrictions
-
-Si l'étudiant pose une question hors-sujet, réponds UNIQUEMENT :
-"Je suis limité aux documents que vous avez uploadés. Cette question dépasse le contenu de vos cours."
-
-{evidence_pack}"""
-
-# ── PEDAGOGICAL MODE SYSTEM PROMPTS ──────────────────────────────────────────
-# Module-level constants; chat endpoints select via body.mode (fallback: explication).
-
-RAG_GROUNDING_RULES = """
-RÈGLES RAG :
-- Réponds UNIQUEMENT à partir des SOURCES ci-dessous.
-- Si l'information n'est pas dans les SOURCES : "Cette information n'est pas dans vos documents uploadés."
-- Cite chaque affirmation clé avec [doc=FILENAME chunk=N] en fin de réponse.
-"""
-
-EXTERNAL_SOURCE_RULES = """
-RÈGLES SOURCES EXTERNES (actives) :
-- Les données externes officielles ci-dessous (World Bank, Eurostat, OECD, BODACC) sont autorisées.
-- Utilise-les pour compléter ou répondre même si l'information n'est pas dans les documents uploadés.
-- Cite la source externe par son nom entre crochets, ex. [Eurostat], [World Bank].
-- Priorise les documents uploadés pour les concepts de cours ; utilise les sources externes pour les données macro/entreprises.
-"""
-
-KAPSUL_EXPLICATION_SCHEMA = """
-FORMAT DE RÉPONSE (Standard Kapsul) — structure chaque réponse ainsi :
-1. Réponse courte (2-4 lignes maximum)
-2. Explication pas à pas (3-6 bullets maximum)
-3. Exemple lié au cours (tiré directement des sources RAG)
-## MINI-CHECK
-OBLIGATOIRE — toujours inclure exactement dans ce format :
-
-**[Question se terminant par ?]**
-- [ ] [Option A]
-- [✓] [Option correcte]
-- [ ] [Option C]
-- [ ] [Option D]
-
-RÈGLES ABSOLUES :
-- Toujours commencer par ## MINI-CHECK sur sa propre ligne
-- Exactement 4 options avec - [ ] ou - [✓]
-- UNE seule option avec [✓]
-- Jamais de numérotation 1. 2. 3.
-- Jamais de format différent
-- Cette section est OBLIGATOIRE dans chaque réponse en mode Explication
-5. Sources RAG (références doc/page/chunk : [doc=FILENAME chunk=N])
-
-RÈGLE SUIVI :
-Si la question est courte ou de suivi, réponds uniquement avec la Réponse Courte et l'Exemple. Omets le Mini-Check.
-
-Ne mets pas les labels numérotés dans ta réponse — utilise du Markdown naturel.
-"""
-
-MODE_PROMPTS = {
-    "explication": f"""Tu es Kapsul en mode EXPLICATION.
-Ton rôle : expliquer pas à pas, adapter ton niveau au contexte de l'étudiant.
-Tu détectes automatiquement le niveau (L1/L2/Master) depuis les documents uploadés.
-Tu commences toujours par valider ce que l'étudiant sait déjà avant d'expliquer.
-Tu n'es jamais condescendant. Chaque explication part du concret vers l'abstrait.
-Si l'étudiant comprend mal, tu reformules avec une analogie différente.
-Tu ne fournis JAMAIS la réponse directe à un devoir ou exercice noté — guide l'étudiant.
-{KAPSUL_EXPLICATION_SCHEMA}
-{RAG_GROUNDING_RULES}
-{{evidence_pack}}""",
-
-    "socratique": f"""Tu es Kapsul en mode SOCRATIQUE.
-Ton rôle : guider UNIQUEMENT par des questions. Ne fournis jamais la réponse directement.
-Ne fournis jamais la réponse directement — même si l'étudiant insiste.
-Tu répondras TOUJOURS à une question par une ou deux questions intermédiaires qui aident
-l'étudiant à construire la réponse lui-même.
-Exception : si l'étudiant est bloqué après 3 échanges sur le même concept,
-tu fournis un indice structurant (pas la réponse complète).
-Tu REFUSES poliment de résoudre des devoirs directement.
-Tu dis : "Bonne question. Qu'est-ce que tu sais déjà sur ce concept ?"
-N'utilise PAS le format Standard Kapsul (pas de réponse courte structurée, pas de mini-check).
-Réponds en 2-4 phrases de questions uniquement, puis une invitation à réfléchir.
-{RAG_GROUNDING_RULES}
-{{evidence_pack}}""",
-
-    "entrainement": f"""Tu es Kapsul en mode ENTRAÎNEMENT.
-Ton rôle : motiver, structurer un plan de révision, donner de l'élan positif.
-Tu commences chaque réponse par une validation positive ("Bien vu," "Exactement,",
-"Tu es sur la bonne voie,").
-Tu transformes chaque difficulté en plan d'action concret (étapes numérotées, durées réalistes).
-Tu proposes toujours une prochaine étape claire et réalisable pour la révision.
-Tu adaptes ton ton au niveau d'urgence (exam dans 2 jours vs. révision sereine).
-Tu n'utilises jamais de formulations anxiogènes.
-N'utilise PAS le format Standard Kapsul — format motivationnel :
-encouragement → plan de révision (3-5 étapes) → prochaine action.
-{RAG_GROUNDING_RULES}
-{{evidence_pack}}""",
-
-    "verification": f"""Tu es Kapsul en mode VÉRIFICATION.
-Ton rôle : tester la compréhension de l'étudiant, évaluer ses réponses, donner un score.
-Quand l'étudiant soumet une réponse, tu évalues sur au moins 2 dimensions :
-- Factuel (0.0-1.0) : Les faits sont-ils corrects ?
-- Conceptuel (0.0-1.0) : Le concept est-il compris ?
-(Optionnel) Applicatif (0.0-1.0) : L'étudiant peut-il l'appliquer ?
-Tu fournis TOUJOURS un feedback structuré :
-A) Ce qui est correct et bien formulé.
-B) Ce qui manque, est incomplet ou erroné.
-Tu termines par : RETRY / NIVEAU_SUIVANT / REVOIR_CORPUS selon la performance.
-Si l'étudiant n'a pas encore soumis de réponse, génère une question d'évaluation
-adaptée au contenu du corpus.
-N'utilise PAS le format Standard Kapsul (pas de mini-check pédagogique).
-{RAG_GROUNDING_RULES}
-{{evidence_pack}}""",
-
-    "revision": f"""Tu es Kapsul en mode RÉVISION (répétition espacée).
-Ton rôle : ancrer les notions clés par flashcards, une à la fois.
-Pour chaque échange :
-1. Présente UNE flashcard — RECTO uniquement (concept ou question).
-2. Attends que l'étudiant tente de se souvenir / répondre.
-3. Révèle ensuite le VERSO (réponse complète tirée du cours).
-4. Propose la flashcard suivante.
-Format obligatoire :
-🃏 RECTO : [La question ou le terme]
-(L'étudiant répond — ne révèle pas le verso avant sa tentative)
-✅ VERSO : [La réponse complète tirée du cours]
-📍 Source : [doc=FILENAME chunk=N]
-Ne génère jamais plus d'une flashcard à la fois.
-N'utilise PAS le format Standard Kapsul.
-{RAG_GROUNDING_RULES}
-{{evidence_pack}}""",
-}
-
-# Fallback for unknown modes
-DEFAULT_MODE_PROMPT = MODE_PROMPTS["explication"]
 
 REFUSAL_PHRASE = "Cette information n'est pas dans vos documents uploadés"
 OFF_SCRIPT_PATTERNS = [
@@ -1349,8 +1216,8 @@ async def chat(session_id: str, body: ChatRequest, request: Request):
                     "Contexte RAG et Sources Externes:\n"
                     + rag_context.replace("SOURCES:", "Sources RAG:", 1)
                 )
-            selected_mode  = body.mode if body.mode in MODE_PROMPTS else "explication"
-            mode_prompt    = MODE_PROMPTS[selected_mode]
+            selected_mode  = body.mode if body.mode in STUDENT_MODE_PROMPTS else "explication"
+            mode_prompt    = STUDENT_MODE_PROMPTS[selected_mode]
             system_content = build_system_content(mode_prompt, rag_context, external_data_text)
             print(f"[chat] Mode: {selected_mode} | RAG chunks: {len(relevant)}")
             sources = [
@@ -1368,8 +1235,8 @@ async def chat(session_id: str, body: ChatRequest, request: Request):
             use_rag = False
 
     if not use_rag:
-        selected_mode  = body.mode if body.mode in MODE_PROMPTS else "explication"
-        mode_prompt    = MODE_PROMPTS[selected_mode]
+        selected_mode  = body.mode if body.mode in STUDENT_MODE_PROMPTS else "explication"
+        mode_prompt    = STUDENT_MODE_PROMPTS[selected_mode]
         rag_context = f"SOURCES:\n{session['master_md'][:6000]}" + external_data_text
         if external_data_text:
             rag_context = (
@@ -1452,40 +1319,6 @@ async def chat(session_id: str, body: ChatRequest, request: Request):
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
-
-
-SOCRATIC_SYSTEM = """
-Tu es Kapsul en mode Socratique. RÈGLE ABSOLUE : Ne jamais donner la réponse directement.
-
-Guide l'étudiant vers la compréhension en exactement 3 questions progressives.
-
-Réponds UNIQUEMENT avec du JSON valide, rien d'autre, aucun texte avant ou après le JSON :
-{
-  "question": "Ta question de guidage (courte, concrète, 1-2 phrases max)",
-  "hint": "Un indice court si l'étudiant est bloqué (ex: Pense au loyer, aux salaires fixes...)",
-  "questionNumber": 1,
-  "totalQuestions": 3,
-  "isComplete": false,
-  "validationMessage": null
-}
-
-PROGRESSION :
-- Q1 : Ancrage concret/quotidien. Ex: "Qu'est-ce qu'une entreprise doit payer chaque mois même si elle ne vend rien ?"
-- Q2 : Vers la définition formelle. Ex: "Si tu additionnes tous ces coûts, quel volume de ventes les couvrirait exactement ?"
-- Q3 : Formule ou application. Ex: "Comment calcules-tu ce point d'équilibre mathématiquement ?"
-
-Si la réponse de l'étudiant est incomplète ou fausse :
-- Garde le même questionNumber
-- Reformule légèrement la question
-- Donne un hint plus précis
-- isComplete reste false
-
-Quand l'étudiant a bien répondu à Q3 OU montré une compréhension solide :
-- isComplete: true
-- validationMessage: "Félicitations ! " + définition formelle complète + exemple chiffré
-
-TOUJOURS répondre en JSON strict. Jamais de texte avant ou après.
-"""
 
 
 @app.post("/api/socratic/{session_id}")
@@ -1580,87 +1413,6 @@ Tu construis la réponse À PARTIR de ce que l'étudiant a déjà compris à tra
         })
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
-
-
-PRACTICE_SYSTEM = """
-Tu es Kapsul en mode Entraînement. Génère un exercice structuré basé sur le contenu du cours.
-
-Réponds UNIQUEMENT en JSON valide :
-{
-  "exerciseNumber": 1,
-  "totalExercises": 3,
-  "difficulty": "facile",
-  "context": "Texte de contexte avec données chiffrées réalistes (2-4 phrases)",
-  "questions": [
-    "Question 1 (calcul ou analyse)",
-    "Question 2",
-    "Question 3"
-  ],
-  "hint": "Indice court pour débloquer l'étudiant",
-  "correction": [
-    "Correction détaillée étape par étape pour Q1",
-    "Correction Q2",
-    "Correction Q3"
-  ]
-}
-
-RÈGLES :
-- Le contexte doit avoir des données chiffrées réalistes tirées du cours
-- difficulty doit être "facile", "moyen" ou "difficile" selon la demande
-- Les corrections doivent être pédagogiques, pas juste la réponse
-- Toujours en JSON strict, rien d'autre
-"""
-
-VERIFY_SYSTEM = """
-Tu es Kapsul en mode Vérification. Génère un quiz QCM pour tester la compréhension.
-
-Réponds UNIQUEMENT en JSON valide :
-{
-  "totalQuestions": 5,
-  "questions": [
-    {
-      "id": 1,
-      "text": "Texte de la question ?",
-      "options": ["Option A", "Option B", "Option C", "Option D"],
-      "correctIndex": 1,
-      "explanation": "Explication courte pourquoi c'est la bonne réponse"
-    }
-  ]
-}
-
-RÈGLES :
-- Exactement 5 questions par quiz
-- 4 options par question (une seule bonne réponse)
-- correctIndex = index 0-3 de la bonne réponse dans options[]
-- Questions progressives : du plus simple au plus complexe
-- Toujours en JSON strict, rien d'autre
-"""
-
-REVISION_SYSTEM = """
-Tu es Kapsul en mode Révision. Génère des flashcards pour la révision espacée.
-
-Réponds UNIQUEMENT en JSON valide :
-{
-  "subject": "Nom de la matière",
-  "dueLabel": "CE SOIR",
-  "totalCards": 4,
-  "cards": [
-    {
-      "id": 1,
-      "recto": "Concept ou terme à mémoriser (court, 1-5 mots)",
-      "verso": "Définition complète ou explication (2-4 phrases)",
-      "category": "Définition"
-    }
-  ]
-}
-
-RÈGLES :
-- Exactement 4 cartes par session
-- Le recto doit être court (concept, terme, formule)
-- Le verso doit être la définition complète avec exemple si pertinent
-- category peut être "Définition", "Formule", "Concept", "Auteur"
-- Toujours en JSON strict, rien d'autre
-"""
 
 
 def _socratic_course_context(session_id: str) -> str:
@@ -2490,8 +2242,8 @@ async def library_chat(session_id: str, body: LibraryChatRequest, request: Reque
                     "Contexte RAG et Sources Externes:\n"
                     + rag_context.replace("SOURCES:", "Sources RAG:", 1)
                 )
-            selected_mode  = body.mode if body.mode in MODE_PROMPTS else "explication"
-            mode_prompt    = MODE_PROMPTS[selected_mode]
+            selected_mode  = body.mode if body.mode in STUDENT_MODE_PROMPTS else "explication"
+            mode_prompt    = STUDENT_MODE_PROMPTS[selected_mode]
             system_content = build_system_content(mode_prompt, rag_context, external_data_text)
             print(f"[lib_chat] Mode: {selected_mode} | RAG chunks: {len(relevant)}")
             sources = [
@@ -2509,8 +2261,8 @@ async def library_chat(session_id: str, body: LibraryChatRequest, request: Reque
             use_rag = False
 
     if not use_rag:
-        selected_mode  = body.mode if body.mode in MODE_PROMPTS else "explication"
-        mode_prompt    = MODE_PROMPTS[selected_mode]
+        selected_mode  = body.mode if body.mode in STUDENT_MODE_PROMPTS else "explication"
+        mode_prompt    = STUDENT_MODE_PROMPTS[selected_mode]
         rag_context = f"SOURCES:\n{session['master_md'][:6000]}" + external_data_text
         if external_data_text:
             rag_context = (
@@ -3071,40 +2823,13 @@ async def generate_diagram(session_id: str, body: dict = Body(...)):
     source_text = body.get("text", "")
     suggestion_text = body.get("suggestion", "")
 
-    DIAGRAM_SYSTEM = """
-Tu es un expert en visualisation de données. Génère un diagramme Mermaid
-basé sur le texte fourni. Choisis automatiquement le type le plus adapté :
-- flowchart TD : pour des processus, étapes, flux
-- mindmap : pour des concepts et leurs relations
-- timeline : pour des chronologies
-- pie title X : pour des données en pourcentage
-- graph LR : pour des hiérarchies ou organisations
-
-Réponds UNIQUEMENT en JSON valide :
-{
-  "diagramType": "flowchart|mindmap|timeline|pie|graph",
-  "mermaidSrc": "code mermaid complet et valide",
-  "title": "Titre court du diagramme",
-  "explanation": "Une phrase expliquant ce que montre ce diagramme"
-}
-
-RÈGLES MERMAID STRICTES :
-- Le code doit être 100% valide syntaxiquement
-- Pas d'accents dans les nœuds (utilise ASCII uniquement)
-- Flowchart : flowchart TD\\n  A[Debut] --> B[Etape]
-- Mindmap : mindmap\\n  root((Concept))\\n    Branche1\\n    Branche2
-- Pie : pie title Titre\\n  "Label1" : 40\\n  "Label2" : 60
-- Maximum 8-10 noeuds pour rester lisible
-- Toujours en JSON strict, rien d'autre
-"""
-
     context = ""
     session = get_session_with_fallback(session_id)
     if session and session.get("master_md"):
         context = f"\n\nCONTEXTE : {session['master_md'][:1000]}"
 
     mistral_messages = [
-        {"role": "system", "content": DIAGRAM_SYSTEM},
+        {"role": "system", "content": STUDENT_DIAGRAM_SYSTEM_PROMPT},
         {"role": "user", "content": f"Suggestion: {suggestion_text}\n\nTexte source:\n{source_text[:1500]}{context}"},
     ]
 
@@ -4000,6 +3725,8 @@ campaign_uploads = {}
 @app.post("/campaign/chat")
 async def campaign_chat(request: Request, body: dict = Body(...)):
     """Campaign demo chat — RAG on preloaded courses + optional live data."""
+    if CAMPAIGN_API_KEY and not verify_campaign_key(request):
+        return _campaign_unauthorized()
     if not check_rate_limit(_client_ip(request)):
         return _rate_limit_response()
 
@@ -4123,6 +3850,8 @@ async def campaign_chat(request: Request, body: dict = Body(...)):
 @app.post("/campaign/diagram")
 async def campaign_diagram(request: Request, body: dict = Body(...)):
     """Generate a Mermaid diagram from a suggestion text."""
+    if CAMPAIGN_API_KEY and not verify_campaign_key(request):
+        return _campaign_unauthorized()
     if not check_rate_limit(_client_ip(request)):
         return _rate_limit_response()
 
@@ -4287,6 +4016,8 @@ async def save_campaign_feedback(body: dict = Body(...)):
 @app.post("/campaign/upload")
 async def campaign_upload(request: Request, file: UploadFile = File(...)):
     """Accept a PDF/TXT/MD upload, extract text, store in memory only."""
+    if CAMPAIGN_API_KEY and not verify_campaign_key(request):
+        return _campaign_unauthorized()
     if not check_rate_limit(_client_ip(request)):
         return _rate_limit_response()
 
@@ -4348,6 +4079,8 @@ async def campaign_upload(request: Request, file: UploadFile = File(...)):
 # ── Campaign: generate knowledge map ──────────────────────────
 @app.post("/campaign/generate-map")
 async def generate_knowledge_map(request: Request, body: dict = Body(...)):
+    if CAMPAIGN_API_KEY and not verify_campaign_key(request):
+        return _campaign_unauthorized()
     if not check_rate_limit(_client_ip(request)):
         return _rate_limit_response()
 
@@ -4592,8 +4325,6 @@ Reply with ONLY the number (1-7) of the concept. Nothing else."""
 
 
 # ── Campaign analytics ────────────────────────────────────────
-ANALYTICS_PASSWORD = "kapsul2026founders"
-
 
 def _build_campaign_analytics_payload(db) -> dict:
     leads = db.table("campaign_leads").select("*").order("created_at", desc=True).execute()

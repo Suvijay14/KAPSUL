@@ -12,6 +12,8 @@ const API_BASE = (() => {
   return 'https://kapsul.onrender.com';
 })();
 
+const CAMPAIGN_KEY = import.meta.env.VITE_CAMPAIGN_KEY || '';
+
 async function campaignFetch(path, options = {}) {
   console.log('[campaign] API_BASE:', API_BASE);
   const url = `${API_BASE}${path}`;
@@ -20,6 +22,7 @@ async function campaignFetch(path, options = {}) {
     ...options,
     headers: {
       'Content-Type': 'application/json',
+      'X-Kapsul-Key': CAMPAIGN_KEY,
       ...(options.headers || {}),
     },
   });
@@ -331,6 +334,9 @@ const CoursePicker = ({ selected, onSelect, lang, onUpload, uploadedCourse, isMo
         method: 'POST',
         body: formData,
         signal: controller.signal,
+        headers: {
+          'X-Kapsul-Key': CAMPAIGN_KEY,
+        },
       });
 
       let data;
