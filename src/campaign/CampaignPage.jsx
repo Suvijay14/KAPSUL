@@ -1519,6 +1519,66 @@ const DemoChat = ({ lang, onMessageSent, messageCount, onCourseChange, mapTabTri
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+      {import.meta.env.VITE_DEMO_VIDEO_URL && (
+        <div style={{ marginBottom: 20 }}>
+          <div style={{
+            borderRadius: 16, overflow: 'hidden',
+            boxShadow: '0 4px 24px rgba(0,0,0,0.10)',
+            border: '1px solid #E5E7EB',
+            background: '#0F172A',
+            position: 'relative',
+          }}>
+            <video
+              controls
+              preload="metadata"
+              playsInline
+              style={{
+                width: '100%',
+                display: 'block',
+                borderRadius: 16,
+                maxHeight: 340,
+                objectFit: 'cover',
+              }}
+              poster={import.meta.env.VITE_DEMO_VIDEO_POSTER || undefined}
+            >
+              <source
+                src={import.meta.env.VITE_DEMO_VIDEO_URL}
+                type="video/mp4"
+              />
+              {lang === 'fr'
+                ? 'Votre navigateur ne supporte pas la lecture vidéo.'
+                : 'Your browser does not support video playback.'}
+            </video>
+
+            <div style={{
+              position: 'absolute', top: 12, left: 12,
+              display: 'flex', alignItems: 'center', gap: 6,
+              background: 'rgba(15,23,42,0.75)',
+              backdropFilter: 'blur(6px)',
+              borderRadius: 20, padding: '5px 10px',
+              pointerEvents: 'none',
+            }}>
+              <span style={{ fontSize: 10 }}>▶</span>
+              <span style={{
+                fontSize: 10, fontWeight: 700,
+                color: '#fff', letterSpacing: '0.04em',
+              }}>
+                {lang === 'fr' ? 'DÉMO KAPSUL' : 'KAPSUL DEMO'}
+              </span>
+            </div>
+          </div>
+
+          <div style={{
+            fontSize: 11, color: '#94A3B8',
+            textAlign: 'center', marginTop: 8,
+            fontWeight: 500,
+          }}>
+            {lang === 'fr'
+              ? '▶ 90 secondes pour comprendre Kapsul'
+              : '▶ 90 seconds to understand Kapsul'}
+          </div>
+        </div>
+      )}
       <div data-tour="courses">
         <CoursePicker
           isMobile={isMobile}
@@ -2292,235 +2352,250 @@ const DemoChat = ({ lang, onMessageSent, messageCount, onCourseChange, mapTabTri
   );
 };
 
-function StarRating({ value, onChange }) {
-  const [hovered, setHovered] = useState(0);
-  return (
-    <div style={{ display: 'flex', gap: 4 }}>
-      {[1, 2, 3, 4, 5].map(star => (
-        <button
-          key={star}
-          type="button"
-          onMouseEnter={() => setHovered(star)}
-          onMouseLeave={() => setHovered(0)}
-          onClick={() => onChange(star)}
-          style={{
-            background: 'none', border: 'none',
-            fontSize: 24, cursor: 'pointer', padding: 2,
-            color: star <= (hovered || value) ? '#F59E0B' : '#E5E7EB',
-            transition: 'color 0.1s',
-          }}>
-          ★
-        </button>
-      ))}
-    </div>
-  );
-}
-
-function StudentFeedbackForm({ lang, courseId }) {
-  const [open, setOpen] = useState(false);
-  const [name, setName] = useState('');
-  const [school, setSchool] = useState('');
-  const [feedback, setFeedback] = useState('');
-  const [rating, setRating] = useState(0);
-  const [submitted, setSubmitted] = useState(false);
+function FeedbackWidget({ lang, courseId }) {
+  const [step, setStep] = useState(0);
+  const [reaction, setReaction] = useState(null);
+  const [comment, setComment] = useState('');
+  const [email, setEmail] = useState('');
   const [loading, setLoading] = useState(false);
 
+  const REACTIONS = [
+    { emoji: '🤩', label: lang === 'fr' ? 'Impressionné' : 'Impressed' },
+    { emoji: '👍', label: lang === 'fr' ? 'Bien' : 'Looks good' },
+    { emoji: '🤔', label: lang === 'fr' ? 'Pas sûr' : 'Not sure' },
+    { emoji: '👎', label: lang === 'fr' ? 'Pas convaincu' : 'Not convinced' },
+  ];
+
   const handleSubmit = async () => {
-    if (!feedback.trim()) return;
     setLoading(true);
     try {
       await campaignFetch('/campaign/feedback', {
         method: 'POST',
         body: JSON.stringify({
-          name: name.trim() || null,
-          school: school.trim() || null,
-          feedback: feedback.trim(),
-          rating: rating || null,
-          role: 'student',
+          feedback: `${reaction?.emoji} ${reaction?.label}${comment ? ` — ${comment}` : ''}`,
+          rating: reaction?.emoji === '🤩' ? 5 : reaction?.emoji === '👍' ? 4 : reaction?.emoji === '🤔' ? 3 : 2,
+          name: email || null,
           course_used: courseId,
           language: lang,
         }),
       });
-      setSubmitted(true);
+      setStep(4);
     } catch (e) {
-      console.error('[feedback]', e);
+      setStep(4);
     } finally {
       setLoading(false);
     }
   };
 
-  if (!open) {
+  if (step === 0) {
     return (
-      <div style={{ textAlign: 'center', padding: '32px 0 16px' }}>
+      <div style={{ textAlign: 'center', padding: '28px 0 8px' }}>
         <button
-          onClick={() => setOpen(true)}
+          type="button"
+          onClick={() => setStep(1)}
           style={{
             display: 'inline-flex', alignItems: 'center', gap: 8,
-            padding: '14px 28px',
-            background: 'linear-gradient(135deg, #2563EB, #06B6D4)',
-            color: '#fff', border: 'none', borderRadius: 14,
-            fontSize: 15, fontWeight: 700, cursor: 'pointer',
-            fontFamily: 'inherit',
-            boxShadow: '0 4px 16px rgba(37,99,235,0.3)',
+            padding: '12px 24px',
+            background: '#fff',
+            border: '2px solid #E5E7EB',
+            borderRadius: 40, cursor: 'pointer',
+            fontFamily: 'inherit', fontSize: 14,
+            fontWeight: 700, color: '#374151',
+            boxShadow: '0 2px 8px rgba(0,0,0,0.06)',
             transition: 'all 0.2s',
           }}>
-          ✦ {lang === 'fr' ? 'Donnez votre avis sur Kapsul' : 'Share your feedback on Kapsul'}
+          💬 {lang === 'fr' ? 'Donnez votre avis — 20 sec' : 'Leave feedback — 20 sec'}
         </button>
-        <p style={{ margin: '10px 0 0', fontSize: 12, color: '#94A3B8' }}>
-          {lang === 'fr'
-            ? '2 minutes · Anonyme si vous le souhaitez'
-            : '2 minutes · Anonymous if you prefer'}
-        </p>
       </div>
     );
   }
 
-  if (submitted) {
+  if (step === 4) {
     return (
       <div style={{
-        margin: '24px 0', padding: 28, textAlign: 'center',
-        background: 'linear-gradient(135deg, #F0FDF4, #ECFDF5)',
-        border: '1px solid #BBF7D0', borderRadius: 16,
+        textAlign: 'center', padding: '24px',
+        background: '#F0FDF4',
+        border: '1px solid #BBF7D0',
+        borderRadius: 16, margin: '16px 0',
       }}>
-        <div style={{ fontSize: 40, marginBottom: 12 }}>🎉</div>
-        <h3 style={{ margin: '0 0 8px', fontSize: 18, fontWeight: 700 }}>
-          {lang === 'fr' ? 'Merci pour votre retour !' : 'Thank you for your feedback!'}
-        </h3>
-        <p style={{ margin: 0, fontSize: 13, color: '#6B7280' }}>
+        <div style={{ fontSize: 32, marginBottom: 8 }}>🎉</div>
+        <div style={{ fontSize: 15, fontWeight: 700, color: '#15803D' }}>
+          {lang === 'fr' ? 'Merci !' : 'Thank you!'}
+        </div>
+        <div style={{ fontSize: 12, color: '#6B7280', marginTop: 4 }}>
           {lang === 'fr'
-            ? 'Votre avis aide Kapsul à s\'améliorer pour les étudiants.'
-            : 'Your feedback helps Kapsul improve for students.'}
-        </p>
+            ? 'Votre avis nous aide vraiment.'
+            : 'Your feedback genuinely helps us.'}
+        </div>
       </div>
     );
   }
 
   return (
     <div style={{
-      margin: '24px 0', padding: 24,
       background: '#fff',
-      border: '1px solid #E5E7EB', borderRadius: 16,
-      boxShadow: '0 4px 20px rgba(0,0,0,0.06)',
+      border: '1px solid #E5E7EB',
+      borderRadius: 16, padding: 20,
+      margin: '16px 0',
+      boxShadow: '0 4px 16px rgba(0,0,0,0.06)',
     }}>
+
       <div style={{
-        display: 'flex', alignItems: 'center',
-        justifyContent: 'space-between', marginBottom: 20,
+        display: 'flex', gap: 4, marginBottom: 16,
+        justifyContent: 'center',
       }}>
-        <div>
-          <h3 style={{ margin: '0 0 4px', fontSize: 18, fontWeight: 700 }}>
-            {lang === 'fr' ? '✦ Votre expérience avec Kapsul' : '✦ Your experience with Kapsul'}
-          </h3>
-          <p style={{ margin: 0, fontSize: 12, color: '#6B7280' }}>
-            {lang === 'fr'
-              ? 'Anonyme si vous laissez le nom vide'
-              : 'Anonymous if you leave name empty'}
-          </p>
-        </div>
-        <button onClick={() => setOpen(false)} style={{
-          background: 'none', border: 'none',
-          fontSize: 20, color: '#9CA3AF', cursor: 'pointer',
-        }}>×</button>
+        {[1, 2, 3].map(i => (
+          <div key={i} style={{
+            width: i <= step ? 20 : 6, height: 6,
+            borderRadius: 3,
+            background: i <= step ? '#2563EB' : '#E5E7EB',
+            transition: 'all 0.3s',
+          }} />
+        ))}
       </div>
 
-      <div style={{ marginBottom: 16 }}>
-        <label style={{
-          display: 'block', fontSize: 12, fontWeight: 700,
-          color: '#374151', marginBottom: 8,
-          textTransform: 'uppercase', letterSpacing: '0.05em',
-        }}>
-          {lang === 'fr' ? 'Note globale' : 'Overall rating'}
-        </label>
-        <StarRating value={rating} onChange={setRating} />
-      </div>
-
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-          <div>
-            <label style={{
-              display: 'block', fontSize: 11, fontWeight: 700,
-              color: '#6B7280', marginBottom: 5,
-              textTransform: 'uppercase', letterSpacing: '0.05em',
-            }}>
-              {lang === 'fr' ? 'Prénom (optionnel)' : 'First name (optional)'}
-            </label>
-            <input
-              value={name}
-              onChange={e => setName(e.target.value)}
-              placeholder={lang === 'fr' ? 'Marie' : 'Marie'}
-              style={{
-                width: '100%', padding: '10px 12px',
-                border: '1px solid #E5E7EB', borderRadius: 8,
-                fontSize: 13, fontFamily: 'inherit',
-                outline: 'none', boxSizing: 'border-box',
-              }}
-            />
-          </div>
-          <div>
-            <label style={{
-              display: 'block', fontSize: 11, fontWeight: 700,
-              color: '#6B7280', marginBottom: 5,
-              textTransform: 'uppercase', letterSpacing: '0.05em',
-            }}>
-              {lang === 'fr' ? 'École / Université' : 'School / University'}
-            </label>
-            <input
-              value={school}
-              onChange={e => setSchool(e.target.value)}
-              placeholder="SKEMA, HEC, Sorbonne..."
-              style={{
-                width: '100%', padding: '10px 12px',
-                border: '1px solid #E5E7EB', borderRadius: 8,
-                fontSize: 13, fontFamily: 'inherit',
-                outline: 'none', boxSizing: 'border-box',
-              }}
-            />
-          </div>
-        </div>
-        <div>
-          <label style={{
-            display: 'block', fontSize: 11, fontWeight: 700,
-            color: '#6B7280', marginBottom: 5,
-            textTransform: 'uppercase', letterSpacing: '0.05em',
+      {step === 1 && (
+        <>
+          <div style={{
+            fontSize: 14, fontWeight: 700,
+            color: '#111827', marginBottom: 14,
+            textAlign: 'center',
           }}>
-            {lang === 'fr' ? 'Votre retour *' : 'Your feedback *'}
-          </label>
+            {lang === 'fr'
+              ? 'Comment trouvez-vous Kapsul ?'
+              : 'What do you think of Kapsul?'}
+          </div>
+          <div style={{
+            display: 'grid', gridTemplateColumns: 'repeat(4,1fr)',
+            gap: 8,
+          }}>
+            {REACTIONS.map(r => (
+              <button
+                key={r.emoji}
+                type="button"
+                onClick={() => { setReaction(r); setStep(2); }}
+                style={{
+                  padding: '12px 8px',
+                  border: '1.5px solid #E5E7EB',
+                  borderRadius: 12, cursor: 'pointer',
+                  background: '#F8FAFC',
+                  fontFamily: 'inherit',
+                  transition: 'all 0.15s',
+                  display: 'flex', flexDirection: 'column',
+                  alignItems: 'center', gap: 4,
+                }}>
+                <span style={{ fontSize: 24 }}>{r.emoji}</span>
+                <span style={{
+                  fontSize: 10, fontWeight: 600,
+                  color: '#475569',
+                }}>{r.label}</span>
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+
+      {step === 2 && (
+        <>
+          <div style={{
+            fontSize: 14, fontWeight: 700,
+            color: '#111827', marginBottom: 4,
+            textAlign: 'center',
+          }}>
+            {reaction?.emoji} {reaction?.label}
+          </div>
+          <div style={{
+            fontSize: 12, color: '#6B7280',
+            textAlign: 'center', marginBottom: 14,
+          }}>
+            {lang === 'fr'
+              ? 'Une phrase sur ce que vous avez pensé ? (optionnel)'
+              : 'One sentence about what you thought? (optional)'}
+          </div>
           <textarea
-            value={feedback}
-            onChange={e => setFeedback(e.target.value)}
-            rows={4}
-            placeholder={
-              lang === 'fr'
-                ? 'Ce que vous avez aimé, ce qui pourrait être amélioré, comment vous utiliseriez Kapsul dans vos études...'
-                : 'What you liked, what could be improved, how you would use Kapsul in your studies...'
-            }
+            value={comment}
+            onChange={e => setComment(e.target.value)}
+            rows={2}
+            placeholder={lang === 'fr'
+              ? 'Ex: "Le mode Socratique est vraiment utile..."'
+              : 'e.g. "The Knowledge Map is really useful..."'}
             style={{
               width: '100%', padding: '10px 12px',
-              border: `1px solid ${feedback.trim() ? '#2563EB' : '#E5E7EB'}`,
-              borderRadius: 8, fontSize: 13, fontFamily: 'inherit',
-              outline: 'none', resize: 'vertical', boxSizing: 'border-box',
-              lineHeight: 1.6, transition: 'border-color 0.2s',
+              border: '1px solid #E5E7EB', borderRadius: 8,
+              fontSize: 13, fontFamily: 'inherit',
+              resize: 'none', outline: 'none',
+              boxSizing: 'border-box', marginBottom: 10,
             }}
           />
-        </div>
-        <button
-          onClick={handleSubmit}
-          disabled={!feedback.trim() || loading}
-          style={{
-            padding: '13px',
-            background: feedback.trim() && !loading
-              ? 'linear-gradient(135deg, #2563EB, #06B6D4)'
-              : '#E5E7EB',
-            color: feedback.trim() && !loading ? '#fff' : '#9CA3AF',
-            border: 'none', borderRadius: 10,
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button type="button" onClick={() => setStep(3)} style={{
+              flex: 1, padding: '10px',
+              background: '#2563EB', color: '#fff',
+              border: 'none', borderRadius: 8,
+              fontSize: 13, fontWeight: 700,
+              cursor: 'pointer', fontFamily: 'inherit',
+            }}>
+              {lang === 'fr' ? 'Continuer →' : 'Continue →'}
+            </button>
+          </div>
+        </>
+      )}
+
+      {step === 3 && (
+        <>
+          <div style={{
             fontSize: 14, fontWeight: 700,
-            cursor: feedback.trim() && !loading ? 'pointer' : 'default',
-            fontFamily: 'inherit', transition: 'all 0.2s',
+            color: '#111827', marginBottom: 4,
+            textAlign: 'center',
           }}>
-          {loading
-            ? (lang === 'fr' ? 'Envoi...' : 'Sending...')
-            : (lang === 'fr' ? 'Envoyer mon avis →' : 'Send my feedback →')}
-        </button>
-      </div>
+            {lang === 'fr'
+              ? 'Votre email ? (pour vous tenir au courant)'
+              : 'Your email? (to keep you posted)'}
+          </div>
+          <div style={{
+            fontSize: 11, color: '#94A3B8',
+            textAlign: 'center', marginBottom: 14,
+          }}>
+            {lang === 'fr' ? 'Optionnel — aucun spam.' : 'Optional — no spam.'}
+          </div>
+          <input
+            value={email}
+            onChange={e => setEmail(e.target.value)}
+            placeholder="vous@institution.fr"
+            type="email"
+            style={{
+              width: '100%', padding: '10px 12px',
+              border: '1px solid #E5E7EB', borderRadius: 8,
+              fontSize: 13, fontFamily: 'inherit',
+              outline: 'none', boxSizing: 'border-box',
+              marginBottom: 10,
+            }}
+          />
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button type="button" onClick={handleSubmit} disabled={loading} style={{
+              flex: 1, padding: '10px',
+              background: '#2563EB', color: '#fff',
+              border: 'none', borderRadius: 8,
+              fontSize: 13, fontWeight: 700,
+              cursor: 'pointer', fontFamily: 'inherit',
+            }}>
+              {loading
+                ? '...'
+                : lang === 'fr' ? 'Envoyer →' : 'Submit →'}
+            </button>
+            <button type="button" onClick={handleSubmit} disabled={loading} style={{
+              padding: '10px 14px',
+              background: '#F8FAFC',
+              border: '1px solid #E5E7EB',
+              borderRadius: 8, fontSize: 12,
+              color: '#94A3B8', cursor: 'pointer',
+              fontFamily: 'inherit',
+            }}>
+              {lang === 'fr' ? 'Passer' : 'Skip'}
+            </button>
+          </div>
+        </>
+      )}
     </div>
   );
 }
@@ -3732,7 +3807,7 @@ export default function CampaignPage() {
           </div>
 
           {tab === 'student' && (
-            <StudentFeedbackForm
+            <FeedbackWidget
               lang={lang}
               courseId={studentCourseId}
             />
