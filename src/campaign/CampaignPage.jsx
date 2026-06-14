@@ -1291,6 +1291,170 @@ function downloadDocument(courseTitle, courseSubtitle, docBlocks, lang, courseId
 
 const DEMO_MESSAGE_LIMIT = 5;
 
+function DemoVideoHero({ lang }) {
+  return (
+    <div style={{ marginBottom: 28 }}>
+      {import.meta.env.VITE_DEMO_VIDEO_URL ? (
+        <div style={{
+          borderRadius: 20, overflow: 'hidden',
+          boxShadow: '0 8px 40px rgba(15,23,42,0.15)',
+          border: '1px solid rgba(226,232,240,0.8)',
+          background: '#0F172A',
+          position: 'relative',
+        }}>
+          <video
+            controls
+            preload="metadata"
+            playsInline
+            poster={import.meta.env.VITE_DEMO_VIDEO_POSTER || undefined}
+            style={{
+              width: '100%',
+              display: 'block',
+              maxHeight: 420,
+              objectFit: 'cover',
+            }}>
+            <source src={import.meta.env.VITE_DEMO_VIDEO_URL} type="video/mp4" />
+          </video>
+          <div style={{
+            position: 'absolute', top: 14, left: 14,
+            display: 'flex', alignItems: 'center', gap: 6,
+            background: 'rgba(15,23,42,0.8)',
+            backdropFilter: 'blur(8px)',
+            borderRadius: 20, padding: '6px 12px',
+            pointerEvents: 'none',
+          }}>
+            <div style={{
+              width: 8, height: 8, borderRadius: '50%',
+              background: '#22C55E',
+              boxShadow: '0 0 0 3px rgba(34,197,94,0.3)',
+            }} />
+            <span style={{
+              fontSize: 11, fontWeight: 700,
+              color: '#fff', letterSpacing: '0.05em',
+            }}>
+              {lang === 'fr' ? 'DÉMO EN DIRECT' : 'LIVE DEMO'}
+            </span>
+          </div>
+        </div>
+      ) : (
+        <div style={{
+          borderRadius: 20, overflow: 'hidden',
+          boxShadow: '0 8px 40px rgba(15,23,42,0.12)',
+          border: '1.5px dashed #CBD5E1',
+          background: 'linear-gradient(135deg, #F8FAFF 0%, #EFF6FF 50%, #F0F9FF 100%)',
+          minHeight: 340,
+          display: 'flex', flexDirection: 'column',
+          alignItems: 'center', justifyContent: 'center',
+          gap: 16, padding: 32,
+          position: 'relative',
+        }}>
+          <div style={{
+            width: 64, height: 64, borderRadius: 18,
+            background: 'linear-gradient(135deg, #2563EB, #06B6D4)',
+            display: 'flex', alignItems: 'center',
+            justifyContent: 'center', color: '#fff',
+            fontWeight: 900, fontSize: 32,
+            boxShadow: '0 8px 24px rgba(37,99,235,0.3)',
+          }}>K</div>
+
+          <div style={{
+            width: 72, height: 72, borderRadius: '50%',
+            background: 'rgba(37,99,235,0.08)',
+            border: '2px solid rgba(37,99,235,0.2)',
+            display: 'flex', alignItems: 'center',
+            justifyContent: 'center',
+            position: 'absolute',
+            top: '50%', left: '50%',
+            transform: 'translate(-50%, -50%)',
+          }}>
+            <div style={{
+              width: 0, height: 0,
+              borderStyle: 'solid',
+              borderWidth: '12px 0 12px 22px',
+              borderColor: 'transparent transparent transparent #2563EB',
+              marginLeft: 4,
+            }} />
+          </div>
+
+          <div style={{ textAlign: 'center', marginTop: 48 }}>
+            <div style={{
+              fontSize: 18, fontWeight: 800,
+              color: '#1E293B', marginBottom: 8,
+              letterSpacing: '-0.01em',
+            }}>
+              {lang === 'fr'
+                ? 'Découvrez Kapsul en 90 secondes'
+                : 'See Kapsul in 90 seconds'}
+            </div>
+            <div style={{
+              fontSize: 13, color: '#64748B', lineHeight: 1.6,
+              maxWidth: 380, margin: '0 auto',
+            }}>
+              {lang === 'fr'
+                ? 'Une démo vidéo complète arrive très bientôt — RAG sur vos vrais cours, 5 modes pédagogiques, et la Carte de Maîtrise.'
+                : 'A full video demo is coming very soon — RAG on your real courses, 5 learning modes, and the Knowledge Gap Map.'}
+            </div>
+          </div>
+
+          <div style={{
+            display: 'flex', gap: 8, flexWrap: 'wrap',
+            justifyContent: 'center', marginTop: 8,
+          }}>
+            {[
+              { icon: '🎓', label: lang === 'fr' ? 'RAG sur vos cours' : 'RAG on your courses' },
+              { icon: '🗺', label: lang === 'fr' ? 'Carte de maîtrise' : 'Knowledge Map' },
+              { icon: '📖', label: lang === 'fr' ? '5 modes pédagogiques' : '5 learning modes' },
+              { icon: '📄', label: lang === 'fr' ? 'Export PDF' : 'PDF export' },
+            ].map((item, i) => (
+              <div key={i} style={{
+                display: 'flex', alignItems: 'center', gap: 6,
+                background: 'rgba(255,255,255,0.8)',
+                border: '1px solid rgba(226,232,240,0.8)',
+                borderRadius: 20, padding: '6px 12px',
+                fontSize: 12, fontWeight: 600, color: '#374151',
+                backdropFilter: 'blur(4px)',
+              }}>
+                <span>{item.icon}</span>
+                {item.label}
+              </div>
+            ))}
+          </div>
+
+          <div style={{
+            display: 'flex', flexDirection: 'column',
+            alignItems: 'center', gap: 4, marginTop: 8,
+          }}>
+            <div style={{
+              fontSize: 12, fontWeight: 700,
+              color: '#2563EB',
+            }}>
+              {lang === 'fr' ? 'Essayez la démo en direct ↓' : 'Try the live demo below ↓'}
+            </div>
+          </div>
+        </div>
+      )}
+
+      <div style={{
+        display: 'flex', alignItems: 'center',
+        justifyContent: 'center', gap: 8,
+        marginTop: 10,
+      }}>
+        <div style={{
+          width: 6, height: 6, borderRadius: '50%',
+          background: '#22C55E',
+        }} />
+        <span style={{
+          fontSize: 11, color: '#64748B', fontWeight: 600,
+        }}>
+          {lang === 'fr'
+            ? 'Démo interactive disponible ci-dessous — aucun compte requis'
+            : 'Interactive demo available below — no account required'}
+        </span>
+      </div>
+    </div>
+  );
+}
+
 const DemoChat = ({ lang, onMessageSent, messageCount, onCourseChange, mapTabTriggerRef, isMobile }) => {
   const [mobileTab, setMobileTab] = useState('chat');
   const [courseId, setCourseId] = useState('strategy');
@@ -1519,66 +1683,6 @@ const DemoChat = ({ lang, onMessageSent, messageCount, onCourseChange, mapTabTri
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-      {import.meta.env.VITE_DEMO_VIDEO_URL && (
-        <div style={{ marginBottom: 20 }}>
-          <div style={{
-            borderRadius: 16, overflow: 'hidden',
-            boxShadow: '0 4px 24px rgba(0,0,0,0.10)',
-            border: '1px solid #E5E7EB',
-            background: '#0F172A',
-            position: 'relative',
-          }}>
-            <video
-              controls
-              preload="metadata"
-              playsInline
-              style={{
-                width: '100%',
-                display: 'block',
-                borderRadius: 16,
-                maxHeight: 340,
-                objectFit: 'cover',
-              }}
-              poster={import.meta.env.VITE_DEMO_VIDEO_POSTER || undefined}
-            >
-              <source
-                src={import.meta.env.VITE_DEMO_VIDEO_URL}
-                type="video/mp4"
-              />
-              {lang === 'fr'
-                ? 'Votre navigateur ne supporte pas la lecture vidéo.'
-                : 'Your browser does not support video playback.'}
-            </video>
-
-            <div style={{
-              position: 'absolute', top: 12, left: 12,
-              display: 'flex', alignItems: 'center', gap: 6,
-              background: 'rgba(15,23,42,0.75)',
-              backdropFilter: 'blur(6px)',
-              borderRadius: 20, padding: '5px 10px',
-              pointerEvents: 'none',
-            }}>
-              <span style={{ fontSize: 10 }}>▶</span>
-              <span style={{
-                fontSize: 10, fontWeight: 700,
-                color: '#fff', letterSpacing: '0.04em',
-              }}>
-                {lang === 'fr' ? 'DÉMO KAPSUL' : 'KAPSUL DEMO'}
-              </span>
-            </div>
-          </div>
-
-          <div style={{
-            fontSize: 11, color: '#94A3B8',
-            textAlign: 'center', marginTop: 8,
-            fontWeight: 500,
-          }}>
-            {lang === 'fr'
-              ? '▶ 90 secondes pour comprendre Kapsul'
-              : '▶ 90 seconds to understand Kapsul'}
-          </div>
-        </div>
-      )}
       <div data-tour="courses">
         <CoursePicker
           isMobile={isMobile}
@@ -3751,7 +3855,7 @@ export default function CampaignPage() {
           padding: '0 24px 80px',
         }}>
 
-          <div style={{ textAlign: 'center', marginBottom: 40 }}>
+          <div style={{ textAlign: 'center', marginBottom: 32 }}>
             <h2 style={{
               margin: '0 0 12px',
               fontSize: 'clamp(28px, 4vw, 40px)',
@@ -3781,6 +3885,8 @@ export default function CampaignPage() {
                     : '4 questions to measure your real visibility into your students\' AI usage.')}
             </p>
           </div>
+
+          {tab === 'student' && <DemoVideoHero lang={lang} />}
 
           <div style={{
             background: 'rgba(255,255,255,0.7)',
