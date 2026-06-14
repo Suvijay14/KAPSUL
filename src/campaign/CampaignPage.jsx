@@ -1362,7 +1362,7 @@ function DemoVideoHero({ lang }) {
   );
 }
 
-const DemoChat = ({ lang, onMessageSent, messageCount, onCourseChange, mapTabTriggerRef, isMobile, track = () => {} }) => {
+const DemoChat = ({ lang, onMessageSent, messageCount, onCourseChange, mapTabTriggerRef, isMobile, track = () => {}, sessionId }) => {
   const [mobileTab, setMobileTab] = useState('chat');
   const [courseId, setCourseId] = useState('strategy');
   const [uploadedCourse, setUploadedCourse] = useState(null);
@@ -1379,8 +1379,19 @@ const DemoChat = ({ lang, onMessageSent, messageCount, onCourseChange, mapTabTri
   const [mapLoading, setMapLoading] = useState(false);
   const [showMapGuide, setShowMapGuide] = useState(false);
   const [guideShown, setGuideShown] = useState(false);
+  const [lastResponseId, setLastResponseId] = useState(null);
+  const [showQuality, setShowQuality] = useState(false);
+  const [errorCount, setErrorCount] = useState(0);
+  const [currentConcept, setCurrentConcept] = useState('');
+  const [masteredConcepts, setMasteredConcepts] = useState([]);
+  const sessionStartTime = useRef(Date.now());
   const messagesEndRef = useRef(null);
   const sendMessageRef = useRef(null);
+
+  useEffect(() => {
+    const count = parseInt(sessionStorage.getItem('kapsul_session_count') || '0');
+    sessionStorage.setItem('kapsul_session_count', String(count + 1));
+  }, []);
 
   useEffect(() => {
     if (!mapTabTriggerRef) return undefined;
@@ -1475,6 +1486,14 @@ const DemoChat = ({ lang, onMessageSent, messageCount, onCourseChange, mapTabTri
           active_sources: activeSources,
           mode: activeMode,
           upload_session_id: uploadSessionId,
+          session_id: sessionId,
+          // ── v2 context fields ──
+          session_minutes: Math.round((Date.now() - sessionStartTime.current) / 60000),
+          session_count: parseInt(sessionStorage.getItem('kapsul_session_count') || '1'),
+          message_count: messages.filter(m => m.role === 'user').length,
+          error_count: errorCount,
+          current_concept: currentConcept || '',
+          mastered_concepts: masteredConcepts || [],
         }),
         signal: controller.signal,
       });
@@ -1485,8 +1504,10 @@ const DemoChat = ({ lang, onMessageSent, messageCount, onCourseChange, mapTabTri
         content: data.answer,
         hadLiveData: data.had_live_data,
         sourcesUsed: data.sources_used || [],
-        mode: activeMode,
+        mode: data.mode || activeMode,
       }]);
+      setShowQuality(true);
+      setTimeout(() => setShowQuality(false), 8000);
       onMessageSent();
       track?.('chat_response', {
         course_id: courseId === '__uploaded__' ? 'uploaded' : courseId,
@@ -1494,6 +1515,7 @@ const DemoChat = ({ lang, onMessageSent, messageCount, onCourseChange, mapTabTri
       });
     } catch (e) {
       clearTimeout(timeoutId);
+      setErrorCount(prev => prev + 1);
       setMessages(prev => [...prev, {
         role: 'assistant',
         content: lang === 'fr'
@@ -1936,6 +1958,57 @@ const DemoChat = ({ lang, onMessageSent, messageCount, onCourseChange, mapTabTri
                     ? `Kapsul analyse en mode ${mode?.labelFr}...`
                     : `Kapsul analyzing in ${mode?.labelEn} mode...`}
                 </div>
+              </div>
+            )}
+            {showQuality && messages.length > 0 && (
+              <div style={{
+                display: 'flex', gap: 6, alignItems: 'center',
+                padding: '6px 12px',
+                background: '#F8FAFC',
+                borderRadius: 20,
+                border: '1px solid #E5E7EB',
+                width: 'fit-content',
+                margin: '4px 0 8px 48px',
+                fontSize: 11, color: '#94A3B8',
+              }}>
+                <span>{lang === 'fr' ? 'Utile ?' : 'Helpful?'}</span>
+                {[
+                  { quality: 5, emoji: '🟢', label: lang === 'fr' ? 'Parfait' : 'Perfect' },
+                  { quality: 3, emoji: '🟡', label: lang === 'fr' ? 'Correct' : 'Got it' },
+                  { quality: 1, emoji: '🔴', label: lang === 'fr' ? 'Perdu' : 'Lost' },
+                ].map(q => (
+                  <button
+                    key={q.quality}
+                    onClick={async () => {
+                      setShowQuality(false);
+                      track('quality_rated', { quality: q.quality, mode: activeMode });
+                      if (courseId && activeMode) {
+                        try {
+                          await campaignFetch('/api/concept/review', {
+                            method: 'POST',
+                            body: JSON.stringify({
+                              session_id: sessionId,
+                              concept_id: `${courseId === '__uploaded__' ? 'uploaded' : courseId}_session`,
+                              quality: q.quality,
+                            }),
+                          });
+                        } catch(err) { /* silent */ }
+                      }
+                    }}
+                    style={{
+                      background: 'none', border: 'none',
+                      cursor: 'pointer', fontSize: 14,
+                      display: 'flex', alignItems: 'center',
+                      gap: 3, padding: '2px 6px',
+                      borderRadius: 6,
+                      fontFamily: 'inherit',
+                    }}>
+                    {q.emoji}
+                    <span style={{ fontSize: 10, color: '#64748B' }}>
+                      {q.label}
+                    </span>
+                  </button>
+                ))}
               </div>
             )}
             <div ref={messagesEndRef} />
@@ -3499,7 +3572,7 @@ export default function CampaignPage() {
   const [isMobile, setIsMobile] = useState(window.innerWidth < 768);
   const [lang, setLang] = useState('fr');
   const [tab, setTab] = useState('student');
-  const { track } = useEventTracker(lang);
+  const { track, sessionId } = useEventTracker(lang);
   const [messageCount, setMessageCount] = useState(0);
   const [studentCourseId, setStudentCourseId] = useState('strategy');
   const [showOnboarding, setShowOnboarding] = useState(false);
@@ -3869,6 +3942,7 @@ export default function CampaignPage() {
                 lang={lang}
                 isMobile={isMobile}
                 track={track}
+                sessionId={sessionId}
                 messageCount={messageCount}
                 onMessageSent={() => setMessageCount(prev => prev + 1)}
                 onCourseChange={setStudentCourseId}
