@@ -4739,20 +4739,23 @@ def _build_campaign_analytics_payload(db) -> dict:
 @app.post("/campaign/event")
 async def track_campaign_event(body: dict = Body(...)):
     """Track a user action event — fire and forget."""
+    event_type = body.get("event_type", "unknown")
     db = get_db()
     if not db:
+        print(f"[event] no db — skipped {event_type}")
         return JSONResponse({"ok": True})
     try:
         db.table("campaign_events").insert({
             "session_id": body.get("session_id"),
-            "event_type": body.get("event_type", "unknown"),
+            "event_type": event_type,
             "event_data": body.get("event_data", {}),
             "page_url": body.get("page_url"),
             "user_agent": body.get("user_agent"),
             "language": body.get("language", "fr"),
         }).execute()
+        print(f"[event] saved {event_type} session={body.get('session_id')}")
     except Exception as e:
-        print(f"[event] {e}")
+        print(f"[event] ERROR {event_type}: {e}")
     return JSONResponse({"ok": True})
 
 

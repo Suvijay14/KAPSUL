@@ -3,17 +3,17 @@ import { COURSE_PREVIEWS } from './coursePreviews';
 import { OnboardingOverlay } from './OnboardingOverlay.jsx';
 import { KnowledgeGapMap } from './KnowledgeGapMap.jsx';
 
-// Self-contained API helper for campaign page — works locally and in production
+// Campaign API base — must reach the Render backend (not Vercel static hosting)
 const API_BASE = (() => {
+  const envUrl = import.meta.env.VITE_API_URL || import.meta.env.VITE_API_BASE;
+  if (envUrl) return String(envUrl).replace(/\/$/, '');
   const host = window.location.hostname;
-  const isLocal = host === 'localhost' || host === '127.0.0.1';
-  if (isLocal) return 'http://localhost:8000';
-  // Same-origin on Vercel — routes via vercel.json proxy (avoids CORS / Safari upload hangs)
-  if (host.includes('vercel.app') || host.endsWith('kapsul-one.vercel.app')) return '';
-  return import.meta.env.VITE_API_URL || 'https://kapsul.onrender.com';
+  if (host === 'localhost' || host === '127.0.0.1') return 'http://localhost:8000';
+  return 'https://kapsul.onrender.com';
 })();
 
 async function campaignFetch(path, options = {}) {
+  console.log('[campaign] API_BASE:', API_BASE);
   const url = `${API_BASE}${path}`;
   console.log('[campaign] fetching:', url);
   const res = await fetch(url, {
@@ -40,6 +40,7 @@ function useEventTracker(lang) {
   const startTimeRef = useRef(Date.now());
 
   const track = useCallback((eventType, eventData = {}) => {
+    console.log('[TRACK]', eventType, eventData);
     const payload = {
       session_id: sessionIdRef.current,
       event_type: eventType,
@@ -48,11 +49,13 @@ function useEventTracker(lang) {
       user_agent: navigator.userAgent.slice(0, 200),
       language: lang,
     };
-    fetch(`${API_BASE}/campaign/event`, {
+    campaignFetch('/campaign/event', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
-    }).catch(() => {});
+    })
+      .then(r => r.json())
+      .then(d => console.log('[TRACK response]', eventType, d))
+      .catch(e => console.error('[TRACK error]', eventType, e));
   }, [lang]);
 
   useEffect(() => {
@@ -62,6 +65,7 @@ function useEventTracker(lang) {
         session_id: sessionIdRef.current,
         event_type: 'page_exit',
         event_data: { time_spent_seconds: timeSpent },
+        page_url: window.location.href,
         language: lang,
       })], { type: 'application/json' });
       navigator.sendBeacon(`${API_BASE}/campaign/event`, blob);
@@ -1503,7 +1507,7 @@ function DemoVideoHero({ lang }) {
   );
 }
 
-const DemoChat = ({ lang, onMessageSent, messageCount, onCourseChange, mapTabTriggerRef, isMobile, track }) => {
+const DemoChat = ({ lang, onMessageSent, messageCount, onCourseChange, mapTabTriggerRef, isMobile, track = () => {} }) => {
   const [mobileTab, setMobileTab] = useState('chat');
   const [courseId, setCourseId] = useState('strategy');
   const [uploadedCourse, setUploadedCourse] = useState(null);
@@ -1590,7 +1594,7 @@ const DemoChat = ({ lang, onMessageSent, messageCount, onCourseChange, mapTabTri
     if (!text.trim() || loading) return;
     if (messageCount >= DEMO_MESSAGE_LIMIT) return;
 
-    track?.('message_sent', {
+    track('message_sent', {
       message: text.slice(0, 300),
       course_id: courseId === '__uploaded__' ? 'uploaded' : courseId,
       mode: activeMode,
@@ -3657,7 +3661,7 @@ export default function CampaignPage() {
   const [feedbackSubmitted, setFeedbackSubmitted] = useState(false);
 
   useEffect(() => {
-    track('page_visit', { tab: 'student' });
+    track('page_visit', { referrer: document.referrer, tab: 'student' });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
