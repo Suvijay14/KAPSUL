@@ -26,6 +26,53 @@ async function campaignFetch(path, options = {}) {
   return res;
 }
 
+function useEventTracker(lang) {
+  const sessionIdRef = useRef(
+    (() => {
+      let sid = sessionStorage.getItem('kapsul_sid');
+      if (!sid) {
+        sid = `s_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+        sessionStorage.setItem('kapsul_sid', sid);
+      }
+      return sid;
+    })(),
+  );
+  const startTimeRef = useRef(Date.now());
+
+  const track = useCallback((eventType, eventData = {}) => {
+    const payload = {
+      session_id: sessionIdRef.current,
+      event_type: eventType,
+      event_data: eventData,
+      page_url: window.location.href,
+      user_agent: navigator.userAgent.slice(0, 200),
+      language: lang,
+    };
+    fetch(`${API_BASE}/campaign/event`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }).catch(() => {});
+  }, [lang]);
+
+  useEffect(() => {
+    const handleUnload = () => {
+      const timeSpent = Math.round((Date.now() - startTimeRef.current) / 1000);
+      const blob = new Blob([JSON.stringify({
+        session_id: sessionIdRef.current,
+        event_type: 'page_exit',
+        event_data: { time_spent_seconds: timeSpent },
+        language: lang,
+      })], { type: 'application/json' });
+      navigator.sendBeacon(`${API_BASE}/campaign/event`, blob);
+    };
+    window.addEventListener('beforeunload', handleUnload);
+    return () => window.removeEventListener('beforeunload', handleUnload);
+  }, [lang]);
+
+  return { track, sessionId: sessionIdRef.current };
+}
+
 let mermaidReady = false;
 let mermaidPromise = null;
 
@@ -716,7 +763,7 @@ const SUGGESTED_QUESTIONS = {
   },
 };
 
-function DiagramModal({ isOpen, onClose, onAddToDoc, suggestionText, courseId, lang }) {
+function DiagramModal({ isOpen, onClose, onAddToDoc, suggestionText, courseId, lang, onDiagramGenerated }) {
   const [loading, setLoading] = useState(false);
   const [diagramData, setDiagramData] = useState(null);
   const [svgOutput, setSvgOutput] = useState('');
@@ -767,6 +814,7 @@ function DiagramModal({ isOpen, onClose, onAddToDoc, suggestionText, courseId, l
 
           const { svg } = await mermaid.render(id, src);
           setSvgOutput(svg);
+          onDiagramGenerated?.(data);
         } catch (renderErr) {
           console.error('[mermaid render error]', renderErr);
           try {
@@ -788,7 +836,7 @@ function DiagramModal({ isOpen, onClose, onAddToDoc, suggestionText, courseId, l
           : 'Generation error. Please retry.');
       })
       .finally(() => setLoading(false));
-  }, [suggestionText, courseId, lang]);
+  }, [suggestionText, courseId, lang, onDiagramGenerated]);
 
   useEffect(() => {
     if (!isOpen || !suggestionText) return;
@@ -1455,7 +1503,7 @@ function DemoVideoHero({ lang }) {
   );
 }
 
-const DemoChat = ({ lang, onMessageSent, messageCount, onCourseChange, mapTabTriggerRef, isMobile }) => {
+const DemoChat = ({ lang, onMessageSent, messageCount, onCourseChange, mapTabTriggerRef, isMobile, track }) => {
   const [mobileTab, setMobileTab] = useState('chat');
   const [courseId, setCourseId] = useState('strategy');
   const [uploadedCourse, setUploadedCourse] = useState(null);
@@ -1542,6 +1590,13 @@ const DemoChat = ({ lang, onMessageSent, messageCount, onCourseChange, mapTabTri
     if (!text.trim() || loading) return;
     if (messageCount >= DEMO_MESSAGE_LIMIT) return;
 
+    track?.('message_sent', {
+      message: text.slice(0, 300),
+      course_id: courseId === '__uploaded__' ? 'uploaded' : courseId,
+      mode: activeMode,
+      message_number: messageCount + 1,
+    });
+
     const userMsg = { role: 'user', content: text };
     setMessages(prev => [...prev, userMsg]);
     setInput('');
@@ -1578,6 +1633,10 @@ const DemoChat = ({ lang, onMessageSent, messageCount, onCourseChange, mapTabTri
         mode: activeMode,
       }]);
       onMessageSent();
+      track?.('chat_response', {
+        course_id: courseId === '__uploaded__' ? 'uploaded' : courseId,
+        mode: activeMode,
+      });
     } catch (e) {
       clearTimeout(timeoutId);
       setMessages(prev => [...prev, {
@@ -1595,6 +1654,11 @@ const DemoChat = ({ lang, onMessageSent, messageCount, onCourseChange, mapTabTri
   sendMessageRef.current = sendMessage;
 
   const handleStudyConcept = useCallback((concept) => {
+    track?.('map_concept_clicked', {
+      concept,
+      course_id: courseId === '__uploaded__' ? 'uploaded' : courseId,
+    });
+
     const question = lang === 'fr'
       ? `Explique-moi en détail le concept suivant de mon cours : "${concept}". Donne-moi une définition claire, une explication étape par étape, et un exemple concret tiré du cours.`
       : `Explain in detail this concept from my course: "${concept}". Give me a clear definition, a step-by-step explanation, and a concrete example from the course.`;
@@ -1608,9 +1672,14 @@ const DemoChat = ({ lang, onMessageSent, messageCount, onCourseChange, mapTabTri
         setInput(question);
       }
     }, 300);
-  }, [lang]);
+  }, [lang, courseId, track]);
 
   const addToDoc = (item) => {
+    track?.('block_added', {
+      type: item.type,
+      course_id: courseId === '__uploaded__' ? 'uploaded' : courseId,
+      block_count: docBlocks.length + 1,
+    });
     const timeStr = new Date().toLocaleTimeString(
       lang === 'fr' ? 'fr-FR' : 'en-GB',
       { hour: '2-digit', minute: '2-digit' },
@@ -1647,6 +1716,13 @@ const DemoChat = ({ lang, onMessageSent, messageCount, onCourseChange, mapTabTri
 
   const switchPanel = (tabId) => {
     setActivePanel(tabId);
+    track?.('panel_switched', {
+      panel: tabId,
+      course_id: courseId === '__uploaded__' ? 'uploaded' : courseId,
+    });
+    if (tabId === 'map') {
+      track?.('map_opened', { course_id: courseId === '__uploaded__' ? 'uploaded' : courseId });
+    }
     if (
       tabId === 'map' &&
       courseId === 'strategy' &&
@@ -1690,6 +1766,7 @@ const DemoChat = ({ lang, onMessageSent, messageCount, onCourseChange, mapTabTri
           onSelect={(id) => {
             setCourseId(id);
             setMessages([]);
+            track?.('course_selected', { course_id: id });
             if (id !== '__uploaded__') {
               setUploadedCourse(null);
               setUploadSessionId(null);
@@ -1701,6 +1778,10 @@ const DemoChat = ({ lang, onMessageSent, messageCount, onCourseChange, mapTabTri
           uploadedCourse={uploadedCourse}
           onUpload={(data) => {
             if (data) {
+              track?.('course_uploaded', {
+                filename: data.filename,
+                char_count: data.char_count,
+              });
               setUploadedCourse(data);
               setUploadSessionId(data.session_id);
               setUploadedMapData(null);
@@ -1745,6 +1826,7 @@ const DemoChat = ({ lang, onMessageSent, messageCount, onCourseChange, mapTabTri
               onClick={() => {
                 setMobileTab(tab.id);
                 if (tab.id === 'chat' || tab.id === 'map') switchPanel(tab.id);
+                if (tab.id === 'doc') track?.('panel_switched', { panel: 'doc', course_id: courseId });
               }}
               style={{
                 flex: 1, padding: '8px 4px', border: 'none', borderRadius: 8,
@@ -1852,7 +1934,13 @@ const DemoChat = ({ lang, onMessageSent, messageCount, onCourseChange, mapTabTri
               const isActive = activeMode === m.id;
               return (
                 <button key={m.id}
-                  onClick={() => setActiveMode(m.id)}
+                  onClick={() => {
+                    setActiveMode(m.id);
+                    track?.('mode_changed', {
+                      mode: m.id,
+                      course_id: courseId === '__uploaded__' ? 'uploaded' : courseId,
+                    });
+                  }}
                   style={{
                     display: 'flex', alignItems: 'center', gap: 5,
                     padding: '10px 12px',
@@ -2395,6 +2483,10 @@ const DemoChat = ({ lang, onMessageSent, messageCount, onCourseChange, mapTabTri
           }}>
             <button
               onClick={() => {
+                track?.('document_downloaded', {
+                  course_id: courseId === '__uploaded__' ? 'uploaded' : courseId,
+                  block_count: docBlocks.length,
+                });
                 const course = COURSES.find(c => c.id === courseId);
                 downloadDocument(
                   course?.title || 'Document',
@@ -2451,12 +2543,18 @@ const DemoChat = ({ lang, onMessageSent, messageCount, onCourseChange, mapTabTri
         suggestionText={diagramModal.suggestion}
         courseId={courseId}
         lang={lang}
+        onDiagramGenerated={(diagramData) => {
+          track?.('diagram_generated', {
+            course_id: courseId === '__uploaded__' ? 'uploaded' : courseId,
+            diagram_type: diagramData?.diagramType,
+          });
+        }}
       />
     </div>
   );
 };
 
-function FeedbackWidget({ lang, courseId }) {
+function FeedbackWidget({ lang, courseId, track }) {
   const [step, setStep] = useState(0);
   const [reaction, setReaction] = useState(null);
   const [comment, setComment] = useState('');
@@ -2482,6 +2580,11 @@ function FeedbackWidget({ lang, courseId }) {
           course_used: courseId,
           language: lang,
         }),
+      });
+      track?.('feedback_submitted', {
+        rating: reaction?.emoji,
+        has_comment: comment.length > 0,
+        has_email: email.length > 0,
       });
       setStep(4);
     } catch (e) {
@@ -3541,6 +3644,7 @@ export default function CampaignPage() {
   const [isMobile, setIsMobile] = useState(window.innerWidth < 768);
   const [lang, setLang] = useState('fr');
   const [tab, setTab] = useState('student');
+  const { track } = useEventTracker(lang);
   const [messageCount, setMessageCount] = useState(0);
   const [studentCourseId, setStudentCourseId] = useState('strategy');
   const [showOnboarding, setShowOnboarding] = useState(false);
@@ -3551,6 +3655,11 @@ export default function CampaignPage() {
   const [feedbackSchool, setFeedbackSchool] = useState('');
   const [feedbackText, setFeedbackText] = useState('');
   const [feedbackSubmitted, setFeedbackSubmitted] = useState(false);
+
+  useEffect(() => {
+    track('page_visit', { tab: 'student' });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     const handleResize = () => setIsMobile(window.innerWidth < 768);
@@ -3617,6 +3726,7 @@ export default function CampaignPage() {
           setTab('student');
           mapTabTriggerRef.current?.();
         }}
+        onStepAdvance={(step, total) => track('onboarding_step', { step, total })}
         lang={lang}
       />
 
@@ -3782,7 +3892,10 @@ export default function CampaignPage() {
               return (
                 <button
                   key={role.id}
-                  onClick={() => setTab(role.id)}
+                  onClick={() => {
+                    setTab(role.id);
+                    track('tab_switched', { tab: role.id });
+                  }}
                   style={{
                     display: 'flex', alignItems: 'center', gap: 14,
                     padding: '18px 20px',
@@ -3900,6 +4013,7 @@ export default function CampaignPage() {
               <DemoChat
                 lang={lang}
                 isMobile={isMobile}
+                track={track}
                 messageCount={messageCount}
                 onMessageSent={() => setMessageCount(prev => prev + 1)}
                 onCourseChange={setStudentCourseId}
@@ -3916,6 +4030,7 @@ export default function CampaignPage() {
             <FeedbackWidget
               lang={lang}
               courseId={studentCourseId}
+              track={track}
             />
           )}
         </div>
@@ -4092,6 +4207,12 @@ export default function CampaignPage() {
                         }),
                       });
                     } catch (e) { /* silent */ }
+                    track('feedback_submitted', {
+                      rating: feedbackRating,
+                      has_comment: feedbackText.trim().length > 0,
+                      has_email: feedbackName.trim().length > 0,
+                      source: 'modal',
+                    });
                     setFeedbackSubmitted(true);
                   }}
                   style={{

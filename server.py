@@ -4533,37 +4533,255 @@ Reply with ONLY the number (1-7) of the concept. Nothing else."""
     return JSONResponse(result)
 
 
-# ── Campaign: founder analytics ───────────────────────────────
+# ── Campaign analytics ────────────────────────────────────────
+ANALYTICS_PASSWORD = "kapsul2026founders"
+
+
+def _build_campaign_analytics_payload(db) -> dict:
+    leads = db.table("campaign_leads").select("*").order("created_at", desc=True).execute()
+    feedback = db.table("campaign_feedback").select("*").order("created_at", desc=True).execute()
+
+    try:
+        sessions = db.table("campaign_sessions").select("*").order("created_at", desc=True).execute()
+        sessions_data = sessions.data or []
+    except Exception:
+        sessions_data = []
+
+    try:
+        events = db.table("campaign_events").select("*").order("created_at", desc=True).limit(2000).execute()
+        events_data = events.data or []
+    except Exception:
+        events_data = []
+
+    leads_data = leads.data or []
+    feedback_data = feedback.data or []
+
+    total_leads = len(leads_data)
+    prof_leads = [l for l in leads_data if l.get("role") == "professor"]
+    student_leads = [l for l in leads_data if l.get("role") == "student"]
+    survey_completed = [l for l in prof_leads if l.get("survey_completed")]
+    total_feedback = len(feedback_data)
+    rated = [f for f in feedback_data if f.get("rating")]
+    avg_rating = round(sum(f["rating"] for f in rated) / len(rated), 1) if rated else 0
+    total_sessions = len(sessions_data)
+    total_messages = sum(s.get("message_count", 0) for s in sessions_data)
+
+    feature_usage = {}
+    for e in events_data:
+        et = e.get("event_type", "unknown")
+        feature_usage[et] = feature_usage.get(et, 0) + 1
+
+    unique_sessions = len(set(
+        e.get("session_id") for e in events_data if e.get("session_id")
+    ))
+
+    session_event_counts = {}
+    for e in events_data:
+        sid = e.get("session_id")
+        if sid:
+            session_event_counts[sid] = session_event_counts.get(sid, 0) + 1
+    avg_depth = round(
+        sum(session_event_counts.values()) / len(session_event_counts), 1
+    ) if session_event_counts else 0
+
+    chat_sessions = set(
+        e.get("session_id") for e in events_data
+        if e.get("event_type") in ("message_sent", "chat_response")
+    )
+    map_sessions = set(
+        e.get("session_id") for e in events_data
+        if e.get("event_type") == "map_opened"
+    )
+    upload_sessions = set(
+        e.get("session_id") for e in events_data
+        if e.get("event_type") == "course_uploaded"
+    )
+
+    course_selections = {}
+    for e in events_data:
+        if e.get("event_type") == "course_selected":
+            course = e.get("event_data", {}).get("course_id", "unknown")
+            course_selections[course] = course_selections.get(course, 0) + 1
+
+    messages_asked = [
+        {
+            "text": e.get("event_data", {}).get("message", ""),
+            "course": e.get("event_data", {}).get("course_id"),
+            "mode": e.get("event_data", {}).get("mode"),
+            "session_id": e.get("session_id"),
+            "created_at": e.get("created_at"),
+        }
+        for e in events_data
+        if e.get("event_type") == "message_sent"
+        and e.get("event_data", {}).get("message")
+    ][:100]
+
+    mode_usage = {}
+    for e in events_data:
+        if e.get("event_type") == "mode_changed":
+            mode = e.get("event_data", {}).get("mode", "unknown")
+            mode_usage[mode] = mode_usage.get(mode, 0) + 1
+
+    tab_switches = {}
+    for e in events_data:
+        if e.get("event_type") == "tab_switched":
+            tab = e.get("event_data", {}).get("tab", "unknown")
+            tab_switches[tab] = tab_switches.get(tab, 0) + 1
+
+    session_times = {}
+    for e in events_data:
+        sid = e.get("session_id")
+        et = e.get("event_type")
+        ts = e.get("created_at")
+        if not sid or not ts:
+            continue
+        if sid not in session_times:
+            session_times[sid] = {"start": ts, "end": ts}
+        session_times[sid]["end"] = ts
+
+    avg_time_seconds = 0
+    if session_times:
+        durations = []
+        for times in session_times.values():
+            try:
+                s = datetime.fromisoformat(times["start"].replace("Z", "+00:00"))
+                e2 = datetime.fromisoformat(times["end"].replace("Z", "+00:00"))
+                dur = (e2 - s).total_seconds()
+                if 5 < dur < 3600:
+                    durations.append(dur)
+            except Exception:
+                pass
+        avg_time_seconds = round(sum(durations) / len(durations)) if durations else 0
+
+    course_counts = {}
+    for s in sessions_data:
+        c = s.get("course_id", "unknown")
+        course_counts[c] = course_counts.get(c, 0) + 1
+
+    lang_counts = {}
+    for l in leads_data:
+        lang = l.get("language", "unknown")
+        lang_counts[lang] = lang_counts.get(lang, 0) + 1
+    if not lang_counts:
+        for e in events_data:
+            lang = e.get("language", "unknown")
+            lang_counts[lang] = lang_counts.get(lang, 0) + 1
+
+    institutions = [
+        l.get("institution") for l in leads_data if l.get("institution")
+    ]
+
+    recent_feedback = [
+        {
+            "text": f.get("feedback", ""),
+            "rating": f.get("rating"),
+            "school": f.get("school"),
+            "name": f.get("name"),
+            "role": f.get("role"),
+            "course": f.get("course_used"),
+            "created_at": f.get("created_at"),
+        }
+        for f in feedback_data[:20]
+    ]
+
+    recent_leads = [
+        {
+            "email": l.get("email"),
+            "name": l.get("name"),
+            "institution": l.get("institution"),
+            "role": l.get("role"),
+            "survey_completed": l.get("survey_completed"),
+            "language": l.get("language"),
+            "created_at": l.get("created_at"),
+        }
+        for l in leads_data[:50]
+    ]
+
+    return {
+        "kpis": {
+            "total_leads": total_leads,
+            "professor_leads": len(prof_leads),
+            "student_leads": len(student_leads),
+            "survey_completed": len(survey_completed),
+            "total_feedback": total_feedback,
+            "avg_rating": avg_rating,
+            "total_sessions": total_sessions,
+            "total_messages": total_messages,
+            "unique_sessions": unique_sessions,
+            "avg_depth": avg_depth,
+            "avg_time_seconds": avg_time_seconds,
+            "chat_sessions": len(chat_sessions),
+            "map_sessions": len(map_sessions),
+            "upload_sessions": len(upload_sessions),
+        },
+        "feature_usage": feature_usage,
+        "course_selections": course_selections,
+        "mode_usage": mode_usage,
+        "tab_switches": tab_switches,
+        "messages_asked": messages_asked,
+        "course_counts": course_counts,
+        "lang_counts": lang_counts,
+        "institutions": institutions,
+        "recent_feedback": recent_feedback,
+        "recent_leads": recent_leads,
+        # Legacy fields for older dashboard consumers
+        "leads": leads_data,
+        "feedback": feedback_data,
+        "summary": {
+            "total_leads": total_leads,
+            "total_feedback": total_feedback,
+            "avg_rating": avg_rating,
+            "schools": list(set(institutions)),
+        },
+    }
+
+
+@app.post("/campaign/event")
+async def track_campaign_event(body: dict = Body(...)):
+    """Track a user action event — fire and forget."""
+    db = get_db()
+    if not db:
+        return JSONResponse({"ok": True})
+    try:
+        db.table("campaign_events").insert({
+            "session_id": body.get("session_id"),
+            "event_type": body.get("event_type", "unknown"),
+            "event_data": body.get("event_data", {}),
+            "page_url": body.get("page_url"),
+            "user_agent": body.get("user_agent"),
+            "language": body.get("language", "fr"),
+        }).execute()
+    except Exception as e:
+        print(f"[event] {e}")
+    return JSONResponse({"ok": True})
+
+
+@app.get("/campaign/analytics/data")
+async def campaign_analytics_data(password: str = ""):
+    if password != ANALYTICS_PASSWORD:
+        return JSONResponse({"error": "Unauthorized"}, status_code=401)
+    db = get_db()
+    if not db:
+        return JSONResponse({"error": "No database"}, status_code=503)
+    try:
+        return JSONResponse(_build_campaign_analytics_payload(db))
+    except Exception as e:
+        print(f"[analytics] error: {e}")
+        import traceback
+        traceback.print_exc()
+        return JSONResponse({"error": str(e)}, status_code=500)
+
+
 @app.get("/campaign/analytics-data")
 async def campaign_analytics(secret: str = ""):
-    """Private analytics endpoint for founders only."""
-    if secret != "kapsul2026founders":
+    """Legacy alias — founders analytics."""
+    if secret != ANALYTICS_PASSWORD:
         return JSONResponse({"error": "Unauthorized"}, status_code=401)
-
     db = get_db()
     if not db:
         return JSONResponse({"error": "No DB"}, status_code=500)
-
     try:
-        leads = db.table("campaign_leads").select("*").order("created_at", desc=True).execute()
-        feedback = db.table("campaign_feedback").select("*").order("created_at", desc=True).execute()
-
-        return {
-            "leads": leads.data or [],
-            "feedback": feedback.data or [],
-            "summary": {
-                "total_leads": len(leads.data or []),
-                "total_feedback": len(feedback.data or []),
-                "avg_rating": round(
-                    sum(f.get("rating") or 0 for f in (feedback.data or []) if f.get("rating")) /
-                    max(1, sum(1 for f in (feedback.data or []) if f.get("rating"))), 1
-                ),
-                "schools": list(set(
-                    l.get("institution", "") for l in (leads.data or [])
-                    if l.get("institution")
-                )),
-            }
-        }
+        return JSONResponse(_build_campaign_analytics_payload(db))
     except Exception as e:
         return JSONResponse({"error": str(e)}, status_code=500)
 

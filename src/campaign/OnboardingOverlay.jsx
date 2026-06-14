@@ -89,7 +89,7 @@ const STEPS = {
   ],
 };
 
-export function OnboardingOverlay({ isVisible, onComplete, lang = 'fr', onKnowledgeMapStep }) {
+export function OnboardingOverlay({ isVisible, onComplete, lang = 'fr', onKnowledgeMapStep, onStepAdvance }) {
   const [step, setStep] = useState(0);
   const [exiting, setExiting] = useState(false);
 
@@ -116,6 +116,7 @@ export function OnboardingOverlay({ isVisible, onComplete, lang = 'fr', onKnowle
   };
 
   const handleNext = () => {
+    onStepAdvance?.(step + 1, steps.length);
     if (step < steps.length - 1) {
       setStep(s => s + 1);
     } else {
