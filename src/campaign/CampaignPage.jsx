@@ -2653,7 +2653,7 @@ function FeedbackWidget({ lang, courseId, track }) {
 
   if (step === 0) {
     return (
-      <div style={{ textAlign: 'center', padding: '28px 0 8px' }}>
+      <div style={{ textAlign: 'center', padding: '16px 0 20px' }}>
         <button
           type="button"
           onClick={() => setStep(1)}
@@ -4058,6 +4058,14 @@ export default function CampaignPage() {
 
           {tab === 'student' && <DemoVideoHero lang={lang} />}
 
+          {tab === 'student' && (
+            <FeedbackWidget
+              lang={lang}
+              courseId={studentCourseId}
+              track={track}
+            />
+          )}
+
           <div style={{
             background: 'rgba(255,255,255,0.7)',
             backdropFilter: 'blur(20px)',
@@ -4083,14 +4091,6 @@ export default function CampaignPage() {
               </div>
             )}
           </div>
-
-          {tab === 'student' && (
-            <FeedbackWidget
-              lang={lang}
-              courseId={studentCourseId}
-              track={track}
-            />
-          )}
         </div>
 
         <FoundersSection lang={lang} />
