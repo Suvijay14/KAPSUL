@@ -1204,20 +1204,40 @@ function DemoVideoHero({ lang, courseId, track }) {
   const [isMuted, setIsMuted] = useState(true);
 
   const videoUrl = import.meta.env.VITE_DEMO_VIDEO_URL;
-  const posterUrl = import.meta.env.VITE_DEMO_VIDEO_POSTER;
+
+  const handleVideoEnded = useCallback(() => {
+    setVideoEnded(true);
+  }, []);
 
   useEffect(() => {
     const video = videoRef.current;
-    if (!video) return undefined;
-    video.play().catch(() => {});
-    return undefined;
-  }, [videoUrl]);
+    if (!video || !videoUrl) return undefined;
 
-  const handleUnmute = () => {
+    video.muted = true;
+    video.play().catch(() => {});
+
+    let fallbackTimer;
+    const onLoadedMetadata = () => {
+      const duration = video.duration;
+      if (duration && Number.isFinite(duration) && duration > 0) {
+        fallbackTimer = setTimeout(handleVideoEnded, (duration + 0.5) * 1000);
+      }
+    };
+
+    video.addEventListener('loadedmetadata', onLoadedMetadata);
+    if (video.readyState >= 1) onLoadedMetadata();
+
+    return () => {
+      video.removeEventListener('loadedmetadata', onLoadedMetadata);
+      if (fallbackTimer) clearTimeout(fallbackTimer);
+    };
+  }, [videoUrl, handleVideoEnded]);
+
+  const toggleMute = () => {
     const video = videoRef.current;
     if (!video) return;
-    video.muted = false;
-    setIsMuted(false);
+    video.muted = !video.muted;
+    setIsMuted(video.muted);
   };
 
   return (
@@ -1237,8 +1257,7 @@ function DemoVideoHero({ lang, courseId, track }) {
             loop={false}
             playsInline
             preload="auto"
-            poster={posterUrl || undefined}
-            onEnded={() => setVideoEnded(true)}
+            onEnded={handleVideoEnded}
             style={{
               width: '100%',
               display: 'block',
@@ -1295,23 +1314,38 @@ function DemoVideoHero({ lang, courseId, track }) {
           </span>
         </div>
 
-        {videoUrl && isMuted && (
+        {videoUrl && (
           <button
             type="button"
-            onClick={handleUnmute}
-            aria-label={lang === 'fr' ? 'Activer le son' : 'Unmute video'}
+            onClick={toggleMute}
+            aria-label={isMuted
+              ? (lang === 'fr' ? 'Activer le son' : 'Unmute video')
+              : (lang === 'fr' ? 'Couper le son' : 'Mute video')}
             style={{
-              position: 'absolute', bottom: 14, right: 14,
+              position: 'absolute', bottom: 14, right: 14, zIndex: 10,
               display: 'flex', alignItems: 'center', justifyContent: 'center',
               width: 40, height: 40, borderRadius: '50%',
               background: 'rgba(15,23,42,0.75)',
               backdropFilter: 'blur(8px)',
               border: '1px solid rgba(255,255,255,0.2)',
               color: '#fff', cursor: 'pointer',
-              fontSize: 18, fontFamily: 'inherit',
+              fontFamily: 'inherit',
               boxShadow: '0 4px 12px rgba(0,0,0,0.25)',
+              transition: 'background 0.2s, transform 0.15s',
             }}>
-            🔇
+            {isMuted ? (
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                <line x1="23" y1="9" x2="17" y2="15" />
+                <line x1="17" y1="9" x2="23" y2="15" />
+              </svg>
+            ) : (
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+                <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+              </svg>
+            )}
           </button>
         )}
       </div>
@@ -2668,7 +2702,7 @@ function FeedbackWidget({ lang, courseId, track, videoEnded = false, feedbackRef
             ? (lang === 'fr'
                 ? 'Vous avez vu Kapsul en action — dites-nous ce que vous en pensez →'
                 : "You've seen Kapsul in action — tell us what you think →")
-            : (lang === 'fr' ? 'Donnez votre avis — 20 sec' : 'Leave feedback — 20 sec')}
+            : (lang === 'fr' ? '💬 Donnez votre avis — 20 sec' : '💬 Leave feedback — 20 sec')}
         </button>
         {videoEnded && (
           <style>{`
