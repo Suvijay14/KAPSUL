@@ -1387,6 +1387,8 @@ const DemoChat = ({ lang, onMessageSent, messageCount, onCourseChange, mapTabTri
   const [responseTimeStart, setResponseTimeStart] = useState(null);
   const [modeSwitches, setModeSwitches] = useState(0);
   const [rageClicks, setRageClicks] = useState(0);
+  const [lastSendTime, setLastSendTime] = useState(0);
+  const [hasRated, setHasRated] = useState(false);
   const [retryCount, setRetryCount] = useState(0);
   const [qualityScores, setQualityScores] = useState([]);
   const [showMetacognitionPrompt, setShowMetacognitionPrompt] = useState(false);
@@ -1555,19 +1557,75 @@ const DemoChat = ({ lang, onMessageSent, messageCount, onCourseChange, mapTabTri
     }
   };
 
+  useEffect(() => {
+    const handleUnload = () => {
+      if (messages.length > 2 && !hasRated) {
+        navigator.sendBeacon(
+          `${API_BASE}/campaign/event`,
+          JSON.stringify({
+            session_id: sessionId,
+            event_type: 'session_abandoned',
+            event_data: {
+              message_count: messages.length,
+              course_id: courseId === '__uploaded__' ? 'uploaded' : courseId,
+              last_mode: activeMode,
+            },
+            language: lang,
+          }),
+        );
+      }
+    };
+    window.addEventListener('beforeunload', handleUnload);
+    return () => window.removeEventListener('beforeunload', handleUnload);
+  }, [messages, hasRated, activeMode, courseId, lang, sessionId]);
+
+  const handleSendClick = () => {
+    const now = Date.now();
+    if (now - lastSendTime < 2000) {
+      setRageClicks(prev => {
+        const next = prev + 1;
+        if (next >= 3) {
+          track('rage_click', {
+            count: next,
+            course_id: courseId === '__uploaded__' ? 'uploaded' : courseId,
+          });
+        }
+        return next;
+      });
+    } else {
+      setRageClicks(1);
+    }
+    setLastSendTime(now);
+    sendMessage(input);
+  };
+
   sendMessageRef.current = sendMessage;
 
-  const handleStudyConcept = useCallback((concept) => {
-    track?.('map_concept_clicked', {
-      concept,
-      course_id: courseId === '__uploaded__' ? 'uploaded' : courseId,
-    });
-
+  const handleStudyConcept = useCallback(async (concept) => {
     setCurrentConcept(concept);
 
     const question = lang === 'fr'
-      ? `Explique-moi en détail le concept suivant de mon cours : "${concept}". Donne-moi une définition claire, une explication étape par étape, et un exemple concret tiré du cours.`
-      : `Explain in detail this concept from my course: "${concept}". Give me a clear definition, a step-by-step explanation, and a concrete example from the course.`;
+      ? `Explique-moi en détail le concept : "${concept}". Définition claire, explication étape par étape, et exemple concret du cours.`
+      : `Explain in detail: "${concept}". Clear definition, step-by-step explanation, concrete course example.`;
+
+    try {
+      await campaignFetch('/api/zpd/update', {
+        method: 'POST',
+        body: JSON.stringify({
+          session_id: sessionId,
+          concept_id: concept.toLowerCase().replace(/\s+/g, '_'),
+          session_score: 0.3,
+        }),
+      });
+    } catch {
+      /* silent */
+    }
+
+    track?.('map_concept_clicked', {
+      concept,
+      course_id: courseId === '__uploaded__' ? 'uploaded' : courseId,
+      from_zone: uploadedMapData ? 'uploaded' : courseId,
+    });
 
     setActivePanel('chat');
 
@@ -1578,7 +1636,7 @@ const DemoChat = ({ lang, onMessageSent, messageCount, onCourseChange, mapTabTri
         setInput(question);
       }
     }, 300);
-  }, [lang, courseId, track]);
+  }, [lang, courseId, sessionId, uploadedMapData, track]);
 
   const addToDoc = (item) => {
     track?.('block_added', {
@@ -2043,6 +2101,7 @@ const DemoChat = ({ lang, onMessageSent, messageCount, onCourseChange, mapTabTri
                     onClick={async () => {
                       setShowQuality(false);
                       setQualityScores(prev => [...prev, q.quality]);
+                      setHasRated(true);
                       track('quality_rated', { quality: q.quality, mode: activeMode });
                       if (courseId && activeMode) {
                         try {
@@ -2154,7 +2213,7 @@ const DemoChat = ({ lang, onMessageSent, messageCount, onCourseChange, mapTabTri
               <input
                 value={input}
                 onChange={e => setInput(e.target.value)}
-                onKeyDown={e => e.key === 'Enter' && sendMessage(input)}
+                onKeyDown={e => e.key === 'Enter' && handleSendClick()}
                 placeholder={
                   remainingDemoMessages === 0
                     ? (lang === 'fr' ? 'Limite de démo atteinte' : 'Demo limit reached')
@@ -2172,7 +2231,7 @@ const DemoChat = ({ lang, onMessageSent, messageCount, onCourseChange, mapTabTri
                 }}
               />
               <button
-                onClick={() => sendMessage(input)}
+                onClick={handleSendClick}
                 disabled={!input.trim() || loading || remainingDemoMessages === 0}
                 style={{
                   width: 36, height: 36, borderRadius: 10,

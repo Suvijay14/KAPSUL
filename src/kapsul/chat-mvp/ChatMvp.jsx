@@ -152,10 +152,20 @@ export function ChatMvp() {
   const [knowledgeMap, setKnowledgeMap] = useState(null);
   const [mapOpen, setMapOpen] = useState(false);
   const [mapGenerating, setMapGenerating] = useState(false);
+  const [errorCount, setErrorCount] = useState(0);
+  const [retryCount, setRetryCount] = useState(0);
+  const [modeSwitches, setModeSwitches] = useState(0);
+  const [rageClickCount, setRageClickCount] = useState(0);
+  const [qualityScores, setQualityScores] = useState([]);
+  const [currentConcept, setCurrentConcept] = useState('');
+  const [systemMessage, setSystemMessage] = useState('');
+  const [responseTimeStart, setResponseTimeStart] = useState(null);
   const addFilesInputRef = useRef(null);
   const bottomRef = useRef(null);
   const stepTimersRef = useRef([]);
   const streamCancelRef = useRef(null);
+  const sessionStartTime = useRef(Date.now());
+  const prevModeRef = useRef('explication');
 
   const STEP_TIMINGS = {
     extract: 800,
@@ -190,6 +200,7 @@ export function ChatMvp() {
 
   const handleConceptMastery = useCallback(async (conceptName, correct) => {
     if (!sessionId || !conceptName) return;
+    setCurrentConcept(conceptName);
     try {
       const updated = await recordConceptMastery(sessionId, conceptName, correct);
       if (updated) setKnowledgeMap(updated);
@@ -197,6 +208,18 @@ export function ChatMvp() {
       console.error('[knowledge_map] mastery error:', e);
     }
   }, [sessionId]);
+
+  useEffect(() => {
+    if (prevModeRef.current !== activeMode) {
+      setModeSwitches((s) => s + 1);
+      prevModeRef.current = activeMode;
+    }
+  }, [activeMode]);
+
+  useEffect(() => {
+    const count = parseInt(sessionStorage.getItem('kapsul_session_count') || '0', 10);
+    sessionStorage.setItem('kapsul_session_count', String(count + 1));
+  }, []);
 
   const startProcessAnimation = () => {
     clearStepTimers();
@@ -586,6 +609,15 @@ export function ChatMvp() {
     setStreaming(true);
     setLoading(true);
 
+    const responseTimeMs = responseTimeStart
+      ? Date.now() - responseTimeStart
+      : 10000;
+    const copyPasteDetected = text.length > 100 && responseTimeMs < 2000;
+    const masteredConcepts = (knowledgeMap?.concepts || [])
+      .filter((c) => c.mastery === 'mastered')
+      .map((c) => c.name || c.label)
+      .filter(Boolean);
+
     let assistantText = '';
     let messageSources = [];
     let tokenFlushScheduled = false;
@@ -595,6 +627,18 @@ export function ChatMvp() {
     streamCancelRef.current = () => { cancelled = true; };
 
     streamChat(sessionId, text, history, {
+      onCognitive: (data) => {
+        if (data.cognitive?.mode_was_changed && data.mode) {
+          setActiveMode(data.mode);
+        }
+        if (data.cognitive?.dropout_risk) {
+          setSystemMessage(
+            fr
+              ? '💙 Tu es sur la bonne voie. Continue, tu y es presque.'
+              : '💙 You are on the right track. Keep going, you are almost there.',
+          );
+        }
+      },
       onToken: (token) => {
         if (cancelled) return;
         assistantText += token;
@@ -629,12 +673,15 @@ export function ChatMvp() {
         });
         setTotalMessages((prev) => prev + 2);
         setLastSaved(new Date().toISOString());
+        setResponseTimeStart(Date.now());
         setStreaming(false);
         setLoading(false);
         streamCancelRef.current = null;
       },
       onError: (e) => {
         if (cancelled) return;
+        setErrorCount((prev) => prev + 1);
+        setRetryCount((prev) => prev + 1);
         setStreaming(false);
         setLoading(false);
         streamCancelRef.current = null;
@@ -646,8 +693,23 @@ export function ChatMvp() {
           : msg);
         setMessages((m) => dropEmptyAssistantTail(m));
       },
-    }, sources, activeMode);
-  }, [sessionId, messages, streaming, enabledSources, activeMode, socraticHistory, socraticLoading, userId, fr]);
+    }, sources, activeMode, {
+      response_time_ms: Math.round(responseTimeMs),
+      error_count: errorCount,
+      retry_count: retryCount,
+      mode_switches: modeSwitches,
+      rage_clicks: rageClickCount,
+      copy_paste_detected: copyPasteDetected,
+      quality_scores: qualityScores,
+      session_duration_s: Math.round((Date.now() - sessionStartTime.current) / 1000),
+      session_count: parseInt(sessionStorage.getItem('kapsul_session_count') || '1', 10),
+      current_concept: currentConcept || '',
+      mastered_concepts: masteredConcepts,
+      abandoned: false,
+      student_id: userId,
+      language: lang,
+    });
+  }, [sessionId, messages, streaming, enabledSources, activeMode, socraticHistory, socraticLoading, userId, fr, lang, responseTimeStart, errorCount, retryCount, modeSwitches, rageClickCount, qualityScores, currentConcept, knowledgeMap]);
 
   const handleGenerateReport = async () => {
     if (!sessionId || reportGenerating) return;
@@ -964,6 +1026,26 @@ export function ChatMvp() {
             </div>
           ) : (
             <div style={{ maxWidth: 760, margin: '0 auto' }}>
+              {systemMessage && (
+                <div style={{
+                  marginBottom: 12, padding: '10px 14px', borderRadius: 10,
+                  background: isV2 ? 'rgba(37,99,235,0.12)' : '#EFF6FF',
+                  border: '1px solid rgba(37,99,235,0.25)',
+                  fontSize: 13, color: k.text,
+                }}>
+                  {systemMessage}
+                  <button
+                    type="button"
+                    onClick={() => setSystemMessage('')}
+                    style={{
+                      marginLeft: 12, background: 'none', border: 'none',
+                      cursor: 'pointer', fontSize: 12, color: k.textMuted,
+                    }}
+                  >
+                    ✕
+                  </button>
+                </div>
+              )}
               {(() => {
                 const visible = messages.filter((m) => m && m.role);
                 return visible.map((msg, i) => (

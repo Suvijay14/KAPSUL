@@ -676,6 +676,195 @@ def build_system_content(mode_prompt: str, rag_context: str, external_data_text:
     return content
 
 
+def _resolve_student_id(
+    session_id: str,
+    explicit_id: str | None,
+    session: dict | None,
+) -> str | None:
+    if explicit_id:
+        return str(explicit_id)
+    if session and session.get("user_id"):
+        return str(session["user_id"])
+    return None
+
+
+def _fetch_cognitive_context(
+    db,
+    session_id: str,
+    current_concept: str,
+) -> tuple[list[float], float]:
+    session_scores: list[float] = []
+    current_mastery_score = 0.5
+    if not db or not session_id:
+        return session_scores, current_mastery_score
+
+    concept = current_concept or "general"
+    try:
+        zpd_row = db.table("zpd_calibration")\
+            .select("session_1_score,session_2_score,session_3_score,rolling_avg")\
+            .eq("session_id", session_id)\
+            .eq("concept_id", concept)\
+            .execute()
+        if zpd_row.data:
+            r = zpd_row.data[0]
+            session_scores = [
+                r.get("session_1_score") or 0.5,
+                r.get("session_2_score") or 0.5,
+                r.get("session_3_score") or 0.5,
+            ]
+
+        mastery_row = db.table("concept_mastery")\
+            .select("mastery_score")\
+            .eq("session_id", session_id)\
+            .eq("concept_id", concept)\
+            .execute()
+        if mastery_row.data:
+            current_mastery_score = mastery_row.data[0].get("mastery_score", 0.5)
+    except Exception as e:
+        print(f"[cognitive] DB lookup failed: {e}")
+
+    return session_scores, current_mastery_score
+
+
+def _run_v2_cognitive(
+    *,
+    body: dict,
+    mode: str,
+    message: str,
+    history: list,
+    session_scores: list[float],
+    current_mastery: float,
+) -> tuple[str, dict]:
+    message_count = len([m for m in history if m.get("role") == "user"])
+    cognitive_result = get_cognitive_decision(
+        response_time_ms=body.get("response_time_ms", 10000),
+        message_length=len(message),
+        error_count=body.get("error_count", 0),
+        retry_count=body.get("retry_count", 0),
+        messages_in_session=message_count,
+        session_duration_s=body.get("session_duration_s", 0),
+        concept_difficulty=1.0 - current_mastery,
+        mode_switches=body.get("mode_switches", 0),
+        session_scores=session_scores,
+        current_mastery=current_mastery,
+        abandoned=body.get("abandoned", False),
+        rage_clicks=body.get("rage_clicks", 0),
+        copy_paste_detected=body.get("copy_paste_detected", False),
+        quality_scores=body.get("quality_scores", []),
+        current_mode=mode,
+        session_count=body.get("session_count", 1),
+    )
+    if cognitive_result["changed"]:
+        mode = cognitive_result["recommended_mode"]
+        print(
+            f"[cognitive] Mode override: {cognitive_result['decision_source']} "
+            f"→ {mode} "
+            f"(load={cognitive_result['load']['total_score']:.2f}, "
+            f"zpd={cognitive_result['zpd']['zone']})"
+        )
+    return mode, cognitive_result
+
+
+def _cognitive_system_suffix(cognitive_result: dict, message_count: int) -> str:
+    meta = cognitive_result.get("meta", {})
+    return f"""
+
+CONTEXTE COGNITIF :
+- Charge cognitive : {cognitive_result['load']['total_score']:.0%}
+- Zone ZPD : {cognitive_result['zpd']['zone']}
+- Engagement : {cognitive_result['engagement']['engagement_score']:.0%}
+- Nombre d'échanges cette session : {message_count}
+{"- ATTENTION : surcharge détectée. Réponses courtes uniquement." if meta.get("overload_gate_fired") else ""}
+{"- Risque d'abandon détecté. Sois particulièrement encourageant." if meta.get("dropout_risk") else ""}
+"""
+
+
+def _cognitive_response_meta(cognitive_result: dict, mode: str) -> dict:
+    return {
+        "mode": mode,
+        "agent_version": "v2",
+        "cognitive": {
+            "load_score": cognitive_result["load"]["total_score"],
+            "load_zone": cognitive_result["load"]["zone"],
+            "zpd_zone": cognitive_result["zpd"]["zone"],
+            "engagement_score": cognitive_result["engagement"]["engagement_score"],
+            "mode_was_changed": cognitive_result["changed"],
+            "decision_source": cognitive_result["decision_source"],
+            "flow_state": cognitive_result["engagement"]["flow_state"],
+            "dropout_risk": cognitive_result["engagement"]["dropout_risk"],
+        },
+    }
+
+
+def _log_v2_cognitive(
+    db,
+    *,
+    session_id: str,
+    student_id: str | None,
+    body: dict,
+    message: str,
+    history: list,
+    mode: str,
+    cognitive_result: dict,
+    ai_response: str | None = None,
+    current_concept: str = "",
+) -> None:
+    if not db or not session_id:
+        return
+
+    message_count = len([m for m in history if m.get("role") == "user"])
+    concept = current_concept or body.get("current_concept") or "general"
+
+    try:
+        db.table("cognitive_load_log").insert({
+            "session_id": session_id,
+            "student_id": student_id,
+            "concept_id": concept,
+            "response_time_ms": body.get("response_time_ms"),
+            "message_length": len(message),
+            "error_count": body.get("error_count", 0),
+            "retry_count": body.get("retry_count", 0),
+            "abandoned": body.get("abandoned", False),
+            "intrinsic_load": cognitive_result["load"]["intrinsic_load"],
+            "extraneous_load": cognitive_result["load"]["extraneous_load"],
+            "germane_load": cognitive_result["load"]["germane_load"],
+            "total_load_score": cognitive_result["load"]["total_score"],
+            "load_zone": cognitive_result["load"]["zone"],
+            "agent_mode": mode,
+            "session_duration_s": body.get("session_duration_s", 0),
+            "messages_in_session": message_count,
+        }).execute()
+
+        db.table("agent_interactions").insert({
+            "session_id": session_id,
+            "student_id": student_id,
+            "agent_mode": mode,
+            "concept_id": concept,
+            "input_text": message[:500],
+            "output_text": (ai_response or "")[:500],
+        }).execute()
+
+        if cognitive_result["engagement"]["signals"]:
+            db.table("engagement_signals").insert({
+                "session_id": session_id,
+                "student_id": student_id,
+                "signal_type": ",".join(cognitive_result["engagement"]["signals"]),
+                "signal_strength": cognitive_result["engagement"]["frustration_score"],
+                "engagement_score": cognitive_result["engagement"]["engagement_score"],
+                "frustration_score": cognitive_result["engagement"]["frustration_score"],
+                "intervention": cognitive_result["engagement"]["intervention"],
+                "context_data": {
+                    "mode": mode,
+                    "decision_source": cognitive_result["decision_source"],
+                },
+            }).execute()
+
+        if student_id and message_count > 0 and message_count % 5 == 0:
+            db.rpc("update_student_cognitive_profile", {"p_student_id": student_id}).execute()
+    except Exception as e:
+        print(f"[cognitive_log] {e}")
+
+
 def is_answer_grounded(answer: str, relevant_chunks: list[dict]) -> tuple[bool, str]:
     """
     Returns (is_ok, reason).
@@ -744,6 +933,20 @@ class ChatRequest(BaseModel):
     history: list[dict[str, str]] = []
     enabled_sources: list[str] = []
     mode: str = "explication"  # one of: explication, socratique, entrainement, verification, revision
+    response_time_ms: int | None = None
+    error_count: int = 0
+    retry_count: int = 0
+    mode_switches: int = 0
+    rage_clicks: int = 0
+    copy_paste_detected: bool = False
+    quality_scores: list[int] = []
+    session_duration_s: int = 0
+    session_count: int = 1
+    current_concept: str = ""
+    mastered_concepts: list[str] = []
+    abandoned: bool = False
+    student_id: str | None = None
+    language: str = "fr"
 
 
 class StartStudentSessionRequest(BaseModel):
@@ -1220,6 +1423,30 @@ async def chat(session_id: str, body: ChatRequest, request: Request):
         except Exception as e:
             print(f"[external] Error fetching sources: {e}")
 
+    # ── v2 Cognitive Decision Engine ──────────────────────────────
+    db_conn = get_db()
+    student_id = _resolve_student_id(session_id, body.student_id, session)
+    body_dict = body.model_dump()
+    if body_dict.get("response_time_ms") is None:
+        body_dict["response_time_ms"] = 10000
+
+    initial_mode = body.mode if body.mode in STUDENT_MODE_PROMPTS else "explication"
+    session_scores, current_mastery = _fetch_cognitive_context(
+        db_conn, session_id, body.current_concept or "general",
+    )
+    selected_mode, cognitive_result = _run_v2_cognitive(
+        body=body_dict,
+        mode=initial_mode,
+        message=body.message,
+        history=body.history,
+        session_scores=session_scores,
+        current_mastery=current_mastery,
+    )
+    prompt_mode = selected_mode if selected_mode in STUDENT_MODE_PROMPTS else "explication"
+    message_count = len([m for m in body.history if m.get("role") == "user"])
+    cognitive_suffix = _cognitive_system_suffix(cognitive_result, message_count)
+    cognitive_meta = _cognitive_response_meta(cognitive_result, selected_mode)
+
     # ── LAYER 2: RAG Retrieval ────────────────────────────────────────
     chunks  = session.get("chunks", [])
     use_rag = any(c.get("embedding") for c in chunks)
@@ -1241,9 +1468,10 @@ async def chat(session_id: str, body: ChatRequest, request: Request):
                     "Contexte RAG et Sources Externes:\n"
                     + rag_context.replace("SOURCES:", "Sources RAG:", 1)
                 )
-            selected_mode  = body.mode if body.mode in STUDENT_MODE_PROMPTS else "explication"
+            selected_mode  = prompt_mode
             mode_prompt    = STUDENT_MODE_PROMPTS[selected_mode]
             system_content = build_system_content(mode_prompt, rag_context, external_data_text)
+            system_content += cognitive_suffix
             print(f"[chat] Mode: {selected_mode} | RAG chunks: {len(relevant)}")
             sources = [
                 {
@@ -1260,7 +1488,7 @@ async def chat(session_id: str, body: ChatRequest, request: Request):
             use_rag = False
 
     if not use_rag:
-        selected_mode  = body.mode if body.mode in STUDENT_MODE_PROMPTS else "explication"
+        selected_mode  = prompt_mode
         mode_prompt    = STUDENT_MODE_PROMPTS[selected_mode]
         rag_context = f"SOURCES:\n{session['master_md'][:6000]}" + external_data_text
         if external_data_text:
@@ -1269,6 +1497,7 @@ async def chat(session_id: str, body: ChatRequest, request: Request):
                 + rag_context.replace("SOURCES:", "Sources RAG:", 1)
             )
         system_content = build_system_content(mode_prompt, rag_context, external_data_text)
+        system_content += cognitive_suffix
 
     messages_to_send = [{"role": "system", "content": system_content}]
     for h in body.history:
@@ -1279,6 +1508,8 @@ async def chat(session_id: str, body: ChatRequest, request: Request):
     # ── LAYER 3: Collect answer + post-check before streaming ─────────
     def generate():
         try:
+            yield f"data: {json.dumps(cognitive_meta)}\n\n"
+
             if sources:
                 yield f"data: {json.dumps({'sources': sources})}\n\n"
 
@@ -1313,6 +1544,19 @@ async def chat(session_id: str, body: ChatRequest, request: Request):
             session["messages"].append({
                 "id": str(uuid.uuid4()), "role": "assistant", "content": full_answer,
             })
+
+            _log_v2_cognitive(
+                db_conn,
+                session_id=session_id,
+                student_id=student_id,
+                body=body_dict,
+                message=body.message,
+                history=body.history,
+                mode=selected_mode,
+                cognitive_result=cognitive_result,
+                ai_response=full_answer,
+                current_concept=body.current_concept or "general",
+            )
 
             is_ok, reason = (
                 (True, "external_sources")
@@ -2708,13 +2952,94 @@ def v1_get_chat_sessions(authorization: str = Header(default="")):
         return {"sessions": []}
 
 @app.post("/api/v1/student/chat")
-async def v1_student_chat(
-    session_id: str = "",
-    authorization: str = Header(default=""),
-):
-    raise HTTPException(400,
-        "Please use POST /api/library/chat/{session_id} or "
-        "POST /api/chat/{session_id} with the session_id in the path.")
+async def v1_student_chat(request: Request, body: dict = Body(...)):
+    """
+    Main student chat endpoint — Kapsul v2 engine (non-streaming JSON).
+    For streaming RAG chat use POST /api/chat/{session_id}.
+    """
+    session_id = body.get("session_id")
+    message = (body.get("message") or "").strip()
+    history = body.get("history") or []
+    language = body.get("language", "fr")
+    mode = body.get("mode", "explication")
+    student_id = body.get("student_id")
+
+    if not message:
+        return JSONResponse({"error": "Empty message"}, status_code=400)
+
+    if is_prompt_injection(message):
+        blocked = INJECTION_BLOCKED_FR if language == "fr" else INJECTION_BLOCKED_EN
+        return JSONResponse({"response": blocked, "mode": "blocked"})
+
+    if not check_rate_limit(_client_ip(request)):
+        return JSONResponse({"error": "Rate limit exceeded"}, status_code=429)
+
+    db_conn = get_db()
+    session = get_session_with_fallback(session_id) if session_id else None
+    student_id = _resolve_student_id(session_id or "", student_id, session)
+    current_concept = body.get("current_concept") or "general"
+
+    session_scores, current_mastery = _fetch_cognitive_context(
+        db_conn, session_id or "", current_concept,
+    )
+    mode, cognitive_result = _run_v2_cognitive(
+        body=body,
+        mode=mode,
+        message=message,
+        history=history,
+        session_scores=session_scores,
+        current_mastery=current_mastery,
+    )
+
+    prompt_mode = mode if mode in STUDENT_MODE_PROMPTS else "explication"
+    agent_prompt = get_agent_prompt(mode, language)
+    try:
+        system_prompt = agent_prompt.format(
+            domain=body.get("course_name", "ce cours"),
+            level="Master / Grande École",
+            target_concept=current_concept or "ce concept",
+            mastered_concepts=", ".join(body.get("mastered_concepts", [])) or "les bases",
+            related_concept=body.get("related_concept", "un concept similaire"),
+        )
+    except KeyError:
+        system_prompt = agent_prompt
+
+    message_count = len([m for m in history if m.get("role") == "user"])
+    system_prompt += _cognitive_system_suffix(cognitive_result, message_count)
+
+    if session and session.get("master_md"):
+        system_prompt += f"\n\nCONTEXTE DU COURS:\n{session['master_md'][:6000]}"
+
+    messages_to_send = [{"role": "system", "content": system_prompt}]
+    for h in history[-8:]:
+        if h.get("role") in ("user", "assistant") and h.get("content"):
+            messages_to_send.append({"role": h["role"], "content": h["content"]})
+    messages_to_send.append({"role": "user", "content": message})
+
+    if not client:
+        return JSONResponse({"error": "MISTRAL_API_KEY not configured"}, status_code=500)
+
+    try:
+        ai_response = mistral_complete(messages_to_send, "mistral-small-latest")
+    except Exception as e:
+        print(f"[student_chat] {e}")
+        return JSONResponse({"error": str(e)}, status_code=500)
+
+    _log_v2_cognitive(
+        db_conn,
+        session_id=session_id or "",
+        student_id=student_id,
+        body=body,
+        message=message,
+        history=history,
+        mode=mode,
+        cognitive_result=cognitive_result,
+        ai_response=ai_response,
+        current_concept=current_concept,
+    )
+
+    meta = _cognitive_response_meta(cognitive_result, mode)
+    return JSONResponse({"response": ai_response, **meta})
 
 @app.post("/api/v1/student/attachments")
 async def v1_student_attachments(files: list[UploadFile] = File(...)):
@@ -3904,6 +4229,7 @@ async def campaign_chat(request: Request, body: dict = Body(...)):
                 "extraneous_load": cognitive_result["load"]["extraneous_load"],
                 "germane_load": cognitive_result["load"]["germane_load"],
                 "total_load_score": cognitive_result["load"]["total_score"],
+                "load_zone": cognitive_result["load"]["zone"],
                 "agent_mode": mode,
                 "session_duration_s": body.get("session_duration_s", 0),
                 "messages_in_session": message_count,
@@ -4121,6 +4447,8 @@ def _handle_concept_review(body: dict) -> JSONResponse:
         print(f"[concept_review] save: {e}")
         return JSONResponse({"error": "Failed to save review"}, status_code=500)
 
+    mastery_score = round(min(1.0, max(0.0, quality / 5.0)), 2)
+
     return JSONResponse({
         "ok": True,
         "concept_id": concept_id,
@@ -4129,6 +4457,10 @@ def _handle_concept_review(body: dict) -> JSONResponse:
         "interval_days": interval_days,
         "repetitions": repetitions,
         "next_review_at": next_review_at.isoformat(),
+        "new_interval_days": interval_days,
+        "new_ease_factor": round(easiness, 2),
+        "next_review_date": next_review_at.isoformat(),
+        "new_mastery_score": mastery_score,
     })
 
 
@@ -4169,31 +4501,41 @@ async def update_zpd(body: dict = Body(...)):
         if existing.data:
             row = existing.data[0]
             new_row = {
-                "session_1_score": row.get("session_2_score", 0.5),
-                "session_2_score": row.get("session_3_score", 0.5),
+                "session_1_score": row.get("session_2_score") or 0.5,
+                "session_2_score": row.get("session_3_score") or 0.5,
                 "session_3_score": session_score,
                 "total_attempts": row.get("total_attempts", 0) + 1,
                 "total_successes": row.get("total_successes", 0) + (1 if session_score >= 0.7 else 0),
                 "last_updated": datetime.now(timezone.utc).isoformat(),
             }
             scores = [
-                new_row["session_1_score"],
-                new_row["session_2_score"],
-                new_row["session_3_score"],
+                new_row["session_1_score"] or 0.5,
+                new_row["session_2_score"] or 0.5,
+                new_row["session_3_score"] or 0.5,
             ]
             new_row["rolling_avg"] = sum(
                 s * w for s, w in zip(scores, [0.2, 0.3, 0.5])
             )
+            rolling = new_row["rolling_avg"]
+            if rolling > 0.80:
+                new_row["zpd_zone"] = "comfort"
+            elif rolling < 0.40:
+                new_row["zpd_zone"] = "frustration"
+            else:
+                new_row["zpd_zone"] = "zpd"
             db.table("zpd_calibration").update(new_row)\
                 .eq("session_id", session_id)\
                 .eq("concept_id", concept_id)\
                 .execute()
         else:
+            rolling = session_score
+            zpd_zone = "comfort" if rolling > 0.80 else "frustration" if rolling < 0.40 else "zpd"
             db.table("zpd_calibration").insert({
                 "session_id": session_id,
                 "concept_id": concept_id,
                 "session_3_score": session_score,
-                "rolling_avg": session_score,
+                "rolling_avg": rolling,
+                "zpd_zone": zpd_zone,
                 "total_attempts": 1,
                 "total_successes": 1 if session_score >= 0.7 else 0,
             }).execute()
@@ -4954,6 +5296,73 @@ async def campaign_analytics_data(password: str = ""):
         return JSONResponse(_build_campaign_analytics_payload(db))
     except Exception as e:
         print(f"[analytics] error: {e}")
+        import traceback
+        traceback.print_exc()
+        return JSONResponse({"error": str(e)}, status_code=500)
+
+
+@app.get("/campaign/analytics/cognitive")
+async def cognitive_analytics(password: str = ""):
+    """Live cognitive analytics for AnalyticsDashboard Cognitive tab."""
+    if password != ANALYTICS_PASSWORD:
+        return JSONResponse({"error": "Unauthorized"}, status_code=401)
+
+    db_conn = get_db()
+    if not db_conn:
+        return JSONResponse({"error": "No database"}, status_code=503)
+
+    try:
+        view = db_conn.table("v_cognitive_analytics").select("*").execute()
+        agg = view.data[0] if view.data else {}
+
+        agent_rows = db_conn.table("agent_interactions").select("agent_mode").execute()
+        mode_counts: dict[str, int] = {}
+        for row in (agent_rows.data or []):
+            m = row.get("agent_mode", "unknown")
+            mode_counts[m] = mode_counts.get(m, 0) + 1
+
+        emotion_counts: dict[str, int] = {}
+        try:
+            emotion_rows = db_conn.table("emotion_state_log")\
+                .select("primary_emotion, confidence, created_at")\
+                .order("created_at", desc=True)\
+                .limit(100)\
+                .execute()
+            for row in (emotion_rows.data or []):
+                e = row.get("primary_emotion", "unknown")
+                emotion_counts[e] = emotion_counts.get(e, 0) + 1
+        except Exception:
+            pass
+
+        dropout_rows = db_conn.table("student_cognitive_profile")\
+            .select("student_id, dropout_risk, avg_engagement_score")\
+            .gt("dropout_risk", 0.60)\
+            .order("dropout_risk", desc=True)\
+            .limit(10)\
+            .execute()
+
+        load_rows = db_conn.table("cognitive_load_log")\
+            .select("total_load_score, load_zone, created_at")\
+            .order("created_at", desc=True)\
+            .limit(50)\
+            .execute()
+
+        zpd_rows = db_conn.table("zpd_calibration").select("zpd_zone, rolling_avg").execute()
+        zpd_counts = {"comfort": 0, "zpd": 0, "frustration": 0, "unknown": 0}
+        for row in (zpd_rows.data or []):
+            z = row.get("zpd_zone") or "unknown"
+            zpd_counts[z] = zpd_counts.get(z, 0) + 1
+
+        return JSONResponse({
+            "aggregates": agg,
+            "mode_counts": mode_counts,
+            "emotion_counts": emotion_counts,
+            "zpd_counts": zpd_counts,
+            "dropout_risks": dropout_rows.data or [],
+            "load_history": load_rows.data or [],
+        })
+    except Exception as e:
+        print(f"[cognitive_analytics] {e}")
         import traceback
         traceback.print_exc()
         return JSONResponse({"error": str(e)}, status_code=500)

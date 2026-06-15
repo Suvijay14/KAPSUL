@@ -30,7 +30,7 @@ function KPICard({ value, label, color, icon, sub }) {
   );
 }
 
-export function AnalyticsDashboard({ data }) {
+export function AnalyticsDashboard({ data, cogData }) {
   const [activeTab, setActiveTab] = useState('overview');
 
   const kpis = data?.kpis || {};
@@ -506,108 +506,203 @@ export function AnalyticsDashboard({ data }) {
 
       {activeTab === 'cognitive' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-          <div style={{
-            background: C.card, border: `1px solid ${C.border}`,
-            borderRadius: 16, padding: 24,
-          }}>
-            <div style={{
-              fontSize: 12, fontWeight: 700, color: C.muted,
-              textTransform: 'uppercase', letterSpacing: '0.06em',
-              marginBottom: 16,
-            }}>
-              ZPD Zone Distribution
+          {!cogData ? (
+            <div style={{ textAlign: 'center', padding: 40, color: C.muted }}>
+              Loading cognitive data...
             </div>
-            {[
-              { zone: 'comfort', color: C.green, label: 'Comfort (too easy)', desc: 'Needs more challenge' },
-              { zone: 'zpd', color: C.blue, label: 'ZPD (optimal)', desc: 'Perfect learning zone' },
-              { zone: 'frustration', color: C.red, label: 'Frustration (hard)', desc: 'Needs simplification' },
-            ].map((z) => (
-              <div key={z.zone} style={{ marginBottom: 12 }}>
+          ) : (
+            <>
+              <div style={{
+                background: C.card, border: `1px solid ${C.border}`,
+                borderRadius: 16, padding: 24,
+              }}>
                 <div style={{
-                  display: 'flex', justifyContent: 'space-between',
-                  marginBottom: 4,
-                }}>
-                  <span style={{ fontSize: 12, fontWeight: 600, color: C.text }}>
-                    {z.label}
-                  </span>
-                  <span style={{ fontSize: 11, color: C.muted }}>{z.desc}</span>
-                </div>
+                  fontSize: 12, fontWeight: 700, color: C.muted,
+                  textTransform: 'uppercase', letterSpacing: '0.06em',
+                  marginBottom: 16,
+                }}>ZPD Zone Distribution</div>
+                {[
+                  { key: 'comfort', color: C.green, label: 'Comfort (too easy)' },
+                  { key: 'zpd', color: C.blue, label: 'ZPD (optimal zone)' },
+                  { key: 'frustration', color: C.red, label: 'Frustration (too hard)' },
+                ].map(z => {
+                  const total = Object.values(cogData.zpd_counts || {})
+                    .reduce((a, b) => a + b, 0) || 1;
+                  const count = cogData.zpd_counts?.[z.key] || 0;
+                  const pct = Math.round((count / total) * 100);
+                  return (
+                    <div key={z.key} style={{ marginBottom: 14 }}>
+                      <div style={{
+                        display: 'flex', justifyContent: 'space-between',
+                        marginBottom: 5,
+                      }}>
+                        <span style={{
+                          fontSize: 12, fontWeight: 600, color: C.text,
+                        }}>{z.label}</span>
+                        <span style={{
+                          fontSize: 13, fontWeight: 800, color: z.color,
+                        }}>{count} ({pct}%)</span>
+                      </div>
+                      <div style={{
+                        height: 10, background: C.light,
+                        borderRadius: 5, overflow: 'hidden',
+                      }}>
+                        <div style={{
+                          height: '100%', background: z.color,
+                          borderRadius: 5, width: `${pct}%`,
+                          transition: 'width 0.6s ease',
+                        }} />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(3,1fr)',
+                gap: 16,
+              }}>
+                {[
+                  {
+                    label: 'Avg Intrinsic Load',
+                    value: cogData.aggregates?.avg_intrinsic_load,
+                    color: C.blue,
+                    desc: 'Concept difficulty',
+                  },
+                  {
+                    label: 'Avg Extraneous Load',
+                    value: cogData.aggregates?.avg_extraneous_load,
+                    color: C.amber,
+                    desc: 'Interface friction',
+                  },
+                  {
+                    label: 'Avg Germane Load',
+                    value: cogData.aggregates?.avg_germane_load,
+                    color: C.green,
+                    desc: 'Schema formation',
+                  },
+                ].map((card) => (
+                  <div key={card.label} style={{
+                    background: C.card, border: `1px solid ${C.border}`,
+                    borderRadius: 14, padding: 18,
+                    borderTop: `3px solid ${card.color}`,
+                  }}>
+                    <div style={{
+                      fontSize: 24, fontWeight: 800,
+                      color: card.color, marginBottom: 4,
+                    }}>
+                      {card.value != null
+                        ? `${Math.round(card.value * 100)}%`
+                        : '—'}
+                    </div>
+                    <div style={{
+                      fontSize: 12, fontWeight: 600, color: C.text,
+                    }}>{card.label}</div>
+                    <div style={{
+                      fontSize: 11, color: C.muted,
+                    }}>{card.desc}</div>
+                  </div>
+                ))}
+              </div>
+
+              <div style={{
+                background: C.card, border: `1px solid ${C.border}`,
+                borderRadius: 16, padding: 24,
+              }}>
                 <div style={{
-                  height: 8, background: C.light,
-                  borderRadius: 4, overflow: 'hidden',
+                  fontSize: 12, fontWeight: 700, color: C.muted,
+                  textTransform: 'uppercase', letterSpacing: '0.06em',
+                  marginBottom: 16,
+                }}>Agent Mode Usage</div>
+                {Object.entries(cogData.mode_counts || {})
+                  .sort((a, b) => b[1] - a[1])
+                  .map(([mode, count]) => {
+                    const total = Object.values(cogData.mode_counts || {})
+                      .reduce((a, b) => a + b, 0) || 1;
+                    const pct = Math.round((count / total) * 100);
+                    const modeColors = {
+                      explication: '#2563EB', socratique: '#7C3AED',
+                      entrainement: '#F97316', verification: '#22C55E',
+                      revision: '#6D28D9', metacognition: '#0EA5E9',
+                      teach_back: '#14B8A6',
+                    };
+                    const color = modeColors[mode] || C.muted;
+                    return (
+                      <div key={mode} style={{ marginBottom: 10 }}>
+                        <div style={{
+                          display: 'flex', justifyContent: 'space-between',
+                          marginBottom: 4,
+                        }}>
+                          <span style={{
+                            fontSize: 12, fontWeight: 600, color: C.text,
+                            textTransform: 'capitalize',
+                          }}>{mode}</span>
+                          <span style={{
+                            fontSize: 12, fontWeight: 800, color,
+                          }}>{count} ({pct}%)</span>
+                        </div>
+                        <div style={{
+                          height: 7, background: C.light,
+                          borderRadius: 4, overflow: 'hidden',
+                        }}>
+                          <div style={{
+                            height: '100%', background: color,
+                            borderRadius: 4, width: `${pct}%`,
+                          }} />
+                        </div>
+                      </div>
+                    );
+                  })}
+              </div>
+
+              {cogData.dropout_risks?.length > 0 && (
+                <div style={{
+                  background: C.card, border: `1.5px solid ${C.red}20`,
+                  borderLeft: `4px solid ${C.red}`,
+                  borderRadius: 16, padding: 24,
                 }}>
                   <div style={{
-                    height: '100%', background: z.color,
-                    borderRadius: 4,
-                    width: z.zone === 'zpd' ? '60%'
-                      : z.zone === 'comfort' ? '25%' : '15%',
-                    transition: 'width 0.6s ease',
-                  }} />
+                    fontSize: 12, fontWeight: 700, color: C.red,
+                    textTransform: 'uppercase', letterSpacing: '0.06em',
+                    marginBottom: 16,
+                  }}>
+                    ⚠ High Dropout Risk ({cogData.dropout_risks.length} students)
+                  </div>
+                  {cogData.dropout_risks.map((s, i) => (
+                    <div key={i} style={{
+                      display: 'flex', alignItems: 'center',
+                      gap: 12, padding: '8px 0',
+                      borderBottom: i < cogData.dropout_risks.length - 1
+                        ? `1px solid ${C.light}` : 'none',
+                    }}>
+                      <div style={{
+                        width: 32, height: 32, borderRadius: '50%',
+                        background: C.red + '15',
+                        display: 'flex', alignItems: 'center',
+                        justifyContent: 'center', fontSize: 14,
+                      }}>⚠</div>
+                      <div style={{ flex: 1 }}>
+                        <div style={{
+                          fontSize: 12, fontWeight: 600, color: C.text,
+                        }}>
+                          {s.student_id?.slice(0, 8)}...
+                        </div>
+                        <div style={{ fontSize: 11, color: C.muted }}>
+                          Engagement: {Math.round((s.avg_engagement_score || 0) * 100)}%
+                        </div>
+                      </div>
+                      <div style={{
+                        fontSize: 14, fontWeight: 800, color: C.red,
+                      }}>
+                        {Math.round((s.dropout_risk || 0) * 100)}%
+                      </div>
+                    </div>
+                  ))}
                 </div>
-              </div>
-            ))}
-          </div>
-
-          <div style={{
-            display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 16,
-          }}>
-            {[
-              { label: 'Avg Intrinsic Load', value: '0.52', color: C.blue, desc: 'Concept difficulty' },
-              { label: 'Avg Extraneous Load', value: '0.31', color: C.amber, desc: 'Interface friction' },
-              { label: 'Avg Germane Load', value: '0.67', color: C.green, desc: 'Schema formation' },
-            ].map((card) => (
-              <div key={card.label} style={{
-                background: C.card, border: `1px solid ${C.border}`,
-                borderRadius: 14, padding: 18,
-                borderTop: `3px solid ${card.color}`,
-              }}>
-                <div style={{
-                  fontSize: 24, fontWeight: 800,
-                  color: card.color, marginBottom: 4,
-                }}>{card.value}</div>
-                <div style={{ fontSize: 12, fontWeight: 600, color: C.text }}>
-                  {card.label}
-                </div>
-                <div style={{ fontSize: 11, color: C.muted }}>{card.desc}</div>
-              </div>
-            ))}
-          </div>
-
-          <div style={{
-            background: C.card, border: `1px solid ${C.border}`,
-            borderRadius: 16, padding: 24,
-          }}>
-            <div style={{
-              fontSize: 12, fontWeight: 700, color: C.muted,
-              textTransform: 'uppercase', letterSpacing: '0.06em',
-              marginBottom: 16,
-            }}>
-              Engagement Signal Frequency
-            </div>
-            {[
-              { signal: 'deep_engagement', color: C.green, label: 'Deep Engagement' },
-              { signal: 'flow_state', color: C.cyan, label: 'Flow State' },
-              { signal: 'abandon', color: C.red, label: 'Abandonment' },
-              { signal: 'rage_click', color: C.amber, label: 'Frustration Clicks' },
-              { signal: 'rapid_fire', color: '#F97316', label: 'Rapid Skipping' },
-            ].map((s) => (
-              <div key={s.signal} style={{
-                display: 'flex', alignItems: 'center',
-                gap: 10, marginBottom: 8,
-              }}>
-                <div style={{
-                  width: 10, height: 10, borderRadius: '50%',
-                  background: s.color, flexShrink: 0,
-                }} />
-                <span style={{
-                  fontSize: 12, fontWeight: 600, color: C.text, flex: 1,
-                }}>{s.label}</span>
-                <span style={{ fontSize: 11, color: C.muted }}>
-                  Loading from DB...
-                </span>
-              </div>
-            ))}
-          </div>
+              )}
+            </>
+          )}
         </div>
       )}
     </div>

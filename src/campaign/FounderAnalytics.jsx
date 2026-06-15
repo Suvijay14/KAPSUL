@@ -8,17 +8,22 @@ export function FounderAnalytics() {
   const [authed, setAuthed] = useState(false);
   const [password, setPassword] = useState('');
   const [data, setData] = useState(null);
+  const [cogData, setCogData] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
   const login = async () => {
     if (password !== SECRET) { setError('Wrong password'); return; }
     setLoading(true);
+    setError('');
     try {
       const res = await fetch(`${BASE}/campaign/analytics/data?password=${encodeURIComponent(SECRET)}`);
       const json = await res.json();
+      const cogRes = await fetch(`${BASE}/campaign/analytics/cognitive?password=${encodeURIComponent(SECRET)}`);
+      const cogJson = await cogRes.json();
       if (json.error) { setError(json.error); return; }
       setData(json);
+      setCogData(cogJson.error ? null : cogJson);
       setAuthed(true);
     } catch (e) {
       setError('Failed to fetch data');
@@ -76,7 +81,7 @@ export function FounderAnalytics() {
       minHeight: '100vh', background: '#F8FAFC',
       fontFamily: "'DM Sans', Inter, sans-serif", padding: '32px 24px',
     }}>
-      <AnalyticsDashboard data={data} />
+      <AnalyticsDashboard data={data} cogData={cogData} />
     </div>
   );
 }

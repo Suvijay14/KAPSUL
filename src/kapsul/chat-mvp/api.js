@@ -238,7 +238,7 @@ export async function getUserSessions() {
   }
 }
 
-export function streamChat(sessionId, message, history, { onToken, onDone, onError, onSources }, enabledSources = [], mode = 'explication') {
+export function streamChat(sessionId, message, history, { onToken, onDone, onError, onSources, onCognitive }, enabledSources = [], mode = 'explication', v2Signals = {}) {
   let streamFinished = false;
   const finish = () => {
     if (streamFinished) return;
@@ -260,6 +260,20 @@ export function streamChat(sessionId, message, history, { onToken, onDone, onErr
       history,
       enabled_sources: selectedSources,
       mode,
+      response_time_ms: v2Signals.response_time_ms,
+      error_count: v2Signals.error_count ?? 0,
+      retry_count: v2Signals.retry_count ?? 0,
+      mode_switches: v2Signals.mode_switches ?? 0,
+      rage_clicks: v2Signals.rage_clicks ?? 0,
+      copy_paste_detected: v2Signals.copy_paste_detected ?? false,
+      quality_scores: v2Signals.quality_scores ?? [],
+      session_duration_s: v2Signals.session_duration_s ?? 0,
+      session_count: v2Signals.session_count ?? 1,
+      current_concept: v2Signals.current_concept ?? '',
+      mastered_concepts: v2Signals.mastered_concepts ?? [],
+      abandoned: v2Signals.abandoned ?? false,
+      student_id: v2Signals.student_id ?? null,
+      language: v2Signals.language ?? 'fr',
     }),
     signal: controller.signal,
   })
@@ -293,6 +307,7 @@ export function streamChat(sessionId, message, history, { onToken, onDone, onErr
             }
             try {
               const parsed = JSON.parse(data);
+              if (parsed.cognitive) onCognitive?.(parsed);
               if (parsed.token) onToken(parsed.token);
               if (parsed.sources) onSources?.(parsed.sources);
               if (parsed.error) {

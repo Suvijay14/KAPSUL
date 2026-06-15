@@ -115,3 +115,11 @@ GRANT ALL ON cognitive_load_log        TO service_role;
 GRANT ALL ON zpd_calibration           TO service_role;
 GRANT ALL ON engagement_signals        TO service_role;
 GRANT ALL ON student_cognitive_profile TO service_role;
+
+-- Verify
+SELECT table_name FROM information_schema.tables
+WHERE table_schema = 'public'
+AND table_name IN (
+  'cognitive_load_log', 'zpd_calibration',
+  'engagement_signals', 'student_cognitive_profile'
+);
