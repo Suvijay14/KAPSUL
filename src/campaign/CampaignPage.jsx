@@ -1,7 +1,21 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { COURSE_PREVIEWS } from './coursePreviews';
-import { OnboardingOverlay } from './OnboardingOverlay.jsx';
 import { KnowledgeGapMap } from './KnowledgeGapMap.jsx';
+
+const KAPSUL_GRADIENT = 'linear-gradient(135deg, #2563EB 0%, #06B6D4 50%, #F97316 100%)';
+
+const DEMO_EXAMPLE_CHIPS = {
+  fr: [
+    "Qu'est-ce que le seuil de rentabilité ?",
+    "Explique les 5 forces de Porter",
+    'Résume ce cours en 5 points',
+  ],
+  en: [
+    'What is a break-even point?',
+    "Explain Porter's Five Forces",
+    'Summarize this course in 5 points',
+  ],
+};
 
 // Campaign API base — must reach the Render backend (not Vercel static hosting)
 const API_BASE = (() => {
@@ -607,21 +621,6 @@ const SOURCES = [
   },
 ];
 
-const SUGGESTED_QUESTIONS = {
-  strategy: {
-    fr: ["Explique les 5 forces de Porter", "Qu'est-ce que l'avantage compétitif ?", "Compare diversification et intégration verticale"],
-    en: ["Explain Porter's Five Forces", "What is competitive advantage?", "Compare diversification vs vertical integration"],
-  },
-  international_finance: {
-    fr: ["Explique la parité des pouvoirs d'achat", "Comment couvrir un risque de change ?", "Qu'est-ce que le taux de change EUR/USD ?"],
-    en: ["Explain purchasing power parity", "How to hedge FX risk?", "What is the EUR/USD exchange rate?"],
-  },
-  marketing: {
-    fr: ["Explique le modèle STP", "Qu'est-ce que le brand equity ?", "Comment calculer le CLV ?"],
-    en: ["Explain the STP model", "What is brand equity?", "How to calculate CLV?"],
-  },
-};
-
 function DiagramModal({ isOpen, onClose, onAddToDoc, suggestionText, courseId, lang, onDiagramGenerated }) {
   const [loading, setLoading] = useState(false);
   const [diagramData, setDiagramData] = useState(null);
@@ -1199,95 +1198,66 @@ function downloadDocument(courseTitle, courseSubtitle, docBlocks, lang, courseId
 const DEMO_MESSAGE_LIMIT = 5;
 
 function DemoVideoHero({ lang, courseId, track }) {
+  const videoRef = useRef(null);
+  const feedbackRef = useRef(null);
+  const [videoEnded, setVideoEnded] = useState(false);
+  const [isMuted, setIsMuted] = useState(true);
+
+  const videoUrl = import.meta.env.VITE_DEMO_VIDEO_URL;
+  const posterUrl = import.meta.env.VITE_DEMO_VIDEO_POSTER;
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return undefined;
+    video.play().catch(() => {});
+    return undefined;
+  }, [videoUrl]);
+
+  const handleUnmute = () => {
+    const video = videoRef.current;
+    if (!video) return;
+    video.muted = false;
+    setIsMuted(false);
+  };
+
   return (
     <div style={{ marginBottom: 20 }}>
-      {import.meta.env.VITE_DEMO_VIDEO_URL ? (
-        <div style={{
-          borderRadius: 20, overflow: 'hidden',
-          boxShadow: '0 8px 40px rgba(15,23,42,0.15)',
-          border: '1px solid rgba(226,232,240,0.8)',
-          background: '#0F172A',
-          position: 'relative',
-        }}>
+      <div style={{
+        borderRadius: 20, overflow: 'hidden',
+        boxShadow: '0 8px 40px rgba(15,23,42,0.15)',
+        border: '1px solid rgba(226,232,240,0.8)',
+        background: 'linear-gradient(135deg, #F8FAFF 0%, #EFF6FF 50%, #F0F9FF 100%)',
+        position: 'relative',
+      }}>
+        {videoUrl ? (
           <video
-            controls
-            preload="metadata"
+            ref={videoRef}
+            autoPlay
+            muted
+            loop={false}
             playsInline
-            poster={import.meta.env.VITE_DEMO_VIDEO_POSTER || undefined}
+            preload="auto"
+            poster={posterUrl || undefined}
+            onEnded={() => setVideoEnded(true)}
             style={{
               width: '100%',
               display: 'block',
               maxHeight: 420,
               objectFit: 'cover',
+              background: 'linear-gradient(135deg, #F8FAFF 0%, #EFF6FF 50%, #F0F9FF 100%)',
             }}>
-            <source src={import.meta.env.VITE_DEMO_VIDEO_URL} type="video/mp4" />
+            <source src={videoUrl} type="video/mp4" />
           </video>
+        ) : (
           <div style={{
-            position: 'absolute', top: 14, left: 14,
-            display: 'flex', alignItems: 'center', gap: 6,
-            background: 'rgba(15,23,42,0.8)',
-            backdropFilter: 'blur(8px)',
-            borderRadius: 20, padding: '6px 12px',
-            pointerEvents: 'none',
+            minHeight: 340,
+            display: 'flex', flexDirection: 'column',
+            alignItems: 'center', justifyContent: 'center',
+            gap: 12, padding: 32,
           }}>
             <div style={{
-              width: 8, height: 8, borderRadius: '50%',
-              background: '#22C55E',
-              boxShadow: '0 0 0 3px rgba(34,197,94,0.3)',
-            }} />
-            <span style={{
-              fontSize: 11, fontWeight: 700,
-              color: '#fff', letterSpacing: '0.05em',
-            }}>
-              {lang === 'fr' ? 'DÉMO EN DIRECT' : 'LIVE DEMO'}
-            </span>
-          </div>
-        </div>
-      ) : (
-        <div style={{
-          borderRadius: 20, overflow: 'hidden',
-          boxShadow: '0 8px 40px rgba(15,23,42,0.12)',
-          border: '1.5px dashed #CBD5E1',
-          background: 'linear-gradient(135deg, #F8FAFF 0%, #EFF6FF 50%, #F0F9FF 100%)',
-          minHeight: 340,
-          display: 'flex', flexDirection: 'column',
-          alignItems: 'center', justifyContent: 'center',
-          gap: 16, padding: 32,
-          position: 'relative',
-        }}>
-          <div style={{
-            width: 64, height: 64, borderRadius: 18,
-            background: 'linear-gradient(135deg, #2563EB, #06B6D4)',
-            display: 'flex', alignItems: 'center',
-            justifyContent: 'center', color: '#fff',
-            fontWeight: 900, fontSize: 32,
-            boxShadow: '0 8px 24px rgba(37,99,235,0.3)',
-          }}>K</div>
-
-          <div style={{
-            width: 72, height: 72, borderRadius: '50%',
-            background: 'rgba(37,99,235,0.08)',
-            border: '2px solid rgba(37,99,235,0.2)',
-            display: 'flex', alignItems: 'center',
-            justifyContent: 'center',
-            position: 'absolute',
-            top: '50%', left: '50%',
-            transform: 'translate(-50%, -50%)',
-          }}>
-            <div style={{
-              width: 0, height: 0,
-              borderStyle: 'solid',
-              borderWidth: '12px 0 12px 22px',
-              borderColor: 'transparent transparent transparent #2563EB',
-              marginLeft: 4,
-            }} />
-          </div>
-
-          <div style={{ textAlign: 'center', marginTop: 48 }}>
-            <div style={{
-              fontSize: 18, fontWeight: 800,
-              color: '#1E293B', marginBottom: 8,
-              letterSpacing: '-0.01em',
+              fontSize: 18, fontWeight: 800, color: '#1E293B',
+              letterSpacing: '-0.01em', textAlign: 'center',
             }}>
               {lang === 'fr'
                 ? 'Découvrez Kapsul en 90 secondes'
@@ -1295,76 +1265,69 @@ function DemoVideoHero({ lang, courseId, track }) {
             </div>
             <div style={{
               fontSize: 13, color: '#64748B', lineHeight: 1.6,
-              maxWidth: 380, margin: '0 auto',
+              maxWidth: 380, textAlign: 'center',
             }}>
               {lang === 'fr'
-                ? 'Une démo vidéo complète arrive très bientôt — RAG sur vos vrais cours, 5 modes pédagogiques, et la Carte de Maîtrise.'
-                : 'A full video demo is coming very soon — RAG on your real courses, 5 learning modes, and the Knowledge Gap Map.'}
+                ? 'La vidéo de démo sera disponible très bientôt.'
+                : 'The demo video will be available very soon.'}
             </div>
           </div>
+        )}
 
-          <div style={{
-            display: 'flex', gap: 8, flexWrap: 'wrap',
-            justifyContent: 'center', marginTop: 8,
-          }}>
-            {[
-              { icon: '🎓', label: lang === 'fr' ? 'RAG sur vos cours' : 'RAG on your courses' },
-              { icon: '🗺', label: lang === 'fr' ? 'Carte de maîtrise' : 'Knowledge Map' },
-              { icon: '📖', label: lang === 'fr' ? '5 modes pédagogiques' : '5 learning modes' },
-              { icon: '📄', label: lang === 'fr' ? 'Export PDF' : 'PDF export' },
-            ].map((item, i) => (
-              <div key={i} style={{
-                display: 'flex', alignItems: 'center', gap: 6,
-                background: 'rgba(255,255,255,0.8)',
-                border: '1px solid rgba(226,232,240,0.8)',
-                borderRadius: 20, padding: '6px 12px',
-                fontSize: 12, fontWeight: 600, color: '#374151',
-                backdropFilter: 'blur(4px)',
-              }}>
-                <span>{item.icon}</span>
-                {item.label}
-              </div>
-            ))}
-          </div>
-
-          <div style={{
-            display: 'flex', flexDirection: 'column',
-            alignItems: 'center', gap: 4, marginTop: 8,
-          }}>
-            <div style={{
-              fontSize: 12, fontWeight: 700,
-              color: '#2563EB',
-            }}>
-              {lang === 'fr' ? 'Essayez la démo en direct ↓' : 'Try the live demo below ↓'}
-            </div>
-          </div>
-        </div>
-      )}
-
-      <div style={{
-        display: 'flex', alignItems: 'center',
-        justifyContent: 'center', gap: 8,
-        marginTop: 10,
-      }}>
         <div style={{
-          width: 6, height: 6, borderRadius: '50%',
-          background: '#22C55E',
-        }} />
-        <span style={{
-          fontSize: 11, color: '#64748B', fontWeight: 600,
+          position: 'absolute', top: 14, left: 14,
+          display: 'flex', alignItems: 'center', gap: 6,
+          background: 'rgba(15,23,42,0.8)',
+          backdropFilter: 'blur(8px)',
+          borderRadius: 20, padding: '6px 12px',
+          pointerEvents: 'none',
         }}>
-          {lang === 'fr'
-            ? 'Démo interactive disponible ci-dessous — aucun compte requis'
-            : 'Interactive demo available below — no account required'}
-        </span>
+          <div style={{
+            width: 8, height: 8, borderRadius: '50%',
+            background: '#22C55E',
+            boxShadow: '0 0 0 3px rgba(34,197,94,0.3)',
+          }} />
+          <span style={{
+            fontSize: 11, fontWeight: 700,
+            color: '#fff', letterSpacing: '0.05em',
+          }}>
+            {lang === 'fr' ? 'DÉMO EN DIRECT' : 'LIVE DEMO'}
+          </span>
+        </div>
+
+        {videoUrl && isMuted && (
+          <button
+            type="button"
+            onClick={handleUnmute}
+            aria-label={lang === 'fr' ? 'Activer le son' : 'Unmute video'}
+            style={{
+              position: 'absolute', bottom: 14, right: 14,
+              display: 'flex', alignItems: 'center', justifyContent: 'center',
+              width: 40, height: 40, borderRadius: '50%',
+              background: 'rgba(15,23,42,0.75)',
+              backdropFilter: 'blur(8px)',
+              border: '1px solid rgba(255,255,255,0.2)',
+              color: '#fff', cursor: 'pointer',
+              fontSize: 18, fontFamily: 'inherit',
+              boxShadow: '0 4px 12px rgba(0,0,0,0.25)',
+            }}>
+            🔇
+          </button>
+        )}
       </div>
 
-      <FeedbackWidget lang={lang} courseId={courseId} track={track} />
+      <FeedbackWidget
+        lang={lang}
+        courseId={courseId}
+        track={track}
+        videoEnded={videoEnded}
+        feedbackRef={feedbackRef}
+      />
     </div>
   );
 }
 
-const DemoChat = ({ lang, onMessageSent, messageCount, onCourseChange, mapTabTriggerRef, isMobile, track = () => {}, sessionId }) => {
+const DemoChat = ({ lang, onMessageSent, messageCount, onCourseChange, isMobile, track = () => {}, sessionId }) => {
   const [mobileTab, setMobileTab] = useState('chat');
   const [courseId, setCourseId] = useState('strategy');
   const [uploadedCourse, setUploadedCourse] = useState(null);
@@ -1397,26 +1360,12 @@ const DemoChat = ({ lang, onMessageSent, messageCount, onCourseChange, mapTabTri
   const sessionStartTime = useRef(Date.now());
   const messagesEndRef = useRef(null);
   const sendMessageRef = useRef(null);
+  const inputRef = useRef(null);
 
   useEffect(() => {
     const count = parseInt(sessionStorage.getItem('kapsul_session_count') || '0');
     sessionStorage.setItem('kapsul_session_count', String(count + 1));
   }, []);
-
-  useEffect(() => {
-    if (!mapTabTriggerRef) return undefined;
-    mapTabTriggerRef.current = () => {
-      setActivePanel('map');
-      setMobileTab('map');
-      if (courseId === 'strategy' && !guideShown) {
-        setTimeout(() => setShowMapGuide(true), 600);
-        setGuideShown(true);
-      }
-    };
-    return () => {
-      mapTabTriggerRef.current = null;
-    };
-  }, [courseId, guideShown, mapTabTriggerRef]);
 
   const mode = MODES.find(m => m.id === activeMode);
   const remainingDemoMessages = Math.max(0, DEMO_MESSAGE_LIMIT - messageCount);
@@ -1671,9 +1620,7 @@ const DemoChat = ({ lang, onMessageSent, messageCount, onCourseChange, mapTabTri
     }
   };
 
-  const suggestions = courseId === '__uploaded__'
-    ? []
-    : (SUGGESTED_QUESTIONS[courseId]?.[lang] || []);
+  const exampleChips = DEMO_EXAMPLE_CHIPS[lang] || DEMO_EXAMPLE_CHIPS.en;
 
   const courseTitle = getCourseName();
   const courseSubtitle = courseId === '__uploaded__'
@@ -1725,7 +1672,20 @@ const DemoChat = ({ lang, onMessageSent, messageCount, onCourseChange, mapTabTri
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-      <div data-tour="courses">
+      <p style={{
+        margin: 0,
+        textAlign: 'center',
+        fontSize: 15,
+        fontWeight: 700,
+        color: '#2563EB',
+        letterSpacing: '-0.01em',
+      }}>
+        {lang === 'fr'
+          ? 'Ou essayez par vous-même sur un vrai cours →'
+          : 'Or try it yourself on a real course →'}
+      </p>
+
+      <div>
         <CoursePicker
           isMobile={isMobile}
           selected={courseId}
@@ -1881,7 +1841,6 @@ const DemoChat = ({ lang, onMessageSent, messageCount, onCourseChange, mapTabTri
 
         {(isMobile ? mobileTab === 'chat' : activePanel === 'chat') ? (
         <div
-          data-tour="chat"
           style={{
           display: isMobile && mobileTab !== 'chat' ? 'none' : 'flex',
           flexDirection: 'column',
@@ -2145,27 +2104,6 @@ const DemoChat = ({ lang, onMessageSent, messageCount, onCourseChange, mapTabTri
             <div ref={messagesEndRef} />
           </div>
 
-          {messages.length <= 1 && (
-            <div style={{
-              padding: '0 14px 10px',
-              display: 'flex', gap: 6, flexWrap: 'wrap',
-            }}>
-              {suggestions.map((q, i) => (
-                <button key={i} onClick={() => sendMessage(q)}
-                  style={{
-                    padding: '5px 10px',
-                    background: mode?.bgColor,
-                    border: `1px solid ${mode?.color}30`,
-                    borderRadius: 20, fontSize: 11,
-                    color: mode?.color, fontWeight: 600,
-                    cursor: 'pointer', fontFamily: 'inherit',
-                  }}>
-                  {q}
-                </button>
-              ))}
-            </div>
-          )}
-
           <div style={{ borderTop: `1px solid ${C.border}` }}>
             <div style={{
               padding: '8px 14px 0',
@@ -2211,8 +2149,40 @@ const DemoChat = ({ lang, onMessageSent, messageCount, onCourseChange, mapTabTri
               )}
             </div>
 
+            {remainingDemoMessages > 0 && (
+              <div style={{
+                padding: '8px 14px 0',
+                display: 'flex', gap: 6, flexWrap: 'wrap',
+              }}>
+                {exampleChips.map((q, i) => (
+                  <button
+                    key={i}
+                    type="button"
+                    onClick={() => {
+                      setInput(q);
+                      inputRef.current?.focus();
+                    }}
+                    style={{
+                      padding: '6px 12px',
+                      background: '#F8FAFC',
+                      border: '1px solid #E2E8F0',
+                      borderRadius: 20,
+                      fontSize: 11,
+                      color: '#475569',
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                      fontFamily: 'inherit',
+                      transition: 'all 0.15s',
+                    }}>
+                    {q}
+                  </button>
+                ))}
+              </div>
+            )}
+
             <div style={{ padding: '8px 14px 12px', display: 'flex', gap: 8 }}>
               <input
+                ref={inputRef}
                 value={input}
                 onChange={e => setInput(e.target.value)}
                 onKeyDown={e => e.key === 'Enter' && handleSendClick()}
@@ -2280,7 +2250,6 @@ const DemoChat = ({ lang, onMessageSent, messageCount, onCourseChange, mapTabTri
         {/* RIGHT PANEL — Live course document */}
         {((isMobile && mobileTab === 'doc') || (!isMobile && activePanel === 'chat')) && (
         <div
-          data-tour="document"
           style={{
           display: isMobile && mobileTab !== 'doc' ? 'none' : 'flex',
           flexDirection: 'column',
@@ -2613,12 +2582,18 @@ const DemoChat = ({ lang, onMessageSent, messageCount, onCourseChange, mapTabTri
   );
 };
 
-function FeedbackWidget({ lang, courseId, track }) {
+function FeedbackWidget({ lang, courseId, track, videoEnded = false, feedbackRef }) {
   const [step, setStep] = useState(0);
   const [reaction, setReaction] = useState(null);
   const [comment, setComment] = useState('');
   const [email, setEmail] = useState('');
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (videoEnded && feedbackRef?.current) {
+      feedbackRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }, [videoEnded, feedbackRef]);
 
   const REACTIONS = [
     { emoji: '🤩', label: lang === 'fr' ? 'Impressionné' : 'Impressed' },
@@ -2655,11 +2630,30 @@ function FeedbackWidget({ lang, courseId, track }) {
 
   if (step === 0) {
     return (
-      <div style={{ textAlign: 'center', padding: '14px 0 4px' }}>
+      <div ref={feedbackRef} style={{ textAlign: 'center', padding: '14px 0 4px' }}>
         <button
           type="button"
           onClick={() => setStep(1)}
-          style={{
+          style={videoEnded ? {
+            display: 'inline-flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 8,
+            width: '100%',
+            maxWidth: 560,
+            padding: '18px 28px',
+            background: KAPSUL_GRADIENT,
+            border: 'none',
+            borderRadius: 16,
+            cursor: 'pointer',
+            fontFamily: 'inherit',
+            fontSize: 'clamp(14px, 2.5vw, 16px)',
+            fontWeight: 800,
+            color: '#fff',
+            boxShadow: '0 8px 32px rgba(37,99,235,0.4)',
+            animation: 'kapsulFeedbackPulse 2s ease-in-out infinite',
+            transition: 'transform 0.2s',
+          } : {
             display: 'inline-flex', alignItems: 'center', gap: 8,
             padding: '12px 24px',
             background: '#fff',
@@ -2670,8 +2664,26 @@ function FeedbackWidget({ lang, courseId, track }) {
             boxShadow: '0 2px 8px rgba(0,0,0,0.06)',
             transition: 'all 0.2s',
           }}>
-          💬 {lang === 'fr' ? 'Donnez votre avis — 20 sec' : 'Leave feedback — 20 sec'}
+          {videoEnded
+            ? (lang === 'fr'
+                ? 'Vous avez vu Kapsul en action — dites-nous ce que vous en pensez →'
+                : "You've seen Kapsul in action — tell us what you think →")
+            : (lang === 'fr' ? 'Donnez votre avis — 20 sec' : 'Leave feedback — 20 sec')}
         </button>
+        {videoEnded && (
+          <style>{`
+            @keyframes kapsulFeedbackPulse {
+              0%, 100% {
+                transform: scale(1);
+                box-shadow: 0 8px 32px rgba(37,99,235,0.4);
+              }
+              50% {
+                transform: scale(1.04);
+                box-shadow: 0 12px 48px rgba(37,99,235,0.55), 0 0 0 8px rgba(37,99,235,0.12);
+              }
+            }
+          `}</style>
+        )}
       </div>
     );
   }
@@ -3706,8 +3718,6 @@ export default function CampaignPage() {
   const { track, sessionId } = useEventTracker(lang);
   const [messageCount, setMessageCount] = useState(0);
   const [studentCourseId, setStudentCourseId] = useState('strategy');
-  const [showOnboarding, setShowOnboarding] = useState(false);
-  const mapTabTriggerRef = useRef(null);
   const [showFeedbackModal, setShowFeedbackModal] = useState(false);
   const [feedbackRating, setFeedbackRating] = useState(0);
   const [feedbackName, setFeedbackName] = useState('');
@@ -3729,14 +3739,6 @@ export default function CampaignPage() {
   useEffect(() => {
     const browserLang = navigator.language?.toLowerCase();
     if (browserLang && !browserLang.startsWith('fr')) setLang('en');
-  }, []);
-
-  useEffect(() => {
-    const done = localStorage.getItem('kapsul_onboarding_done');
-    if (!done) {
-      const timer = setTimeout(() => setShowOnboarding(true), 800);
-      return () => clearTimeout(timer);
-    }
   }, []);
 
   useEffect(() => {
@@ -3776,18 +3778,6 @@ export default function CampaignPage() {
       color: '#1E293B',
       overflowX: 'hidden',
     }}>
-
-      <OnboardingOverlay
-        isVisible={showOnboarding && tab === 'student'}
-        onComplete={() => setShowOnboarding(false)}
-        onKnowledgeMapStep={() => {
-          setShowOnboarding(false);
-          setTab('student');
-          mapTabTriggerRef.current?.();
-        }}
-        onStepAdvance={(step, total) => track('onboarding_step', { step, total })}
-        lang={lang}
-      />
 
       <div style={{
         position: 'fixed', inset: 0, zIndex: 0,
@@ -4002,24 +3992,6 @@ export default function CampaignPage() {
               );
             })}
           </div>
-
-          {!showOnboarding && tab === 'student' && (
-            <div style={{ textAlign: 'center', marginTop: 12 }}>
-              <button
-                onClick={() => {
-                  localStorage.removeItem('kapsul_onboarding_done');
-                  setShowOnboarding(true);
-                }}
-                style={{
-                  background: 'none', border: 'none',
-                  fontSize: 12, color: '#94A3B8',
-                  cursor: 'pointer', fontFamily: 'inherit',
-                  textDecoration: 'underline',
-                }}>
-                {lang === 'fr' ? '▶ Revoir la visite guidée' : '▶ Replay guided tour'}
-              </button>
-            </div>
-          )}
         </div>
 
         <div style={{
@@ -4083,7 +4055,6 @@ export default function CampaignPage() {
                 messageCount={messageCount}
                 onMessageSent={() => setMessageCount(prev => prev + 1)}
                 onCourseChange={setStudentCourseId}
-                mapTabTriggerRef={mapTabTriggerRef}
               />
             ) : (
               <div style={{ padding: 20 }}>
