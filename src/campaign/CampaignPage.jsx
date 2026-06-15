@@ -1198,9 +1198,9 @@ function downloadDocument(courseTitle, courseSubtitle, docBlocks, lang, courseId
 
 const DEMO_MESSAGE_LIMIT = 5;
 
-function DemoVideoHero({ lang }) {
+function DemoVideoHero({ lang, courseId, track }) {
   return (
-    <div style={{ marginBottom: 28 }}>
+    <div style={{ marginBottom: 20 }}>
       {import.meta.env.VITE_DEMO_VIDEO_URL ? (
         <div style={{
           borderRadius: 20, overflow: 'hidden',
@@ -1358,6 +1358,8 @@ function DemoVideoHero({ lang }) {
             : 'Interactive demo available below — no account required'}
         </span>
       </div>
+
+      <FeedbackWidget lang={lang} courseId={courseId} track={track} />
     </div>
   );
 }
@@ -2653,7 +2655,7 @@ function FeedbackWidget({ lang, courseId, track }) {
 
   if (step === 0) {
     return (
-      <div style={{ textAlign: 'center', padding: '16px 0 20px' }}>
+      <div style={{ textAlign: 'center', padding: '14px 0 4px' }}>
         <button
           type="button"
           onClick={() => setStep(1)}
@@ -4056,10 +4058,8 @@ export default function CampaignPage() {
             </p>
           </div>
 
-          {tab === 'student' && <DemoVideoHero lang={lang} />}
-
           {tab === 'student' && (
-            <FeedbackWidget
+            <DemoVideoHero
               lang={lang}
               courseId={studentCourseId}
               track={track}
