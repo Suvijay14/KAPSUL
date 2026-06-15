@@ -4,6 +4,9 @@ import { KnowledgeGapMap } from './KnowledgeGapMap.jsx';
 
 const KAPSUL_GRADIENT = 'linear-gradient(135deg, #2563EB 0%, #06B6D4 50%, #F97316 100%)';
 
+const DEMO_VIDEO_URL = import.meta.env.VITE_DEMO_VIDEO_URL
+  || 'https://kwcysmfpdztrvtfwubwe.supabase.co/storage/v1/object/public/kapsul%20assets/Sequence%2002_1.mp4';
+
 const DEMO_EXAMPLE_CHIPS = {
   fr: [
     "Qu'est-ce que le seuil de rentabilité ?",
@@ -1200,52 +1203,67 @@ const DEMO_MESSAGE_LIMIT = 5;
 function DemoVideoHero({ lang, courseId, track }) {
   const videoRef = useRef(null);
   const feedbackRef = useRef(null);
+  const playLockRef = useRef(false);
   const [videoEnded, setVideoEnded] = useState(false);
   const [isMuted, setIsMuted] = useState(true);
   const [autoplayBlocked, setAutoplayBlocked] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
 
-  const videoUrl = import.meta.env.VITE_DEMO_VIDEO_URL;
-
   const handleVideoEnded = useCallback(() => {
     setVideoEnded(true);
   }, []);
 
-  const tryAutoplay = useCallback(() => {
-    const video = videoRef.current;
-    if (!video) return;
-
+  const ensureMuted = useCallback((video) => {
     video.muted = true;
+    video.defaultMuted = true;
+    video.setAttribute('muted', '');
+    video.setAttribute('playsinline', '');
+    video.setAttribute('webkit-playsinline', 'true');
     setIsMuted(true);
+  }, []);
+
+  const tryAutoplay = useCallback((reason = 'unknown') => {
+    const video = videoRef.current;
+    if (!video || !video.paused || playLockRef.current) return;
+
+    ensureMuted(video);
+    playLockRef.current = true;
 
     const playPromise = video.play();
-    if (playPromise === undefined) return;
+    if (!playPromise) {
+      playLockRef.current = false;
+      return;
+    }
 
     playPromise
       .then(() => {
-        console.log('[video] playing');
+        console.log('[video] playing via', reason);
         setAutoplayBlocked(false);
         setIsPlaying(true);
+        playLockRef.current = false;
       })
       .catch((err) => {
-        console.warn('[video] Autoplay blocked, user can tap to play:', err);
+        console.warn('[video] Autoplay blocked via', reason, err);
         setAutoplayBlocked(true);
         setIsPlaying(false);
+        playLockRef.current = false;
       });
-  }, []);
+  }, [ensureMuted]);
+
+  const attachVideoRef = useCallback((node) => {
+    videoRef.current = node;
+    if (!node) return;
+    console.log('[video] ref attached, src:', node.currentSrc || DEMO_VIDEO_URL);
+    requestAnimationFrame(() => tryAutoplay('ref-callback'));
+  }, [tryAutoplay]);
 
   useEffect(() => {
     const video = videoRef.current;
-    if (!video || !videoUrl) return undefined;
-
-    console.log('[video] ref:', video);
-    console.log('[video] src:', video.currentSrc || videoUrl);
-
-    tryAutoplay();
+    if (!video) return undefined;
 
     let fallbackTimer;
     const onLoadedMetadata = () => {
-      tryAutoplay();
+      tryAutoplay('loadedmetadata');
       const duration = video.duration;
       if (duration && Number.isFinite(duration) && duration > 0) {
         fallbackTimer = setTimeout(handleVideoEnded, (duration + 0.5) * 1000);
@@ -1255,17 +1273,30 @@ function DemoVideoHero({ lang, courseId, track }) {
     video.addEventListener('loadedmetadata', onLoadedMetadata);
     if (video.readyState >= 1) onLoadedMetadata();
 
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting && entry.intersectionRatio >= 0.25) {
+            tryAutoplay('intersection');
+          }
+        });
+      },
+      { threshold: [0, 0.25, 0.5] },
+    );
+    observer.observe(video);
+
     return () => {
       video.removeEventListener('loadedmetadata', onLoadedMetadata);
       if (fallbackTimer) clearTimeout(fallbackTimer);
+      observer.disconnect();
     };
-  }, [videoUrl, handleVideoEnded, tryAutoplay]);
+  }, [handleVideoEnded, tryAutoplay]);
 
   const handleManualPlay = () => {
     const video = videoRef.current;
     if (!video) return;
-    video.muted = true;
-    setIsMuted(true);
+    ensureMuted(video);
+    playLockRef.current = false;
     video.play()
       .then(() => {
         setAutoplayBlocked(false);
@@ -1290,10 +1321,9 @@ function DemoVideoHero({ lang, courseId, track }) {
         background: 'linear-gradient(135deg, #F8FAFF 0%, #EFF6FF 50%, #F0F9FF 100%)',
         position: 'relative',
       }}>
-        {videoUrl ? (
-          <video
-            ref={videoRef}
-            src={videoUrl}
+        <video
+            ref={attachVideoRef}
+            src={DEMO_VIDEO_URL}
             autoPlay
             muted
             defaultMuted
@@ -1306,8 +1336,6 @@ function DemoVideoHero({ lang, courseId, track }) {
               setIsPlaying(true);
               setAutoplayBlocked(false);
             }}
-            onCanPlay={tryAutoplay}
-            onLoadedData={tryAutoplay}
             style={{
               width: '100%',
               display: 'block',
@@ -1317,31 +1345,6 @@ function DemoVideoHero({ lang, courseId, track }) {
             }}>
             Your browser does not support the video tag.
           </video>
-        ) : (
-          <div style={{
-            minHeight: 340,
-            display: 'flex', flexDirection: 'column',
-            alignItems: 'center', justifyContent: 'center',
-            gap: 12, padding: 32,
-          }}>
-            <div style={{
-              fontSize: 18, fontWeight: 800, color: '#1E293B',
-              letterSpacing: '-0.01em', textAlign: 'center',
-            }}>
-              {lang === 'fr'
-                ? 'Découvrez Kapsul en 90 secondes'
-                : 'See Kapsul in 90 seconds'}
-            </div>
-            <div style={{
-              fontSize: 13, color: '#64748B', lineHeight: 1.6,
-              maxWidth: 380, textAlign: 'center',
-            }}>
-              {lang === 'fr'
-                ? 'La vidéo de démo sera disponible très bientôt.'
-                : 'The demo video will be available very soon.'}
-            </div>
-          </div>
-        )}
 
         <div style={{
           position: 'absolute', top: 14, left: 14,
@@ -1364,7 +1367,7 @@ function DemoVideoHero({ lang, courseId, track }) {
           </span>
         </div>
 
-        {videoUrl && autoplayBlocked && !isPlaying && (
+        {autoplayBlocked && !isPlaying && (
           <button
             type="button"
             onClick={handleManualPlay}
@@ -1393,8 +1396,7 @@ function DemoVideoHero({ lang, courseId, track }) {
           </button>
         )}
 
-        {videoUrl && (
-          <button
+        <button
             type="button"
             onClick={toggleMute}
             aria-label={isMuted
@@ -1426,7 +1428,6 @@ function DemoVideoHero({ lang, courseId, track }) {
               </svg>
             )}
           </button>
-        )}
       </div>
 
       <FeedbackWidget
@@ -3958,9 +3959,64 @@ export default function CampaignPage() {
 
       <div style={{ position: 'relative', zIndex: 1 }}>
 
+        {tab === 'student' && (
+        <div style={{
+          maxWidth: 1200, margin: '0 auto',
+          padding: '24px 24px 48px',
+        }}>
+          <div style={{ textAlign: 'center', marginBottom: 24 }}>
+            <h2 style={{
+              margin: '0 0 12px',
+              fontSize: 'clamp(28px, 4vw, 40px)',
+              fontWeight: 800,
+              letterSpacing: '-0.02em',
+              color: '#111827',
+            }}>
+              {lang === 'fr'
+                ? <>Essayez Kapsul sur un <span style={{ color: '#F97316' }}>vrai cours</span></>
+                : <>Try Kapsul on a <span style={{ color: '#F97316' }}>real course</span></>}
+            </h2>
+            <p style={{
+              margin: 0, fontSize: 16, color: '#64748B',
+              lineHeight: 1.7, maxWidth: 580,
+              marginLeft: 'auto', marginRight: 'auto',
+            }}>
+              {lang === 'fr'
+                ? 'Regardez la démo, donnez votre avis, puis essayez Kapsul sur un vrai cours.'
+                : 'Watch the demo, leave feedback, then try Kapsul on a real course.'}
+            </p>
+          </div>
+
+          <DemoVideoHero
+            lang={lang}
+            courseId={studentCourseId}
+            track={track}
+          />
+
+          <div style={{
+            background: 'rgba(255,255,255,0.7)',
+            backdropFilter: 'blur(20px)',
+            border: '1px solid rgba(226,232,240,0.7)',
+            borderRadius: 24,
+            padding: 4,
+            boxShadow: '0 8px 40px rgba(15,23,42,0.08)',
+          }}>
+            <DemoChat
+              lang={lang}
+              isMobile={isMobile}
+              track={track}
+              sessionId={sessionId}
+              messageCount={messageCount}
+              onMessageSent={() => setMessageCount(prev => prev + 1)}
+              onCourseChange={setStudentCourseId}
+            />
+          </div>
+        </div>
+        )}
+
         <div style={{
           maxWidth: 960, margin: '0 auto',
-          padding: '80px 24px 60px',
+          padding: tab === 'student' ? '40px 24px 60px' : '80px 24px 60px',
           textAlign: 'center',
         }}>
 
@@ -4107,6 +4163,7 @@ export default function CampaignPage() {
           </div>
         </div>
 
+        {tab !== 'student' && (
         <div style={{
           maxWidth: 1200, margin: '0 auto',
           padding: '0 24px 80px',
@@ -4120,36 +4177,20 @@ export default function CampaignPage() {
               letterSpacing: '-0.02em',
               color: '#111827',
             }}>
-              {tab === 'student'
-                ? (lang === 'fr'
-                    ? <>Essayez Kapsul sur un <span style={{ color: '#F97316' }}>vrai cours</span></>
-                    : <>Try Kapsul on a <span style={{ color: '#F97316' }}>real course</span></>)
-                : (lang === 'fr'
-                    ? <>Avez-vous le <span style={{ color: '#2563EB' }}>contrôle</span> sur l'IA ?</>
-                    : <>Do you have <span style={{ color: '#2563EB' }}>control</span> over AI?</>)}
+              {lang === 'fr'
+                ? <>Avez-vous le <span style={{ color: '#2563EB' }}>contrôle</span> sur l'IA ?</>
+                : <>Do you have <span style={{ color: '#2563EB' }}>control</span> over AI?</>}
             </h2>
             <p style={{
               margin: 0, fontSize: 16, color: '#64748B',
               lineHeight: 1.7, maxWidth: 580,
               marginLeft: 'auto', marginRight: 'auto',
             }}>
-              {tab === 'student'
-                ? (lang === 'fr'
-                    ? 'Choisissez un cours, posez une question, voyez comment Kapsul répond uniquement à partir du contenu de vos professeurs.'
-                    : 'Choose a course, ask a question, see how Kapsul answers only from your professors\' content.')
-                : (lang === 'fr'
-                    ? '4 questions pour mesurer votre visibilité réelle sur l\'usage de l\'IA par vos étudiants.'
-                    : '4 questions to measure your real visibility into your students\' AI usage.')}
+              {lang === 'fr'
+                ? '4 questions pour mesurer votre visibilité réelle sur l\'usage de l\'IA par vos étudiants.'
+                : '4 questions to measure your real visibility into your students\' AI usage.'}
             </p>
           </div>
-
-          {tab === 'student' && (
-            <DemoVideoHero
-              lang={lang}
-              courseId={studentCourseId}
-              track={track}
-            />
-          )}
 
           <div style={{
             background: 'rgba(255,255,255,0.7)',
@@ -4159,23 +4200,12 @@ export default function CampaignPage() {
             padding: 4,
             boxShadow: '0 8px 40px rgba(15,23,42,0.08)',
           }}>
-            {tab === 'student' ? (
-              <DemoChat
-                lang={lang}
-                isMobile={isMobile}
-                track={track}
-                sessionId={sessionId}
-                messageCount={messageCount}
-                onMessageSent={() => setMessageCount(prev => prev + 1)}
-                onCourseChange={setStudentCourseId}
-              />
-            ) : (
-              <div style={{ padding: 20 }}>
-                <ProfessorSurvey lang={lang} />
-              </div>
-            )}
+            <div style={{ padding: 20 }}>
+              <ProfessorSurvey lang={lang} />
+            </div>
           </div>
         </div>
+        )}
 
         <FoundersSection lang={lang} />
 
