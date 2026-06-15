@@ -1202,6 +1202,8 @@ function DemoVideoHero({ lang, courseId, track }) {
   const feedbackRef = useRef(null);
   const [videoEnded, setVideoEnded] = useState(false);
   const [isMuted, setIsMuted] = useState(true);
+  const [autoplayBlocked, setAutoplayBlocked] = useState(false);
+  const [isPlaying, setIsPlaying] = useState(false);
 
   const videoUrl = import.meta.env.VITE_DEMO_VIDEO_URL;
 
@@ -1209,15 +1211,41 @@ function DemoVideoHero({ lang, courseId, track }) {
     setVideoEnded(true);
   }, []);
 
+  const tryAutoplay = useCallback(() => {
+    const video = videoRef.current;
+    if (!video) return;
+
+    video.muted = true;
+    setIsMuted(true);
+
+    const playPromise = video.play();
+    if (playPromise === undefined) return;
+
+    playPromise
+      .then(() => {
+        console.log('[video] playing');
+        setAutoplayBlocked(false);
+        setIsPlaying(true);
+      })
+      .catch((err) => {
+        console.warn('[video] Autoplay blocked, user can tap to play:', err);
+        setAutoplayBlocked(true);
+        setIsPlaying(false);
+      });
+  }, []);
+
   useEffect(() => {
     const video = videoRef.current;
     if (!video || !videoUrl) return undefined;
 
-    video.muted = true;
-    video.play().catch(() => {});
+    console.log('[video] ref:', video);
+    console.log('[video] src:', video.currentSrc || videoUrl);
+
+    tryAutoplay();
 
     let fallbackTimer;
     const onLoadedMetadata = () => {
+      tryAutoplay();
       const duration = video.duration;
       if (duration && Number.isFinite(duration) && duration > 0) {
         fallbackTimer = setTimeout(handleVideoEnded, (duration + 0.5) * 1000);
@@ -1231,7 +1259,20 @@ function DemoVideoHero({ lang, courseId, track }) {
       video.removeEventListener('loadedmetadata', onLoadedMetadata);
       if (fallbackTimer) clearTimeout(fallbackTimer);
     };
-  }, [videoUrl, handleVideoEnded]);
+  }, [videoUrl, handleVideoEnded, tryAutoplay]);
+
+  const handleManualPlay = () => {
+    const video = videoRef.current;
+    if (!video) return;
+    video.muted = true;
+    setIsMuted(true);
+    video.play()
+      .then(() => {
+        setAutoplayBlocked(false);
+        setIsPlaying(true);
+      })
+      .catch((err) => console.error('[video] Manual play failed:', err));
+  };
 
   const toggleMute = () => {
     const video = videoRef.current;
@@ -1252,12 +1293,21 @@ function DemoVideoHero({ lang, courseId, track }) {
         {videoUrl ? (
           <video
             ref={videoRef}
+            src={videoUrl}
             autoPlay
             muted
+            defaultMuted
             loop={false}
             playsInline
             preload="auto"
             onEnded={handleVideoEnded}
+            onPlay={() => {
+              console.log('[video] onPlay event');
+              setIsPlaying(true);
+              setAutoplayBlocked(false);
+            }}
+            onCanPlay={tryAutoplay}
+            onLoadedData={tryAutoplay}
             style={{
               width: '100%',
               display: 'block',
@@ -1265,7 +1315,7 @@ function DemoVideoHero({ lang, courseId, track }) {
               objectFit: 'cover',
               background: 'linear-gradient(135deg, #F8FAFF 0%, #EFF6FF 50%, #F0F9FF 100%)',
             }}>
-            <source src={videoUrl} type="video/mp4" />
+            Your browser does not support the video tag.
           </video>
         ) : (
           <div style={{
@@ -1313,6 +1363,35 @@ function DemoVideoHero({ lang, courseId, track }) {
             {lang === 'fr' ? 'DÉMO EN DIRECT' : 'LIVE DEMO'}
           </span>
         </div>
+
+        {videoUrl && autoplayBlocked && !isPlaying && (
+          <button
+            type="button"
+            onClick={handleManualPlay}
+            aria-label={lang === 'fr' ? 'Lire la vidéo' : 'Play video'}
+            style={{
+              position: 'absolute', inset: 0, zIndex: 5,
+              display: 'flex', alignItems: 'center', justifyContent: 'center',
+              background: 'rgba(15,23,42,0.35)',
+              border: 'none', cursor: 'pointer',
+              fontFamily: 'inherit',
+            }}>
+            <div style={{
+              width: 72, height: 72, borderRadius: '50%',
+              background: 'rgba(255,255,255,0.95)',
+              display: 'flex', alignItems: 'center', justifyContent: 'center',
+              boxShadow: '0 8px 32px rgba(0,0,0,0.25)',
+            }}>
+              <div style={{
+                width: 0, height: 0,
+                borderStyle: 'solid',
+                borderWidth: '14px 0 14px 24px',
+                borderColor: 'transparent transparent transparent #2563EB',
+                marginLeft: 6,
+              }} />
+            </div>
+          </button>
+        )}
 
         {videoUrl && (
           <button
