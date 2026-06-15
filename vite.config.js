@@ -29,6 +29,12 @@ export default defineConfig({
         timeout: 600000,
         proxyTimeout: 600000,
       },
+      '/campaign/review': {
+        target: 'http://localhost:8000',
+        changeOrigin: true,
+        timeout: 600000,
+        proxyTimeout: 600000,
+      },
       '/campaign/lead': {
         target: 'http://localhost:8000',
         changeOrigin: true,

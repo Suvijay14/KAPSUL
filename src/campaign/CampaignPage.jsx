@@ -1984,7 +1984,7 @@ const DemoChat = ({ lang, onMessageSent, messageCount, onCourseChange, mapTabTri
                       track('quality_rated', { quality: q.quality, mode: activeMode });
                       if (courseId && activeMode) {
                         try {
-                          await campaignFetch('/api/concept/review', {
+                          await campaignFetch('/campaign/review', {
                             method: 'POST',
                             body: JSON.stringify({
                               session_id: sessionId,
