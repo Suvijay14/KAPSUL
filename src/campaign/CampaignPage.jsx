@@ -1384,6 +1384,12 @@ const DemoChat = ({ lang, onMessageSent, messageCount, onCourseChange, mapTabTri
   const [errorCount, setErrorCount] = useState(0);
   const [currentConcept, setCurrentConcept] = useState('');
   const [masteredConcepts, setMasteredConcepts] = useState([]);
+  const [responseTimeStart, setResponseTimeStart] = useState(null);
+  const [modeSwitches, setModeSwitches] = useState(0);
+  const [rageClicks, setRageClicks] = useState(0);
+  const [retryCount, setRetryCount] = useState(0);
+  const [qualityScores, setQualityScores] = useState([]);
+  const [showMetacognitionPrompt, setShowMetacognitionPrompt] = useState(false);
   const sessionStartTime = useRef(Date.now());
   const messagesEndRef = useRef(null);
   const sendMessageRef = useRef(null);
@@ -1475,6 +1481,11 @@ const DemoChat = ({ lang, onMessageSent, messageCount, onCourseChange, mapTabTri
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 30000);
 
+    const responseTimeMs = responseTimeStart
+      ? Date.now() - responseTimeStart
+      : 10000;
+    const copyPasteDetected = text.length > 100 && responseTimeMs < 2000;
+
     try {
       const res = await campaignFetch('/campaign/chat', {
         method: 'POST',
@@ -1487,18 +1498,32 @@ const DemoChat = ({ lang, onMessageSent, messageCount, onCourseChange, mapTabTri
           mode: activeMode,
           upload_session_id: uploadSessionId,
           session_id: sessionId,
-          // ── v2 context fields ──
-          session_minutes: Math.round((Date.now() - sessionStartTime.current) / 60000),
-          session_count: parseInt(sessionStorage.getItem('kapsul_session_count') || '1'),
-          message_count: messages.filter(m => m.role === 'user').length,
+          // ── Phase 2 cognitive signals ──
+          response_time_ms: Math.round(responseTimeMs),
+          message_length: text.length,
           error_count: errorCount,
+          retry_count: retryCount,
+          mode_switches: modeSwitches,
+          rage_clicks: rageClicks,
+          copy_paste_detected: copyPasteDetected,
+          quality_scores: qualityScores,
+          session_duration_s: Math.round((Date.now() - sessionStartTime.current) / 1000),
+          session_count: parseInt(sessionStorage.getItem('kapsul_session_count') || '1'),
           current_concept: currentConcept || '',
           mastered_concepts: masteredConcepts || [],
+          abandoned: false,
         }),
         signal: controller.signal,
       });
       clearTimeout(timeoutId);
       const data = await res.json();
+      if (data.cognitive?.mode_was_changed) {
+        console.log('[cognitive] Mode changed by engine:', data.cognitive.decision_source);
+        setActiveMode(data.mode);
+      }
+      if (data.cognitive?.dropout_risk) {
+        setShowMetacognitionPrompt(true);
+      }
       setMessages(prev => [...prev, {
         role: 'assistant',
         content: data.answer,
@@ -1506,6 +1531,7 @@ const DemoChat = ({ lang, onMessageSent, messageCount, onCourseChange, mapTabTri
         sourcesUsed: data.sources_used || [],
         mode: data.mode || activeMode,
       }]);
+      setResponseTimeStart(Date.now());
       setShowQuality(true);
       setTimeout(() => setShowQuality(false), 8000);
       onMessageSent();
@@ -1516,6 +1542,7 @@ const DemoChat = ({ lang, onMessageSent, messageCount, onCourseChange, mapTabTri
     } catch (e) {
       clearTimeout(timeoutId);
       setErrorCount(prev => prev + 1);
+      setRetryCount(prev => prev + 1);
       setMessages(prev => [...prev, {
         role: 'assistant',
         content: lang === 'fr'
@@ -1535,6 +1562,8 @@ const DemoChat = ({ lang, onMessageSent, messageCount, onCourseChange, mapTabTri
       concept,
       course_id: courseId === '__uploaded__' ? 'uploaded' : courseId,
     });
+
+    setCurrentConcept(concept);
 
     const question = lang === 'fr'
       ? `Explique-moi en détail le concept suivant de mon cours : "${concept}". Donne-moi une définition claire, une explication étape par étape, et un exemple concret tiré du cours.`
@@ -1813,6 +1842,7 @@ const DemoChat = ({ lang, onMessageSent, messageCount, onCourseChange, mapTabTri
                 <button key={m.id}
                   onClick={() => {
                     setActiveMode(m.id);
+                    setModeSwitches(prev => prev + 1);
                     track?.('mode_changed', {
                       mode: m.id,
                       course_id: courseId === '__uploaded__' ? 'uploaded' : courseId,
@@ -1873,6 +1903,37 @@ const DemoChat = ({ lang, onMessageSent, messageCount, onCourseChange, mapTabTri
             display: 'flex', flexDirection: 'column', gap: 12,
             minHeight: 300, maxHeight: 400,
           }}>
+            {showMetacognitionPrompt && (
+              <div style={{
+                margin: '8px 14px',
+                padding: '8px 12px',
+                background: '#F5F3FF',
+                border: '1px solid #DDD6FE',
+                borderRadius: 10,
+                fontSize: 12,
+                color: '#6D28D9',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                gap: 8,
+              }}>
+                <span>
+                  {lang === 'fr'
+                    ? 'Tu sembles bloqué — qu\'est-ce qui te pose problème en ce moment ?'
+                    : 'You seem stuck — what is blocking you right now?'}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowMetacognitionPrompt(false)}
+                  style={{
+                    background: 'none', border: 'none',
+                    cursor: 'pointer', color: '#7C3AED',
+                    fontSize: 16, lineHeight: 1,
+                  }}>
+                  ×
+                </button>
+              </div>
+            )}
             {messages.map((m, i) => (
               <div key={i} style={{
                 display: 'flex', gap: 8,
@@ -1981,6 +2042,7 @@ const DemoChat = ({ lang, onMessageSent, messageCount, onCourseChange, mapTabTri
                     key={q.quality}
                     onClick={async () => {
                       setShowQuality(false);
+                      setQualityScores(prev => [...prev, q.quality]);
                       track('quality_rated', { quality: q.quality, mode: activeMode });
                       if (courseId && activeMode) {
                         try {
@@ -1992,6 +2054,14 @@ const DemoChat = ({ lang, onMessageSent, messageCount, onCourseChange, mapTabTri
                               quality: q.quality,
                             }),
                           });
+                          await campaignFetch('/api/zpd/update', {
+                            method: 'POST',
+                            body: JSON.stringify({
+                              session_id: sessionId,
+                              concept_id: currentConcept || `${courseId === '__uploaded__' ? 'uploaded' : courseId}_session`,
+                              session_score: q.quality / 5,
+                            }),
+                          }).catch(() => {});
                         } catch(err) { /* silent */ }
                       }
                     }}

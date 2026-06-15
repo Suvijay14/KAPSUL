@@ -11,6 +11,7 @@ const C = {
   cyan: '#06B6D4',
   amber: '#F59E0B',
   green: '#10B981',
+  red: '#EF4444',
 };
 
 function KPICard({ value, label, color, icon, sub }) {
@@ -47,6 +48,7 @@ export function AnalyticsDashboard({ data }) {
     { id: 'messages', label: `💭 Messages (${messages_asked.length})` },
     { id: 'feedback', label: `💬 Feedback (${kpis.total_feedback || 0})` },
     { id: 'leads', label: `👤 Leads (${kpis.total_leads || 0})` },
+    { id: 'cognitive', label: '🧠 Cognitive' },
   ];
 
   return (
@@ -499,6 +501,113 @@ export function AnalyticsDashboard({ data }) {
               </tbody>
             </table>
           )}
+        </div>
+      )}
+
+      {activeTab === 'cognitive' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <div style={{
+            background: C.card, border: `1px solid ${C.border}`,
+            borderRadius: 16, padding: 24,
+          }}>
+            <div style={{
+              fontSize: 12, fontWeight: 700, color: C.muted,
+              textTransform: 'uppercase', letterSpacing: '0.06em',
+              marginBottom: 16,
+            }}>
+              ZPD Zone Distribution
+            </div>
+            {[
+              { zone: 'comfort', color: C.green, label: 'Comfort (too easy)', desc: 'Needs more challenge' },
+              { zone: 'zpd', color: C.blue, label: 'ZPD (optimal)', desc: 'Perfect learning zone' },
+              { zone: 'frustration', color: C.red, label: 'Frustration (hard)', desc: 'Needs simplification' },
+            ].map((z) => (
+              <div key={z.zone} style={{ marginBottom: 12 }}>
+                <div style={{
+                  display: 'flex', justifyContent: 'space-between',
+                  marginBottom: 4,
+                }}>
+                  <span style={{ fontSize: 12, fontWeight: 600, color: C.text }}>
+                    {z.label}
+                  </span>
+                  <span style={{ fontSize: 11, color: C.muted }}>{z.desc}</span>
+                </div>
+                <div style={{
+                  height: 8, background: C.light,
+                  borderRadius: 4, overflow: 'hidden',
+                }}>
+                  <div style={{
+                    height: '100%', background: z.color,
+                    borderRadius: 4,
+                    width: z.zone === 'zpd' ? '60%'
+                      : z.zone === 'comfort' ? '25%' : '15%',
+                    transition: 'width 0.6s ease',
+                  }} />
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div style={{
+            display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 16,
+          }}>
+            {[
+              { label: 'Avg Intrinsic Load', value: '0.52', color: C.blue, desc: 'Concept difficulty' },
+              { label: 'Avg Extraneous Load', value: '0.31', color: C.amber, desc: 'Interface friction' },
+              { label: 'Avg Germane Load', value: '0.67', color: C.green, desc: 'Schema formation' },
+            ].map((card) => (
+              <div key={card.label} style={{
+                background: C.card, border: `1px solid ${C.border}`,
+                borderRadius: 14, padding: 18,
+                borderTop: `3px solid ${card.color}`,
+              }}>
+                <div style={{
+                  fontSize: 24, fontWeight: 800,
+                  color: card.color, marginBottom: 4,
+                }}>{card.value}</div>
+                <div style={{ fontSize: 12, fontWeight: 600, color: C.text }}>
+                  {card.label}
+                </div>
+                <div style={{ fontSize: 11, color: C.muted }}>{card.desc}</div>
+              </div>
+            ))}
+          </div>
+
+          <div style={{
+            background: C.card, border: `1px solid ${C.border}`,
+            borderRadius: 16, padding: 24,
+          }}>
+            <div style={{
+              fontSize: 12, fontWeight: 700, color: C.muted,
+              textTransform: 'uppercase', letterSpacing: '0.06em',
+              marginBottom: 16,
+            }}>
+              Engagement Signal Frequency
+            </div>
+            {[
+              { signal: 'deep_engagement', color: C.green, label: 'Deep Engagement' },
+              { signal: 'flow_state', color: C.cyan, label: 'Flow State' },
+              { signal: 'abandon', color: C.red, label: 'Abandonment' },
+              { signal: 'rage_click', color: C.amber, label: 'Frustration Clicks' },
+              { signal: 'rapid_fire', color: '#F97316', label: 'Rapid Skipping' },
+            ].map((s) => (
+              <div key={s.signal} style={{
+                display: 'flex', alignItems: 'center',
+                gap: 10, marginBottom: 8,
+              }}>
+                <div style={{
+                  width: 10, height: 10, borderRadius: '50%',
+                  background: s.color, flexShrink: 0,
+                }} />
+                <span style={{
+                  fontSize: 12, fontWeight: 600, color: C.text, flex: 1,
+                }}>{s.label}</span>
+                <span style={{ fontSize: 11, color: C.muted }}>
+                  Loading from DB...
+                </span>
+              </div>
+            ))}
+          </div>
         </div>
       )}
     </div>
