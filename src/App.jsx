@@ -19,6 +19,7 @@ import { AuthProvider } from './kapsul/auth/AuthContext.jsx';
 import { AdminPanel } from './kapsul/admin/AdminPanel.jsx';
 import CampaignPage from './campaign/CampaignPage.jsx';
 import { FounderAnalytics } from './campaign/FounderAnalytics.jsx';
+import Landing from './pages/landing/Landing.jsx';
 
 const TWEAK_DEFAULTS = {
   version: 'v1',
@@ -59,7 +60,7 @@ export default function App() {
   return (
     <BrowserRouter>
       <Routes>
-        <Route path="/" element={<Navigate to="/campaign" replace />} />
+        <Route path="/" element={<Landing />} />
         <Route path="/campaign" element={<CampaignPage />} />
         <Route path="/analyticsofcampaign" element={<FounderAnalytics />} />
         <Route path="/app/*" element={<KapsulApp />} />
