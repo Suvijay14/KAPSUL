@@ -4664,9 +4664,9 @@ the core concept in this suggestion. Prioritize clarity over completeness.
 @app.post("/campaign/lead")
 async def save_campaign_lead(body: dict = Body(...)):
     """Save lead — fixed version with proper error logging."""
-    email = body.get("email", "").strip().lower()
-    name = body.get("name", "").strip()
-    institution = body.get("institution", "").strip()
+    email = _body_str(body, "email").lower()
+    name = _body_str(body, "name")
+    institution = _body_str(body, "institution")
     role = body.get("role", "student")
     language = body.get("language", "fr")
     survey_p1_score = body.get("page1_score")
@@ -4722,10 +4722,30 @@ async def save_campaign_lead(body: dict = Body(...)):
         return JSONResponse({"error": str(e)}, status_code=500)
 
 
+def _body_str(body: dict, key: str, default: str = "") -> str:
+    """Safely read a string field; JSON null must not crash .strip()."""
+    val = body.get(key, default)
+    if val is None:
+        return default
+    return str(val).strip()
+
+
 @app.post("/campaign/feedback")
+@app.post("/api/v1/campaign-feedback")
 async def save_campaign_feedback(body: dict = Body(...)):
-    """Save student or professor feedback."""
-    feedback_text = body.get("feedback", "").strip()
+    """Save student or professor feedback (emoji sentiment or full text)."""
+    feedback_text = _body_str(body, "feedback")
+    sentiment = _body_str(body, "sentiment")
+    message = _body_str(body, "message")
+    source = _body_str(body, "source")
+
+    if not feedback_text and sentiment:
+        feedback_text = sentiment.replace("_", " ").title()
+    if message:
+        feedback_text = f"{feedback_text} — {message}" if feedback_text else message
+    if source and feedback_text:
+        feedback_text = f"[{source}] {feedback_text}"
+
     if not feedback_text:
         return JSONResponse({"error": "Feedback required"}, status_code=400)
 
@@ -4735,16 +4755,17 @@ async def save_campaign_feedback(body: dict = Body(...)):
 
     try:
         result = db.table("campaign_feedback").insert({
-            "name": body.get("name", "").strip() or None,
-            "school": body.get("school", "").strip() or None,
+            "name": _body_str(body, "name") or None,
+            "school": _body_str(body, "school") or None,
             "feedback": feedback_text,
-            "role": body.get("role", "student"),
+            "role": body.get("role") or "student",
             "rating": body.get("rating"),
             "course_used": body.get("course_used"),
-            "language": body.get("language", "fr"),
+            "language": _body_str(body, "language") or "fr",
         }).execute()
+        row_id = result.data[0].get("id") if result.data else None
         print(f"[campaign/feedback] Saved: {result.data}")
-        return JSONResponse({"success": True})
+        return JSONResponse({"success": True, "status": "ok", "id": row_id})
     except Exception as e:
         print(f"[campaign/feedback] ERROR: {e}")
         return JSONResponse({"error": str(e)}, status_code=500)

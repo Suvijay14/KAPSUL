@@ -2699,9 +2699,12 @@ const DemoChat = ({ lang, onMessageSent, messageCount, onCourseChange, isMobile,
 function FeedbackWidget({ lang, courseId, track, videoEnded = false, feedbackRef }) {
   const [step, setStep] = useState(0);
   const [reaction, setReaction] = useState(null);
+  const [feedbackSentiment, setFeedbackSentiment] = useState(null);
   const [comment, setComment] = useState('');
   const [email, setEmail] = useState('');
   const [loading, setLoading] = useState(false);
+  const [emojiSaving, setEmojiSaving] = useState(false);
+  const [saveError, setSaveError] = useState('');
 
   useEffect(() => {
     if (videoEnded && feedbackRef?.current) {
@@ -2710,33 +2713,90 @@ function FeedbackWidget({ lang, courseId, track, videoEnded = false, feedbackRef
   }, [videoEnded, feedbackRef]);
 
   const REACTIONS = [
-    { emoji: '🤩', label: lang === 'fr' ? 'Impressionné' : 'Impressed' },
-    { emoji: '👍', label: lang === 'fr' ? 'Bien' : 'Looks good' },
-    { emoji: '🤔', label: lang === 'fr' ? 'Pas sûr' : 'Not sure' },
-    { emoji: '👎', label: lang === 'fr' ? 'Pas convaincu' : 'Not convinced' },
+    { emoji: '🤩', label: lang === 'fr' ? 'Impressionné' : 'Impressed', sentiment: 'impressed', rating: 5 },
+    { emoji: '👍', label: lang === 'fr' ? 'Bien' : 'Looks good', sentiment: 'looks_good', rating: 4 },
+    { emoji: '🤔', label: lang === 'fr' ? 'Pas sûr' : 'Not sure', sentiment: 'not_sure', rating: 3 },
+    { emoji: '👎', label: lang === 'fr' ? 'Pas convaincu' : 'Not convinced', sentiment: 'not_convinced', rating: 2 },
   ];
 
-  const handleSubmit = async () => {
-    setLoading(true);
+  const handleEmojiClick = async (r) => {
+    setReaction(r);
+    setFeedbackSentiment(r.sentiment);
+    setStep(2);
+    setEmojiSaving(true);
+    setSaveError('');
+
     try {
-      await campaignFetch('/campaign/feedback', {
+      const res = await campaignFetch('/campaign/feedback', {
         method: 'POST',
         body: JSON.stringify({
-          feedback: `${reaction?.emoji} ${reaction?.label}${comment ? ` — ${comment}` : ''}`,
-          rating: reaction?.emoji === '🤩' ? 5 : reaction?.emoji === '👍' ? 4 : reaction?.emoji === '🤔' ? 3 : 2,
-          name: email || null,
+          sentiment: r.sentiment,
+          feedback: `${r.emoji} ${r.label}`,
+          source: 'emoji_feedback',
+          rating: r.rating,
           course_used: courseId,
           language: lang,
         }),
       });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Failed to save feedback');
+      console.log(`Feedback saved: ${r.sentiment}`, data);
       track?.('feedback_submitted', {
-        rating: reaction?.emoji,
+        sentiment: r.sentiment,
+        source: 'emoji_feedback',
+        rating: r.rating,
+        has_comment: false,
+        has_email: false,
+      });
+    } catch (err) {
+      console.error('Feedback error:', err);
+      setSaveError(lang === 'fr'
+        ? 'Enregistrement impossible. Réessayez.'
+        : 'Could not save feedback. Please try again.');
+    } finally {
+      setEmojiSaving(false);
+    }
+  };
+
+  const handleSubmit = async () => {
+    if (!comment.trim() && !email.trim()) {
+      setStep(4);
+      return;
+    }
+    setLoading(true);
+    setSaveError('');
+    try {
+      const payload = {
+        sentiment: reaction?.sentiment || feedbackSentiment,
+        feedback: `${reaction?.emoji} ${reaction?.label}${comment ? ` — ${comment}` : ''}`,
+        source: 'emoji_feedback_followup',
+        rating: reaction?.rating,
+        course_used: courseId,
+        language: lang,
+      };
+      if (comment.trim()) payload.message = comment.trim();
+      if (email.trim()) payload.name = email.trim();
+
+      const res = await campaignFetch('/campaign/feedback', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error || 'Failed to save feedback');
+      }
+      track?.('feedback_submitted', {
+        sentiment: reaction?.sentiment || feedbackSentiment,
         has_comment: comment.length > 0,
         has_email: email.length > 0,
+        source: 'emoji_feedback_followup',
       });
       setStep(4);
     } catch (e) {
-      setStep(4);
+      console.error('Feedback follow-up error:', e);
+      setSaveError(lang === 'fr'
+        ? 'Enregistrement impossible. Réessayez.'
+        : 'Could not save feedback. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -2863,18 +2923,24 @@ function FeedbackWidget({ lang, courseId, track, videoEnded = false, feedbackRef
           }}>
             {REACTIONS.map(r => (
               <button
-                key={r.emoji}
+                key={r.sentiment}
                 type="button"
-                onClick={() => { setReaction(r); setStep(2); }}
+                disabled={emojiSaving}
+                onClick={() => handleEmojiClick(r)}
                 style={{
                   padding: '12px 8px',
-                  border: '1.5px solid #E5E7EB',
-                  borderRadius: 12, cursor: 'pointer',
-                  background: '#F8FAFC',
+                  border: feedbackSentiment === r.sentiment
+                    ? '2px solid #2563EB'
+                    : '1.5px solid #E5E7EB',
+                  borderRadius: 12, cursor: emojiSaving ? 'wait' : 'pointer',
+                  background: feedbackSentiment === r.sentiment ? '#EFF6FF' : '#F8FAFC',
                   fontFamily: 'inherit',
                   transition: 'all 0.15s',
                   display: 'flex', flexDirection: 'column',
                   alignItems: 'center', gap: 4,
+                  boxShadow: feedbackSentiment === r.sentiment
+                    ? '0 0 0 3px rgba(37,99,235,0.2)'
+                    : 'none',
                 }}>
                 <span style={{ fontSize: 24 }}>{r.emoji}</span>
                 <span style={{
@@ -2975,7 +3041,7 @@ function FeedbackWidget({ lang, courseId, track, videoEnded = false, feedbackRef
                 ? '...'
                 : lang === 'fr' ? 'Envoyer →' : 'Submit →'}
             </button>
-            <button type="button" onClick={handleSubmit} disabled={loading} style={{
+            <button type="button" onClick={() => setStep(4)} disabled={loading} style={{
               padding: '10px 14px',
               background: '#F8FAFC',
               border: '1px solid #E5E7EB',
@@ -2986,7 +3052,17 @@ function FeedbackWidget({ lang, courseId, track, videoEnded = false, feedbackRef
               {lang === 'fr' ? 'Passer' : 'Skip'}
             </button>
           </div>
+          {saveError && (
+            <div style={{ marginTop: 10, fontSize: 12, color: '#DC2626', textAlign: 'center' }}>
+              {saveError}
+            </div>
+          )}
         </>
+      )}
+      {saveError && step === 1 && (
+        <div style={{ marginTop: 10, fontSize: 12, color: '#DC2626', textAlign: 'center' }}>
+          {saveError}
+        </div>
       )}
     </div>
   );
