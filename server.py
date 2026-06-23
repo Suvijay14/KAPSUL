@@ -68,6 +68,15 @@ from db_library import (
     lib_save_knowledge_map, lib_save_student_message, lib_get_student_messages,
 )
 from cognitive_engine import get_cognitive_decision
+from learning_engine import (
+    compute_learning_state,
+    record_learning_event,
+    fetch_scheduled_reviews,
+    enrich_relationships,
+    fetch_relation_mastery,
+    dedupe_flashcards,
+    relation_state,
+)
 
 load_dotenv(".env.local")
 load_dotenv()
@@ -1193,6 +1202,9 @@ Return ONLY valid JSON (no markdown, no preamble):
             temperature=0.3,
         )
         graph = _parse_mistral_knowledge_json(response.choices[0].message.content)
+        for rel in graph.get("relationships", []):
+            rel.setdefault("mastery", None)
+            rel.setdefault("state", "untested")
         _persist_knowledge_map(session_id, graph, session)
         print(f"[knowledge_map] Generated {len(graph.get('concepts', []))} concepts for {session_id}")
         return graph
@@ -1202,12 +1214,29 @@ Return ONLY valid JSON (no markdown, no preamble):
 
 
 @app.get("/api/session/{session_id}/knowledge-map")
-async def get_session_knowledge_map(session_id: str):
+async def get_session_knowledge_map(session_id: str, request: Request):
     """Retrieve stored knowledge map for a session."""
     session = _resolve_session_for_knowledge_map(session_id)
     if not session:
         raise HTTPException(status_code=404, detail="Session not found")
-    return session.get("knowledge_map") or {"concepts": [], "relationships": [], "critical_gaps": []}
+    graph = session.get("knowledge_map") or {"concepts": [], "relationships": [], "critical_gaps": []}
+    user_id = _extract_user_id(request)
+    db = get_db()
+    if db and user_id:
+        relations = fetch_relation_mastery(db, user_id, session_id)
+        interleave_rows = [
+            {
+                "from_concept_id": r.get("from_concept_id"),
+                "to_concept_id": r.get("to_concept_id"),
+                "mastery": r.get("mastery"),
+            }
+            for r in relations
+        ]
+        graph = dict(graph)
+        graph["relationships"] = enrich_relationships(
+            graph.get("relationships") or [], interleave_rows,
+        )
+    return graph
 
 
 @app.post("/api/session/{session_id}/concept-mastery")
@@ -1782,8 +1811,10 @@ async def verify_chat(session_id: str, body: dict = Body(...)):
 
 
 @app.post("/api/revision/{session_id}")
-async def revision_chat(session_id: str, body: dict = Body(...)):
+async def revision_chat(session_id: str, request: Request, body: dict = Body(...)):
     message = body.get("message", "")
+    user_id = _extract_user_id(request) or body.get("user_id") or "anonymous"
+    concept_id = body.get("concept_id", "")
 
     mistral_messages = [
         {"role": "system", "content": REVISION_SYSTEM + _socratic_course_context(session_id)},
@@ -1797,6 +1828,13 @@ async def revision_chat(session_id: str, body: dict = Body(...)):
             max_tokens=800,
         )
         parsed = _parse_mistral_json(response.choices[0].message.content.strip())
+        cards = parsed.get("cards") or []
+        db = get_db()
+        if db and cards:
+            parsed["cards"] = dedupe_flashcards(db, user_id, concept_id, cards)
+            parsed["totalCards"] = len(parsed["cards"])
+            if len(parsed["cards"]) < len(cards):
+                parsed["deduped_count"] = len(cards) - len(parsed["cards"])
         return JSONResponse(parsed)
     except json.JSONDecodeError:
         return JSONResponse({
@@ -3277,15 +3315,71 @@ def v1_export_document(doc_id: str, format: str = "docx"):
 
 # ── STUDENT HUB DATA ──────────────────────────────────────────────────────────
 
+@app.get("/api/v1/learning-state")
+def v1_learning_state(
+    user_id: str = "",
+    authorization: str = Header(default=""),
+):
+    """Computed learning signals for the student hub (pre-calibration heuristics)."""
+    token = authorization.replace("Bearer ", "").strip()
+    user = verify_token(token)
+    if not user:
+        raise HTTPException(status_code=401, detail="Unauthorized")
+    target_id = (user_id or user["id"]).strip()
+    if target_id != user["id"] and user.get("role") != "admin":
+        raise HTTPException(status_code=403, detail="Forbidden")
+    db = get_db()
+    return compute_learning_state(db, target_id)
+
+
+@app.post("/api/v1/learning-events")
+async def v1_learning_events(
+    body: dict = Body(...),
+    authorization: str = Header(default=""),
+):
+    """
+    Record a learning event, adjust mastery (heuristic), schedule review if needed.
+    Mastery delta is pre-calibration — see learning_engine.py comments.
+    """
+    token = authorization.replace("Bearer ", "").strip()
+    user = verify_token(token)
+    if not user:
+        raise HTTPException(status_code=401, detail="Unauthorized")
+    user_id = body.get("user_id") or user["id"]
+    if user_id != user["id"] and user.get("role") != "admin":
+        raise HTTPException(status_code=403, detail="Forbidden")
+    db = get_db()
+    if not db:
+        raise HTTPException(status_code=503, detail="Database unavailable")
+    payload = {**body, "user_id": user_id}
+    if "correct" not in payload:
+        raise HTTPException(status_code=400, detail="Missing field: correct")
+    return record_learning_event(db, payload)
+
+
+@app.get("/api/v1/scheduled-reviews")
+def v1_scheduled_reviews(authorization: str = Header(default="")):
+    token = authorization.replace("Bearer ", "").strip()
+    user = verify_token(token)
+    if not user:
+        raise HTTPException(status_code=401, detail="Unauthorized")
+    db = get_db()
+    reviews = fetch_scheduled_reviews(db, user["id"]) if db else []
+    return {"reviews": reviews}
+
+
 @app.get("/api/v1/student/hub")
 def v1_student_hub(authorization: str = Header(default="")):
     token = authorization.replace("Bearer ", "").strip()
     user  = verify_token(token)
+    db = get_db()
+    learning = compute_learning_state(db, user["id"]) if db and user else None
     return {
         "user":     user or {"full_name": "Étudiant"},
         "activity": [],
         "calendar": [],
         "todos":    [],
+        "learning_state": learning,
     }
 
 @app.get("/api/v1/student/activity")

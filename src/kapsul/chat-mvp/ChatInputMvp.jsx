@@ -39,9 +39,23 @@ export const MODE_CONFIG = {
     desc: 'Flashcards et rappels espacés sur ce que tu as déjà compris',
     icon: '🔁',
   },
+  teach_back: {
+    label: 'TEACH-BACK',
+    color: '#14B8A6',
+    bg: '#ECFDF5',
+    desc: 'Tu expliques, je joue l\'élève — évaluation à la fin',
+    icon: '🎓',
+  },
+  metacognition: {
+    label: 'MÉTACOG.',
+    color: '#0EA5E9',
+    bg: '#F0F9FF',
+    desc: 'Réflexion sur ta façon d\'apprendre : blocages, stratégies',
+    icon: '🧠',
+  },
 };
 
-const MODE_ORDER = ['explication', 'socratique', 'entrainement', 'verification', 'revision'];
+const MODE_ORDER = ['explication', 'socratique', 'entrainement', 'verification', 'revision', 'teach_back', 'metacognition'];
 
 function generateShadowPills(text, currentMode, fr) {
   if (!text || text.trim().length < 3) return [];

@@ -49,6 +49,26 @@ export const STUDENT_MODES = [
     sub: 'Flashcards et rappels espacés sur ce que tu as déjà vu.',
     demoQ: 'Lance ma session de révision du soir.',
   },
+  {
+    id: 'teach_back',
+    label: 'Teach-Back',
+    icon: 'users',
+    color: '#14B8A6',
+    bg: '#ECFDF5',
+    bd: '#99F6E4',
+    sub: 'Tu m\'expliques le concept — je joue l\'élève qui pose des questions naïves.',
+    demoQ: 'Je vais t\'expliquer le seuil de rentabilité — évalue ma réponse.',
+  },
+  {
+    id: 'metacog',
+    label: 'Coach métacog.',
+    icon: 'brain',
+    color: '#0EA5E9',
+    bg: '#F0F9FF',
+    bd: '#BAE6FD',
+    sub: 'On réfléchit à comment tu apprends : ce que tu sais, ce qui bloque.',
+    demoQ: 'Aide-moi à comprendre pourquoi je confonds coûts fixes et variables.',
+  },
 ];
 
 export const MODE_TO_API = {
@@ -57,6 +77,8 @@ export const MODE_TO_API = {
   practice: 'entrainement',
   check: 'verification',
   recall: 'revision',
+  teach_back: 'teach_back',
+  metacog: 'metacognition',
 };
 
 export const MODE_SUGGESTIONS = {
@@ -65,6 +87,8 @@ export const MODE_SUGGESTIONS = {
   practice: ['3 exercices sur les coûts fixes et variables', 'Exercice appliqué sur le seuil de rentabilité'],
   check: ['Quiz de 5 questions sur le contrôle de gestion', 'Vérifie ma compréhension des ratios financiers'],
   recall: ['Lance ma session de révision du jour', 'Flashcards sur mes 5 dernières notions vues'],
+  teach_back: ['Explique-moi le seuil de rentabilité comme si tu étais prof', 'Évalue mon explication de la charge cognitive'],
+  metacog: ['Qu\'est-ce que je confonds le plus en contrôle de gestion ?', 'Comment je pourrais mieux réviser mes ratios financiers ?'],
 };
 
 export function getModeById(id) {

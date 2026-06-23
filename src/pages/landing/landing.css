@@ -261,6 +261,7 @@ body.lp-page {
 .lp-shot-bar .dots i { width: 10px; height: 10px; border-radius: 50%; }
 .lp-shot-bar .ttl { font-size: 12px; font-weight: 700; letter-spacing: -.01em; }
 .lp-shot img { display: block; width: 100%; height: auto; }
+.lp-hero-video { display: block; width: 100%; height: auto; }
 
 /* ---- Plexus motif ---- */
 .lp-plexus .node { animation: lp-pulse-node 4s ease-in-out infinite; }

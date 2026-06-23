@@ -665,3 +665,31 @@ export async function getProfessorQuestionLog(sessionId, timePeriod = 'this_week
   if (!res.ok) return { questions: [], total: 0 };
   return res.json();
 }
+
+export async function fetchLearningState(userId) {
+  const res = await apiFetch(
+    `/api/v1/learning-state?user_id=${encodeURIComponent(userId)}`,
+    { headers: getAuthHeaders() },
+  );
+  if (!res.ok) return null;
+  return res.json();
+}
+
+export async function postLearningEvent(payload) {
+  const res = await apiFetch('/api/v1/learning-events', {
+    method: 'POST',
+    headers: { ...getAuthHeaders(), 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.detail || 'Learning event failed');
+  }
+  return res.json();
+}
+
+export async function fetchScheduledReviews() {
+  const res = await apiFetch('/api/v1/scheduled-reviews', { headers: getAuthHeaders() });
+  if (!res.ok) return { reviews: [] };
+  return res.json();
+}

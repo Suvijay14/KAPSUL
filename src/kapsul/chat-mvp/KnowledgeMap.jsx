@@ -12,6 +12,21 @@ const MASTERY_RING = {
   fading: '#F59E0B',
 };
 
+function edgeStyle(edge) {
+  const mastery = edge.mastery;
+  const state = edge.state || (mastery == null ? 'untested' : mastery >= 0.7 ? 'strong' : 'weak');
+  if (state === 'untested' || mastery == null) {
+    return { stroke: '#CBD5E1', strokeWidth: 1.5, strokeDasharray: '4 4', opacity: 0.7 };
+  }
+  if (state === 'weak' || mastery < 0.4) {
+    return { stroke: '#EF4444', strokeWidth: 2.5, strokeDasharray: '6 4', opacity: 1 };
+  }
+  if (mastery < 0.7) {
+    return { stroke: '#F97316', strokeWidth: 2, strokeDasharray: undefined, opacity: 0.9 };
+  }
+  return { stroke: '#22C55E', strokeWidth: 2.5, strokeDasharray: undefined, opacity: 1 };
+}
+
 function layoutNodes(concepts, width, height) {
   const n = concepts.length || 1;
   const cx = width / 2;
@@ -27,30 +42,39 @@ function layoutNodes(concepts, width, height) {
   });
 }
 
-function EdgeLayer({ nodes, edges, width, height }) {
+function EdgeLayer({ nodes, edges, width, height, onEdgeClick, weakOnly }) {
   const byId = Object.fromEntries(nodes.map((n) => [n.id, n]));
+  const visible = weakOnly
+    ? edges.filter((e) => e.state === 'weak' || (e.mastery != null && e.mastery < 0.7))
+    : edges;
+
   return (
     <svg
       width={width}
       height={height}
       style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}
     >
-      {edges.map((edge, i) => {
+      {visible.map((edge, i) => {
         const from = byId[edge.from];
         const to = byId[edge.to];
         if (!from || !to) return null;
-        const stroke = edge.type === 'depends_on' ? '#EF4444' : '#94A3B8';
+        const style = edgeStyle(edge);
         return (
           <line
-            key={i}
+            key={`${edge.from}-${edge.to}-${i}`}
             x1={from.x}
             y1={from.y}
             x2={to.x}
             y2={to.y}
-            stroke={stroke}
-            strokeWidth={edge.type === 'prerequisite' ? 2 : 1.5}
-            strokeDasharray={edge.type === 'depends_on' ? '6 4' : undefined}
-            markerEnd="url(#arrow)"
+            stroke={style.stroke}
+            strokeWidth={style.strokeWidth}
+            strokeDasharray={style.strokeDasharray}
+            opacity={style.opacity}
+            style={{ pointerEvents: 'stroke', cursor: 'pointer' }}
+            onClick={(evt) => {
+              evt.stopPropagation();
+              onEdgeClick?.(edge, from, to);
+            }}
           />
         );
       })}
@@ -63,10 +87,25 @@ function EdgeLayer({ nodes, edges, width, height }) {
   );
 }
 
+function weakestEdge(edges, nodes) {
+  const names = Object.fromEntries(nodes.map((n) => [n.id, n.name]));
+  const tested = edges.filter((e) => e.mastery != null);
+  if (!tested.length) return null;
+  const w = tested.reduce((a, b) => (a.mastery < b.mastery ? a : b));
+  return {
+    label: `${names[w.from] || w.from} × ${names[w.to] || w.to}`,
+    mastery: w.mastery,
+    from: w.from,
+    to: w.to,
+  };
+}
+
 export function KnowledgeMap({ mapData = null, sessionId, fr = true, onClose }) {
   const [graph, setGraph] = useState(mapData || { concepts: [], relationships: [], critical_gaps: [] });
   const [loading, setLoading] = useState(false);
   const [selected, setSelected] = useState(null);
+  const [selectedEdge, setSelectedEdge] = useState(null);
+  const [weakOnly, setWeakOnly] = useState(false);
   const containerRef = useRef(null);
   const [size, setSize] = useState({ w: 640, h: 420 });
 
@@ -107,7 +146,15 @@ export function KnowledgeMap({ mapData = null, sessionId, fr = true, onClose }) 
     [graph.concepts, size.w, size.h],
   );
 
-  const edges = graph.relationships || [];
+  const edges = useMemo(
+    () => (graph.relationships || []).map((e) => ({
+      ...e,
+      state: e.state || (e.mastery == null ? 'untested' : e.mastery >= 0.7 ? 'strong' : 'weak'),
+    })),
+    [graph.relationships],
+  );
+
+  const interleaved = useMemo(() => weakestEdge(edges, nodes), [edges, nodes]);
   const criticalGaps = graph.critical_gaps || [];
 
   if (loading) {
@@ -130,7 +177,7 @@ export function KnowledgeMap({ mapData = null, sessionId, fr = true, onClose }) 
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
       <div style={{
         display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-        padding: '10px 14px', borderBottom: '1px solid #E5E7EB', flexShrink: 0,
+        padding: '10px 14px', borderBottom: '1px solid #E5E7EB', flexShrink: 0, gap: 8, flexWrap: 'wrap',
       }}>
         <div style={{ fontSize: 13, fontWeight: 700, color: '#1E293B' }}>
           {fr ? '🗺 Carte de connaissances' : '🗺 Knowledge Map'}
@@ -138,6 +185,19 @@ export function KnowledgeMap({ mapData = null, sessionId, fr = true, onClose }) 
             {nodes.length} {fr ? 'concepts' : 'concepts'}
           </span>
         </div>
+        <button
+          type="button"
+          onClick={() => setWeakOnly((v) => !v)}
+          style={{
+            fontSize: 11, fontWeight: 600, padding: '5px 10px', borderRadius: 8, cursor: 'pointer',
+            border: `1px solid ${weakOnly ? '#FECACA' : '#E2E8F0'}`,
+            background: weakOnly ? '#FEF2F2' : '#fff',
+            color: weakOnly ? '#DC2626' : '#64748B',
+            fontFamily: 'inherit',
+          }}
+        >
+          {fr ? 'Liens faibles' : 'Weak links'}
+        </button>
         {onClose && (
           <button
             type="button"
@@ -151,6 +211,25 @@ export function KnowledgeMap({ mapData = null, sessionId, fr = true, onClose }) 
           </button>
         )}
       </div>
+
+      {interleaved && (
+        <div style={{
+          margin: '10px 14px 0', padding: '10px 12px', borderRadius: 8,
+          background: '#F5F3FF', border: '1px solid #DDD6FE', flexShrink: 0,
+        }}>
+          <div style={{ fontSize: 11, fontWeight: 700, color: '#6D28D9', marginBottom: 4 }}>
+            {fr ? 'Session entrelacée recommandée' : 'Recommended interleaved session'}
+          </div>
+          <div style={{ fontSize: 12, color: '#4C1D95', fontWeight: 600 }}>
+            {interleaved.label}
+            {interleaved.mastery != null && (
+              <span style={{ color: '#DC2626', marginLeft: 6 }}>
+                ({Math.round(interleaved.mastery * 100)}%)
+              </span>
+            )}
+          </div>
+        </div>
+      )}
 
       {criticalGaps.length > 0 && (
         <div style={{
@@ -177,7 +256,14 @@ export function KnowledgeMap({ mapData = null, sessionId, fr = true, onClose }) 
           margin: 10, borderRadius: 12, border: '1px solid #E2E8F0', overflow: 'hidden',
         }}
       >
-        <EdgeLayer nodes={nodes} edges={edges} width={size.w} height={size.h} />
+        <EdgeLayer
+          nodes={nodes}
+          edges={edges}
+          width={size.w}
+          height={size.h}
+          weakOnly={weakOnly}
+          onEdgeClick={(edge, from, to) => setSelectedEdge({ edge, from, to })}
+        />
         {nodes.map((node) => {
           const base = TYPE_COLORS[node.type] || '#64748B';
           const ring = MASTERY_RING[node.mastery];
@@ -197,21 +283,20 @@ export function KnowledgeMap({ mapData = null, sessionId, fr = true, onClose }) 
                 borderRadius: '50%',
                 border: ring ? `3px solid ${ring}` : `2px solid ${base}`,
                 background: `${base}18`,
-                color: '#1E293B',
+                color: base,
                 fontSize: 10,
                 fontWeight: 700,
                 cursor: 'pointer',
+                zIndex: 2,
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
                 textAlign: 'center',
                 padding: 4,
-                lineHeight: 1.2,
-                fontFamily: 'inherit',
-                boxShadow: selected?.id === node.id ? `0 0 0 3px ${base}40` : '0 2px 8px rgba(0,0,0,0.08)',
+                lineHeight: 1.1,
               }}
             >
-              {node.name}
+              {node.name?.length > 14 ? `${node.name.slice(0, 12)}…` : node.name}
             </button>
           );
         })}
@@ -228,12 +313,12 @@ export function KnowledgeMap({ mapData = null, sessionId, fr = true, onClose }) 
           </span>
         ))}
         <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-          <span style={{ width: 8, height: 8, borderRadius: '50%', border: '2px solid #22C55E' }} />
-          {fr ? 'maîtrisé' : 'mastered'}
+          <span style={{ width: 14, height: 0, borderTop: '2px dashed #EF4444' }} />
+          {fr ? 'lien faible' : 'weak link'}
         </span>
         <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-          <span style={{ width: 8, height: 8, borderRadius: '50%', border: '2px solid #F59E0B' }} />
-          {fr ? 'à réviser' : 'fading'}
+          <span style={{ width: 14, height: 0, borderTop: '2px solid #22C55E' }} />
+          {fr ? 'lien fort' : 'strong link'}
         </span>
       </div>
 
@@ -261,6 +346,38 @@ export function KnowledgeMap({ mapData = null, sessionId, fr = true, onClose }) 
             <p style={{ margin: 0, fontSize: 13, color: '#475569', lineHeight: 1.55 }}>
               {selected.definition || (fr ? 'Pas de définition.' : 'No definition.')}
             </p>
+          </div>
+        </div>
+      )}
+
+      {selectedEdge && (
+        <div style={{
+          position: 'absolute', inset: 0, background: 'rgba(15,23,42,0.4)',
+          display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 21,
+        }}
+          onClick={() => setSelectedEdge(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              background: '#fff', borderRadius: 12, padding: 20, maxWidth: 340, width: '90%',
+              boxShadow: '0 16px 40px rgba(0,0,0,0.15)',
+            }}
+          >
+            <div style={{ fontSize: 11, fontWeight: 700, color: '#64748B', marginBottom: 6, textTransform: 'uppercase' }}>
+              {fr ? 'Relation' : 'Relation'}
+            </div>
+            <div style={{ fontSize: 15, fontWeight: 700, color: '#1E293B', marginBottom: 8 }}>
+              {selectedEdge.from.name} → {selectedEdge.to.name}
+            </div>
+            <div style={{ fontSize: 12, color: '#475569', marginBottom: 6 }}>
+              {fr ? 'Type' : 'Type'}: {selectedEdge.edge.type || 'related'}
+            </div>
+            <div style={{ fontSize: 13, fontWeight: 600, color: selectedEdge.edge.mastery != null && selectedEdge.edge.mastery < 0.7 ? '#DC2626' : '#059669' }}>
+              {selectedEdge.edge.mastery != null
+                ? `${fr ? 'Maîtrise du lien' : 'Link mastery'}: ${Math.round(selectedEdge.edge.mastery * 100)}% · ${selectedEdge.edge.state || 'untested'}`
+                : (fr ? 'Lien non testé' : 'Link untested')}
+            </div>
           </div>
         </div>
       )}

@@ -1,5 +1,5 @@
 /* Kapsul landing — two overall layout directions. */
-import { Ic, KMark, Plexus, ProductMock, Header, BuiltFor } from './LandingAtoms';
+import { Ic, KMark, Plexus, HeroVideo, Header, BuiltFor } from './LandingAtoms';
 import { HowItWorks, Features, Integrations, Security, Roles, FinalCta, Footer } from './LandingSections';
 
 const HeroChecks = ({ t, dark }) => (
@@ -39,7 +39,9 @@ const HeroA = ({ t }) => (
             </div>
             <Plexus />
           </div>
-          <div style={{ position: 'relative', zIndex: 2, marginTop: 64, marginLeft: 30 }}><ProductMock /></div>
+          <div style={{ position: 'relative', zIndex: 2, marginTop: 64, marginLeft: 30 }}>
+            <HeroVideo />
+          </div>
         </div>
       </div>
     </div>
@@ -87,7 +89,9 @@ const HeroB = ({ t }) => (
       <div style={{ display: 'flex', justifyContent: 'center' }}><HeroChecks t={t} dark /></div>
     </div>
     <div className="lp-wrap" style={{ position: 'relative', zIndex: 3, marginTop: 54, maxWidth: 1000 }}>
-      <div className="lp-rise" style={{ boxShadow: '0 50px 100px -30px rgba(0,0,0,.65)', borderRadius: 18 }}><ProductMock /></div>
+      <div className="lp-rise" style={{ boxShadow: '0 50px 100px -30px rgba(0,0,0,.65)', borderRadius: 18 }}>
+        <HeroVideo />
+      </div>
     </div>
   </section>
 );

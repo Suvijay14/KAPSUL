@@ -1,7 +1,8 @@
 /* Kapsul landing — shared atoms */
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import productChatImg from './assets/product-chat.png';
 import { refreshLucideIcons } from './landing-lucide';
+import { KAPSUL_DEMO_VIDEO_URL } from './landing-demo-video';
 
 /* Re-render Lucide icons after each paint */
 export function useLucide() {
@@ -53,6 +54,77 @@ export const ProductMock = ({ src = productChatImg, alt = 'Kapsul — Chat IA', 
     <img src={src} alt={alt} loading="lazy" />
   </div>
 );
+
+/* Hero demo video — same Supabase file as /campaign, framed like ProductMock */
+export const HeroVideo = ({ src = KAPSUL_DEMO_VIDEO_URL, poster, className = '' }) => {
+  const videoRef = useRef(null);
+  const playLockRef = useRef(false);
+
+  const tryAutoplay = useCallback(() => {
+    const video = videoRef.current;
+    if (!video || !video.paused || playLockRef.current) return;
+    video.muted = true;
+    video.defaultMuted = true;
+    video.setAttribute('muted', '');
+    video.setAttribute('playsinline', '');
+    playLockRef.current = true;
+    video.play()
+      .then(() => { playLockRef.current = false; })
+      .catch(() => { playLockRef.current = false; });
+  }, []);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return undefined;
+
+    const onReady = () => tryAutoplay();
+    video.addEventListener('loadedmetadata', onReady);
+    if (video.readyState >= 1) onReady();
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting && entry.intersectionRatio >= 0.25) tryAutoplay();
+        });
+      },
+      { threshold: [0, 0.25, 0.5] },
+    );
+    observer.observe(video);
+
+    return () => {
+      video.removeEventListener('loadedmetadata', onReady);
+      observer.disconnect();
+    };
+  }, [tryAutoplay]);
+
+  return (
+    <div className={`lp-shot ${className}`}>
+      <div className="lp-shot-bar">
+        <div className="dots"><i style={{ background: '#f87171' }}></i><i style={{ background: '#fbbf24' }}></i><i style={{ background: '#34d399' }}></i></div>
+        <span className="ttl lp-grad">Kapsul AI</span>
+        <div style={{ flex: 1 }}></div>
+        <span style={{ fontSize: 10, fontWeight: 700, color: '#10b981', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+          <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#10b981' }}></span>
+          Privacy Firewall
+        </span>
+      </div>
+      <video
+        ref={videoRef}
+        src={src}
+        autoPlay
+        muted
+        defaultMuted
+        loop
+        playsInline
+        preload="auto"
+        poster={poster}
+        className="lp-hero-video"
+      >
+        <source src={src} type="video/mp4" />
+      </video>
+    </div>
+  );
+};
 
 /* Header with FR/EN + nav. tone: 'light' | 'dark' */
 export const Header = ({ t, lang, setLang, tone = 'light', overlay = false }) => {

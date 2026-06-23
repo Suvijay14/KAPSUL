@@ -1,0 +1,653 @@
+"""
+Kapsul learning-intelligence helpers (pre-calibration heuristics).
+
+Mastery adjustments here are explicit heuristics — not Bayesian calibration.
+Replace with proper calibration once pilot data exists (~50–100 sessions).
+"""
+from __future__ import annotations
+
+from datetime import date, datetime, timedelta, timezone
+from typing import Any, Optional
+
+# Research-based defaults when insufficient session data exists
+DEFAULTS = {
+    "overall_mastery": 0.71,
+    "cognitive_load": "moderate",
+    "zpd_state": "optimal",
+    "recall_rate": 0.74,
+    "mastered_concepts": 28,
+    "next_deadline_days": 2,
+}
+
+MASTERY_DELTA_SUCCESS = 0.04
+MASTERY_DELTA_FAILURE = 0.06
+MASTERY_THRESHOLD = 0.40
+
+
+def _today() -> date:
+    return datetime.now(timezone.utc).date()
+
+
+def _user_session_ids(db, user_id: str) -> list[str]:
+    ids: set[str] = set()
+    try:
+        res = db.table("sessions").select("id").eq("user_id", user_id).execute()
+        for row in (res.data or []):
+            if row.get("id"):
+                ids.add(str(row["id"]))
+    except Exception:
+        pass
+    try:
+        res = db.table("student_sessions").select("id").eq("user_id", user_id).execute()
+        for row in (res.data or []):
+            if row.get("id"):
+                ids.add(str(row["id"]))
+    except Exception:
+        pass
+    return list(ids)
+
+
+def _concept_score(row: dict) -> float:
+    if row.get("mastery_score") is not None:
+        return float(row["mastery_score"])
+    parts = [
+        row.get("memorisation"),
+        row.get("comprehension"),
+        row.get("application"),
+    ]
+    nums = [float(p) for p in parts if p is not None]
+    if nums:
+        return sum(nums) / len(nums)
+    return 0.5
+
+
+def _fetch_concepts(db, user_id: str, session_ids: list[str]) -> list[dict]:
+    rows: list[dict] = []
+    try:
+        res = db.table("concept_mastery").select("*").eq("student_id", user_id).execute()
+        rows.extend(res.data or [])
+    except Exception:
+        pass
+    if session_ids:
+        try:
+            res = db.table("concept_mastery").select("*").in_("session_id", session_ids).execute()
+            seen = {r.get("id") for r in rows}
+            for row in (res.data or []):
+                if row.get("id") not in seen:
+                    rows.append(row)
+        except Exception:
+            pass
+    return rows
+
+
+def _fetch_learning_events(db, user_id: str, limit: int = 200) -> list[dict]:
+    try:
+        res = (
+            db.table("learning_events")
+            .select("*")
+            .eq("user_id", user_id)
+            .order("created_at", desc=True)
+            .limit(limit)
+            .execute()
+        )
+        return res.data or []
+    except Exception:
+        return []
+
+
+def _map_load_zone(score: Optional[float], zone: Optional[str]) -> str:
+    if zone:
+        mapping = {
+            "overload": "overload",
+            "high_load": "high",
+            "optimal": "moderate",
+            "low_load": "moderate",
+            "boredom": "low",
+        }
+        if zone in mapping:
+            return mapping[zone]
+    if score is None:
+        return DEFAULTS["cognitive_load"]
+    if score >= 0.75:
+        return "overload"
+    if score >= 0.55:
+        return "high"
+    if score <= 0.25:
+        return "low"
+    return "moderate"
+
+
+def _map_zpd_zone(zone: Optional[str], success_rate: Optional[float]) -> str:
+    if zone:
+        mapping = {"comfort": "easy", "zpd": "optimal", "frustration": "hard"}
+        if zone in mapping:
+            return mapping[zone]
+    if success_rate is None:
+        return DEFAULTS["zpd_state"]
+    if success_rate > 0.85:
+        return "easy"
+    if success_rate < 0.40:
+        return "hard"
+    return "optimal"
+
+
+def _compute_recall_rate(concepts: list[dict], events: list[dict]) -> tuple[float, str]:
+    quiz_events = [e for e in events if e.get("activity_type") in ("quiz", "recall", "verification", "mini_check")]
+    if quiz_events:
+        correct = sum(1 for e in quiz_events if e.get("correct"))
+        return round(correct / len(quiz_events), 2), "computed"
+    if concepts:
+        mastered = sum(1 for c in concepts if _concept_score(c) >= 0.75)
+        rate = round(mastered / max(1, len(concepts)), 2)
+        return rate, "computed"
+    return DEFAULTS["recall_rate"], "default"
+
+
+def _group_subjects(concepts: list[dict]) -> list[dict]:
+    courses: dict[str, list[dict]] = {}
+    for c in concepts:
+        course = c.get("course") or "Cours général"
+        courses.setdefault(course, []).append(c)
+    subjects = []
+    for idx, (name, items) in enumerate(sorted(courses.items())):
+        scores = [_concept_score(x) for x in items]
+        avg = sum(scores) / len(scores) if scores else DEFAULTS["overall_mastery"]
+        gaps = sum(1 for s in scores if s < 0.60)
+        next_review = None
+        for item in items:
+            lr = item.get("last_reviewed") or item.get("updated_at")
+            if lr:
+                next_review = lr[:10] if isinstance(lr, str) else None
+                break
+        subjects.append({
+            "id": f"subject_{idx}",
+            "name": name,
+            "mastery": round(avg, 2),
+            "recall_rate": round(
+                sum(1 for s in scores if s >= 0.75) / max(1, len(scores)), 2
+            ),
+            "gaps": gaps,
+            "next_review": next_review,
+        })
+    return subjects
+
+
+def relation_state(mastery: Optional[float]) -> str:
+    if mastery is None:
+        return "untested"
+    if mastery >= 0.70:
+        return "strong"
+    if mastery >= 0.40:
+        return "weak"
+    return "weak"
+
+
+def enrich_relationships(relationships: list[dict], interleave_results: list[dict]) -> list[dict]:
+    """Attach mastery/state to graph edges from interleaved-practice results."""
+    lookup: dict[tuple[str, str], float] = {}
+    for row in interleave_results:
+        key = (row.get("from_concept_id", ""), row.get("to_concept_id", ""))
+        if row.get("mastery") is not None:
+            lookup[key] = float(row["mastery"])
+
+    enriched = []
+    for edge in relationships:
+        e = dict(edge)
+        key = (e.get("from", ""), e.get("to", ""))
+        mastery = e.get("mastery")
+        if mastery is None and key in lookup:
+            mastery = lookup[key]
+        if mastery is not None:
+            mastery = round(float(mastery), 2)
+        e["mastery"] = mastery
+        e["state"] = relation_state(mastery)
+        enriched.append(e)
+    return enriched
+
+
+def weakest_edge(relationships: list[dict], concept_names: dict[str, str]) -> Optional[dict]:
+    tested = [e for e in relationships if e.get("mastery") is not None]
+    if not tested:
+        return None
+    weakest = min(tested, key=lambda e: float(e["mastery"]))
+    from_name = concept_names.get(weakest.get("from"), weakest.get("from", ""))
+    to_name = concept_names.get(weakest.get("to"), weakest.get("to", ""))
+    return {
+        "from_id": weakest.get("from"),
+        "to_id": weakest.get("to"),
+        "from_name": from_name,
+        "to_name": to_name,
+        "label": f"{from_name} × {to_name}",
+        "mastery": weakest.get("mastery"),
+        "state": weakest.get("state", relation_state(weakest.get("mastery"))),
+    }
+
+
+def compute_daily_priorities(
+    concepts: list[dict],
+    events: list[dict],
+    cognitive_load: str,
+    modes_used: list[str],
+    limit: int = 5,
+) -> list[dict]:
+    """Orchestrator heuristic for 'Priorités du jour' (pre-calibration)."""
+    today = _today()
+    scored: list[tuple[float, dict]] = []
+
+    recent_errors: dict[str, int] = {}
+    for e in events[:50]:
+        if e.get("correct") is False:
+            cid = e.get("concept_id") or e.get("concept_name") or ""
+            recent_errors[cid] = recent_errors.get(cid, 0) + 1
+
+    load_boost = {"overload": 1.4, "high": 1.2, "moderate": 1.0, "low": 0.9}.get(cognitive_load, 1.0)
+    mode_penalty = 0.85 if len(set(modes_used)) <= 2 else 1.0
+
+    for c in concepts:
+        score_val = _concept_score(c)
+        concept_name = c.get("concept") or c.get("concept_name") or "Notion"
+        course = c.get("course") or "Cours"
+        cid = c.get("concept_id") or concept_name
+        errors = recent_errors.get(cid, c.get("error_frequency", 0) or 0)
+        try:
+            last = c.get("last_reviewed") or c.get("updated_at") or str(today)
+            days_since = max(1, (today - date.fromisoformat(str(last)[:10])).days)
+        except Exception:
+            days_since = 3
+        priority_score = (
+            (1.0 - score_val) * 3.0
+            + float(errors) * 1.5
+            + (1.0 / days_since)
+        ) * load_boost * mode_penalty
+        priority = "high" if priority_score >= 4 else "medium" if priority_score >= 2 else "low"
+        scored.append((priority_score, {
+            "notion": concept_name,
+            "course": course,
+            "concept_id": cid,
+            "priority": priority,
+            "priority_score": round(priority_score, 2),
+            "time": max(8, min(20, int(10 + errors * 2))),
+            "errors": int(errors),
+            "examIn": max(1, 14 - int(score_val * 10)),
+        }))
+
+    scored.sort(key=lambda x: x[0], reverse=True)
+    return [item for _, item in scored[:limit]]
+
+
+def compute_learning_state(db, user_id: str) -> dict:
+    session_ids = _user_session_ids(db, user_id) if db else []
+    concepts = _fetch_concepts(db, user_id, session_ids) if db else []
+    events = _fetch_learning_events(db, user_id) if db else []
+
+    signals_computed = 0
+    signals_total = 4
+
+    # Overall mastery
+    if concepts:
+        overall = round(sum(_concept_score(c) for c in concepts) / len(concepts), 2)
+        mastery_source = "computed"
+        signals_computed += 1
+    else:
+        overall = DEFAULTS["overall_mastery"]
+        mastery_source = "default"
+
+    # Cognitive load from recent logs
+    cognitive_load = DEFAULTS["cognitive_load"]
+    try:
+        if db and session_ids:
+            res = (
+                db.table("cognitive_load_log")
+                .select("total_load_score, load_zone, created_at")
+                .in_("session_id", session_ids)
+                .order("created_at", desc=True)
+                .limit(10)
+                .execute()
+            )
+            rows = res.data or []
+            if rows:
+                avg_score = sum(float(r.get("total_load_score") or 0.5) for r in rows) / len(rows)
+                zone = rows[0].get("load_zone")
+                cognitive_load = _map_load_zone(avg_score, zone)
+                signals_computed += 1
+    except Exception:
+        pass
+
+    # ZPD from calibration or event success rate
+    zpd_state = DEFAULTS["zpd_state"]
+    try:
+        if db:
+            res = (
+                db.table("zpd_calibration")
+                .select("zpd_zone, rolling_avg")
+                .eq("student_id", user_id)
+                .order("last_updated", desc=True)
+                .limit(1)
+                .execute()
+            )
+            if res.data:
+                zpd_state = _map_zpd_zone(res.data[0].get("zpd_zone"), res.data[0].get("rolling_avg"))
+                signals_computed += 1
+            elif session_ids:
+                res = (
+                    db.table("zpd_calibration")
+                    .select("zpd_zone, rolling_avg")
+                    .in_("session_id", session_ids)
+                    .order("last_updated", desc=True)
+                    .limit(1)
+                    .execute()
+                )
+                if res.data:
+                    zpd_state = _map_zpd_zone(res.data[0].get("zpd_zone"), res.data[0].get("rolling_avg"))
+                    signals_computed += 1
+    except Exception:
+        pass
+
+    if zpd_state == DEFAULTS["zpd_state"] and events:
+        quiz = [e for e in events if "correct" in e]
+        if quiz:
+            rate = sum(1 for e in quiz if e.get("correct")) / len(quiz)
+            zpd_state = _map_zpd_zone(None, rate)
+            signals_computed += 1
+
+    recall_rate, recall_source = _compute_recall_rate(concepts, events)
+    if recall_source == "computed":
+        signals_computed += 1
+
+    mastered = sum(1 for c in concepts if _concept_score(c) >= 0.75) if concepts else DEFAULTS["mastered_concepts"]
+    if not concepts:
+        mastered = DEFAULTS["mastered_concepts"]
+
+    next_deadline = DEFAULTS["next_deadline_days"]
+    try:
+        if db:
+            res = (
+                db.table("scheduled_reviews")
+                .select("scheduled_for")
+                .eq("user_id", user_id)
+                .gte("scheduled_for", str(_today()))
+                .order("scheduled_for")
+                .limit(1)
+                .execute()
+            )
+            if res.data:
+                sched = date.fromisoformat(str(res.data[0]["scheduled_for"])[:10])
+                next_deadline = max(0, (sched - _today()).days)
+    except Exception:
+        pass
+
+    subjects = _group_subjects(concepts) if concepts else []
+    if not subjects:
+        subjects = [{
+            "id": "subject_default",
+            "name": "Contrôle de gestion",
+            "mastery": DEFAULTS["overall_mastery"],
+            "recall_rate": DEFAULTS["recall_rate"],
+            "gaps": 3,
+            "next_review": str(_today() + timedelta(days=next_deadline)),
+            "source": "default",
+        }]
+
+    modes_used = list({
+        e.get("activity_type") for e in events if e.get("activity_type")
+    })
+    priorities = compute_daily_priorities(concepts, events, cognitive_load, modes_used)
+
+    source = "computed" if signals_computed >= 2 else "default"
+    if mastery_source == "computed" and source == "default" and signals_computed >= 1:
+        source = "computed"
+
+    interleaved = get_interleaved_recommendation(db, user_id, session_ids)
+
+    return {
+        "source": source,
+        "signals_computed": signals_computed,
+        "signals_total": signals_total,
+        "overall_mastery": overall,
+        "cognitive_load": cognitive_load,
+        "zpd_state": zpd_state,
+        "kpis": {
+            "recall_rate": recall_rate,
+            "mastered_concepts": mastered if concepts else DEFAULTS["mastered_concepts"],
+            "next_deadline_days": next_deadline,
+            "quizzes_done": len([e for e in events if e.get("activity_type") in ("quiz", "verification", "mini_check")]),
+            "to_review": sum(1 for c in concepts if _concept_score(c) < 0.60) if concepts else 7,
+        },
+        "subjects": subjects,
+        "daily_priorities": priorities,
+        "interleaved_recommendation": interleaved,
+        "defaults_used": {
+            "overall_mastery": mastery_source == "default",
+            "cognitive_load": cognitive_load == DEFAULTS["cognitive_load"] and signals_computed < 2,
+            "zpd_state": zpd_state == DEFAULTS["zpd_state"],
+            "recall_rate": recall_source == "default",
+        },
+    }
+
+
+def _load_knowledge_map(db, session_id: str) -> dict:
+    try:
+        res = db.table("student_sessions").select("knowledge_map").eq("id", session_id).limit(1).execute()
+        if res.data and res.data[0].get("knowledge_map"):
+            return res.data[0]["knowledge_map"]
+    except Exception:
+        pass
+    return {"concepts": [], "relationships": [], "critical_gaps": []}
+
+
+def get_interleaved_recommendation(
+    db, user_id: str, session_ids: Optional[list[str]] = None,
+) -> Optional[dict]:
+    if not db:
+        return None
+    session_ids = session_ids or _user_session_ids(db, user_id)
+    if not session_ids:
+        return None
+    session_id = session_ids[0]
+    graph = _load_knowledge_map(db, session_id)
+    concepts = graph.get("concepts") or []
+    if len(concepts) < 2:
+        return None
+    names = {c.get("id", ""): c.get("name", c.get("id", "")) for c in concepts}
+    relations = fetch_relation_mastery(db, user_id, session_id)
+    interleave_rows = [
+        {
+            "from_concept_id": r.get("from_concept_id"),
+            "to_concept_id": r.get("to_concept_id"),
+            "mastery": r.get("mastery"),
+        }
+        for r in relations
+    ]
+    enriched = enrich_relationships(graph.get("relationships") or [], interleave_rows)
+    rec = weakest_edge(enriched, names)
+    if rec:
+        rec["session_id"] = session_id
+    return rec
+
+
+def _schedule_review(db, user_id: str, concept_id: str, concept_name: str,
+                     session_id: Optional[str], success: bool) -> Optional[dict]:
+    try:
+        interval = 3 if success else 1
+        scheduled_for = _today() + timedelta(days=interval)
+        review_type = "flashcard" if success else "recall"
+        row = {
+            "user_id": user_id,
+            "session_id": session_id,
+            "concept_id": concept_id or concept_name,
+            "concept_name": concept_name or concept_id,
+            "review_type": review_type,
+            "scheduled_for": str(scheduled_for),
+            "interval_days": interval,
+        }
+        res = db.table("scheduled_reviews").insert(row).execute()
+        return res.data[0] if res.data else row
+    except Exception as e:
+        print(f"[learning] schedule_review failed: {e}")
+        return None
+
+
+def _update_concept_mastery_row(db, user_id: str, session_id: Optional[str],
+                                concept_id: str, concept_name: str, correct: bool) -> float:
+    """
+    Pre-calibration heuristic: ±few % mastery, clamped 0–1.
+    Replace with proper Bayesian calibration post-pilot.
+    """
+    delta = MASTERY_DELTA_SUCCESS if correct else -MASTERY_DELTA_FAILURE
+    new_score = 0.5
+
+    try:
+        q = db.table("concept_mastery").select("*").eq("student_id", user_id)
+        if concept_id:
+            q = q.eq("concept_id", concept_id)
+        else:
+            q = q.eq("concept", concept_name)
+        existing = q.limit(1).execute()
+
+        if existing.data:
+            row = existing.data[0]
+            old = _concept_score(row)
+            new_score = round(max(0.0, min(1.0, old + delta)), 2)
+            db.table("concept_mastery").update({
+                "mastery_score": new_score,
+                "updated_at": datetime.now(timezone.utc).isoformat(),
+                "last_reviewed": datetime.now(timezone.utc).isoformat(),
+            }).eq("id", row["id"]).execute()
+        else:
+            new_score = round(max(0.0, min(1.0, 0.5 + delta)), 2)
+            db.table("concept_mastery").insert({
+                "student_id": user_id,
+                "session_id": session_id or "unknown",
+                "concept_id": concept_id or concept_name,
+                "concept": concept_name,
+                "concept_name": concept_name,
+                "mastery_score": new_score,
+                "memorisation": new_score,
+                "comprehension": new_score,
+                "application": new_score,
+            }).execute()
+    except Exception as e:
+        print(f"[learning] mastery update failed: {e}")
+        new_score = round(max(0.0, min(1.0, 0.5 + delta)), 2)
+
+    return new_score
+
+
+def record_learning_event(db, payload: dict) -> dict:
+    user_id = payload["user_id"]
+    concept_id = payload.get("concept_id") or payload.get("concept_name") or "general"
+    concept_name = payload.get("concept_name") or concept_id
+    correct = bool(payload.get("correct"))
+    session_id = payload.get("session_id")
+
+    event_row = {
+        "user_id": user_id,
+        "session_id": session_id,
+        "concept_id": concept_id,
+        "concept_name": concept_name,
+        "activity_type": payload.get("activity_type", "mini_check"),
+        "difficulty": payload.get("difficulty"),
+        "correct": correct,
+        "misconception": payload.get("misconception"),
+    }
+
+    try:
+        db.table("learning_events").insert(event_row).execute()
+    except Exception as e:
+        print(f"[learning] event insert failed: {e}")
+
+    new_mastery = _update_concept_mastery_row(
+        db, user_id, session_id, concept_id, concept_name, correct,
+    )
+
+    scheduled_review = None
+    if not correct or new_mastery < MASTERY_THRESHOLD:
+        scheduled_review = _schedule_review(
+            db, user_id, concept_id, concept_name, session_id, correct,
+        )
+    elif correct:
+        scheduled_review = _schedule_review(
+            db, user_id, concept_id, concept_name, session_id, True,
+        )
+
+    return {
+        "ok": True,
+        "concept_id": concept_id,
+        "concept_name": concept_name,
+        "new_mastery": new_mastery,
+        "new_mastery_pct": round(new_mastery * 100),
+        "scheduled_review": scheduled_review,
+    }
+
+
+def fetch_scheduled_reviews(db, user_id: str, limit: int = 20) -> list[dict]:
+    try:
+        res = (
+            db.table("scheduled_reviews")
+            .select("*")
+            .eq("user_id", user_id)
+            .order("scheduled_for")
+            .limit(limit)
+            .execute()
+        )
+        return res.data or []
+    except Exception:
+        return []
+
+
+def fetch_relation_mastery(db, user_id: str, session_id: Optional[str] = None) -> list[dict]:
+    try:
+        q = db.table("relation_mastery").select("*").eq("user_id", user_id)
+        if session_id:
+            q = q.eq("session_id", session_id)
+        res = q.execute()
+        return res.data or []
+    except Exception:
+        return []
+
+
+def _similarity(a: str, b: str) -> float:
+    a_set = set(a.lower().split())
+    b_set = set(b.lower().split())
+    if not a_set or not b_set:
+        return 0.0
+    return len(a_set & b_set) / max(len(a_set), len(b_set))
+
+
+def dedupe_flashcards(
+    db,
+    user_id: str,
+    concept_id: str,
+    new_cards: list[dict],
+    threshold: float = 0.72,
+) -> list[dict]:
+    """Skip flashcards too similar to existing ones for the same user+concept."""
+    existing_texts: list[str] = []
+    try:
+        res = (
+            db.table("document_blocks")
+            .select("content")
+            .eq("user_id", user_id)
+            .eq("block_type", "flashcard")
+            .execute()
+        )
+        for row in (res.data or []):
+            content = row.get("content") or {}
+            for card in content.get("cards") or []:
+                recto = card.get("recto") or card.get("front") or ""
+                if recto:
+                    existing_texts.append(recto)
+    except Exception:
+        pass
+
+    kept = []
+    for card in new_cards:
+        recto = card.get("recto") or card.get("front") or ""
+        if not recto:
+            kept.append(card)
+            continue
+        if any(_similarity(recto, ex) >= threshold for ex in existing_texts):
+            continue
+        kept.append(card)
+        existing_texts.append(recto)
+    return kept

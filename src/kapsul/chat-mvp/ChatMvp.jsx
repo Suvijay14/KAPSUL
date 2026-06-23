@@ -4,7 +4,7 @@ import { useAuth } from '../auth/AuthContext.jsx';
 import {
   uploadFiles, addFilesToSession, streamChat, socraticChat, practiceChat, verifyChat,
   revisionChat, getSession, saveMessages, generateReport, getStorageStats, SESSION_STORAGE_KEY,
-  generateMapAfterUpload, recordConceptMastery,
+  generateMapAfterUpload, recordConceptMastery, postLearningEvent,
   normalizeEnabledSources,
 } from './api.js';
 import { KnowledgeMap } from './KnowledgeMap.jsx';
@@ -36,6 +36,14 @@ const MODE_SUGGESTIONS = {
   revision: {
     fr: ['Lance les flashcards', 'Révise les concepts clés', 'Mode flashcard sur ce cours'],
     en: ['Start flashcards', 'Revise key concepts', 'Flashcard mode for this course'],
+  },
+  teach_back: {
+    fr: ['Je vais t\'expliquer ce concept — évalue ma réponse', 'Joue l\'élève sur la charge cognitive'],
+    en: ['I\'ll explain this concept — evaluate my answer', 'Play the student on cognitive load'],
+  },
+  metacognition: {
+    fr: ['Qu\'est-ce que je confonds le plus ?', 'Comment mieux réviser ce chapitre ?'],
+    en: ['What do I confuse the most?', 'How can I revise this chapter better?'],
   },
 };
 
@@ -198,16 +206,38 @@ export function ChatMvp() {
     });
   }, []);
 
-  const handleConceptMastery = useCallback(async (conceptName, correct) => {
+  const handleConceptMastery = useCallback(async (conceptName, correct, question) => {
     if (!sessionId || !conceptName) return;
     setCurrentConcept(conceptName);
+    if (userId) {
+      try {
+        const result = await postLearningEvent({
+          user_id: userId,
+          session_id: sessionId,
+          concept_id: conceptName,
+          concept_name: conceptName,
+          activity_type: 'mini_check',
+          correct,
+          misconception: correct ? undefined : question,
+        });
+        if (!correct && result.scheduled_review) {
+          setSystemMessage(
+            fr
+              ? 'On reverra ça — rappel programmé demain.'
+              : 'We\'ll revisit this — review scheduled for tomorrow.',
+          );
+        }
+      } catch (e) {
+        console.error('[learning_event]', e);
+      }
+    }
     try {
       const updated = await recordConceptMastery(sessionId, conceptName, correct);
       if (updated) setKnowledgeMap(updated);
     } catch (e) {
       console.error('[knowledge_map] mastery error:', e);
     }
-  }, [sessionId]);
+  }, [sessionId, userId, fr]);
 
   useEffect(() => {
     if (prevModeRef.current !== activeMode) {
@@ -609,6 +639,8 @@ export function ChatMvp() {
     setStreaming(true);
     setLoading(true);
 
+    const apiMode = activeMode === 'metacog' ? 'metacognition' : activeMode;
+
     const responseTimeMs = responseTimeStart
       ? Date.now() - responseTimeStart
       : 10000;
@@ -693,7 +725,7 @@ export function ChatMvp() {
           : msg);
         setMessages((m) => dropEmptyAssistantTail(m));
       },
-    }, sources, activeMode, {
+    }, sources, apiMode, {
       response_time_ms: Math.round(responseTimeMs),
       error_count: errorCount,
       retry_count: retryCount,

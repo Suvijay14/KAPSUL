@@ -328,3 +328,57 @@ export function Toast({ message, onDone, k }) {
     }}>{message}</div>
   );
 }
+
+const LOAD_THEME = {
+  low: { label: 'Faible', color: '#059669', pct: 25 },
+  moderate: { label: 'Modérée', color: '#2563EB', pct: 50 },
+  high: { label: 'Élevée', color: '#EA580C', pct: 75 },
+  overload: { label: 'Surcharge', color: '#DC2626', pct: 100 },
+};
+
+const ZPD_THEME = {
+  easy: { label: 'Facile', color: '#059669' },
+  optimal: { label: 'Optimal', color: '#2563EB' },
+  hard: { label: 'Difficile', color: '#DC2626' },
+};
+
+export function CognitiveLoadMeter({ level = 'moderate', k, isV2, fr = true }) {
+  const t = LOAD_THEME[level] || LOAD_THEME.moderate;
+  const labels = fr
+    ? { title: 'Charge cognitive', levels: LOAD_THEME }
+    : { title: 'Cognitive load', levels: { low: { label: 'Low' }, moderate: { label: 'Moderate' }, high: { label: 'High' }, overload: { label: 'Overload' } } };
+  const label = fr ? t.label : (labels.levels[level]?.label || level);
+  return (
+    <div style={{ minWidth: 120 }}>
+      <div style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: k.textFaint, marginBottom: 6 }}>
+        {labels.title}
+      </div>
+      <div style={{ height: 6, borderRadius: 3, background: isV2 ? k.border : '#F1F5F9', overflow: 'hidden', marginBottom: 6 }}>
+        <div style={{ width: `${t.pct}%`, height: '100%', background: t.color, borderRadius: 3, transition: 'width 600ms ease' }} />
+      </div>
+      <div style={{ fontSize: 12, fontWeight: 700, color: t.color }}>{label}</div>
+    </div>
+  );
+}
+
+export function ZPDStatus({ state = 'optimal', k, fr = true }) {
+  const t = ZPD_THEME[state] || ZPD_THEME.optimal;
+  const title = fr ? 'Zone ZPD' : 'ZPD zone';
+  const label = fr ? t.label : ({ easy: 'Easy', optimal: 'Optimal', hard: 'Hard' }[state] || state);
+  return (
+    <div style={{ minWidth: 100 }}>
+      <div style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: k.textFaint, marginBottom: 6 }}>
+        {title}
+      </div>
+      <div style={{
+        display: 'inline-flex', alignItems: 'center', gap: 6,
+        padding: '6px 10px', borderRadius: 8,
+        background: `${t.color}14`, border: `1px solid ${t.color}33`,
+        fontSize: 12, fontWeight: 700, color: t.color,
+      }}>
+        <span style={{ width: 8, height: 8, borderRadius: '50%', background: t.color }} />
+        {label}
+      </div>
+    </div>
+  );
+}
