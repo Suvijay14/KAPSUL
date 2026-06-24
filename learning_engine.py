@@ -21,6 +21,8 @@ DEFAULTS = {
 
 MASTERY_DELTA_SUCCESS = 0.04
 MASTERY_DELTA_FAILURE = 0.06
+RELATION_DELTA_SUCCESS = 0.05
+RELATION_DELTA_FAILURE = 0.06
 MASTERY_THRESHOLD = 0.40
 
 
@@ -533,6 +535,51 @@ def _update_concept_mastery_row(db, user_id: str, session_id: Optional[str],
     return new_score
 
 
+def _update_relation_mastery_row(
+    db,
+    user_id: str,
+    session_id: Optional[str],
+    from_concept_id: str,
+    to_concept_id: str,
+    correct: bool,
+) -> Optional[float]:
+    """Pre-calibration heuristic for edge mastery between two concepts."""
+    if not from_concept_id or not to_concept_id:
+        return None
+    delta = RELATION_DELTA_SUCCESS if correct else -RELATION_DELTA_FAILURE
+    new_score = 0.5
+    try:
+        q = (
+            db.table("relation_mastery")
+            .select("*")
+            .eq("user_id", user_id)
+            .eq("from_concept_id", from_concept_id)
+            .eq("to_concept_id", to_concept_id)
+        )
+        if session_id:
+            q = q.eq("session_id", session_id)
+        existing = q.limit(1).execute()
+        if existing.data:
+            old = float(existing.data[0].get("mastery") or 0.5)
+            new_score = round(max(0.0, min(1.0, old + delta)), 2)
+            db.table("relation_mastery").update({
+                "mastery": new_score,
+                "updated_at": datetime.now(timezone.utc).isoformat(),
+            }).eq("id", existing.data[0]["id"]).execute()
+        else:
+            new_score = round(max(0.0, min(1.0, 0.5 + delta)), 2)
+            db.table("relation_mastery").insert({
+                "user_id": user_id,
+                "session_id": session_id,
+                "from_concept_id": from_concept_id,
+                "to_concept_id": to_concept_id,
+                "mastery": new_score,
+            }).execute()
+    except Exception as e:
+        print(f"[learning] relation mastery update failed: {e}")
+    return new_score
+
+
 def record_learning_event(db, payload: dict) -> dict:
     user_id = payload["user_id"]
     concept_id = payload.get("concept_id") or payload.get("concept_name") or "general"
@@ -570,6 +617,14 @@ def record_learning_event(db, payload: dict) -> dict:
             db, user_id, concept_id, concept_name, session_id, True,
         )
 
+    relation_mastery = None
+    from_id = payload.get("from_concept_id")
+    to_id = payload.get("to_concept_id")
+    if payload.get("activity_type") == "interleaved" or (from_id and to_id):
+        relation_mastery = _update_relation_mastery_row(
+            db, user_id, session_id, from_id or concept_id, to_id or concept_id, correct,
+        )
+
     return {
         "ok": True,
         "concept_id": concept_id,
@@ -577,6 +632,7 @@ def record_learning_event(db, payload: dict) -> dict:
         "new_mastery": new_mastery,
         "new_mastery_pct": round(new_mastery * 100),
         "scheduled_review": scheduled_review,
+        "relation_mastery": relation_mastery,
     }
 
 
@@ -612,6 +668,28 @@ def _similarity(a: str, b: str) -> float:
     if not a_set or not b_set:
         return 0.0
     return len(a_set & b_set) / max(len(a_set), len(b_set))
+
+
+def fetch_student_flashcards(db, user_id: str, limit: int = 60) -> list[dict]:
+    """Aggregate flashcard blocks saved for this user."""
+    cards: list[dict] = []
+    try:
+        res = (
+            db.table("document_blocks")
+            .select("content")
+            .eq("user_id", user_id)
+            .eq("block_type", "flashcard")
+            .execute()
+        )
+        for row in (res.data or []):
+            content = row.get("content") or {}
+            for card in content.get("cards") or []:
+                cards.append(card)
+                if len(cards) >= limit:
+                    return cards
+    except Exception as e:
+        print(f"[learning] fetch_student_flashcards failed: {e}")
+    return cards
 
 
 def dedupe_flashcards(

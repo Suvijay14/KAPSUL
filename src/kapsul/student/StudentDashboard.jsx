@@ -7,7 +7,7 @@ import {
 } from '../primitives.jsx';
 import { useKapsul } from '../shell.jsx';
 import { useAuth } from '../auth/AuthContext.jsx';
-import { fetchLearningState, fetchScheduledReviews } from '../chat-mvp/api.js';
+import { useLearningState } from './useLearningState.jsx';
 
 const MOCK_ERRORS = [
   {
@@ -136,34 +136,37 @@ const FALLBACK_LEARNING_STATE = {
 export function StudentDashboard({ sessionId, onStartChat, k, isV2 }) {
   const { lang, t } = useKapsul();
   const { user } = useAuth();
+  const { state: learningState, reviews, loading: learningLoading } = useLearningState();
   const fr = lang === 'fr';
   const [data, setData] = useState(null);
-  const [learningState, setLearningState] = useState(null);
-  const [reviews, setReviews] = useState([]);
   const [briefing, setBriefing] = useState('');
   const [loading, setLoading] = useState(true);
   const [expandedError, setExpandedError] = useState(1);
 
   useEffect(() => {
     let cancelled = false;
+    if (!sessionId) {
+      setLoading(learningLoading);
+      return () => { cancelled = true; };
+    }
     setLoading(true);
     Promise.all([
-      user?.id ? fetchLearningState(user.id) : Promise.resolve(null),
-      user?.id ? fetchScheduledReviews() : Promise.resolve({ reviews: [] }),
-      sessionId ? fetchDashboard(sessionId) : Promise.resolve(null),
-      sessionId ? fetchBriefing(sessionId) : Promise.resolve(null),
-    ]).then(([state, rev, dash, brief]) => {
+      fetchDashboard(sessionId),
+      fetchBriefing(sessionId),
+    ]).then(([dash, brief]) => {
       if (cancelled) return;
-      if (state) setLearningState(state);
-      setReviews(rev?.reviews || []);
       if (dash) setData(dash);
       if (brief) setBriefing(brief.briefing || '');
       setLoading(false);
     });
     return () => { cancelled = true; };
-  }, [sessionId, user?.id]);
+  }, [sessionId]);
 
-  if (loading) {
+  useEffect(() => {
+    if (!sessionId) setLoading(learningLoading);
+  }, [sessionId, learningLoading]);
+
+  if (loading || learningLoading) {
     return (
       <div className="kp-hub-pad" style={{ flex: 1, padding: 32, background: isV2 ? k.bg : '#fafafa', fontFamily: k.fontUI }}>
         {[120, 100, 80].map((h, i) => (

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { KAPSUL_THEME, useKapsul } from '../shell.jsx';
 import { useAuth } from '../auth/AuthContext.jsx';
+import { notifyLearningUpdated, useLearningState } from '../student/useLearningState.jsx';
 import {
   uploadFiles, addFilesToSession, streamChat, socraticChat, practiceChat, verifyChat,
   revisionChat, getSession, saveMessages, generateReport, getStorageStats, SESSION_STORAGE_KEY,
@@ -45,6 +46,22 @@ const MODE_SUGGESTIONS = {
     fr: ['Qu\'est-ce que je confonds le plus ?', 'Comment mieux réviser ce chapitre ?'],
     en: ['What do I confuse the most?', 'How can I revise this chapter better?'],
   },
+  rappel_libre: {
+    fr: ['Rappel libre sur ce chapitre', 'Que retiens-tu sans aide ?'],
+    en: ['Free recall on this chapter', 'What do you remember without help?'],
+  },
+  correction: {
+    fr: ['Corrige ma réponse', 'Feedback sur mon exercice'],
+    en: ['Correct my answer', 'Feedback on my exercise'],
+  },
+  entrelacement: {
+    fr: ['Entrelace deux notions liées', 'Alterne entre mes points faibles'],
+    en: ['Interleave two related concepts', 'Alternate between my weak spots'],
+  },
+  debat: {
+    fr: ['Organise un débat sur ce concept', 'Argumente pour et contre'],
+    en: ['Organize a debate on this concept', 'Argue for and against'],
+  },
 };
 
 const MODE_TITLES = {
@@ -53,6 +70,12 @@ const MODE_TITLES = {
   entrainement: { fr: 'Prêt à vous entraîner ?',            en: 'Ready to practice?' },
   verification: { fr: 'Prêt à être testé ?',               en: 'Ready to be tested?' },
   revision:     { fr: 'Mode Flashcards activé.',           en: 'Flashcard mode active.' },
+  teach_back:   { fr: 'Explique-moi le concept.',          en: 'Explain the concept to me.' },
+  metacognition:{ fr: 'Réfléchissons à ton apprentissage.', en: 'Let\'s reflect on your learning.' },
+  rappel_libre: { fr: 'Rappel libre — sans aide.',         en: 'Free recall — no hints.' },
+  correction:   { fr: 'Soumets ton travail à corriger.',   en: 'Submit your work for correction.' },
+  entrelacement:{ fr: 'Entrelacement de notions.',         en: 'Concept interleaving.' },
+  debat:        { fr: 'Mode débat structuré.',             en: 'Structured debate mode.' },
 };
 
 function newMsgId() {
@@ -121,6 +144,7 @@ function dropEmptyAssistantTail(messages) {
 export function ChatMvp() {
   const { version, lang, t } = useKapsul();
   const { user } = useAuth();
+  const { state: learningState } = useLearningState();
   const userId = user?.id ? String(user.id) : null;
   const k = KAPSUL_THEME[version];
   const isV2 = version === 'v2';
@@ -211,15 +235,23 @@ export function ChatMvp() {
     setCurrentConcept(conceptName);
     if (userId) {
       try {
-        const result = await postLearningEvent({
+        const inter = learningState?.interleaved_recommendation;
+        const isInterleaved = activeMode === 'entrelacement';
+        const payload = {
           user_id: userId,
           session_id: sessionId,
           concept_id: conceptName,
           concept_name: conceptName,
-          activity_type: 'mini_check',
+          activity_type: isInterleaved ? 'interleaved' : 'mini_check',
           correct,
           misconception: correct ? undefined : question,
-        });
+        };
+        if (isInterleaved && inter) {
+          payload.from_concept_id = inter.from_concept_id || inter.from;
+          payload.to_concept_id = inter.to_concept_id || inter.to;
+        }
+        const result = await postLearningEvent(payload);
+        notifyLearningUpdated();
         if (!correct && result.scheduled_review) {
           setSystemMessage(
             fr
@@ -237,7 +269,7 @@ export function ChatMvp() {
     } catch (e) {
       console.error('[knowledge_map] mastery error:', e);
     }
-  }, [sessionId, userId, fr]);
+  }, [sessionId, userId, fr, activeMode, learningState]);
 
   useEffect(() => {
     if (prevModeRef.current !== activeMode) {

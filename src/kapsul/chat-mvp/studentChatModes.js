@@ -69,6 +69,46 @@ export const STUDENT_MODES = [
     sub: 'On réfléchit à comment tu apprends : ce que tu sais, ce qui bloque.',
     demoQ: 'Aide-moi à comprendre pourquoi je confonds coûts fixes et variables.',
   },
+  {
+    id: 'rappel_libre',
+    label: 'Rappel libre',
+    icon: 'repeat',
+    color: '#6366F1',
+    bg: '#EEF2FF',
+    bd: '#C7D2FE',
+    sub: 'Tu restitues sans aide — évaluation de ce que tu retiens vraiment.',
+    demoQ: 'Fais-moi un rappel libre sur le seuil de rentabilité.',
+  },
+  {
+    id: 'correction',
+    label: 'Correction',
+    icon: 'check-circle',
+    color: '#E11D48',
+    bg: '#FFF1F2',
+    bd: '#FECDD3',
+    sub: 'Je corrige ton travail avec précision et bienveillance.',
+    demoQ: 'Corrige ma réponse sur la typologie des coûts.',
+  },
+  {
+    id: 'entrelace',
+    label: 'Entrelacé',
+    icon: 'pulse',
+    color: '#D97706',
+    bg: '#FFFBEB',
+    bd: '#FDE68A',
+    sub: 'On alterne entre deux notions liées pour renforcer les connexions.',
+    demoQ: 'Entrelace coûts fixes/variables et seuil de rentabilité.',
+  },
+  {
+    id: 'debat',
+    label: 'Débat',
+    icon: 'chat',
+    color: '#9333EA',
+    bg: '#FAF5FF',
+    bd: '#E9D5FF',
+    sub: 'Débat structuré — deux thèses, tu tranches ou défends.',
+    demoQ: 'Organise un débat sur l\'utilité du seuil de rentabilité.',
+  },
 ];
 
 export const MODE_TO_API = {
@@ -79,6 +119,10 @@ export const MODE_TO_API = {
   recall: 'revision',
   teach_back: 'teach_back',
   metacog: 'metacognition',
+  rappel_libre: 'rappel_libre',
+  correction: 'correction',
+  entrelace: 'entrelacement',
+  debat: 'debat',
 };
 
 export const MODE_SUGGESTIONS = {
@@ -89,6 +133,10 @@ export const MODE_SUGGESTIONS = {
   recall: ['Lance ma session de révision du jour', 'Flashcards sur mes 5 dernières notions vues'],
   teach_back: ['Explique-moi le seuil de rentabilité comme si tu étais prof', 'Évalue mon explication de la charge cognitive'],
   metacog: ['Qu\'est-ce que je confonds le plus en contrôle de gestion ?', 'Comment je pourrais mieux réviser mes ratios financiers ?'],
+  rappel_libre: ['Rappel libre sur le seuil de rentabilité', 'Que retiens-tu sur la charge cognitive ?'],
+  correction: ['Corrige ma réponse sur les coûts variables', 'Feedback sur mon exercice de ratios'],
+  entrelace: ['Entrelace coûts fixes et seuil de rentabilité', 'Alterne charge cognitive et mémoire de travail'],
+  debat: ['Débat : le SR est-il toujours pertinent ?', 'Argumente pour et contre la matrice BCG'],
 };
 
 export function getModeById(id) {

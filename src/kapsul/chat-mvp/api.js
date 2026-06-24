@@ -693,3 +693,9 @@ export async function fetchScheduledReviews() {
   if (!res.ok) return { reviews: [] };
   return res.json();
 }
+
+export async function fetchStudentFlashcards() {
+  const res = await apiFetch('/api/v1/student/flashcards', { headers: getAuthHeaders() });
+  if (!res.ok) return { cards: [], total: 0 };
+  return res.json();
+}

@@ -75,6 +75,7 @@ from learning_engine import (
     enrich_relationships,
     fetch_relation_mastery,
     dedupe_flashcards,
+    fetch_student_flashcards,
     relation_state,
 )
 
@@ -3366,6 +3367,17 @@ def v1_scheduled_reviews(authorization: str = Header(default="")):
     db = get_db()
     reviews = fetch_scheduled_reviews(db, user["id"]) if db else []
     return {"reviews": reviews}
+
+
+@app.get("/api/v1/student/flashcards")
+def v1_student_flashcards(authorization: str = Header(default="")):
+    token = authorization.replace("Bearer ", "").strip()
+    user = verify_token(token)
+    if not user:
+        raise HTTPException(status_code=401, detail="Unauthorized")
+    db = get_db()
+    cards = fetch_student_flashcards(db, user["id"]) if db else []
+    return {"cards": cards, "total": len(cards)}
 
 
 @app.get("/api/v1/student/hub")

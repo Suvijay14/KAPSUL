@@ -5,6 +5,8 @@ import { StudentDashboard } from './student/StudentDashboard.jsx';
 import { Pill } from './primitives.jsx';
 import { AuthControls, userInitials } from './auth/AuthControls.jsx';
 import { useAuth } from './auth/AuthContext.jsx';
+import { useLearningState } from './student/useLearningState.jsx';
+import { CognitiveLoadMeter } from './primitives.jsx';
 
 const KapsulCtx = createContext(null);
 export function useKapsul() {
@@ -68,15 +70,19 @@ export const KAPSUL_NAV = {
     { label: 'learning', items: [
       { id: 'dashboard', t: 'kapsulHub', icon: 'Grid' },
       { id: 'chat', t: 'aiChat', icon: 'Chat' },
+      { id: 'matieres', t: 'subjectsTitle', icon: 'Pulse' },
+      { id: 'flashcards', t: 'flashcardsTitle', icon: 'Sheet' },
+      { id: 'analytics', t: 'studentAnalytics', icon: 'Pulse' },
+    ]},
+    { label: 'organiser', items: [
+      { id: 'calendar', t: 'calendarTitle', icon: 'Calendar' },
+      { id: 'todo', t: 'todo', icon: 'Check' },
+      { id: 'collab', t: 'collab', icon: 'Grid' },
     ]},
     { label: 'creativeStudio', items: [
       { id: 'word', t: 'msWord', icon: 'Word', dot: '#1e40af' },
       { id: 'ppt', t: 'powerpoint', icon: 'Slides', dot: '#ea580c' },
       { id: 'excel', t: 'excel', icon: 'Sheet', dot: '#16a34a' },
-    ]},
-    { label: 'organiser', items: [
-      { id: 'todo', t: 'todo', icon: 'Calendar' },
-      { id: 'collab', t: 'collab', icon: 'Grid' },
     ]},
   ],
   professor: [
@@ -168,6 +174,8 @@ function NavItem({ item, active, onClick, k, isV2, t, hover, professorNav = fals
 }
 
 function MasteryStrip({ k, isV2 }) {
+  const { masteryPct, loadPct, reviewHint, state, isComputed } = useLearningState();
+  const fr = true;
   return (
     <div style={{ padding: '0 10px 10px' }}>
       <div style={{
@@ -176,13 +184,15 @@ function MasteryStrip({ k, isV2 }) {
       }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
           <span className="kp-eyebrow" style={{ color: k.textMuted }}>Maîtrise</span>
-          <span style={{ fontSize: 11, fontWeight: 700, color: k.primary }}>68%</span>
+          <span style={{ fontSize: 11, fontWeight: 700, color: k.primary }}>{masteryPct}%</span>
         </div>
-        <div style={{ fontSize: 12, color: k.text, fontWeight: 500, marginBottom: 6 }}>Charge cognitive</div>
-        <div style={{ height: 4, borderRadius: 2, background: isV2 ? k.border : '#F3F4F6', overflow: 'hidden' }}>
-          <div style={{ width: '68%', height: '100%', background: k.gradientEnergy, borderRadius: 2 }} />
-        </div>
-        <div style={{ fontSize: 11, color: k.accent2, marginTop: 6 }}>4 flashcards ce soir · 21:00</div>
+        <CognitiveLoadMeter level={state.cognitive_load} k={k} isV2={isV2} fr={fr} />
+        {reviewHint && (
+          <div style={{ fontSize: 11, color: k.accent2, marginTop: 8 }}>{reviewHint}</div>
+        )}
+        {!isComputed && (
+          <div style={{ fontSize: 10, color: k.textFaint, marginTop: 6 }}>Signaux par défaut</div>
+        )}
       </div>
     </div>
   );

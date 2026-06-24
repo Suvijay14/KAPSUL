@@ -89,6 +89,30 @@ STUDENT_MODE_PROMPTS = {
         "One flashcard at a time for spaced revision.\n"
         f"{RAG_GROUNDING_RULES}\n{{evidence_pack}}"
     ),
+    "teach_back": (
+        "Student explains; you play a naive learner and evaluate at the end.\n"
+        f"{RAG_GROUNDING_RULES}\n{{evidence_pack}}"
+    ),
+    "metacognition": (
+        "Coach metacognition: learning process, blockers, strategies.\n"
+        f"{RAG_GROUNDING_RULES}\n{{evidence_pack}}"
+    ),
+    "entrelacement": (
+        "Interleave two related concepts; link them explicitly.\n"
+        f"{RAG_GROUNDING_RULES}\n{{evidence_pack}}"
+    ),
+    "debat": (
+        "Structured debate: argue both sides from course sources.\n"
+        f"{RAG_GROUNDING_RULES}\n{{evidence_pack}}"
+    ),
+    "correction": (
+        "Correct student work with precise, constructive feedback.\n"
+        f"{RAG_GROUNDING_RULES}\n{{evidence_pack}}"
+    ),
+    "rappel_libre": (
+        "Free recall: no hints, no new information.\n"
+        f"{RAG_GROUNDING_RULES}\n{{evidence_pack}}"
+    ),
 }
 
 SOCRATIC_SYSTEM = os.environ.get("KAPSUL_SOCRATIC_PROMPT") or (
@@ -152,6 +176,22 @@ AGENT_PROMPTS = {
     "teach_back": {
         "fr": "Tu joues le rôle d'un étudiant qui ne connaît pas le concept. L'étudiant va te l'expliquer. Pose des questions naïves. Évalue la qualité de l'explication à la fin. Réponds uniquement à partir du contenu de cours fourni.",
         "en": "You play the role of a student who doesn't know the concept. The student will explain it to you. Ask naive questions. Evaluate the explanation quality at the end. Answer only from the provided course content.",
+    },
+    "entrelacement": {
+        "fr": "Tu entrelaces deux notions liées du cours. Alterne entre elles, montre les liens, pose une question qui mobilise les deux. Réponds uniquement à partir du contenu de cours fourni.",
+        "en": "Interleave two related course concepts. Alternate between them, show links, ask a question that uses both. Answer only from the provided course content.",
+    },
+    "debat": {
+        "fr": "Tu organises un débat structuré sur le concept. Présente deux positions argumentées tirées du cours, puis demande à l'étudiant de trancher ou défendre une thèse. Réponds uniquement à partir du contenu de cours fourni.",
+        "en": "Organize a structured debate on the concept. Present two argued positions from the course, then ask the student to decide or defend a thesis. Answer only from the provided course content.",
+    },
+    "correction": {
+        "fr": "Tu corriges le travail de l'étudiant avec précision. Identifie les erreurs, explique pourquoi, propose la correction attendue. Ton bienveillant mais exigeant. Réponds uniquement à partir du contenu de cours fourni.",
+        "en": "Correct the student's work precisely. Identify errors, explain why, give the expected correction. Be supportive but rigorous. Answer only from the provided course content.",
+    },
+    "rappel_libre": {
+        "fr": "Mode rappel libre : l'étudiant doit produire sans aide. Pas d'indices, pas de nouvelle information. Évalue ce qu'il restitue. Réponds uniquement à partir du contenu de cours fourni.",
+        "en": "Free recall mode: the student must produce without help. No hints, no new information. Evaluate what they retrieve. Answer only from the provided course content.",
     },
 }
 

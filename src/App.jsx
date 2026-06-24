@@ -14,8 +14,13 @@ import { AdminLibrary } from './kapsul/chat-mvp/AdminLibrary.jsx';
 import { StudentLibrary } from './kapsul/chat-mvp/StudentLibrary.jsx';
 import { CreativeStudio } from './kapsul/student/CreativeStudio.jsx';
 import { OrganiserScreen } from './kapsul/student/OrganiserScreen.jsx';
+import { SubjectsScreen } from './kapsul/student/SubjectsScreen.jsx';
+import { StudentCalendarScreen } from './kapsul/student/StudentCalendarScreen.jsx';
+import { StudentFlashcardsScreen } from './kapsul/student/StudentFlashcardsScreen.jsx';
+import { StudentAnalyticsScreen } from './kapsul/student/StudentAnalyticsScreen.jsx';
 import { DevTweaks } from './DevTweaks.jsx';
 import { AuthProvider } from './kapsul/auth/AuthContext.jsx';
+import { LearningStateProvider } from './kapsul/student/useLearningState.jsx';
 import { AdminPanel } from './kapsul/admin/AdminPanel.jsx';
 import CampaignPage from './campaign/CampaignPage.jsx';
 import { FounderAnalytics } from './campaign/FounderAnalytics.jsx';
@@ -48,10 +53,12 @@ function KapsulApp() {
 
   return (
     <AuthProvider>
-      <KapsulProvider initial={initial}>
-        <AppShell />
-        {import.meta.env.DEV && <DevTweaks />}
-      </KapsulProvider>
+      <LearningStateProvider>
+        <KapsulProvider initial={initial}>
+          <AppShell />
+          {import.meta.env.DEV && <DevTweaks />}
+        </KapsulProvider>
+      </LearningStateProvider>
     </AuthProvider>
   );
 }
@@ -171,33 +178,41 @@ function AppShell() {
   };
   const Screen = screens[activeScreen] || (() => <PlaceholderScreen label={activeScreen} />);
 
+  const isStudent = role === 'student';
+
   const headerTitleMap = {
     dashboard: t.kapsulHub,
     chat: t.aiChat,
+    matieres: t.subjectsTitle,
+    flashcards: t.flashcardsTitle,
+    calendar: t.calendarTitle,
+    analytics: isStudent ? t.studentAnalytics : t.professorAnalytics,
     studio: t.studioLabel,
     classes: t.myClasses,
-    analytics: t.professorAnalytics,
     radar: t.professorAnalytics,
     pulse: t.pulseTitle,
     store: t.storeTitle,
     rag: t.ragTitle,
   };
 
-  const professorFullBleed = role === 'professor' && ['studio', 'radar', 'analytics'].includes(activeScreen);
-  const showAppHeader = !isV2 && activeScreen !== 'chat' && activeScreen !== 'pulse' && !professorFullBleed;
-  const screenShellStyle = {
-    flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0, minWidth: 0,
-  };
-  const isStudent = role === 'student';
-
   const studentScreens = {
     dashboard: StudentDashboardScreen,
     chat: StudentLibrary,
+    matieres: SubjectsScreen,
+    flashcards: StudentFlashcardsScreen,
+    calendar: StudentCalendarScreen,
+    analytics: StudentAnalyticsScreen,
     word: () => <CreativeStudio tool="word" />,
     ppt: () => <CreativeStudio tool="ppt" />,
     excel: () => <CreativeStudio tool="excel" />,
     todo: () => <OrganiserScreen view="todo" />,
     collab: () => <OrganiserScreen view="collab" />,
+  };
+
+  const professorFullBleed = role === 'professor' && ['studio', 'radar', 'analytics'].includes(activeScreen);
+  const showAppHeader = !isV2 && activeScreen !== 'chat' && activeScreen !== 'pulse' && !professorFullBleed;
+  const screenShellStyle = {
+    flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0, minWidth: 0,
   };
 
   const StudentScreen = studentScreens[activeScreen];

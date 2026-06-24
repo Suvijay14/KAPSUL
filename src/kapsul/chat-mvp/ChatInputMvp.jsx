@@ -53,9 +53,40 @@ export const MODE_CONFIG = {
     desc: 'Réflexion sur ta façon d\'apprendre : blocages, stratégies',
     icon: '🧠',
   },
+  rappel_libre: {
+    label: 'RAPPEL LIBRE',
+    color: '#6366F1',
+    bg: '#EEF2FF',
+    desc: 'Tu restitues sans aide — évaluation de ta mémoire',
+    icon: '💭',
+  },
+  correction: {
+    label: 'CORRECTION',
+    color: '#E11D48',
+    bg: '#FFF1F2',
+    desc: 'Correction précise de ton travail avec feedback constructif',
+    icon: '✎',
+  },
+  entrelacement: {
+    label: 'ENTRELACÉ',
+    color: '#D97706',
+    bg: '#FFFBEB',
+    desc: 'Alterne entre deux notions liées pour renforcer les connexions',
+    icon: '🔀',
+  },
+  debat: {
+    label: 'DÉBAT',
+    color: '#9333EA',
+    bg: '#FAF5FF',
+    desc: 'Débat structuré — deux thèses, tu tranches ou défends',
+    icon: '⚖',
+  },
 };
 
-const MODE_ORDER = ['explication', 'socratique', 'entrainement', 'verification', 'revision', 'teach_back', 'metacognition'];
+const MODE_ORDER = [
+  'explication', 'socratique', 'entrainement', 'verification', 'revision',
+  'teach_back', 'metacognition', 'rappel_libre', 'correction', 'entrelacement', 'debat',
+];
 
 function generateShadowPills(text, currentMode, fr) {
   if (!text || text.trim().length < 3) return [];
