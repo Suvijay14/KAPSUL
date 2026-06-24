@@ -1,8 +1,11 @@
 import { KMark } from '../primitives.jsx';
 import { KapsulIcons as Icons } from '../icons.jsx';
 import { GRADIENT_ENERGY } from '../primitives.jsx';
+import { DemoModeToggle } from '../../demo/DemoModeToggle.jsx';
+import { KAPSUL_THEME } from '../shell.jsx';
 
 export function StudentChatHeader({ title, fr = true }) {
+  const k = KAPSUL_THEME.v1;
   return (
     <header style={{
       height: 52,
@@ -29,6 +32,7 @@ export function StudentChatHeader({ title, fr = true }) {
         {title}
       </h2>
       <div style={{ flex: 1 }} />
+      <DemoModeToggle k={k} isV2={false} compact />
       <div style={{ position: 'relative' }}>
         <input
           placeholder={fr ? 'Chercher partout…' : 'Search everywhere…'}

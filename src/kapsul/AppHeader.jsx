@@ -1,6 +1,7 @@
 import { KapsulIcons as Icons } from './icons.jsx';
 import { useKapsul, KAPSUL_THEME } from './shell.jsx';
 import { AuthControls } from './auth/AuthControls.jsx';
+import { DemoModeToggle } from '../demo/DemoModeToggle.jsx';
 
 export function AppHeader({ title, subtitle, right, showSearch = true, k: kProp, isV2: isV2Prop }) {
   const { version, lang, setLang } = useKapsul();
@@ -43,6 +44,7 @@ export function AppHeader({ title, subtitle, right, showSearch = true, k: kProp,
 
       <div style={{ flex: 1 }} />
       {right}
+      <DemoModeToggle k={k} isV2={isV2} />
       <div style={{
         display: 'flex', alignItems: 'center', background: isV2 ? k.surfaceAlt : '#F1F5F9',
         borderRadius: isV2 ? 4 : 6, padding: 2, fontSize: 12, fontWeight: 600,

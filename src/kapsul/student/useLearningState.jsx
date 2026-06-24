@@ -1,6 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { fetchLearningState, fetchScheduledReviews } from '../chat-mvp/api.js';
+import { useDemoMode } from '../../demo/demoMode.jsx';
+import { SEED, getSeedReviewHint } from '../../demo/seedData.js';
 
 export const FALLBACK_LEARNING_STATE = {
   source: 'default',
@@ -25,11 +27,18 @@ const LearningStateCtx = createContext(null);
 
 export function LearningStateProvider({ children }) {
   const { user } = useAuth();
+  const { demoMode } = useDemoMode();
   const [learningState, setLearningState] = useState(null);
   const [reviews, setReviews] = useState([]);
   const [loading, setLoading] = useState(true);
 
   const reload = useCallback(async () => {
+    if (demoMode) {
+      setLearningState(SEED.learningState);
+      setReviews(SEED.reviews);
+      setLoading(false);
+      return;
+    }
     if (!user?.id) {
       setLearningState(null);
       setReviews([]);
@@ -47,7 +56,7 @@ export function LearningStateProvider({ children }) {
     } finally {
       setLoading(false);
     }
-  }, [user?.id]);
+  }, [user?.id, demoMode]);
 
   useEffect(() => { reload(); }, [reload]);
 
@@ -57,24 +66,27 @@ export function LearningStateProvider({ children }) {
     return () => window.removeEventListener('kapsul:learning-updated', onUpdate);
   }, [reload]);
 
-  const state = learningState || FALLBACK_LEARNING_STATE;
+  const state = demoMode ? SEED.learningState : (learningState || FALLBACK_LEARNING_STATE);
+  const activeReviews = demoMode ? SEED.reviews : reviews;
   const loadPct = LOAD_PCT[state.cognitive_load] ?? 50;
   const masteryPct = Math.round((state.overall_mastery ?? 0.71) * 100);
-  const nextReview = reviews.find((r) => r.scheduled_for >= new Date().toISOString().slice(0, 10));
-  const reviewHint = nextReview
-    ? `${nextReview.review_type === 'flashcard' ? 'Flashcards' : 'Rappel'} · ${nextReview.scheduled_for}`
-    : null;
+  const nextReview = activeReviews.find((r) => r.scheduled_for >= new Date().toISOString().slice(0, 10));
+  const reviewHint = demoMode
+    ? getSeedReviewHint()
+    : (nextReview
+      ? `${nextReview.review_type === 'flashcard' ? 'Flashcards' : 'Rappel'} · ${nextReview.scheduled_for}`
+      : null);
 
   const value = useMemo(() => ({
     state,
-    reviews,
-    loading,
+    reviews: activeReviews,
+    loading: demoMode ? false : loading,
     reload,
     masteryPct,
     loadPct,
     reviewHint,
-    isComputed: state.source === 'computed',
-  }), [state, reviews, loading, reload, masteryPct, loadPct, reviewHint]);
+    isComputed: demoMode || state.source === 'computed',
+  }), [state, activeReviews, loading, reload, masteryPct, loadPct, reviewHint, demoMode]);
 
   return (
     <LearningStateCtx.Provider value={value}>{children}</LearningStateCtx.Provider>

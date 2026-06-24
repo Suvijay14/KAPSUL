@@ -8,6 +8,8 @@ import {
 import { useKapsul } from '../shell.jsx';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { useLearningState } from './useLearningState.jsx';
+import { useDemoMode } from '../../demo/demoMode.jsx';
+import { SEED } from '../../demo/seedData.js';
 
 const MOCK_ERRORS = [
   {
@@ -136,6 +138,7 @@ const FALLBACK_LEARNING_STATE = {
 export function StudentDashboard({ sessionId, onStartChat, k, isV2 }) {
   const { lang, t } = useKapsul();
   const { user } = useAuth();
+  const { demoMode } = useDemoMode();
   const { state: learningState, reviews, loading: learningLoading } = useLearningState();
   const fr = lang === 'fr';
   const [data, setData] = useState(null);
@@ -185,7 +188,7 @@ export function StudentDashboard({ sessionId, onStartChat, k, isV2 }) {
     trend: 'flat',
     spark: [60, 62, 64, 66, 68, 70, Math.round((c.mastery ?? c.avg_mastery ?? 0.71) * 100)],
   }));
-  const displayCourses = apiCourses.length ? apiCourses : MOCK_COURSES;
+  const displayCourses = apiCourses.length ? apiCourses : (demoMode ? [] : MOCK_COURSES);
   const ringPct = Math.round((state.overall_mastery ?? 0.71) * 100);
 
   const apiPriorities = (state.daily_priorities?.length ? state.daily_priorities : data?.top_concepts || []).slice(0, 5).map((c, i) => ({
@@ -196,7 +199,9 @@ export function StudentDashboard({ sessionId, onStartChat, k, isV2 }) {
     errors: c.errors || 2,
     examIn: c.examIn || 7 - i,
   }));
-  const displayPriorities = apiPriorities.length ? apiPriorities : MOCK_PRIORITIES;
+  const displayPriorities = apiPriorities.length ? apiPriorities : (demoMode ? [] : MOCK_PRIORITIES);
+  const displayErrors = demoMode ? SEED.errors : MOCK_ERRORS;
+  const displayBriefing = demoMode ? SEED.briefing : briefing;
   const sessionsDone = data?.sessions_done || 4;
   const locale = fr ? 'fr-FR' : 'en-US';
   const studentName = user?.full_name?.split(' ')[0] || 'Étudiant';
@@ -248,7 +253,7 @@ export function StudentDashboard({ sessionId, onStartChat, k, isV2 }) {
               }}>
                 <Icons.Sparkle size={16} style={{ color: k.primary, flexShrink: 0, marginTop: 2 }} />
                 <span style={{ fontSize: 13, color: k.textMuted, lineHeight: 1.55 }}
-                  dangerouslySetInnerHTML={{ __html: briefing || (fr
+                  dangerouslySetInnerHTML={{ __html: displayBriefing || (fr
                     ? 'Tu maîtrises bien le <strong>contrôle de gestion</strong> — priorité : <strong>seuil de rentabilité</strong> (10 min).'
                     : 'You\'re doing well in <strong>management accounting</strong> — priority: <strong>break-even point</strong> (10 min).') }}
                 />
@@ -358,8 +363,8 @@ export function StudentDashboard({ sessionId, onStartChat, k, isV2 }) {
         <div className="kp-hub-grid-2-1" style={{ display: 'grid', gridTemplateColumns: '1fr 320px', gap: 20 }}>
           <Card k={k} isV2={isV2}>
             <SectionHeader icon={Icons.Check} title={fr ? 'Mes erreurs à revoir' : 'Errors to review'}
-              badge={`${MOCK_ERRORS.length} ${fr ? 'récentes' : 'recent'}`} k={k} isV2={isV2} />
-            {MOCK_ERRORS.map((e) => {
+              badge={`${displayErrors.length} ${fr ? 'récentes' : 'recent'}`} k={k} isV2={isV2} />
+            {displayErrors.map((e) => {
               const open = expandedError === e.id;
               return (
                 <div key={e.id} style={{

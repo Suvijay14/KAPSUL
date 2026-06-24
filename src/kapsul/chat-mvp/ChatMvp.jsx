@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { KAPSUL_THEME, useKapsul } from '../shell.jsx';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { notifyLearningUpdated, useLearningState } from '../student/useLearningState.jsx';
+import { useDemoMode } from '../../demo/demoMode.jsx';
 import {
   uploadFiles, addFilesToSession, streamChat, socraticChat, practiceChat, verifyChat,
   revisionChat, getSession, saveMessages, generateReport, getStorageStats, SESSION_STORAGE_KEY,
@@ -145,6 +146,7 @@ export function ChatMvp() {
   const { version, lang, t } = useKapsul();
   const { user } = useAuth();
   const { state: learningState } = useLearningState();
+  const { demoMode } = useDemoMode();
   const userId = user?.id ? String(user.id) : null;
   const k = KAPSUL_THEME[version];
   const isV2 = version === 'v2';
@@ -233,7 +235,7 @@ export function ChatMvp() {
   const handleConceptMastery = useCallback(async (conceptName, correct, question) => {
     if (!sessionId || !conceptName) return;
     setCurrentConcept(conceptName);
-    if (userId) {
+    if (userId && !demoMode) {
       try {
         const inter = learningState?.interleaved_recommendation;
         const isInterleaved = activeMode === 'entrelacement';
@@ -269,7 +271,7 @@ export function ChatMvp() {
     } catch (e) {
       console.error('[knowledge_map] mastery error:', e);
     }
-  }, [sessionId, userId, fr, activeMode, learningState]);
+  }, [sessionId, userId, fr, activeMode, learningState, demoMode]);
 
   useEffect(() => {
     if (prevModeRef.current !== activeMode) {

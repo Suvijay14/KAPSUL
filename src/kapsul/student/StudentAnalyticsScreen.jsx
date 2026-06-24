@@ -2,6 +2,8 @@ import { KapsulIcons as Icons } from '../icons.jsx';
 import { Card, CognitiveLoadMeter, Pill, ScoreRing, SectionHeader, ZPDStatus } from '../primitives.jsx';
 import { useKapsul, KAPSUL_THEME } from '../shell.jsx';
 import { useLearningState } from './useLearningState.jsx';
+import { useDemoMode } from '../../demo/demoMode.jsx';
+import { SEED } from '../../demo/seedData.js';
 
 export function StudentAnalyticsScreen() {
   const { version, lang } = useKapsul();
@@ -9,6 +11,7 @@ export function StudentAnalyticsScreen() {
   const isV2 = version === 'v2';
   const fr = lang === 'fr';
   const { state, loading, isComputed, masteryPct } = useLearningState();
+  const { demoMode } = useDemoMode();
 
   const kpis = state.kpis || {};
   const bgStyle = isV2 ? { background: k.bg } : {
@@ -74,6 +77,24 @@ export function StudentAnalyticsScreen() {
             ))}
           </div>
         </Card>
+
+        {demoMode && (
+          <Card k={k} isV2={isV2} style={{ marginTop: 20 }}>
+            <SectionHeader icon={Icons.Clock} title={fr ? 'Activité récente' : 'Recent activity'} k={k} isV2={isV2} />
+            {SEED.learningEvents.map((ev, i) => (
+              <div key={`${ev.date}-${ev.concept}`} style={{
+                display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+                padding: '10px 0', borderTop: i ? `1px solid ${k.border}` : 'none',
+                fontSize: 13,
+              }}>
+                <span>{ev.concept}</span>
+                <span style={{ color: ev.correct ? '#059669' : '#dc2626', fontWeight: 600 }}>
+                  {ev.correct ? (fr ? 'Réussi' : 'Correct') : (fr ? 'À revoir' : 'Review')}
+                </span>
+              </div>
+            ))}
+          </Card>
+        )}
       </div>
     </div>
   );

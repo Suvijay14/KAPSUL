@@ -15,12 +15,15 @@ import { generateMapAfterUpload, getKnowledgeMap } from './api.js';
 import { MODE_TO_API } from './studentChatModes.js';
 import { StudentChatIcon } from './StudentChatIcon.jsx';
 import { chatPersist } from './chatPersist.js';
+import { useDemoMode } from '../../demo/demoMode.jsx';
+import { SEED } from '../../demo/seedData.js';
 import './chat-mvp.css';
 
 const LIBRARY_CACHE_KEY = 'kapsul_library_docs_v1';
 
 export function StudentLibrary() {
   const { lang } = useKapsul();
+  const { demoMode } = useDemoMode();
   const fr = lang === 'fr';
 
   const [documents, setDocuments] = useState(() => [...(chatPersist.documents ?? [])]);
@@ -134,6 +137,20 @@ export function StudentLibrary() {
       onError: () => setMapGenerating(false),
     });
   }, []);
+
+  useEffect(() => {
+    if (demoMode) {
+      setKnowledgeMap(SEED.knowledgeMap);
+      return;
+    }
+    if (!sessionId) setKnowledgeMap(null);
+  }, [demoMode, sessionId]);
+
+  useEffect(() => {
+    if (demoMode && chatActive && messages.length === 0) {
+      setMessages(SEED.chatMessages);
+    }
+  }, [demoMode, chatActive, messages.length, setMessages]);
 
   useEffect(() => {
     const saved = sessionStorage.getItem(LIBRARY_SESSION_KEY);

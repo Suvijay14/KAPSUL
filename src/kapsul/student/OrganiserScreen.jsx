@@ -1,7 +1,9 @@
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import { KapsulIcons as Icons } from '../icons.jsx';
 import { Card, Button, Pill, SegmentedControl } from '../primitives.jsx';
 import { useKapsul, KAPSUL_THEME } from '../shell.jsx';
+import { useDemoMode } from '../../demo/demoMode.jsx';
+import { SEED } from '../../demo/seedData.js';
 
 const TODO_ITEMS = [
   { id: 1, text: 'Relire les notes du CM3', src: 'Moodle', done: false, due: 'Aujourd\'hui' },
@@ -24,13 +26,22 @@ const COLLAB_SPACES = [
 
 export function OrganiserScreen({ view = 'todo' }) {
   const { version, lang, t } = useKapsul();
+  const { demoMode } = useDemoMode();
   const k = KAPSUL_THEME[version];
   const isV2 = version === 'v2';
   const fr = lang === 'fr';
+  const seedTodos = useMemo(() => SEED.todos.map((it) => ({ ...it })), []);
   const [items, setItems] = useState(TODO_ITEMS);
   const [tab, setTab] = view === 'collab' ? 'collab' : 'todo';
 
-  const toggle = (id) => setItems((prev) => prev.map((it) => (it.id === id ? { ...it, done: !it.done } : it)));
+  const todos = demoMode ? seedTodos : items;
+  const agenda = demoMode ? SEED.agenda : AGENDA;
+  const collabSpaces = demoMode ? SEED.collab : COLLAB_SPACES;
+
+  const toggle = (id) => {
+    if (demoMode) return;
+    setItems((prev) => prev.map((it) => (it.id === id ? { ...it, done: !it.done } : it)));
+  };
 
   const bgStyle = isV2 ? { background: k.bg } : {
     background: 'radial-gradient(#e5e7eb 1px, transparent 1px) 0 0/20px 20px, #fafafa',
@@ -68,7 +79,7 @@ export function OrganiserScreen({ view = 'todo' }) {
               <span style={{ fontWeight: 700, fontSize: 16 }}>{t.todoLabel}</span>
               <Pill tone="blue" k={k} isV2={isV2}>LMS</Pill>
             </div>
-            {items.map((it) => (
+            {todos.map((it) => (
               <div key={it.id} style={{
                 display: 'flex', alignItems: 'center', gap: 12, padding: '12px 0',
                 borderTop: `1px solid ${k.border}`, opacity: it.done ? 0.55 : 1,
@@ -99,7 +110,7 @@ export function OrganiserScreen({ view = 'todo' }) {
               <span style={{ fontWeight: 700, fontSize: 16 }}>{t.agenda}</span>
               <Pill tone="blue" k={k} isV2={isV2}>Outlook</Pill>
             </div>
-            {AGENDA.map((ev, i) => (
+            {agenda.map((ev, i) => (
               <div key={i} style={{
                 display: 'flex', gap: 16, padding: '14px 0', borderTop: i ? `1px solid ${k.border}` : 'none',
               }}>
@@ -118,7 +129,7 @@ export function OrganiserScreen({ view = 'todo' }) {
 
         {tab === 'collab' && (
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 16 }}>
-            {COLLAB_SPACES.map((space) => (
+            {collabSpaces.map((space) => (
               <Card key={space.name} k={k} isV2={isV2}>
                 <div style={{ fontWeight: 700, fontSize: 15, marginBottom: 8 }}>{space.name}</div>
                 <div style={{ display: 'flex', gap: 8, marginBottom: 12, flexWrap: 'wrap' }}>

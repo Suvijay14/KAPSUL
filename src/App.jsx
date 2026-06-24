@@ -20,6 +20,7 @@ import { StudentFlashcardsScreen } from './kapsul/student/StudentFlashcardsScree
 import { StudentAnalyticsScreen } from './kapsul/student/StudentAnalyticsScreen.jsx';
 import { DevTweaks } from './DevTweaks.jsx';
 import { AuthProvider } from './kapsul/auth/AuthContext.jsx';
+import { DemoModeProvider } from './demo/demoMode.jsx';
 import { LearningStateProvider } from './kapsul/student/useLearningState.jsx';
 import { AdminPanel } from './kapsul/admin/AdminPanel.jsx';
 import CampaignPage from './campaign/CampaignPage.jsx';
@@ -53,12 +54,14 @@ function KapsulApp() {
 
   return (
     <AuthProvider>
-      <LearningStateProvider>
-        <KapsulProvider initial={initial}>
-          <AppShell />
-          {import.meta.env.DEV && <DevTweaks />}
-        </KapsulProvider>
-      </LearningStateProvider>
+      <DemoModeProvider>
+        <LearningStateProvider>
+          <KapsulProvider initial={initial}>
+            <AppShell />
+            {import.meta.env.DEV && <DevTweaks />}
+          </KapsulProvider>
+        </LearningStateProvider>
+      </DemoModeProvider>
     </AuthProvider>
   );
 }

@@ -3,6 +3,8 @@ import { KapsulIcons as Icons } from '../icons.jsx';
 import { Card, Button, SectionHeader } from '../primitives.jsx';
 import { useKapsul, KAPSUL_THEME } from '../shell.jsx';
 import { useLearningState } from './useLearningState.jsx';
+import { useDemoMode } from '../../demo/demoMode.jsx';
+import { SEED } from '../../demo/seedData.js';
 import { fetchStudentFlashcards } from '../chat-mvp/api.js';
 
 export function StudentFlashcardsScreen() {
@@ -11,16 +13,22 @@ export function StudentFlashcardsScreen() {
   const isV2 = version === 'v2';
   const fr = lang === 'fr';
   const { reviews } = useLearningState();
+  const { demoMode } = useDemoMode();
   const [cards, setCards] = useState([]);
   const [loading, setLoading] = useState(true);
   const [idx, setIdx] = useState(0);
   const [flipped, setFlipped] = useState(false);
 
   useEffect(() => {
+    if (demoMode) {
+      setCards(SEED.flashcards);
+      setLoading(false);
+      return;
+    }
     fetchStudentFlashcards()
       .then((data) => setCards(data.cards || []))
       .finally(() => setLoading(false));
-  }, []);
+  }, [demoMode]);
 
   const scheduled = reviews.filter((r) => r.review_type === 'flashcard');
   const allCards = cards.length ? cards : scheduled.map((r) => ({
