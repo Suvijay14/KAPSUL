@@ -72,6 +72,7 @@ export const KAPSUL_NAV = {
       { id: 'chat', t: 'aiChat', icon: 'Chat' },
       { id: 'matieres', t: 'subjectsTitle', icon: 'Pulse' },
       { id: 'flashcards', t: 'flashcardsTitle', icon: 'Sheet' },
+      { id: 'mindmap', t: 'mindMapTitle', icon: 'Pulse' },
       { id: 'analytics', t: 'studentAnalytics', icon: 'Pulse' },
     ]},
     { label: 'organiser', items: [

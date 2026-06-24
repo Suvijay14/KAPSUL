@@ -18,6 +18,7 @@ import { SubjectsScreen } from './kapsul/student/SubjectsScreen.jsx';
 import { StudentCalendarScreen } from './kapsul/student/StudentCalendarScreen.jsx';
 import { StudentFlashcardsScreen } from './kapsul/student/StudentFlashcardsScreen.jsx';
 import { StudentAnalyticsScreen } from './kapsul/student/StudentAnalyticsScreen.jsx';
+import { StudentMindMapScreen } from './kapsul/student/StudentMindMapScreen.jsx';
 import { DevTweaks } from './DevTweaks.jsx';
 import { AuthProvider } from './kapsul/auth/AuthContext.jsx';
 import { DemoModeProvider } from './demo/demoMode.jsx';
@@ -188,6 +189,7 @@ function AppShell() {
     chat: t.aiChat,
     matieres: t.subjectsTitle,
     flashcards: t.flashcardsTitle,
+    mindmap: t.mindMapTitle,
     calendar: t.calendarTitle,
     analytics: isStudent ? t.studentAnalytics : t.professorAnalytics,
     studio: t.studioLabel,
@@ -203,6 +205,7 @@ function AppShell() {
     chat: StudentLibrary,
     matieres: SubjectsScreen,
     flashcards: StudentFlashcardsScreen,
+    mindmap: StudentMindMapScreen,
     calendar: StudentCalendarScreen,
     analytics: StudentAnalyticsScreen,
     word: () => <CreativeStudio tool="word" />,
