@@ -1,101 +1,96 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { KapsulIcons as Icons } from '../icons.jsx';
-import { Card, Button, SectionHeader } from '../primitives.jsx';
+import { Card, Button, Pill, SectionHeader } from '../primitives.jsx';
 import { useKapsul, KAPSUL_THEME } from '../shell.jsx';
-import { useLearningState } from './useLearningState.jsx';
 import { useDemoMode } from '../../demo/demoMode.jsx';
-import { SEED } from '../../demo/seedData.js';
-import { fetchStudentFlashcards } from '../chat-mvp/api.js';
+import { seed, DEMO_STATE_COLORS } from '../../demo/seedData.js';
+
+const ETAT_TONE = { maitrise: 'green', fragile: 'orange', confus: 'red' };
 
 export function StudentFlashcardsScreen() {
   const { version, lang, setScreen } = useKapsul();
+  const { demoMode } = useDemoMode();
   const k = KAPSUL_THEME[version];
   const isV2 = version === 'v2';
   const fr = lang === 'fr';
-  const { reviews } = useLearningState();
-  const { demoMode } = useDemoMode();
-  const [cards, setCards] = useState([]);
-  const [loading, setLoading] = useState(true);
   const [idx, setIdx] = useState(0);
   const [flipped, setFlipped] = useState(false);
 
-  useEffect(() => {
-    if (demoMode) {
-      setCards(SEED.flashcards);
-      setLoading(false);
-      return;
-    }
-    fetchStudentFlashcards()
-      .then((data) => setCards(data.cards || []))
-      .finally(() => setLoading(false));
-  }, [demoMode]);
+  const cards = demoMode ? seed.flashcards : [];
+  const card = cards[idx];
 
-  const scheduled = reviews.filter((r) => r.review_type === 'flashcard');
-  const allCards = cards.length ? cards : scheduled.map((r) => ({
-    recto: r.concept_name,
-    verso: fr ? 'Rappel programmé' : 'Scheduled review',
-    category: r.scheduled_for,
-  }));
-
-  const card = allCards[idx];
   const bgStyle = isV2 ? { background: k.bg } : {
     background: 'radial-gradient(#e5e7eb 1px, transparent 1px) 0 0/20px 20px, #fafafa',
   };
 
+  if (!demoMode || !cards.length) {
+    return (
+      <div className="kp-hub-pad" style={{ flex: 1, padding: 32, ...bgStyle, fontFamily: k.fontUI }}>
+        <Card k={k} isV2={isV2} style={{ maxWidth: 480, margin: '0 auto', textAlign: 'center', padding: 32 }}>
+          <p style={{ color: k.textMuted, marginBottom: 16 }}>
+            {fr ? 'Aucune flashcard — activez Demo ou lancez une session Révision.' : 'No flashcards — enable Demo or start a Revision session.'}
+          </p>
+          <Button variant="primary" k={k} isV2={isV2} onClick={() => setScreen('chat')}>
+            {fr ? 'Ouvrir le chat' : 'Open chat'}
+          </Button>
+        </Card>
+      </div>
+    );
+  }
+
   return (
-    <div data-screen-label="Flashcards" className="kp-hub-pad" style={{
+    <div data-screen-label="Flashcards · v3" className="kp-hub-pad" style={{
       flex: 1, overflowY: 'auto', padding: '28px 36px', ...bgStyle, fontFamily: k.fontUI, color: k.text,
     }}>
-      <div style={{ maxWidth: 560, margin: '0 auto' }}>
+      <div style={{ maxWidth: 720, margin: '0 auto' }}>
         <h1 style={{ margin: '0 0 6px', fontSize: 26, fontWeight: 800 }}>Flashcards</h1>
         <p style={{ margin: '0 0 20px', fontSize: 14, color: k.textMuted }}>
-          {fr ? `${allCards.length} cartes · dédupliquées par concept` : `${allCards.length} cards · de-duplicated by concept`}
+          {cards.length} {fr ? 'cartes · liées aux matières du programme' : 'cards · tied to syllabus subjects'}
         </p>
 
-        {loading ? (
-          <div style={{ height: 200, background: k.border, borderRadius: 16, opacity: 0.4 }} />
-        ) : !allCards.length ? (
-          <Card k={k} isV2={isV2} style={{ textAlign: 'center', padding: 32 }}>
-            <p style={{ margin: '0 0 16px', color: k.textMuted }}>
-              {fr ? 'Aucune flashcard — lance une session Révision dans le chat.' : 'No flashcards yet — start a Revision session in chat.'}
-            </p>
-            <Button variant="primary" k={k} isV2={isV2} onClick={() => setScreen('chat')}>
-              {fr ? 'Ouvrir le chat' : 'Open chat'}
-            </Button>
-          </Card>
-        ) : (
-          <>
-            <Card k={k} isV2={isV2} style={{ minHeight: 220, display: 'flex', flexDirection: 'column', justifyContent: 'center', cursor: 'pointer' }}
-              onClick={() => setFlipped((f) => !f)}
-            >
-              <div style={{ fontSize: 11, fontWeight: 700, color: k.textFaint, marginBottom: 12, textTransform: 'uppercase' }}>
-                {flipped ? (fr ? 'Verso' : 'Back') : (fr ? 'Recto' : 'Front')} · {idx + 1}/{allCards.length}
-              </div>
-              <div style={{ fontSize: 18, fontWeight: 700, lineHeight: 1.5, textAlign: 'center' }}>
-                {flipped ? (card.verso || card.back) : (card.recto || card.front)}
-              </div>
-            </Card>
-            <div style={{ display: 'flex', gap: 10, marginTop: 16 }}>
-              <Button variant="secondary" k={k} isV2={isV2} disabled={idx === 0}
-                onClick={() => { setIdx((i) => i - 1); setFlipped(false); }}
-              >←</Button>
-              <Button variant="secondary" k={k} isV2={isV2} disabled={idx >= allCards.length - 1}
-                onClick={() => { setIdx((i) => i + 1); setFlipped(false); }}
-              >→</Button>
-            </div>
-          </>
-        )}
+        <Card k={k} isV2={isV2} style={{ minHeight: 200, display: 'flex', flexDirection: 'column', justifyContent: 'center', cursor: 'pointer' }}
+          onClick={() => setFlipped((f) => !f)}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 12 }}>
+            <Pill tone="blue" k={k} isV2={isV2}>{card.subject}</Pill>
+            <Pill tone={ETAT_TONE[card.etat] || 'slate'} k={k} isV2={isV2}>{card.etat}</Pill>
+          </div>
+          <div style={{ fontSize: 11, fontWeight: 700, color: k.textFaint, marginBottom: 12, textTransform: 'uppercase' }}>
+            {flipped ? (fr ? 'Verso' : 'Back') : (fr ? 'Recto' : 'Front')} · {idx + 1}/{cards.length}
+          </div>
+          <div style={{ fontSize: 18, fontWeight: 700, lineHeight: 1.5, textAlign: 'center' }}>
+            {flipped ? card.back : card.front}
+          </div>
+          <div style={{ textAlign: 'center', marginTop: 16, fontSize: 12, color: k.textMuted }}>
+            {fr ? 'Prochaine revue' : 'Next review'}: {card.next}
+          </div>
+        </Card>
 
-        {scheduled.length > 0 && (
-          <Card k={k} isV2={isV2} style={{ marginTop: 24 }}>
-            <SectionHeader icon={Icons.Clock} title={fr ? 'Programmées' : 'Scheduled'} k={k} isV2={isV2} />
-            {scheduled.slice(0, 5).map((r) => (
-              <div key={r.id} style={{ fontSize: 13, padding: '8px 0', borderTop: `1px solid ${k.border}` }}>
-                {r.concept_name} · {r.scheduled_for}
-              </div>
+        <div style={{ display: 'flex', gap: 10, marginTop: 16 }}>
+          <Button variant="secondary" k={k} isV2={isV2} disabled={idx === 0}
+            onClick={() => { setIdx((i) => i - 1); setFlipped(false); }}
+          >←</Button>
+          <Button variant="secondary" k={k} isV2={isV2} disabled={idx >= cards.length - 1}
+            onClick={() => { setIdx((i) => i + 1); setFlipped(false); }}
+          >→</Button>
+        </div>
+
+        <Card k={k} isV2={isV2} style={{ marginTop: 24 }}>
+          <SectionHeader icon={Icons.Sheet} title={fr ? 'Deck complet' : 'Full deck'} k={k} isV2={isV2} />
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(200px,1fr))', gap: 8 }}>
+            {cards.map((c, i) => (
+              <button key={c.front} type="button" onClick={() => { setIdx(i); setFlipped(false); }} style={{
+                textAlign: 'left', padding: 10, borderRadius: 10, cursor: 'pointer',
+                border: `1px solid ${idx === i ? k.primary : k.border}`,
+                background: idx === i ? k.primarySoft : (isV2 ? k.surfaceAlt : '#fff'),
+                fontFamily: 'inherit', fontSize: 12,
+              }}>
+                <div style={{ fontWeight: 600, marginBottom: 4 }}>{c.front.slice(0, 40)}…</div>
+                <div style={{ color: k.textMuted }}>{c.subject} · {c.next}</div>
+              </button>
             ))}
-          </Card>
-        )}
+          </div>
+        </Card>
       </div>
     </div>
   );

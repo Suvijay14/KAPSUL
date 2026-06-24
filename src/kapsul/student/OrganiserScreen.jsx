@@ -1,9 +1,9 @@
-import { useState, useMemo } from 'react';
+import { useState } from 'react';
 import { KapsulIcons as Icons } from '../icons.jsx';
 import { Card, Button, Pill, SegmentedControl } from '../primitives.jsx';
 import { useKapsul, KAPSUL_THEME } from '../shell.jsx';
 import { useDemoMode } from '../../demo/demoMode.jsx';
-import { SEED } from '../../demo/seedData.js';
+import { seed } from '../../demo/seedData.js';
 
 const TODO_ITEMS = [
   { id: 1, text: 'Relire les notes du CM3', src: 'Moodle', done: false, due: 'Aujourd\'hui' },
@@ -30,13 +30,22 @@ export function OrganiserScreen({ view = 'todo' }) {
   const k = KAPSUL_THEME[version];
   const isV2 = version === 'v2';
   const fr = lang === 'fr';
-  const seedTodos = useMemo(() => SEED.todos.map((it) => ({ ...it })), []);
   const [items, setItems] = useState(TODO_ITEMS);
   const [tab, setTab] = view === 'collab' ? 'collab' : 'todo';
 
-  const todos = demoMode ? seedTodos : items;
-  const agenda = demoMode ? SEED.agenda : AGENDA;
-  const collabSpaces = demoMode ? SEED.collab : COLLAB_SPACES;
+  const todos = demoMode
+    ? seed.todos.map((it, i) => ({
+      id: i + 1,
+      text: it.titre,
+      src: it.matiere,
+      done: it.done,
+      due: it.due,
+      urgent: it.urgent,
+    }))
+    : items;
+
+  const agenda = AGENDA;
+  const collabSpaces = COLLAB_SPACES;
 
   const toggle = (id) => {
     if (demoMode) return;
@@ -91,7 +100,10 @@ export function OrganiserScreen({ view = 'todo' }) {
                   cursor: 'pointer', fontSize: 12, fontWeight: 700,
                 }}>{it.done ? '✓' : ''}</button>
                 <div style={{ flex: 1 }}>
-                  <div style={{ fontSize: 14, fontWeight: 600, textDecoration: it.done ? 'line-through' : 'none' }}>{it.text}</div>
+                  <div style={{ fontSize: 14, fontWeight: 600, textDecoration: it.done ? 'line-through' : 'none', display: 'flex', alignItems: 'center', gap: 8 }}>
+                    {it.text}
+                    {it.urgent && <Pill tone="red" k={k} isV2={isV2}>Urgent</Pill>}
+                  </div>
                   <div style={{ fontSize: 11, color: k.textMuted }}>{it.src} · {it.due}</div>
                 </div>
                 <Pill tone="slate" k={k} isV2={isV2}>{it.due}</Pill>

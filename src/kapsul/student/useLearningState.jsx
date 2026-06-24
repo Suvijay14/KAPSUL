@@ -2,7 +2,8 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import { useAuth } from '../auth/AuthContext.jsx';
 import { fetchLearningState, fetchScheduledReviews } from '../chat-mvp/api.js';
 import { useDemoMode } from '../../demo/demoMode.jsx';
-import { SEED, getSeedReviewHint } from '../../demo/seedData.js';
+import { seedToLearningState, seedToReviews } from '../../demo/seedAdapter.js';
+import { getSeedReviewHint } from '../../demo/seedData.js';
 
 export const FALLBACK_LEARNING_STATE = {
   source: 'default',
@@ -34,8 +35,8 @@ export function LearningStateProvider({ children }) {
 
   const reload = useCallback(async () => {
     if (demoMode) {
-      setLearningState(SEED.learningState);
-      setReviews(SEED.reviews);
+      setLearningState(seedToLearningState());
+      setReviews(seedToReviews());
       setLoading(false);
       return;
     }
@@ -66,8 +67,8 @@ export function LearningStateProvider({ children }) {
     return () => window.removeEventListener('kapsul:learning-updated', onUpdate);
   }, [reload]);
 
-  const state = demoMode ? SEED.learningState : (learningState || FALLBACK_LEARNING_STATE);
-  const activeReviews = demoMode ? SEED.reviews : reviews;
+  const state = demoMode ? seedToLearningState() : (learningState || FALLBACK_LEARNING_STATE);
+  const activeReviews = demoMode ? seedToReviews() : reviews;
   const loadPct = LOAD_PCT[state.cognitive_load] ?? 50;
   const masteryPct = Math.round((state.overall_mastery ?? 0.71) * 100);
   const nextReview = activeReviews.find((r) => r.scheduled_for >= new Date().toISOString().slice(0, 10));

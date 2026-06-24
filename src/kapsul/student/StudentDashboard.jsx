@@ -9,7 +9,7 @@ import { useKapsul } from '../shell.jsx';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { useLearningState } from './useLearningState.jsx';
 import { useDemoMode } from '../../demo/demoMode.jsx';
-import { SEED } from '../../demo/seedData.js';
+import { DemoHubView } from '../../demo/DemoHubView.jsx';
 
 const MOCK_ERRORS = [
   {
@@ -141,6 +141,10 @@ export function StudentDashboard({ sessionId, onStartChat, k, isV2 }) {
   const { demoMode } = useDemoMode();
   const { state: learningState, reviews, loading: learningLoading } = useLearningState();
   const fr = lang === 'fr';
+
+  if (demoMode) {
+    return <DemoHubView onStartChat={onStartChat} k={k} isV2={isV2} />;
+  }
   const [data, setData] = useState(null);
   const [briefing, setBriefing] = useState('');
   const [loading, setLoading] = useState(true);
@@ -200,8 +204,8 @@ export function StudentDashboard({ sessionId, onStartChat, k, isV2 }) {
     examIn: c.examIn || 7 - i,
   }));
   const displayPriorities = apiPriorities.length ? apiPriorities : (demoMode ? [] : MOCK_PRIORITIES);
-  const displayErrors = demoMode ? SEED.errors : MOCK_ERRORS;
-  const displayBriefing = demoMode ? SEED.briefing : briefing;
+  const displayErrors = MOCK_ERRORS;
+  const displayBriefing = briefing;
   const sessionsDone = data?.sessions_done || 4;
   const locale = fr ? 'fr-FR' : 'en-US';
   const studentName = user?.full_name?.split(' ')[0] || 'Étudiant';

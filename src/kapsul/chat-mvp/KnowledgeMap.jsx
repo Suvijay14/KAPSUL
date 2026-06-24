@@ -1,10 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { getKnowledgeMap } from './api.js';
 
+import { DEMO_STATE_COLORS } from '../../demo/seedData.js';
+
 const TYPE_COLORS = {
   core: '#2563EB',
   supporting: '#06B6D4',
   example: '#F97316',
+};
+
+const DEMO_STATE_RING = {
+  maitrise: DEMO_STATE_COLORS.maitrise,
+  fragile: DEMO_STATE_COLORS.fragile,
+  confus: DEMO_STATE_COLORS.confus,
+  nonVu: DEMO_STATE_COLORS.nonVu,
 };
 
 const MASTERY_RING = {
@@ -13,6 +22,12 @@ const MASTERY_RING = {
 };
 
 function edgeStyle(edge) {
+  if (edge.edgeType === 'confusion') {
+    return { stroke: '#EF4444', strokeWidth: 2, strokeDasharray: '6 4', opacity: 1 };
+  }
+  if (edge.edgeType === 'prerequis') {
+    return { stroke: '#64748B', strokeWidth: 2, strokeDasharray: undefined, opacity: 0.9 };
+  }
   const mastery = edge.mastery;
   const state = edge.state || (mastery == null ? 'untested' : mastery >= 0.7 ? 'strong' : 'weak');
   if (state === 'untested' || mastery == null) {
@@ -265,8 +280,9 @@ export function KnowledgeMap({ mapData = null, sessionId, fr = true, onClose }) 
           onEdgeClick={(edge, from, to) => setSelectedEdge({ edge, from, to })}
         />
         {nodes.map((node) => {
-          const base = TYPE_COLORS[node.type] || '#64748B';
-          const ring = MASTERY_RING[node.mastery];
+          const demoColor = node.demoState ? DEMO_STATE_RING[node.demoState] : null;
+          const base = demoColor || TYPE_COLORS[node.type] || '#64748B';
+          const ring = demoColor || MASTERY_RING[node.mastery];
           const r = node.type === 'core' ? 28 : 22;
           return (
             <button

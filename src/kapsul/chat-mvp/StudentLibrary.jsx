@@ -16,7 +16,8 @@ import { MODE_TO_API } from './studentChatModes.js';
 import { StudentChatIcon } from './StudentChatIcon.jsx';
 import { chatPersist } from './chatPersist.js';
 import { useDemoMode } from '../../demo/demoMode.jsx';
-import { SEED } from '../../demo/seedData.js';
+import { seedGraphToMapData } from '../../demo/seedData.js';
+import { DemoChatPreview } from '../../demo/DemoChatPreview.jsx';
 import './chat-mvp.css';
 
 const LIBRARY_CACHE_KEY = 'kapsul_library_docs_v1';
@@ -140,17 +141,17 @@ export function StudentLibrary() {
 
   useEffect(() => {
     if (demoMode) {
-      setKnowledgeMap(SEED.knowledgeMap);
+      setKnowledgeMap(seedGraphToMapData());
       return;
     }
     if (!sessionId) setKnowledgeMap(null);
   }, [demoMode, sessionId]);
 
   useEffect(() => {
-    if (demoMode && chatActive && messages.length === 0) {
-      setMessages(SEED.chatMessages);
+    if (demoMode && chatActive) {
+      setMapOpen(true);
     }
-  }, [demoMode, chatActive, messages.length, setMessages]);
+  }, [demoMode, chatActive]);
 
   useEffect(() => {
     const saved = sessionStorage.getItem(LIBRARY_SESSION_KEY);
@@ -312,6 +313,15 @@ export function StudentLibrary() {
         <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#94A3B8', fontSize: 14 }}>
           {fr ? 'Chargement…' : 'Loading…'}
         </div>
+      </div>
+    );
+  }
+
+  if (demoMode) {
+    return (
+      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0, minWidth: 0, background: '#F8FAFC' }}>
+        <StudentChatHeader title={fr ? 'Chat IA · démo' : 'AI Chat · demo'} fr={fr} />
+        <DemoChatPreview fr={fr} onOpenEditor={() => setEditorOpen(true)} />
       </div>
     );
   }

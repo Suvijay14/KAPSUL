@@ -18,8 +18,9 @@ function readInitialDemoMode() {
     /* private mode */
   }
   const params = new URLSearchParams(window.location.search);
+  if (params.get('demo') === '0') return false;
   if (params.has('demo') && params.get('demo') !== '0') return true;
-  return false;
+  return true;
 }
 
 const DemoModeCtx = createContext(null);
