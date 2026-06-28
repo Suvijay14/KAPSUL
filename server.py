@@ -21,7 +21,7 @@ import fitz
 import httpx
 from docx import Document
 from dotenv import load_dotenv
-from fastapi import Body, Depends, FastAPI, File, Form, Header, HTTPException, Request, UploadFile
+from fastapi import Body, Depends, FastAPI, File, Form, Header, HTTPException, Query, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 from mistralai.client import Mistral
@@ -78,6 +78,11 @@ from learning_engine import (
     fetch_student_flashcards,
     relation_state,
 )
+from learning_event_models import LearningEventCreate, LearningEventResponse
+from learning_event_store import insert_learning_event, fetch_recent_learning_events
+from knowledge_graph_models import ValidateEdgeRequest
+from knowledge_graph_ingest import ingest_course
+from knowledge_graph_store import get_course_graph, validate_relation
 
 load_dotenv(".env.local")
 load_dotenv()
@@ -3333,13 +3338,174 @@ def v1_learning_state(
     return compute_learning_state(db, target_id)
 
 
+@app.post("/api/learning-events")
+async def create_learning_event(
+    body: LearningEventCreate,
+    authorization: str = Header(default=""),
+):
+    """
+    P1 — Dumb LearningEvent collector. Validates + writes ONE row. No scoring logic.
+    """
+    token = authorization.replace("Bearer ", "").strip()
+    user = verify_token(token)
+    if not user:
+        raise HTTPException(status_code=401, detail="Unauthorized")
+    if body.user_id != user["id"] and user.get("role") != "admin":
+        raise HTTPException(status_code=403, detail="Forbidden")
+    db = get_db()
+    if not db:
+        raise HTTPException(status_code=503, detail="Database unavailable")
+    try:
+        event = insert_learning_event(db, body)
+    except Exception as e:
+        print(f"[learning-events] insert failed: {e}")
+        raise HTTPException(status_code=500, detail="Failed to record learning event")
+    return JSONResponse(
+        content=event.model_dump(by_alias=True, mode="json"),
+        status_code=201,
+    )
+
+
+@app.get("/api/learning-events")
+def list_learning_events(
+    user_id: str,
+    course_id: str = "",
+    limit: int = 20,
+    authorization: str = Header(default=""),
+):
+    """Recent LearningEvents for verification / debugging."""
+    token = authorization.replace("Bearer ", "").strip()
+    user = verify_token(token)
+    if not user:
+        raise HTTPException(status_code=401, detail="Unauthorized")
+    if user_id != user["id"] and user.get("role") != "admin":
+        raise HTTPException(status_code=403, detail="Forbidden")
+    db = get_db()
+    if not db:
+        raise HTTPException(status_code=503, detail="Database unavailable")
+    events = fetch_recent_learning_events(
+        db, user_id, limit=min(limit, 100), course_id=course_id or None,
+    )
+    return {
+        "events": [e.model_dump(by_alias=True, mode="json") for e in events],
+    }
+
+
+@app.post("/api/courses/{course_id}/ingest")
+async def ingest_course_knowledge_graph(
+    course_id: str,
+    authorization: str = Header(default=""),
+    files: Optional[list[UploadFile]] = File(None),
+):
+    """
+    P2 — Ingest SKEMA content into shared Knowledge Graph (concepts + relations).
+    Reads content/skema/{courseId}/ and/or uploaded files. Uses Mistral Small.
+    """
+    token = authorization.replace("Bearer ", "").strip()
+    user = verify_token(token)
+    if not user:
+        raise HTTPException(status_code=401, detail="Unauthorized")
+    if not client:
+        raise HTTPException(status_code=503, detail="MISTRAL_API_KEY not configured")
+    db = get_db()
+    if not db:
+        raise HTTPException(status_code=503, detail="Database unavailable")
+
+    uploaded: list[tuple[str, bytes]] = []
+    for f in files or []:
+        if not f.filename:
+            continue
+        data = await f.read()
+        if data:
+            uploaded.append((f.filename, data))
+
+    try:
+        result = ingest_course(db, client, course_id, uploaded or None)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        print(f"[ingest] failed: {e}")
+        raise HTTPException(status_code=500, detail="Ingestion failed")
+
+    return JSONResponse(
+        content={
+            **result["summary"],
+            "graph": result["graph"].model_dump(by_alias=True, mode="json"),
+        },
+        status_code=201,
+    )
+
+
+@app.get("/api/courses/{course_id}/knowledge-graph")
+def get_course_knowledge_graph(
+    course_id: str,
+    confirmed_only: bool = Query(False),
+    authorization: str = Header(default=""),
+):
+    """P2 — Shared canonical graph for a course (nodes + edges)."""
+    token = authorization.replace("Bearer ", "").strip()
+    user = verify_token(token)
+    if not user:
+        raise HTTPException(status_code=401, detail="Unauthorized")
+    db = get_db()
+    if not db:
+        raise HTTPException(status_code=503, detail="Database unavailable")
+    graph = get_course_graph(db, course_id, confirmed_only=confirmed_only)
+    payload = graph.model_dump(by_alias=True, mode="json")
+    payload["concepts"] = [
+        {
+            "id": n["id"],
+            "name": n["label"],
+            "label": n["label"],
+            "type": n["type"],
+            "difficulty": n.get("difficulty"),
+            "importance": n.get("importance"),
+        }
+        for n in payload.get("nodes", [])
+    ]
+    payload["relationships"] = [
+        {
+            "from": e["sourceId"],
+            "to": e["targetId"],
+            "type": e["relationType"],
+            "id": e["id"],
+            "validationStatus": e.get("validationStatus"),
+            "state": "untested",
+        }
+        for e in payload.get("edges", [])
+    ]
+    return payload
+
+
+@app.post("/api/knowledge-graph/validate-edge")
+def validate_knowledge_graph_edge(
+    body: ValidateEdgeRequest,
+    authorization: str = Header(default=""),
+):
+    """P2 — Human-in-the-loop confirm/reject a candidate relation."""
+    token = authorization.replace("Bearer ", "").strip()
+    user = verify_token(token)
+    if not user:
+        raise HTTPException(status_code=401, detail="Unauthorized")
+    if body.status not in ("confirmed", "rejected"):
+        raise HTTPException(status_code=400, detail="status must be confirmed or rejected")
+    db = get_db()
+    if not db:
+        raise HTTPException(status_code=503, detail="Database unavailable")
+    try:
+        edge = validate_relation(db, body.relation_id, body.status)
+    except ValueError:
+        raise HTTPException(status_code=404, detail="Relation not found")
+    return edge.model_dump(by_alias=True, mode="json")
+
+
 @app.post("/api/v1/learning-events")
 async def v1_learning_events(
     body: dict = Body(...),
     authorization: str = Header(default=""),
 ):
     """
-    Record a learning event, adjust mastery (heuristic), schedule review if needed.
+    Legacy — record event + adjust mastery (heuristic). Prefer POST /api/learning-events.
     Mastery delta is pre-calibration — see learning_engine.py comments.
     """
     token = authorization.replace("Bearer ", "").strip()

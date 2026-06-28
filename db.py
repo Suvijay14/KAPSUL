@@ -27,6 +27,8 @@ _db_status: dict[str, bool | str | None] = {
     "sessions_ok": False,
     "library_ok": False,
     "library_error": None,
+    "learning_events_ok": False,
+    "knowledge_graph_ok": False,
     "initialized": False,
 }
 
@@ -76,6 +78,24 @@ def init_database() -> dict:
         _db_status["library_error"] = str(e)[:200]
         print(f"[db] library_documents probe failed: {e}")
         print("[db] Apply supabase/library_schema.sql in Supabase SQL Editor")
+
+    try:
+        db.table("learning_events").select(
+            "id,user_id,course_id,activity_type,target_type,target_id,score",
+        ).limit(1).execute()
+        _db_status["learning_events_ok"] = True
+    except Exception as e:
+        _db_status["learning_events_ok"] = False
+        print(f"[db] learning_events contract probe failed: {e}")
+        print("[db] Apply supabase/migrations/p1_learning_events_contract.sql in Supabase SQL Editor")
+
+    try:
+        db.table("concepts").select("id,course_id,label").limit(1).execute()
+        _db_status["knowledge_graph_ok"] = True
+    except Exception as e:
+        _db_status["knowledge_graph_ok"] = False
+        print(f"[db] knowledge graph probe failed: {e}")
+        print("[db] Apply supabase/migrations/p2_knowledge_graph.sql in Supabase SQL Editor")
 
     if _db_status["sessions_ok"] and _db_status["library_ok"]:
         print("[db] Supabase tables already exist — skipping init")

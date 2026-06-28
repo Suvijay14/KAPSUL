@@ -6,9 +6,10 @@ import { useDemoMode } from '../../demo/demoMode.jsx';
 import {
   uploadFiles, addFilesToSession, streamChat, socraticChat, practiceChat, verifyChat,
   revisionChat, getSession, saveMessages, generateReport, getStorageStats, SESSION_STORAGE_KEY,
-  generateMapAfterUpload, recordConceptMastery, postLearningEvent,
+  generateMapAfterUpload, recordConceptMastery,
   normalizeEnabledSources,
 } from './api.js';
+import { useEventTracker, modeToActivityType } from '../useEventTracker.js';
 import { KnowledgeMap } from './KnowledgeMap.jsx';
 import { FileDropzone } from './FileDropzone.jsx';
 import { ProcessingScreen } from './ProcessingScreen.jsx';
@@ -201,6 +202,13 @@ export function ChatMvp() {
   const sessionStartTime = useRef(Date.now());
   const prevModeRef = useRef('explication');
 
+  const { track, markTurnStart, elapsedSec } = useEventTracker(sessionId);
+
+  const emitInteraction = useCallback((partial) => {
+    if (demoMode || !sessionId) return;
+    return track({ ...partial, courseId: sessionId });
+  }, [track, sessionId, demoMode]);
+
   const STEP_TIMINGS = {
     extract: 800,
     synthesize: 500,
@@ -237,24 +245,17 @@ export function ChatMvp() {
     setCurrentConcept(conceptName);
     if (userId && !demoMode) {
       try {
-        const inter = learningState?.interleaved_recommendation;
         const isInterleaved = activeMode === 'entrelacement';
-        const payload = {
-          user_id: userId,
-          session_id: sessionId,
-          concept_id: conceptName,
-          concept_name: conceptName,
-          activity_type: isInterleaved ? 'interleaved' : 'mini_check',
-          correct,
-          misconception: correct ? undefined : question,
-        };
-        if (isInterleaved && inter) {
-          payload.from_concept_id = inter.from_concept_id || inter.from;
-          payload.to_concept_id = inter.to_concept_id || inter.to;
-        }
-        const result = await postLearningEvent(payload);
+        await emitInteraction({
+          activityType: isInterleaved ? 'practice' : 'quiz',
+          targetType: 'concept',
+          targetId: conceptName,
+          score: correct ? 1 : 0,
+          timeSpentSec: elapsedSec(),
+          freeTextAnswer: correct ? undefined : (question || undefined),
+        });
         notifyLearningUpdated();
-        if (!correct && result.scheduled_review) {
+        if (!correct) {
           setSystemMessage(
             fr
               ? 'On reverra ça — rappel programmé demain.'
@@ -271,7 +272,7 @@ export function ChatMvp() {
     } catch (e) {
       console.error('[knowledge_map] mastery error:', e);
     }
-  }, [sessionId, userId, fr, activeMode, learningState, demoMode]);
+  }, [sessionId, userId, fr, activeMode, demoMode, emitInteraction, elapsedSec]);
 
   useEffect(() => {
     if (prevModeRef.current !== activeMode) {
@@ -508,6 +509,15 @@ export function ChatMvp() {
   const handleSocraticAnswer = useCallback(async (answer, currentQuestionNumber) => {
     if (!sessionId || socraticLoading) return;
 
+    markTurnStart();
+    emitInteraction({
+      activityType: 'socratic',
+      targetType: currentConcept ? 'concept' : 'course',
+      targetId: currentConcept || sessionId,
+      freeTextAnswer: answer,
+      timeSpentSec: elapsedSec(),
+    });
+
     const userMsg = { id: newMsgId(), role: 'user', content: answer };
     setMessages((prev) => [...prev, userMsg]);
 
@@ -550,11 +560,19 @@ export function ChatMvp() {
     } finally {
       setSocraticLoading(false);
     }
-  }, [sessionId, socraticHistory, socraticLoading]);
+  }, [sessionId, socraticHistory, socraticLoading, markTurnStart, emitInteraction, elapsedSec, currentConcept]);
 
   const sendMessage = useCallback(async (text, selectedSources) => {
     if (!sessionId || streaming) return;
     const sources = normalizeEnabledSources(selectedSources ?? enabledSources);
+
+    markTurnStart();
+    emitInteraction({
+      activityType: modeToActivityType(activeMode),
+      targetType: currentConcept ? 'concept' : 'course',
+      targetId: currentConcept || sessionId,
+      freeTextAnswer: text,
+    });
 
     if (activeMode === 'socratic' || activeMode === 'socratique') {
       const userMsg = { id: newMsgId(), role: 'user', content: text };
@@ -775,7 +793,7 @@ export function ChatMvp() {
       student_id: userId,
       language: lang,
     });
-  }, [sessionId, messages, streaming, enabledSources, activeMode, socraticHistory, socraticLoading, userId, fr, lang, responseTimeStart, errorCount, retryCount, modeSwitches, rageClickCount, qualityScores, currentConcept, knowledgeMap]);
+  }, [sessionId, messages, streaming, enabledSources, activeMode, socraticHistory, socraticLoading, userId, fr, lang, responseTimeStart, errorCount, retryCount, modeSwitches, rageClickCount, qualityScores, currentConcept, knowledgeMap, emitInteraction, markTurnStart]);
 
   const handleGenerateReport = async () => {
     if (!sessionId || reportGenerating) return;

@@ -1,23 +1,51 @@
-import { useState } from 'react';
+/**
+ * Student flashcards — wired to P1 LearningEvent tracker.
+ */
+import { useState, useCallback } from 'react';
 import { KapsulIcons as Icons } from '../icons.jsx';
 import { Card, Button, Pill, SectionHeader } from '../primitives.jsx';
 import { useKapsul, KAPSUL_THEME } from '../shell.jsx';
 import { useDemoMode } from '../../demo/demoMode.jsx';
-import { seed, DEMO_STATE_COLORS } from '../../demo/seedData.js';
+import { useAuth } from '../auth/AuthContext.jsx';
+import { useEventTracker } from '../useEventTracker.js';
+import { seed } from '../../demo/seedData.js';
 
 const ETAT_TONE = { maitrise: 'green', fragile: 'orange', confus: 'red' };
+const DEMO_COURSE_ID = 'controle-de-gestion';
 
 export function StudentFlashcardsScreen() {
   const { version, lang, setScreen } = useKapsul();
   const { demoMode } = useDemoMode();
+  const { user } = useAuth();
   const k = KAPSUL_THEME[version];
   const isV2 = version === 'v2';
   const fr = lang === 'fr';
   const [idx, setIdx] = useState(0);
   const [flipped, setFlipped] = useState(false);
+  const [reviewStart, setReviewStart] = useState(() => Date.now());
+
+  const { track } = useEventTracker(DEMO_COURSE_ID);
 
   const cards = demoMode ? seed.flashcards : [];
   const card = cards[idx];
+
+  const recordFlashcardReview = useCallback(async (knewIt) => {
+    if (!card || !user?.id || !demoMode) return;
+    const timeSpentSec = Math.max(1, Math.round((Date.now() - reviewStart) / 1000));
+    await track({
+      activityType: 'flashcard',
+      targetType: 'notion',
+      targetId: card.front.slice(0, 80),
+      score: knewIt ? 1 : 0,
+      timeSpentSec,
+      courseId: DEMO_COURSE_ID,
+    });
+    setReviewStart(Date.now());
+    if (idx < cards.length - 1) {
+      setIdx((i) => i + 1);
+      setFlipped(false);
+    }
+  }, [card, user?.id, demoMode, track, reviewStart, idx, cards.length]);
 
   const bgStyle = isV2 ? { background: k.bg } : {
     background: 'radial-gradient(#e5e7eb 1px, transparent 1px) 0 0/20px 20px, #fafafa',
@@ -66,12 +94,23 @@ export function StudentFlashcardsScreen() {
           </div>
         </Card>
 
+        {flipped && user?.id && (
+          <div style={{ display: 'flex', gap: 10, marginTop: 16, justifyContent: 'center' }}>
+            <Button variant="secondary" k={k} isV2={isV2} onClick={() => recordFlashcardReview(false)}>
+              {fr ? 'À revoir' : 'Need review'}
+            </Button>
+            <Button variant="primary" k={k} isV2={isV2} onClick={() => recordFlashcardReview(true)}>
+              {fr ? 'Je sais' : 'Got it'}
+            </Button>
+          </div>
+        )}
+
         <div style={{ display: 'flex', gap: 10, marginTop: 16 }}>
           <Button variant="secondary" k={k} isV2={isV2} disabled={idx === 0}
-            onClick={() => { setIdx((i) => i - 1); setFlipped(false); }}
+            onClick={() => { setIdx((i) => i - 1); setFlipped(false); setReviewStart(Date.now()); }}
           >←</Button>
           <Button variant="secondary" k={k} isV2={isV2} disabled={idx >= cards.length - 1}
-            onClick={() => { setIdx((i) => i + 1); setFlipped(false); }}
+            onClick={() => { setIdx((i) => i + 1); setFlipped(false); setReviewStart(Date.now()); }}
           >→</Button>
         </div>
 
@@ -79,7 +118,7 @@ export function StudentFlashcardsScreen() {
           <SectionHeader icon={Icons.Sheet} title={fr ? 'Deck complet' : 'Full deck'} k={k} isV2={isV2} />
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(200px,1fr))', gap: 8 }}>
             {cards.map((c, i) => (
-              <button key={c.front} type="button" onClick={() => { setIdx(i); setFlipped(false); }} style={{
+              <button key={c.front} type="button" onClick={() => { setIdx(i); setFlipped(false); setReviewStart(Date.now()); }} style={{
                 textAlign: 'left', padding: 10, borderRadius: 10, cursor: 'pointer',
                 border: `1px solid ${idx === i ? k.primary : k.border}`,
                 background: idx === i ? k.primarySoft : (isV2 ? k.surfaceAlt : '#fff'),

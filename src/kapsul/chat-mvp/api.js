@@ -675,7 +675,61 @@ export async function fetchLearningState(userId) {
   return res.json();
 }
 
+/** P1 contract — POST /api/learning-events (dumb collector). */
 export async function postLearningEvent(payload) {
+  const res = await apiFetch('/api/learning-events', {
+    method: 'POST',
+    headers: { ...getAuthHeaders(), 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.detail || 'Learning event failed');
+  }
+  return res.json();
+}
+
+/** P2 — ingest SKEMA course → shared knowledge graph */
+export async function ingestCourseKnowledgeGraph(courseId, files = []) {
+  const form = new FormData();
+  for (const f of files) form.append('files', f);
+  const res = await apiFetch(`/api/courses/${encodeURIComponent(courseId)}/ingest`, {
+    method: 'POST',
+    headers: getAuthHeaders(),
+    body: files.length ? form : undefined,
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.detail || 'Ingestion failed');
+  }
+  return res.json();
+}
+
+export async function fetchCourseKnowledgeGraph(courseId, { confirmedOnly = false } = {}) {
+  const params = confirmedOnly ? '?confirmed_only=true' : '';
+  const res = await apiFetch(
+    `/api/courses/${encodeURIComponent(courseId)}/knowledge-graph${params}`,
+    { headers: getAuthHeaders() },
+  );
+  if (!res.ok) return { concepts: [], relationships: [], nodes: [], edges: [] };
+  return res.json();
+}
+
+export async function validateKnowledgeGraphEdge(relationId, status) {
+  const res = await apiFetch('/api/knowledge-graph/validate-edge', {
+    method: 'POST',
+    headers: { ...getAuthHeaders(), 'Content-Type': 'application/json' },
+    body: JSON.stringify({ relationId, status }),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.detail || 'Validation failed');
+  }
+  return res.json();
+}
+
+/** Legacy v1 — event + mastery heuristic (prefer postLearningEvent). */
+export async function postLearningEventLegacy(payload) {
   const res = await apiFetch('/api/v1/learning-events', {
     method: 'POST',
     headers: { ...getAuthHeaders(), 'Content-Type': 'application/json' },
