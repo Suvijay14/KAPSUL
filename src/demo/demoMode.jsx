@@ -2,14 +2,18 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 
 const STORAGE_KEY = 'kapsul-demo-mode';
 
-export function isDemoToggleVisible() {
+export function isDemoToggleVisible(demoMode = false) {
   if (import.meta.env.DEV) return true;
   if (typeof window === 'undefined') return false;
+  if (demoMode) return true;
   return new URLSearchParams(window.location.search).has('demo');
 }
 
 function readInitialDemoMode() {
   if (typeof window === 'undefined') return false;
+  const params = new URLSearchParams(window.location.search);
+  if (params.get('demo') === '0') return false;
+  if (params.has('demo') && params.get('demo') !== '0') return true;
   try {
     const stored = localStorage.getItem(STORAGE_KEY);
     if (stored === 'true') return true;
@@ -17,10 +21,8 @@ function readInitialDemoMode() {
   } catch {
     /* private mode */
   }
-  const params = new URLSearchParams(window.location.search);
-  if (params.get('demo') === '0') return false;
-  if (params.has('demo') && params.get('demo') !== '0') return true;
-  return true;
+  // Production default: real app (library + live chat). Use ?demo=1 for director demos.
+  return import.meta.env.DEV;
 }
 
 const DemoModeCtx = createContext(null);
@@ -43,7 +45,7 @@ export function DemoModeProvider({ children }) {
   const value = useMemo(() => ({
     demoMode,
     toggleDemoMode,
-    showDemoToggle: isDemoToggleVisible(),
+    showDemoToggle: isDemoToggleVisible(demoMode),
   }), [demoMode, toggleDemoMode]);
 
   return (

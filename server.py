@@ -251,6 +251,8 @@ _ALLOWED_ORIGINS = [
     "https://kapsul-three.vercel.app",
     "https://kapsul.fr",
 ]
+# Vercel preview URLs (e.g. kapsul-suvijay14s-projects.vercel.app) — not in static list
+_ALLOWED_ORIGIN_REGEX = r"https://([a-z0-9-]+\.)*vercel\.app"
 _is_dev = not _is_production
 if _is_dev:
     _ALLOWED_ORIGINS.extend([
@@ -286,6 +288,7 @@ app = FastAPI(**_fastapi_kwargs)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_ALLOWED_ORIGINS,
+    allow_origin_regex=_ALLOWED_ORIGIN_REGEX,
     allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["Content-Type", "Authorization", "X-Kapsul-Key", "X-Admin-Key"],

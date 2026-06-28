@@ -121,7 +121,14 @@ export function StudentLibrary() {
       })
       .catch((e) => {
         console.error('[StudentLibrary] fetch failed:', e);
-        if (!cancelled) setDocsError(fr ? 'Impossible de charger la bibliothèque.' : 'Could not load the library.');
+        if (!cancelled) {
+          const detail = e?.message || String(e);
+          setDocsError(
+            fr
+              ? `Impossible de charger la bibliothèque. ${detail}`
+              : `Could not load the library. ${detail}`,
+          );
+        }
       })
       .finally(() => { if (!cancelled) setLoadingDocs(false); });
     return () => { cancelled = true; };

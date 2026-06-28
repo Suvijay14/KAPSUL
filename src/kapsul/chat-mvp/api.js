@@ -450,7 +450,10 @@ export async function adminDeleteDocument(docId) {
 
 export async function getStudentLibrary() {
   const res = await apiFetch('/api/library');
-  if (!res.ok) throw new Error('Could not load library');
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(formatApiError(err, `Could not load library (${res.status})`, res.status));
+  }
   return res.json();
 }
 
