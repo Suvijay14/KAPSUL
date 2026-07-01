@@ -154,8 +154,7 @@ Return ONLY valid JSON (no markdown):
 Rules:
 - type must be one of: concept, notion, example, method
 - relationType must be one of: prerequisite, analogy, contradiction, application, generalization
-- Only include relations clearly supported by the text
-- Prefer foundational management-accounting concepts for Contrôle de gestion"""
+- Only include relations clearly supported by the text"""
 
     response = mistral_client.chat.complete(
         model=os.getenv("MISTRAL_SYNTHESIS_MODEL", "mistral-small-latest"),
@@ -189,45 +188,21 @@ def ingest_course(
     course_id: str,
     uploaded: Optional[list[tuple[str, bytes]]] = None,
 ) -> dict:
-    from knowledge_graph_store import (
-        count_pending_relations,
-        delete_course_graph,
-        get_course_graph,
-        insert_concepts,
-        insert_relations,
-    )
+    """Unified ingest: folder → library (chat) + knowledge graph."""
+    from course_ingest import ingest_course_unified
 
-    text, file_names = load_course_text(course_id)
-    if uploaded:
-        for fname, data in uploaded:
-            try:
-                chunk = extract_text(fname, data)
-            except ValueError:
-                continue
-            if chunk:
-                text += f"\n\n--- {fname} ---\n\n{chunk}"
-                file_names.append(fname)
-
-    if not text.strip():
-        folder = course_content_dir(course_id)
-        raise ValueError(
-            f"No ingestible content for '{course_id}'. "
-            f"Add PDF/DOCX/PPTX/MD files to {folder} or upload via POST.",
-        )
-
-    graph = extract_graph_from_text(mistral_client, text, course_id)
-    delete_course_graph(db, course_id)
-    label_to_id = insert_concepts(db, course_id, graph["concepts"])
-    rel_count = insert_relations(db, label_to_id, graph["relations"])
-    pending = count_pending_relations(db, course_id)
-    result = get_course_graph(db, course_id)
+    raw = ingest_course_unified(db, mistral_client, course_id, uploaded)
     return {
         "summary": {
-            "courseId": course_id,
-            "conceptsCount": len(graph["concepts"]),
-            "relationsCount": rel_count,
-            "pendingValidation": pending,
-            "sourceFiles": file_names,
+            "courseId": raw["courseId"],
+            "subject": raw["subject"],
+            "libraryIndexed": raw["libraryIndexed"],
+            "libraryTotal": raw["libraryTotal"],
+            "conceptsCount": raw["conceptsCount"],
+            "relationsCount": raw["relationsCount"],
+            "pendingValidation": raw["pendingValidation"],
+            "sourceFiles": raw["sourceFiles"],
+            "libraryErrors": raw.get("libraryErrors") or [],
         },
-        "graph": result,
+        "graph": raw["graph"],
     }

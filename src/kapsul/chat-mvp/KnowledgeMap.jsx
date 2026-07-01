@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { getKnowledgeMap } from './api.js';
+import { fetchCourseKnowledgeGraph, getKnowledgeMap } from './api.js';
+import { courseGraphToMapData } from './courseGraphAdapter.js';
 
 import { DEMO_STATE_COLORS } from '../../demo/seedData.js';
 
@@ -22,8 +23,22 @@ const MASTERY_RING = {
 };
 
 function edgeStyle(edge) {
-  if (edge.edgeType === 'confusion') {
+  const validation = edge.validationStatus || edge.validation_status;
+  if (validation === 'pending') {
+    return { stroke: '#CBD5E1', strokeWidth: 1.5, strokeDasharray: '5 4', opacity: 0.75 };
+  }
+  const relType = edge.type || edge.relationType;
+  if (relType === 'contradiction' || edge.edgeType === 'confusion') {
     return { stroke: '#EF4444', strokeWidth: 2, strokeDasharray: '6 4', opacity: 1 };
+  }
+  if (relType === 'prerequisite' || edge.edgeType === 'prerequis') {
+    return { stroke: '#64748B', strokeWidth: 2, strokeDasharray: undefined, opacity: 0.9 };
+  }
+  if (relType === 'application') {
+    return { stroke: '#059669', strokeWidth: 2, strokeDasharray: undefined, opacity: 0.85 };
+  }
+  if (relType === 'analogy') {
+    return { stroke: '#7C3AED', strokeWidth: 1.5, strokeDasharray: '4 3', opacity: 0.85 };
   }
   if (edge.edgeType === 'prerequis') {
     return { stroke: '#64748B', strokeWidth: 2, strokeDasharray: undefined, opacity: 0.9 };
@@ -115,9 +130,10 @@ function weakestEdge(edges, nodes) {
   };
 }
 
-export function KnowledgeMap({ mapData = null, sessionId, fr = true, onClose }) {
+export function KnowledgeMap({ mapData = null, sessionId, courseId = null, fr = true, onClose }) {
   const [graph, setGraph] = useState(mapData || { concepts: [], relationships: [], critical_gaps: [] });
   const [loading, setLoading] = useState(false);
+  const [graphSource, setGraphSource] = useState('');
   const [selected, setSelected] = useState(null);
   const [selectedEdge, setSelectedEdge] = useState(null);
   const [weakOnly, setWeakOnly] = useState(false);
@@ -131,7 +147,26 @@ export function KnowledgeMap({ mapData = null, sessionId, fr = true, onClose }) 
   }, [mapData]);
 
   useEffect(() => {
-    if (graph.concepts?.length || !sessionId) return undefined;
+    if (mapData?.concepts?.length || !courseId) return undefined;
+    let cancelled = false;
+    setLoading(true);
+    fetchCourseKnowledgeGraph(courseId)
+      .then((result) => {
+        if (cancelled) return;
+        if (result.error || !result.data) return;
+        const mapped = courseGraphToMapData(result.data);
+        if (mapped.concepts?.length) {
+          setGraph(mapped);
+          setGraphSource('course');
+        }
+      })
+      .catch(console.error)
+      .finally(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
+  }, [courseId, mapData?.concepts?.length]);
+
+  useEffect(() => {
+    if (mapData?.concepts?.length || courseId || graph.concepts?.length || !sessionId) return undefined;
     let cancelled = false;
     setLoading(true);
     getKnowledgeMap(sessionId)
@@ -141,7 +176,7 @@ export function KnowledgeMap({ mapData = null, sessionId, fr = true, onClose }) 
       .catch(console.error)
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [sessionId, graph.concepts?.length]);
+  }, [sessionId, courseId, mapData?.concepts?.length, graph.concepts?.length]);
 
   useEffect(() => {
     const measure = () => {
@@ -196,6 +231,11 @@ export function KnowledgeMap({ mapData = null, sessionId, fr = true, onClose }) 
       }}>
         <div style={{ fontSize: 13, fontWeight: 700, color: '#1E293B' }}>
           {fr ? '🗺 Carte de connaissances' : '🗺 Knowledge Map'}
+          {graphSource === 'course' && (
+            <span style={{ marginLeft: 6, fontSize: 10, color: '#2563EB', fontWeight: 600 }}>
+              · {fr ? 'graphe cours' : 'course graph'}
+            </span>
+          )}
           <span style={{ marginLeft: 8, fontSize: 11, color: '#94A3B8', fontWeight: 500 }}>
             {nodes.length} {fr ? 'concepts' : 'concepts'}
           </span>
@@ -387,7 +427,12 @@ export function KnowledgeMap({ mapData = null, sessionId, fr = true, onClose }) 
               {selectedEdge.from.name} → {selectedEdge.to.name}
             </div>
             <div style={{ fontSize: 12, color: '#475569', marginBottom: 6 }}>
-              {fr ? 'Type' : 'Type'}: {selectedEdge.edge.type || 'related'}
+              {fr ? 'Type' : 'Type'}: {selectedEdge.edge.type || selectedEdge.edge.edgeType || 'related'}
+              {selectedEdge.edge.validationStatus && (
+                <span style={{ marginLeft: 8, color: '#94A3B8' }}>
+                  ({selectedEdge.edge.validationStatus})
+                </span>
+              )}
             </div>
             <div style={{ fontSize: 13, fontWeight: 600, color: selectedEdge.edge.mastery != null && selectedEdge.edge.mastery < 0.7 ? '#DC2626' : '#059669' }}>
               {selectedEdge.edge.mastery != null

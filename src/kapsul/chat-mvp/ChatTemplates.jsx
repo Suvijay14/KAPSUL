@@ -575,7 +575,7 @@ export const TemplatePractice = ({ data, onAddDoc }) => {
   );
 };
 
-export const TemplateVerify = ({ data, onAddDoc }) => {
+export const TemplateVerify = ({ data, onAddDoc, onSubmit }) => {
   const [answers, setAnswers] = useState({});
   const [submitted, setSubmitted] = useState(false);
 
@@ -589,6 +589,18 @@ export const TemplateVerify = ({ data, onAddDoc }) => {
   const select = (qIdx, optIdx) => {
     if (submitted) return;
     setAnswers((prev) => ({ ...prev, [qIdx]: optIdx }));
+  };
+
+  const handleSubmit = () => {
+    if (submitted || answered < total) return;
+    setSubmitted(true);
+    if (onSubmit && data.questions) {
+      const results = data.questions.map((q, i) => ({
+        question: q.question || q.text || `Q${i + 1}`,
+        correct: answers[i] === q.correctIndex,
+      }));
+      onSubmit(results);
+    }
   };
 
   return (
@@ -661,7 +673,7 @@ export const TemplateVerify = ({ data, onAddDoc }) => {
       </div>
       {!submitted && (
         <div style={{ padding:'0 18px 16px' }}>
-          <button type="button" onClick={() => setSubmitted(true)} disabled={answered < total} style={{
+          <button type="button" onClick={handleSubmit} disabled={answered < total} style={{
             width:'100%', padding:'11px 0', borderRadius:12, border:'none',
             background: answered === total ? '#22C55E' : '#E5E7EB',
             color: answered === total ? '#fff' : '#9CA3AF',
@@ -697,7 +709,7 @@ export const TemplateVerify = ({ data, onAddDoc }) => {
   );
 };
 
-export const TemplateRevision = ({ data, onAddDoc }) => {
+export const TemplateRevision = ({ data, onAddDoc, onCardReview }) => {
   const [current, setCurrent] = useState(0);
   const [flipped, setFlipped] = useState(false);
   const [done, setDone] = useState(new Set());
@@ -707,7 +719,10 @@ export const TemplateRevision = ({ data, onAddDoc }) => {
   const total = cards.length;
   const progressPct = total ? (done.size / total) * 100 : 0;
 
-  const next = () => {
+  const next = (knewIt = true) => {
+    if (card && onCardReview) {
+      onCardReview(card.recto || card.front || card.concept, knewIt);
+    }
     setFlipped(false);
     setDone((prev) => new Set(prev).add(current));
     setTimeout(() => setCurrent((i) => Math.min(i + 1, total - 1)), 200);
@@ -779,14 +794,24 @@ export const TemplateRevision = ({ data, onAddDoc }) => {
           ↔ Retourner la carte
         </button>
         {current < total - 1 && (
-          <button type="button" onClick={next} style={{
-            flex:1, display:'flex', alignItems:'center', justifyContent:'center', gap:8,
-            background:'#7C3AED', border:'none', borderRadius:12,
-            padding:'10px 0', fontSize:13, fontWeight:700, color:'#fff',
-            fontFamily:'inherit', cursor:'pointer',
-          }}>
-            Suivante →
-          </button>
+          <>
+            <button type="button" onClick={() => next(false)} style={{
+              flex:1, display:'flex', alignItems:'center', justifyContent:'center', gap:8,
+              background:'#FEE2E2', border:'1px solid #FECACA', borderRadius:12,
+              padding:'10px 0', fontSize:13, fontWeight:700, color:'#DC2626',
+              fontFamily:'inherit', cursor:'pointer',
+            }}>
+              À revoir
+            </button>
+            <button type="button" onClick={() => next(true)} style={{
+              flex:1, display:'flex', alignItems:'center', justifyContent:'center', gap:8,
+              background:'#7C3AED', border:'none', borderRadius:12,
+              padding:'10px 0', fontSize:13, fontWeight:700, color:'#fff',
+              fontFamily:'inherit', cursor:'pointer',
+            }}>
+              Suivante →
+            </button>
+          </>
         )}
         {current === total - 1 && (
           <button type="button" onClick={() => { setCurrent(0); setFlipped(false); setDone(new Set()); }} style={{

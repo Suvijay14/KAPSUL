@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useKapsul } from '../shell.jsx';
 import {
   getStudentLibrary, startLibrarySession, getLibrarySession, LIBRARY_SESSION_KEY,
-  normalizeEnabledSources,
+  normalizeEnabledSources, fetchRelationMastery,
 } from './api.js';
 import { useLibraryChat } from './useLibraryChat.js';
 import { StudentChatHeader } from './StudentChatHeader.jsx';
@@ -12,6 +12,10 @@ import { LibrarySourcesModal } from './LibrarySourcesModal.jsx';
 import { DocumentPicker } from './DocumentPicker.jsx';
 import { KnowledgeMap } from './KnowledgeMap.jsx';
 import { generateMapAfterUpload, getKnowledgeMap } from './api.js';
+import { loadCanonicalCourseGraph } from './courseGraphLoader.js';
+import { useLibraryLearningEvents } from '../useLibraryLearningEvents.js';
+import { notifyLearningUpdated } from '../student/useLearningState.jsx';
+import { resolveCourseId, enrichMapWithRelationMastery } from './courseGraphAdapter.js';
 import { MODE_TO_API } from './studentChatModes.js';
 import { StudentChatIcon } from './StudentChatIcon.jsx';
 import { chatPersist } from './chatPersist.js';
@@ -20,7 +24,7 @@ import { seedGraphToMapData } from '../../demo/seedData.js';
 import { DemoChatPreview } from '../../demo/DemoChatPreview.jsx';
 import './chat-mvp.css';
 
-const LIBRARY_CACHE_KEY = 'kapsul_library_docs_v1';
+const LIBRARY_CACHE_KEY = 'kapsul_library_docs_v2';
 
 export function StudentLibrary() {
   const { lang } = useKapsul();
@@ -48,15 +52,11 @@ export function StudentLibrary() {
   const [uiReady, setUiReady] = useState(false);
   const [enabledSources, setEnabledSources] = useState([]);
   const [knowledgeMap, setKnowledgeMap] = useState(null);
+  const [courseId, setCourseId] = useState(null);
   const [mapOpen, setMapOpen] = useState(false);
   const [mapGenerating, setMapGenerating] = useState(false);
   const enabledSourcesRef = useRef(enabledSources);
   enabledSourcesRef.current = enabledSources;
-
-  const {
-    messages, setMessages, streaming, loadingChat, sendMessage,
-    handleSocraticAnswer, socraticLoading,
-  } = useLibraryChat(sessionId, true);
 
   useEffect(() => {
     chatPersist.sessionId = sessionId;
@@ -80,32 +80,31 @@ export function StudentLibrary() {
   }, []);
 
   useEffect(() => {
-    if (chatPersist.documentsLoaded) {
-      if (!documents.length && chatPersist.documents?.length) {
-        setDocuments([...chatPersist.documents]);
-      }
-      setLoadingDocs(false);
-      return undefined;
-    }
-
-    try {
-      const cached = localStorage.getItem(LIBRARY_CACHE_KEY);
-      if (cached) {
-        const docs = JSON.parse(cached);
-        if (Array.isArray(docs) && docs.length) {
-          setDocuments(docs);
-          chatPersist.documents = docs;
-          chatPersist.documentsLoaded = true;
-          setLoadingDocs(false);
-          return undefined;
-        }
-      }
-    } catch {
-      /* ignore corrupt cache */
-    }
-
     let cancelled = false;
     setDocsError('');
+
+    const seedDocs = chatPersist.documents?.length
+      ? chatPersist.documents
+      : null;
+    if (seedDocs?.length) {
+      setDocuments([...seedDocs]);
+      setLoadingDocs(false);
+    } else {
+      try {
+        const cached = localStorage.getItem(LIBRARY_CACHE_KEY);
+        if (cached) {
+          const docs = JSON.parse(cached);
+          if (Array.isArray(docs) && docs.length) {
+            setDocuments(docs);
+            chatPersist.documents = docs;
+            setLoadingDocs(false);
+          }
+        }
+      } catch {
+        /* ignore corrupt cache */
+      }
+    }
+
     getStudentLibrary()
       .then((data) => {
         if (cancelled) return;
@@ -145,6 +144,53 @@ export function StudentLibrary() {
       onError: () => setMapGenerating(false),
     });
   }, []);
+
+  const loadCourseGraph = useCallback(async (docIds, sid = null) => {
+    const cid = resolveCourseId(docIds, documents);
+    if (!cid) return false;
+    setCourseId(cid);
+    setMapGenerating(true);
+    try {
+      const result = await loadCanonicalCourseGraph(cid);
+      if (!result.ok) {
+        console.error('[knowledge_graph]', result.error);
+        return false;
+      }
+      let mapped = result.mapped;
+      if (sid) {
+        const relRows = await fetchRelationMastery(sid);
+        mapped = enrichMapWithRelationMastery(mapped, relRows);
+      }
+      setKnowledgeMap(mapped);
+      setMapOpen(true);
+      console.log('[knowledge_graph] Loaded P2 graph:', mapped.concepts.length, 'concepts');
+      return true;
+    } catch (e) {
+      console.error('[knowledge_graph] fetch failed:', e);
+    } finally {
+      setMapGenerating(false);
+    }
+    return false;
+  }, [documents]);
+
+  const {
+    onChatTurn,
+    onQuizAnswer,
+    onFlashcardReview,
+    onSocraticAnswer: emitSocratic,
+  } = useLibraryLearningEvents({
+    sessionId,
+    courseId,
+    knowledgeMap,
+    demoMode,
+  });
+
+  const {
+    messages, setMessages, streaming, loadingChat, sendMessage,
+    handleSocraticAnswer, socraticLoading,
+  } = useLibraryChat(sessionId, true, {
+    onSocraticAnswer: emitSocratic,
+  });
 
   useEffect(() => {
     if (demoMode) {
@@ -194,9 +240,13 @@ export function StudentLibrary() {
         }
         setChatActive(true);
         chatPersist.chatActive = true;
-        getKnowledgeMap(sid).then((map) => {
-          if (map?.concepts?.length) setKnowledgeMap(map);
-          else triggerMapGeneration(sid);
+        const docIds = data?.document_ids?.length ? data.document_ids : selected;
+        loadCourseGraph(docIds, sid).then((loaded) => {
+          if (loaded) return;
+          getKnowledgeMap(sid).then((map) => {
+            if (map?.concepts?.length) setKnowledgeMap(map);
+            else triggerMapGeneration(sid);
+          });
         });
       })
       .catch(() => {
@@ -226,12 +276,13 @@ export function StudentLibrary() {
       sessionStorage.setItem(LIBRARY_SESSION_KEY, sid);
       setChatActive(true);
       chatPersist.chatActive = true;
-      triggerMapGeneration(sid);
+      const loaded = await loadCourseGraph(ids, sid);
+      if (!loaded) triggerMapGeneration(sid);
       return sid;
     } finally {
       setStartingSession(false);
     }
-  }, [selected, triggerMapGeneration]);
+  }, [selected, triggerMapGeneration, loadCourseGraph]);
 
   const handleStartChat = useCallback(async () => {
     if (!selected.length) return;
@@ -250,11 +301,28 @@ export function StudentLibrary() {
     try {
       if (!sessionId) await startSession(selected);
       setHasDemo(false);
-      sendMessage(text, MODE_TO_API[modeId] || 'explication', sources);
+      const apiMode = MODE_TO_API[modeId] || 'explication';
+      await onChatTurn(text, apiMode);
+      sendMessage(text, apiMode, sources);
     } catch (e) {
       alert(e.message || 'Failed to start session');
     }
-  }, [sessionId, selected, startSession, sendMessage]);
+  }, [sessionId, selected, startSession, sendMessage, onChatTurn]);
+
+  const handleVerifySubmit = useCallback(async (results) => {
+    for (const r of results) {
+      await onQuizAnswer(r.question, r.correct);
+    }
+    notifyLearningUpdated();
+    if (sessionId && selected.length) {
+      await loadCourseGraph(selected, sessionId);
+    }
+  }, [onQuizAnswer, sessionId, selected, loadCourseGraph]);
+
+  const handleFlashcardReview = useCallback(async (cardText, knewIt) => {
+    await onFlashcardReview(cardText, knewIt);
+    notifyLearningUpdated();
+  }, [onFlashcardReview]);
 
   const handleAddToDoc = useCallback((text) => {
     if (text) {
@@ -392,6 +460,8 @@ export function StudentLibrary() {
             sessionId={sessionId}
             onAddToDoc={handleAddToDoc}
             onSocraticAnswer={handleSocraticAnswer}
+            onVerifySubmit={handleVerifySubmit}
+            onFlashcardReview={handleFlashcardReview}
             sourceCount={selected.length}
             onOpenSources={handleChangeSources}
             onBackToDocuments={handleBackToDocuments}
@@ -417,6 +487,7 @@ export function StudentLibrary() {
             }}>
               <KnowledgeMap
                 mapData={knowledgeMap}
+                courseId={courseId}
                 sessionId={sessionId}
                 fr={fr}
                 onClose={() => setMapOpen(false)}

@@ -3401,8 +3401,8 @@ async def ingest_course_knowledge_graph(
     files: Optional[list[UploadFile]] = File(None),
 ):
     """
-    P2 — Ingest SKEMA content into shared Knowledge Graph (concepts + relations).
-    Reads content/skema/{courseId}/ and/or uploaded files. Uses Mistral Small.
+    Unified course ingest — content/skema/{courseId}/ → library (chat RAG) + knowledge graph.
+    University-controlled folder; optional file uploads on POST. Uses Mistral Small.
     """
     token = authorization.replace("Bearer ", "").strip()
     user = verify_token(token)
@@ -3443,13 +3443,8 @@ async def ingest_course_knowledge_graph(
 def get_course_knowledge_graph(
     course_id: str,
     confirmed_only: bool = Query(False),
-    authorization: str = Header(default=""),
 ):
-    """P2 — Shared canonical graph for a course (nodes + edges)."""
-    token = authorization.replace("Bearer ", "").strip()
-    user = verify_token(token)
-    if not user:
-        raise HTTPException(status_code=401, detail="Unauthorized")
+    """P2 — Shared canonical graph for a course (read-only, no auth)."""
     db = get_db()
     if not db:
         raise HTTPException(status_code=503, detail="Database unavailable")
@@ -3536,6 +3531,23 @@ def v1_scheduled_reviews(authorization: str = Header(default="")):
     db = get_db()
     reviews = fetch_scheduled_reviews(db, user["id"]) if db else []
     return {"reviews": reviews}
+
+
+@app.get("/api/v1/relation-mastery")
+def v1_relation_mastery(
+    session_id: str = "",
+    authorization: str = Header(default=""),
+):
+    """Per-user edge mastery for graph visualization."""
+    token = authorization.replace("Bearer ", "").strip()
+    user = verify_token(token)
+    if not user:
+        raise HTTPException(status_code=401, detail="Unauthorized")
+    db = get_db()
+    if not db:
+        return {"relations": []}
+    rows = fetch_relation_mastery(db, user["id"], session_id or None)
+    return {"relations": rows}
 
 
 @app.get("/api/v1/student/flashcards")

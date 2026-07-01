@@ -11,7 +11,7 @@ import { useEventTracker } from '../useEventTracker.js';
 import { seed } from '../../demo/seedData.js';
 
 const ETAT_TONE = { maitrise: 'green', fragile: 'orange', confus: 'red' };
-const DEMO_COURSE_ID = 'controle-de-gestion';
+const DEMO_COURSE_ID = 'finance-internationale';
 
 export function StudentFlashcardsScreen() {
   const { version, lang, setScreen } = useKapsul();

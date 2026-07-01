@@ -197,6 +197,8 @@ export function StudentChatPanel({
   mapGenerating,
   onToggleMap,
   onSocraticAnswer,
+  onVerifySubmit,
+  onFlashcardReview,
   enabledSources = [],
   onSourceToggle,
   fr = true,
@@ -451,6 +453,7 @@ export function StudentChatPanel({
                 <div key={rowKey} style={{ width: '100%' }}>
                   <TemplateVerify
                     data={data}
+                    onSubmit={onVerifySubmit}
                     onAddDoc={() => {
                       if (!sessionId) return;
                       addDocumentBlock(sessionId, 'quiz', {
@@ -471,6 +474,7 @@ export function StudentChatPanel({
                 <div key={rowKey} style={{ width: '100%' }}>
                   <TemplateRevision
                     data={data}
+                    onCardReview={onFlashcardReview}
                     onAddDoc={() => {
                       if (!sessionId) return;
                       addDocumentBlock(sessionId, 'flashcard', {

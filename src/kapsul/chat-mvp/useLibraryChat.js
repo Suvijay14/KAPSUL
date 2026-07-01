@@ -50,7 +50,8 @@ function isRecallMode(mode) {
   return mode === 'recall' || mode === 'revision';
 }
 
-export function useLibraryChat(sessionId, isActive = true) {
+export function useLibraryChat(sessionId, isActive = true, hooks = {}) {
+  const { onSocraticAnswer: onSocraticEvent } = hooks;
   const [messages, setMessages] = useState([]);
   const [streaming, setStreaming] = useState(false);
   const [loadingChat, setLoadingChat] = useState(false);
@@ -71,6 +72,8 @@ export function useLibraryChat(sessionId, isActive = true) {
 
   const handleSocraticAnswer = useCallback(async (answer, currentQuestionNumber) => {
     if (!sessionId || socraticLoading) return;
+
+    onSocraticEvent?.(answer);
 
     const userMsg = { id: newMsgId(), role: 'user', content: answer };
     setMessages((prev) => [...prev, userMsg]);
@@ -114,7 +117,7 @@ export function useLibraryChat(sessionId, isActive = true) {
     } finally {
       setSocraticLoading(false);
     }
-  }, [sessionId, socraticHistory, socraticLoading]);
+  }, [sessionId, socraticHistory, socraticLoading, onSocraticEvent]);
 
   const sendMessage = useCallback(async (text, activeMode, enabledSources = []) => {
     if (!sessionId || streaming || socraticLoading) return;

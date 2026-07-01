@@ -31,7 +31,8 @@ def get_db() -> Optional[Client]:
 
 def lib_create_document(filename: str, display_name: str,
                         subject: str = "", description: str = "",
-                        file_size: int = 0) -> tuple[Optional[str], Optional[str]]:
+                        file_size: int = 0,
+                        course_id: Optional[str] = None) -> tuple[Optional[str], Optional[str]]:
     """
     Create a new library document record with status 'processing'.
     Returns (document_uuid, error_message). On success error_message is None.
@@ -40,14 +41,17 @@ def lib_create_document(filename: str, display_name: str,
     if not db:
         return None, "Supabase not configured (SUPABASE_URL / SUPABASE_SERVICE_KEY)"
     try:
-        res = db.table("library_documents").insert({
+        row = {
             "filename":     filename,
             "display_name": display_name or filename,
             "subject":      subject,
             "description":  description,
             "file_size":    file_size,
             "status":       "processing",
-        }).execute()
+        }
+        if course_id:
+            row["course_id"] = course_id
+        res = db.table("library_documents").insert(row).execute()
         if res.data:
             return res.data[0]["id"], None
         return None, "Insert returned no row"
@@ -100,7 +104,7 @@ def lib_get_all_documents() -> list[dict]:
         return []
     try:
         res = db.table("library_documents")\
-                .select("id,filename,display_name,subject,description,status,chunk_count,word_count,file_size,created_at")\
+                .select("id,filename,display_name,subject,description,status,chunk_count,word_count,file_size,course_id,created_at")\
                 .order("created_at", desc=True)\
                 .execute()
         return res.data or []
@@ -116,7 +120,7 @@ def lib_get_indexed_documents() -> list[dict]:
         return []
     try:
         res = db.table("library_documents")\
-                .select("id,filename,display_name,subject,description,chunk_count,word_count,created_at")\
+                .select("id,filename,display_name,subject,description,chunk_count,word_count,course_id,created_at")\
                 .eq("status", "indexed")\
                 .order("created_at", desc=True)\
                 .execute()
@@ -124,6 +128,31 @@ def lib_get_indexed_documents() -> list[dict]:
     except Exception as e:
         print(f"[lib_db] get_indexed_documents failed: {e}")
         return []
+
+
+def lib_course_id_column_ready() -> bool:
+    """True if p3 migration applied (course_id on library_documents)."""
+    db = get_db()
+    if not db:
+        return False
+    try:
+        db.table("library_documents").select("course_id").limit(1).execute()
+        return True
+    except Exception:
+        return False
+
+
+def lib_delete_documents_for_course(course_id: str) -> int:
+    """Delete all library documents (and chunks) for a course. Returns rows removed."""
+    db = get_db()
+    if not db or not course_id:
+        return 0
+    try:
+        res = db.table("library_documents").delete().eq("course_id", course_id).execute()
+        return len(res.data or [])
+    except Exception as e:
+        print(f"[lib_db] delete_documents_for_course failed: {e}")
+        return 0
 
 
 def lib_delete_document(doc_id: str) -> bool:

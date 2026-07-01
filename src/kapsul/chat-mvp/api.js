@@ -712,10 +712,24 @@ export async function fetchCourseKnowledgeGraph(courseId, { confirmedOnly = fals
   const params = confirmedOnly ? '?confirmed_only=true' : '';
   const res = await apiFetch(
     `/api/courses/${encodeURIComponent(courseId)}/knowledge-graph${params}`,
-    { headers: getAuthHeaders() },
   );
-  if (!res.ok) return { concepts: [], relationships: [], nodes: [], edges: [] };
-  return res.json();
+  if (res.status === 401) {
+    return { data: null, error: 'unauthorized' };
+  }
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    return { data: null, error: err.detail || `HTTP ${res.status}` };
+  }
+  const data = await res.json();
+  return { data, error: null };
+}
+
+export async function fetchRelationMastery(sessionId = '') {
+  const q = sessionId ? `?session_id=${encodeURIComponent(sessionId)}` : '';
+  const res = await apiFetch(`/api/v1/relation-mastery${q}`, { headers: getAuthHeaders() });
+  if (!res.ok) return [];
+  const body = await res.json();
+  return body.relations || [];
 }
 
 export async function validateKnowledgeGraphEdge(relationId, status) {
@@ -731,7 +745,7 @@ export async function validateKnowledgeGraphEdge(relationId, status) {
   return res.json();
 }
 
-/** Legacy v1 — event + mastery heuristic (prefer postLearningEvent). */
+/** Legacy v1 — event + mastery heuristic + scheduled review (full loop). */
 export async function postLearningEventLegacy(payload) {
   const res = await apiFetch('/api/v1/learning-events', {
     method: 'POST',

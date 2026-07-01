@@ -19,7 +19,7 @@ from db import get_db  # noqa: E402
 from knowledge_graph_ingest import list_course_files, course_content_dir  # noqa: E402
 from knowledge_graph_store import get_course_graph  # noqa: E402
 
-COURSE_ID = "controle-de-gestion"
+COURSE_ID = "finance-internationale"
 
 
 def main() -> int:
@@ -44,8 +44,8 @@ def main() -> int:
         for f in files:
             print(f"  - {f.name}")
     else:
-        print("No SKEMA files yet — add PDF/DOCX/PPTX/MD to content/skema/controle-de-gestion/")
-        print("Then: POST /api/courses/controle-de-gestion/ingest (authenticated)")
+        print("No SKEMA files yet — add PDF/DOCX/PPTX/MD to content/skema/finance-internationale/")
+        print("Then: POST /api/courses/finance-internationale/ingest (authenticated)")
 
     graph = get_course_graph(db, COURSE_ID)
     print(f"\nGraph in DB: {len(graph.nodes)} concepts, {len(graph.edges)} relations")
