@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useKapsul } from '../shell.jsx';
+import { formatSelectedCourses } from '../i18n.js';
 import {
   getStudentLibrary, startLibrarySession, getLibrarySession, LIBRARY_SESSION_KEY,
   normalizeEnabledSources, fetchRelationMastery,
@@ -10,12 +11,14 @@ import { StudentChatPanel } from './StudentChatPanel.jsx';
 import { EditorPanel } from './EditorPanel.jsx';
 import { LibrarySourcesModal } from './LibrarySourcesModal.jsx';
 import { DocumentPicker } from './DocumentPicker.jsx';
-import { KnowledgeMap } from './KnowledgeMap.jsx';
+import { groupDocumentsBySubject } from './librarySubjects.js';
+import { KnowledgeMap, GraphErrorBoundary } from './KnowledgeMap.jsx';
 import { generateMapAfterUpload, getKnowledgeMap } from './api.js';
 import { loadCanonicalCourseGraph } from './courseGraphLoader.js';
+import { pingApi } from '../api-base.js';
 import { useLibraryLearningEvents } from '../useLibraryLearningEvents.js';
 import { notifyLearningUpdated } from '../student/useLearningState.jsx';
-import { resolveCourseId, enrichMapWithRelationMastery } from './courseGraphAdapter.js';
+import { resolveCourseId, enrichMapWithRelationMastery, enrichMapWithSessionDefinitions, countDefinitionCompleteness } from './courseGraphAdapter.js';
 import { MODE_TO_API } from './studentChatModes.js';
 import { StudentChatIcon } from './StudentChatIcon.jsx';
 import { chatPersist } from './chatPersist.js';
@@ -57,6 +60,7 @@ export function StudentLibrary() {
   const [mapGenerating, setMapGenerating] = useState(false);
   const enabledSourcesRef = useRef(enabledSources);
   enabledSourcesRef.current = enabledSources;
+  const graphLoadKeyRef = useRef('');
 
   useEffect(() => {
     chatPersist.sessionId = sessionId;
@@ -82,6 +86,7 @@ export function StudentLibrary() {
   useEffect(() => {
     let cancelled = false;
     setDocsError('');
+    pingApi();
 
     const seedDocs = chatPersist.documents?.length
       ? chatPersist.documents
@@ -129,17 +134,22 @@ export function StudentLibrary() {
           );
         }
       })
-      .finally(() => { if (!cancelled) setLoadingDocs(false); });
+      .finally(() => { setLoadingDocs(false); });
     return () => { cancelled = true; };
-  }, [fr, libraryRetry]);
+  }, [libraryRetry]);
 
   const triggerMapGeneration = useCallback((sid) => {
     generateMapAfterUpload(sid, {
       onStart: () => setMapGenerating(true),
-      onComplete: (mapData) => {
-        setKnowledgeMap(mapData);
+      onComplete: (sessionMap) => {
+        setKnowledgeMap((prev) => {
+          if (prev?.concepts?.length && prev?.relationships?.length) {
+            return enrichMapWithSessionDefinitions(prev, sessionMap);
+          }
+          return sessionMap;
+        });
         setMapGenerating(false);
-        console.log('[knowledge_map] Generated:', mapData.concepts.length, 'concepts');
+        console.log('[knowledge_map] Merged session definitions:', sessionMap.concepts?.length, 'concepts');
       },
       onError: () => setMapGenerating(false),
     });
@@ -151,7 +161,7 @@ export function StudentLibrary() {
     setCourseId(cid);
     setMapGenerating(true);
     try {
-      const result = await loadCanonicalCourseGraph(cid);
+      const result = await loadCanonicalCourseGraph(cid, { sessionId: sid });
       if (!result.ok) {
         console.error('[knowledge_graph]', result.error);
         return false;
@@ -163,7 +173,9 @@ export function StudentLibrary() {
       }
       setKnowledgeMap(mapped);
       setMapOpen(true);
-      console.log('[knowledge_graph] Loaded P2 graph:', mapped.concepts.length, 'concepts');
+      const defs = countDefinitionCompleteness(mapped.concepts);
+      console.log('[knowledge_graph] Loaded P2 graph:', mapped.concepts.length, 'concepts,', defs.withDef, 'definitions');
+      if (sid && defs.withDef === 0) triggerMapGeneration(sid);
       return true;
     } catch (e) {
       console.error('[knowledge_graph] fetch failed:', e);
@@ -171,7 +183,7 @@ export function StudentLibrary() {
       setMapGenerating(false);
     }
     return false;
-  }, [documents]);
+  }, [documents, triggerMapGeneration]);
 
   const {
     onChatTurn,
@@ -197,8 +209,36 @@ export function StudentLibrary() {
       setKnowledgeMap(seedGraphToMapData());
       return;
     }
-    if (!sessionId) setKnowledgeMap(null);
+    if (!sessionId) {
+      setKnowledgeMap(null);
+      setCourseId(null);
+      graphLoadKeyRef.current = '';
+    }
   }, [demoMode, sessionId]);
+
+  /** Reload P2 graph when chat session survives navigation (chatPersist) but map state was lost. */
+  useEffect(() => {
+    if (demoMode || !chatActive || !sessionId || !selected.length || knowledgeMap || loadingDocs) {
+      return undefined;
+    }
+    const key = `${sessionId}:${selected.join(',')}`;
+    if (graphLoadKeyRef.current === key) return undefined;
+    graphLoadKeyRef.current = key;
+
+    let cancelled = false;
+    loadCourseGraph(selected, sessionId).then((loaded) => {
+      if (cancelled || loaded) return;
+      getKnowledgeMap(sessionId).then((map) => {
+        if (cancelled) return;
+        if (map?.concepts?.length) setKnowledgeMap(map);
+        else triggerMapGeneration(sessionId);
+      });
+    });
+    return () => { cancelled = true; };
+  }, [
+    demoMode, chatActive, sessionId, selected, knowledgeMap, loadingDocs,
+    loadCourseGraph, triggerMapGeneration,
+  ]);
 
   useEffect(() => {
     if (demoMode && chatActive) {
@@ -289,6 +329,18 @@ export function StudentLibrary() {
     await startSession(selected);
   }, [selected, startSession]);
 
+  const handleSelectIds = useCallback((ids) => {
+    setSelected(ids);
+  }, []);
+
+  const handleStartSubject = useCallback(async (folderKey) => {
+    const folder = groupDocumentsBySubject(documents).find((f) => f.key === folderKey);
+    if (!folder?.documents?.length) return;
+    const ids = folder.documents.map((d) => d.id);
+    setSelected(ids);
+    await startSession(ids);
+  }, [documents, startSession]);
+
   const handleModeChange = useCallback((newMode) => {
     setMode(newMode);
     if (messages.length === 0) setHasDemo(true);
@@ -308,6 +360,11 @@ export function StudentLibrary() {
       alert(e.message || 'Failed to start session');
     }
   }, [sessionId, selected, startSession, sendMessage, onChatTurn]);
+
+  const handleExplainFromGraph = useCallback((question) => {
+    setMode('explain');
+    handleSend(question, 'explain');
+  }, [handleSend]);
 
   const handleVerifySubmit = useCallback(async (results) => {
     for (const r of results) {
@@ -370,13 +427,35 @@ export function StudentLibrary() {
     chatPersist.sessionId = null;
     chatPersist.chatActive = false;
     setKnowledgeMap(null);
+    setCourseId(null);
     setMapOpen(false);
+    graphLoadKeyRef.current = '';
   }, [setMessages]);
+
+  const handleToggleMap = useCallback(() => {
+    setMapOpen((open) => {
+      const next = !open;
+      if (next && !knowledgeMap && sessionId && selected.length && !demoMode) {
+        graphLoadKeyRef.current = '';
+        loadCourseGraph(selected, sessionId).then((loaded) => {
+          if (loaded) return;
+          getKnowledgeMap(sessionId).then((map) => {
+            if (map?.concepts?.length) setKnowledgeMap(map);
+            else triggerMapGeneration(sessionId);
+          });
+        });
+      }
+      return next;
+    });
+  }, [
+    knowledgeMap, sessionId, selected, demoMode,
+    loadCourseGraph, triggerMapGeneration,
+  ]);
 
   const selectedDocs = documents.filter((d) => selected.includes(d?.id));
   const docTitle = selectedDocs.length === 1
     ? (selectedDocs[0]?.display_name || selectedDocs[0]?.filename || '')
-    : (fr ? `${selectedDocs.length} cours sélectionnés` : `${selectedDocs.length} selected courses`);
+    : formatSelectedCourses(selectedDocs.length, lang);
   const docMeta = selectedDocs.map((d) => d?.subject || d?.display_name).filter(Boolean).slice(0, 3).join(' · ');
 
   const busy = streaming || loadingChat || socraticLoading || startingSession;
@@ -439,9 +518,10 @@ export function StudentLibrary() {
             search={pickerSearch}
             onSearchChange={setPickerSearch}
             onToggle={toggleSelect}
-            onSelectAll={() => setSelected(documents.map((d) => d.id))}
+            onSelectIds={handleSelectIds}
             onClear={() => setSelected([])}
             onStart={handleStartChat}
+            onStartSubject={handleStartSubject}
             starting={startingSession}
           />
         </div>
@@ -449,7 +529,7 @@ export function StudentLibrary() {
       ) : (
         <div style={{ flex: 1, display: 'flex', minHeight: 0, minWidth: 0 }}>
           <StudentChatPanel
-            key={sessionId ?? 'no-session'}
+            key={`${sessionId ?? 'no-session'}-${lang}`}
             mode={mode}
             onModeChange={handleModeChange}
             onSend={handleSend}
@@ -467,7 +547,7 @@ export function StudentLibrary() {
             onBackToDocuments={handleBackToDocuments}
             mapOpen={mapOpen}
             mapGenerating={mapGenerating}
-            onToggleMap={() => setMapOpen((o) => !o)}
+            onToggleMap={handleToggleMap}
             enabledSources={enabledSources}
             onSourceToggle={(sourceId) => {
               setEnabledSources((prev) => (
@@ -485,17 +565,20 @@ export function StudentLibrary() {
               background: '#fff', display: 'flex', flexDirection: 'column', minHeight: 0,
               position: 'relative',
             }}>
-              <KnowledgeMap
-                mapData={knowledgeMap}
-                courseId={courseId}
-                sessionId={sessionId}
-                fr={fr}
-                onClose={() => setMapOpen(false)}
-              />
+              <GraphErrorBoundary fr={fr}>
+                <KnowledgeMap
+                  key={`map-${lang}-${sessionId ?? 'none'}`}
+                  mapData={knowledgeMap}
+                  courseId={courseId}
+                  sessionId={sessionId}
+                  fr={fr}
+                  onClose={() => setMapOpen(false)}
+                  onExplainConcept={handleExplainFromGraph}
+                />
+              </GraphErrorBoundary>
             </div>
           ) : editorOpen ? (
             <EditorPanel
-              lang={lang}
               highlight={editorHighlight}
               onClose={() => setEditorOpen(false)}
               content={editorContent || masterMD}

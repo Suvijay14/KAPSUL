@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, Optional
+import json
 
 # Research-based defaults when insufficient session data exists
 DEFAULTS = {
@@ -24,6 +25,17 @@ MASTERY_DELTA_FAILURE = 0.06
 RELATION_DELTA_SUCCESS = 0.05
 RELATION_DELTA_FAILURE = 0.06
 MASTERY_THRESHOLD = 0.40
+
+# EMA targets per classification (interpretation layer)
+CLASSIFICATION_TARGETS = {
+    "correct": 1.0,
+    "partially_correct": 0.65,
+    "incorrect": 0.15,
+    "confused": 0.35,
+}
+UNCERTAINTY_FLOOR = 0.15
+UNCERTAINTY_DECAY = 0.92
+EMA_ALPHA_BASE = 0.22
 
 
 def _today() -> date:
@@ -53,6 +65,7 @@ def _concept_score(row: dict) -> float:
     if row.get("mastery_score") is not None:
         return float(row["mastery_score"])
     parts = [
+        row.get("memorization"),
         row.get("memorisation"),
         row.get("comprehension"),
         row.get("application"),
@@ -65,17 +78,24 @@ def _concept_score(row: dict) -> float:
 
 def _fetch_concepts(db, user_id: str, session_ids: list[str]) -> list[dict]:
     rows: list[dict] = []
-    try:
-        res = db.table("concept_mastery").select("*").eq("student_id", user_id).execute()
-        rows.extend(res.data or [])
-    except Exception:
-        pass
+    seen: set[str] = set()
+    for col in ("student_id", "user_id"):
+        try:
+            res = db.table("concept_mastery").select("*").eq(col, user_id).execute()
+            for row in (res.data or []):
+                rid = str(row.get("id") or "")
+                if rid and rid not in seen:
+                    seen.add(rid)
+                    rows.append(row)
+        except Exception:
+            pass
     if session_ids:
         try:
             res = db.table("concept_mastery").select("*").in_("session_id", session_ids).execute()
-            seen = {r.get("id") for r in rows}
             for row in (res.data or []):
-                if row.get("id") not in seen:
+                rid = str(row.get("id") or "")
+                if rid and rid not in seen:
+                    seen.add(rid)
                     rows.append(row)
         except Exception:
             pass
@@ -291,8 +311,8 @@ def compute_learning_state(db, user_id: str) -> dict:
         mastery_source = "computed"
         signals_computed += 1
     else:
-        overall = DEFAULTS["overall_mastery"]
-        mastery_source = "default"
+        overall = None
+        mastery_source = "no_data_yet"
 
     # Cognitive load from recent logs
     cognitive_load = DEFAULTS["cognitive_load"]
@@ -356,9 +376,7 @@ def compute_learning_state(db, user_id: str) -> dict:
     if recall_source == "computed":
         signals_computed += 1
 
-    mastered = sum(1 for c in concepts if _concept_score(c) >= 0.75) if concepts else DEFAULTS["mastered_concepts"]
-    if not concepts:
-        mastered = DEFAULTS["mastered_concepts"]
+    mastered = sum(1 for c in concepts if _concept_score(c) >= 0.75) if concepts else 0
 
     next_deadline = DEFAULTS["next_deadline_days"]
     try:
@@ -379,25 +397,18 @@ def compute_learning_state(db, user_id: str) -> dict:
         pass
 
     subjects = _group_subjects(concepts) if concepts else []
-    if not subjects:
-        subjects = [{
-            "id": "subject_default",
-            "name": "Contrôle de gestion",
-            "mastery": DEFAULTS["overall_mastery"],
-            "recall_rate": DEFAULTS["recall_rate"],
-            "gaps": 3,
-            "next_review": str(_today() + timedelta(days=next_deadline)),
-            "source": "default",
-        }]
 
     modes_used = list({
         e.get("activity_type") for e in events if e.get("activity_type")
     })
     priorities = compute_daily_priorities(concepts, events, cognitive_load, modes_used)
 
-    source = "computed" if signals_computed >= 2 else "default"
-    if mastery_source == "computed" and source == "default" and signals_computed >= 1:
+    if mastery_source == "no_data_yet" and not concepts:
+        source = "no_data_yet"
+    elif signals_computed >= 2 or mastery_source == "computed":
         source = "computed"
+    else:
+        source = "no_data_yet"
 
     interleaved = get_interleaved_recommendation(db, user_id, session_ids)
 
@@ -409,17 +420,17 @@ def compute_learning_state(db, user_id: str) -> dict:
         "cognitive_load": cognitive_load,
         "zpd_state": zpd_state,
         "kpis": {
-            "recall_rate": recall_rate,
-            "mastered_concepts": mastered if concepts else DEFAULTS["mastered_concepts"],
-            "next_deadline_days": next_deadline,
+            "recall_rate": recall_rate if concepts or recall_source == "computed" else None,
+            "mastered_concepts": mastered,
+            "next_deadline_days": next_deadline if concepts else None,
             "quizzes_done": len([e for e in events if e.get("activity_type") in ("quiz", "verification", "mini_check")]),
-            "to_review": sum(1 for c in concepts if _concept_score(c) < 0.60) if concepts else 7,
+            "to_review": sum(1 for c in concepts if _concept_score(c) < 0.60) if concepts else 0,
         },
         "subjects": subjects,
         "daily_priorities": priorities,
         "interleaved_recommendation": interleaved,
         "defaults_used": {
-            "overall_mastery": mastery_source == "default",
+            "overall_mastery": mastery_source == "no_data_yet",
             "cognitive_load": cognitive_load == DEFAULTS["cognitive_load"] and signals_computed < 2,
             "zpd_state": zpd_state == DEFAULTS["zpd_state"],
             "recall_rate": recall_source == "default",
@@ -489,50 +500,157 @@ def _schedule_review(db, user_id: str, concept_id: str, concept_name: str,
         return None
 
 
-def _update_concept_mastery_row(db, user_id: str, session_id: Optional[str],
-                                concept_id: str, concept_name: str, correct: bool) -> float:
+def _classification_to_correct(classification: Optional[str]) -> Optional[bool]:
+    if not classification:
+        return None
+    if classification in ("correct", "partially_correct"):
+        return True
+    if classification in ("incorrect", "confused"):
+        return False
+    return None
+
+
+def _insert_learning_event_row(db, event_row: dict) -> None:
+    """Insert learning event; strip P4 columns if migration not yet applied."""
+    try:
+        db.table("learning_events").insert(event_row).execute()
+        return
+    except Exception as e:
+        err = str(e).lower()
+        if "classification" not in err and "graph_source" not in err and "tutor_mode" not in err:
+            print(f"[learning] event insert failed: {e}")
+            return
+        fallback = {k: v for k, v in event_row.items()
+                    if k not in ("classification", "graph_source", "tutor_mode", "seconds_since_last_touch")}
+        meta = {
+            k: event_row[k] for k in (
+                "classification", "graph_source", "tutor_mode", "seconds_since_last_touch",
+            ) if event_row.get(k) is not None
+        }
+        if meta:
+            fallback["misconception"] = json.dumps(meta, ensure_ascii=False)[:500]
+        try:
+            db.table("learning_events").insert(fallback).execute()
+        except Exception as e2:
+            print(f"[learning] event insert fallback failed: {e2}")
+
+
+def _find_concept_mastery_row(
+    db, user_id: str, concept_id: str, concept_name: str,
+) -> Optional[dict]:
+    for col in ("user_id", "student_id"):
+        try:
+            q = db.table("concept_mastery").select("*").eq(col, user_id)
+            if concept_id:
+                q = q.eq("concept_id", concept_id)
+            else:
+                q = q.eq("concept", concept_name)
+            res = q.limit(1).execute()
+            if res.data:
+                return res.data[0]
+        except Exception:
+            continue
+    return None
+
+
+def _update_concept_mastery_ema(
+    db,
+    user_id: str,
+    session_id: Optional[str],
+    concept_id: str,
+    concept_name: str,
+    classification: str,
+    course_id: Optional[str] = None,
+) -> Optional[float]:
     """
-    Pre-calibration heuristic: ±few % mastery, clamped 0–1.
-    Replace with proper Bayesian calibration post-pilot.
+    EMA mastery update weighted by uncertainty.
+    Faster moves early (high uncertainty), smaller moves after many events.
     """
-    delta = MASTERY_DELTA_SUCCESS if correct else -MASTERY_DELTA_FAILURE
+    if classification not in CLASSIFICATION_TARGETS:
+        return None
+
+    target = CLASSIFICATION_TARGETS[classification]
     new_score = 0.5
+    uncertainty = 1.0
+    event_count = 0
 
     try:
-        q = db.table("concept_mastery").select("*").eq("student_id", user_id)
-        if concept_id:
-            q = q.eq("concept_id", concept_id)
-        else:
-            q = q.eq("concept", concept_name)
-        existing = q.limit(1).execute()
+        row = _find_concept_mastery_row(db, user_id, concept_id, concept_name)
+        existing = type("R", (), {"data": [row] if row else []})()
 
         if existing.data:
             row = existing.data[0]
             old = _concept_score(row)
-            new_score = round(max(0.0, min(1.0, old + delta)), 2)
-            db.table("concept_mastery").update({
+            uncertainty = float(row.get("uncertainty") if row.get("uncertainty") is not None else 1.0)
+            event_count = int(row.get("event_count") or 0)
+            alpha = min(0.45, EMA_ALPHA_BASE * uncertainty)
+            new_score = round(max(0.0, min(1.0, (1 - alpha) * old + alpha * target)), 3)
+            uncertainty = max(UNCERTAINTY_FLOOR, uncertainty * UNCERTAINTY_DECAY)
+            event_count += 1
+            update_row = {
                 "mastery_score": new_score,
                 "updated_at": datetime.now(timezone.utc).isoformat(),
-                "last_reviewed": datetime.now(timezone.utc).isoformat(),
-            }).eq("id", row["id"]).execute()
+                "last_seen": datetime.now(timezone.utc).isoformat(),
+            }
+            try:
+                update_row["uncertainty"] = round(uncertainty, 3)
+                update_row["event_count"] = event_count
+                db.table("concept_mastery").update(update_row).eq("id", row["id"]).execute()
+            except Exception as ue:
+                if "uncertainty" in str(ue).lower() or "event_count" in str(ue).lower():
+                    db.table("concept_mastery").update({
+                        k: v for k, v in update_row.items()
+                        if k not in ("uncertainty", "event_count", "course_id")
+                    }).eq("id", row["id"]).execute()
+                else:
+                    raise
         else:
-            new_score = round(max(0.0, min(1.0, 0.5 + delta)), 2)
-            db.table("concept_mastery").insert({
+            alpha = EMA_ALPHA_BASE
+            new_score = round(max(0.0, min(1.0, (1 - alpha) * 0.5 + alpha * target)), 3)
+            uncertainty = max(UNCERTAINTY_FLOOR, uncertainty * UNCERTAINTY_DECAY)
+            event_count = 1
+            insert_row = {
+                "user_id": user_id,
                 "student_id": user_id,
                 "session_id": session_id or "unknown",
                 "concept_id": concept_id or concept_name,
                 "concept": concept_name,
-                "concept_name": concept_name,
                 "mastery_score": new_score,
-                "memorisation": new_score,
+                "memorization": new_score,
                 "comprehension": new_score,
                 "application": new_score,
-            }).execute()
+            }
+            if course_id:
+                insert_row["course_id"] = course_id
+            try:
+                insert_row["uncertainty"] = round(uncertainty, 3)
+                insert_row["event_count"] = event_count
+                db.table("concept_mastery").insert(insert_row).execute()
+            except Exception as ie:
+                ie_msg = str(ie).lower()
+                if any(x in ie_msg for x in ("uncertainty", "event_count", "course_id", "memorization")):
+                    slim = {
+                        k: v for k, v in insert_row.items()
+                        if k not in ("uncertainty", "event_count", "course_id", "memorization", "comprehension", "application")
+                    }
+                    db.table("concept_mastery").insert(slim).execute()
+                else:
+                    raise
     except Exception as e:
-        print(f"[learning] mastery update failed: {e}")
-        new_score = round(max(0.0, min(1.0, 0.5 + delta)), 2)
+        print(f"[learning] EMA mastery update failed: {e}")
+        new_score = round(max(0.0, min(1.0, 0.5 + (target - 0.5) * 0.1)), 3)
 
     return new_score
+
+
+def _update_concept_mastery_row(db, user_id: str, session_id: Optional[str],
+                                concept_id: str, concept_name: str, correct: bool) -> float:
+    """Legacy boolean path — maps to EMA classification."""
+    classification = "correct" if correct else "incorrect"
+    result = _update_concept_mastery_ema(
+        db, user_id, session_id, concept_id, concept_name, classification,
+    )
+    return result if result is not None else 0.5
 
 
 def _update_relation_mastery_row(
@@ -580,60 +698,109 @@ def _update_relation_mastery_row(
     return new_score
 
 
-def record_learning_event(db, payload: dict) -> dict:
+def record_interpreted_learning_event(db, payload: dict) -> dict:
+    """
+    Unified pipeline: interpreted turn → learning_events row → EMA mastery update.
+    """
     user_id = payload["user_id"]
-    concept_id = payload.get("concept_id") or payload.get("concept_name") or "general"
-    concept_name = payload.get("concept_name") or concept_id
-    correct = bool(payload.get("correct"))
     session_id = payload.get("session_id")
+    concept_id = payload.get("concept_id")
+    concept_name = payload.get("concept_name") or concept_id or "general"
+    classification = payload.get("classification") or "not_applicable"
+    tutor_mode = payload.get("tutor_mode") or payload.get("activity_type") or "explication"
+    course_id = payload.get("course_id")
+    graph_source = payload.get("graph_source")
+    correct = payload.get("correct")
+    if correct is None:
+        correct = _classification_to_correct(classification)
+
+    activity_type = payload.get("activity_type") or tutor_mode
 
     event_row = {
         "user_id": user_id,
         "session_id": session_id,
+        "course_id": course_id,
         "concept_id": concept_id,
-        "concept_name": concept_name,
-        "activity_type": payload.get("activity_type", "mini_check"),
-        "difficulty": payload.get("difficulty"),
+        "concept_name": concept_name if concept_id else None,
+        "target_type": "concept" if concept_id else None,
+        "target_id": concept_id,
+        "activity_type": activity_type,
+        "tutor_mode": tutor_mode,
+        "classification": classification,
+        "graph_source": graph_source,
         "correct": correct,
         "misconception": payload.get("misconception"),
+        "hints_requested": payload.get("hints_requested") or 0,
+        "self_reported_confidence": payload.get("student_expressed_confidence"),
+        "seconds_since_last_touch": payload.get("seconds_since_last_touch"),
+        "time_spent_sec": payload.get("time_spent_sec"),
     }
+    event_row = {k: v for k, v in event_row.items() if v is not None}
 
-    try:
-        db.table("learning_events").insert(event_row).execute()
-    except Exception as e:
-        print(f"[learning] event insert failed: {e}")
+    _insert_learning_event_row(db, event_row)
 
-    new_mastery = _update_concept_mastery_row(
-        db, user_id, session_id, concept_id, concept_name, correct,
-    )
+    new_mastery = None
+    if concept_id and classification != "not_applicable":
+        new_mastery = _update_concept_mastery_ema(
+            db, user_id, session_id, concept_id, concept_name,
+            classification, course_id=course_id,
+        )
 
     scheduled_review = None
-    if not correct or new_mastery < MASTERY_THRESHOLD:
-        scheduled_review = _schedule_review(
-            db, user_id, concept_id, concept_name, session_id, correct,
-        )
-    elif correct:
-        scheduled_review = _schedule_review(
-            db, user_id, concept_id, concept_name, session_id, True,
-        )
+    if concept_id and classification != "not_applicable" and new_mastery is not None:
+        success = classification in ("correct", "partially_correct")
+        if not success or new_mastery < MASTERY_THRESHOLD:
+            scheduled_review = _schedule_review(
+                db, user_id, concept_id, concept_name, session_id, success,
+            )
+        elif success:
+            scheduled_review = _schedule_review(
+                db, user_id, concept_id, concept_name, session_id, True,
+            )
 
     relation_mastery = None
     from_id = payload.get("from_concept_id")
     to_id = payload.get("to_concept_id")
-    if payload.get("activity_type") == "interleaved" or (from_id and to_id):
+    if (concept_id and payload.get("activity_type") == "interleaved") or (from_id and to_id):
         relation_mastery = _update_relation_mastery_row(
-            db, user_id, session_id, from_id or concept_id, to_id or concept_id, correct,
+            db, user_id, session_id,
+            from_id or concept_id, to_id or concept_id,
+            classification in ("correct", "partially_correct"),
         )
 
     return {
         "ok": True,
         "concept_id": concept_id,
         "concept_name": concept_name,
+        "classification": classification,
         "new_mastery": new_mastery,
-        "new_mastery_pct": round(new_mastery * 100),
+        "new_mastery_pct": round(new_mastery * 100) if new_mastery is not None else None,
         "scheduled_review": scheduled_review,
+        "graph_source": graph_source,
         "relation_mastery": relation_mastery,
     }
+
+
+def record_learning_event(db, payload: dict) -> dict:
+    """Legacy entry — delegates to interpreted pipeline when classification present."""
+    if payload.get("classification"):
+        return record_interpreted_learning_event(db, payload)
+
+    user_id = payload["user_id"]
+    concept_id = payload.get("concept_id") or payload.get("concept_name") or "general"
+    concept_name = payload.get("concept_name") or concept_id
+    correct = bool(payload.get("correct"))
+    session_id = payload.get("session_id")
+
+    return record_interpreted_learning_event(db, {
+        **payload,
+        "user_id": user_id,
+        "concept_id": concept_id if concept_id != "general" else None,
+        "concept_name": concept_name,
+        "classification": "correct" if correct else "incorrect",
+        "tutor_mode": payload.get("activity_type") or "mini_check",
+        "activity_type": payload.get("activity_type", "mini_check"),
+    })
 
 
 def fetch_scheduled_reviews(db, user_id: str, limit: int = 20) -> list[dict]:

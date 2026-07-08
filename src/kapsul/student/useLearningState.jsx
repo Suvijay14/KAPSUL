@@ -6,16 +6,16 @@ import { seedToLearningState, seedToReviews } from '../../demo/seedAdapter.js';
 import { getSeedReviewHint } from '../../demo/seedData.js';
 
 export const FALLBACK_LEARNING_STATE = {
-  source: 'default',
-  overall_mastery: 0.71,
+  source: 'no_data_yet',
+  overall_mastery: null,
   cognitive_load: 'moderate',
   zpd_state: 'optimal',
   kpis: {
-    recall_rate: 0.74,
-    mastered_concepts: 28,
-    next_deadline_days: 2,
+    recall_rate: null,
+    mastered_concepts: 0,
+    next_deadline_days: null,
     quizzes_done: 0,
-    to_review: 7,
+    to_review: 0,
   },
   subjects: [],
   daily_priorities: [],
@@ -70,7 +70,9 @@ export function LearningStateProvider({ children }) {
   const state = demoMode ? seedToLearningState() : (learningState || FALLBACK_LEARNING_STATE);
   const activeReviews = demoMode ? seedToReviews() : reviews;
   const loadPct = LOAD_PCT[state.cognitive_load] ?? 50;
-  const masteryPct = Math.round((state.overall_mastery ?? 0.71) * 100);
+  const masteryPct = state.overall_mastery != null
+    ? Math.round(state.overall_mastery * 100)
+    : null;
   const nextReview = activeReviews.find((r) => r.scheduled_for >= new Date().toISOString().slice(0, 10));
   const reviewHint = demoMode
     ? getSeedReviewHint()
@@ -87,6 +89,7 @@ export function LearningStateProvider({ children }) {
     loadPct,
     reviewHint,
     isComputed: demoMode || state.source === 'computed',
+    hasMasteryData: demoMode || (state.overall_mastery != null && state.source !== 'no_data_yet'),
   }), [state, activeReviews, loading, reload, masteryPct, loadPct, reviewHint, demoMode]);
 
   return (
@@ -102,10 +105,11 @@ export function useLearningState() {
       reviews: [],
       loading: false,
       reload: async () => {},
-      masteryPct: 71,
+      masteryPct: null,
       loadPct: 50,
       reviewHint: null,
       isComputed: false,
+      hasMasteryData: false,
     };
   }
   return ctx;

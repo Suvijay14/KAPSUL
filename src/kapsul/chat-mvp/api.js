@@ -1,13 +1,7 @@
-/** Normalize API base — bare hostnames break Safari fetch ("did not match the expected pattern"). */
-function normalizeApiBase(raw) {
-  const trimmed = (raw ?? '').trim();
-  if (!trimmed) return '';
-  if (/^https?:\/\//i.test(trimmed)) return trimmed.replace(/\/$/, '');
-  return `https://${trimmed.replace(/\/$/, '')}`;
-}
+import { resolveApiBase } from '../api-base.js';
 
-const BASE = normalizeApiBase(import.meta.env.VITE_API_BASE);
 const CHAT_TIMEOUT_MS = 180000;
+const LIBRARY_TIMEOUT_MS = 45000;
 const ADMIN_KEY = import.meta.env.VITE_ADMIN_KEY || '';
 
 const API_SETUP_HINT =
@@ -29,9 +23,14 @@ function formatApiError(body, fallback, status) {
   return fallback;
 }
 
+function getApiBase() {
+  return resolveApiBase();
+}
+
 function buildApiUrl(path) {
+  const base = getApiBase();
   const p = path.startsWith('/') ? path : `/${path}`;
-  return BASE ? `${BASE}${p}` : p;
+  return base ? `${base}${p}` : p;
 }
 
 /** Normalize enabled source ids for query param + request body. */
@@ -85,23 +84,38 @@ export function getAdminHeaders(extra = {}) {
 }
 
 async function apiFetch(url, options = {}) {
+  const { timeoutMs, ...fetchOptions } = options;
   const fullUrl = buildApiUrl(url);
-  const headers = getAuthHeaders(options.headers || {});
+  const headers = getAuthHeaders(fetchOptions.headers || {});
+  const controller = timeoutMs ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
   try {
-    return await fetch(fullUrl, { ...options, headers });
+    return await fetch(fullUrl, {
+      ...fetchOptions,
+      headers,
+      signal: controller ? controller.signal : fetchOptions.signal,
+    });
   } catch (err) {
+    if (err?.name === 'AbortError') {
+      throw new Error(
+        'Le serveur met trop de temps à répondre (démarrage en cours). Réessayez dans quelques secondes.',
+      );
+    }
     const msg = err?.message || '';
     if (msg.includes('pattern') || msg.includes('valid URL')) {
       throw new Error(
         `Invalid API URL "${fullUrl}". ${API_SETUP_HINT}`,
       );
     }
-    if (BASE) {
-      throw new Error(`Cannot reach the API at ${BASE}. Check that Render is running.`);
+    const base = getApiBase();
+    if (base) {
+      throw new Error(`Cannot reach the API at ${base}. Check that Render is running.`);
     }
     throw new Error(
       'Cannot reach the API server. Start it in a second terminal: npm run dev:api',
     );
+  } finally {
+    if (timer) clearTimeout(timer);
   }
 }
 
@@ -109,7 +123,7 @@ export async function checkApiHealth() {
   const res = await apiFetch('/api/health');
   if (!res.ok) {
     throw new Error(
-      BASE
+      getApiBase()
         ? `API health check failed (${res.status}). Check Render logs.`
         : 'API server is not running. In a second terminal, run: npm run dev:api',
     );
@@ -449,7 +463,7 @@ export async function adminDeleteDocument(docId) {
 // ── Student Library API ───────────────────────────────────────────────────
 
 export async function getStudentLibrary() {
-  const res = await apiFetch('/api/library');
+  const res = await apiFetch('/api/library', { timeoutMs: LIBRARY_TIMEOUT_MS });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
     throw new Error(formatApiError(err, `Could not load library (${res.status})`, res.status));
@@ -538,6 +552,9 @@ export function streamLibraryChat(sessionId, message, history,
               const parsed = JSON.parse(data);
               if (parsed.token) onToken(parsed.token);
               if (parsed.sources) onSources?.(parsed.sources);
+              if (parsed.learning_event) {
+                window.dispatchEvent(new CustomEvent('kapsul:learning-updated'));
+              }
               if (parsed.error) {
                 streamFinished = true;
                 onError?.(new Error(
@@ -768,5 +785,30 @@ export async function fetchScheduledReviews() {
 export async function fetchStudentFlashcards() {
   const res = await apiFetch('/api/v1/student/flashcards', { headers: getAuthHeaders() });
   if (!res.ok) return { cards: [], total: 0 };
+  return res.json();
+}
+
+export async function fetchStudentTodos() {
+  const res = await apiFetch('/api/v1/student/todos', { headers: getAuthHeaders() });
+  if (!res.ok) return { todos: [] };
+  return res.json();
+}
+
+export async function fetchStudentCalendar() {
+  const res = await apiFetch('/api/v1/student/calendar', { headers: getAuthHeaders() });
+  if (!res.ok) return { events: [] };
+  return res.json();
+}
+
+export async function toggleStudentTodo(todoId, done) {
+  const res = await apiFetch(`/api/v1/student/todos/${todoId}`, {
+    method: 'PATCH',
+    headers: { ...getAuthHeaders(), 'Content-Type': 'application/json' },
+    body: JSON.stringify({ done }),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.detail || 'Todo update failed');
+  }
   return res.json();
 }

@@ -2,7 +2,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import { KMark } from '../primitives.jsx';
 import { KapsulIcons as Icons } from '../icons.jsx';
-import { STUDENT_MODES, getModeById, MODE_SUGGESTIONS } from './studentChatModes.js';
+import { useKapsul } from '../shell.jsx';
+import { LanguageSwitcher } from '../LanguageSwitcher.jsx';
+import { STUDENT_MODES, getModeById, getModeSuggestions } from './studentChatModes.js';
 import { addDocumentBlock } from './api.js';
 import {
   ModePicker, AIResponse, Toast, TemplateSocratic, SocraticThinking,
@@ -203,12 +205,13 @@ export function StudentChatPanel({
   onSourceToggle,
   fr = true,
 }) {
+  const { t } = useKapsul();
   const [val, setVal] = useState('');
   const [showSlash, setShowSlash] = useState(false);
   const [toast, setToast] = useState(null);
   const inputRef = useRef(null);
   const scrollRef = useRef(null);
-  const modeObj = getModeById(mode);
+  const modeObj = getModeById(mode, fr);
 
   const showToast = useCallback((msg, icon, tone) => setToast({ msg, icon, tone }), []);
 
@@ -256,7 +259,7 @@ export function StudentChatPanel({
   }, [visibleMessages.length, streaming]);
 
   const demoUserQ = modeObj.demoQ;
-  const suggestions = MODE_SUGGESTIONS[mode] || [];
+  const suggestions = getModeSuggestions(mode, fr);
 
   return (
     <div style={{ flex: 1, display: 'flex', flexDirection: 'column', background: '#fefefe', minWidth: 0 }}>
@@ -308,8 +311,8 @@ export function StudentChatPanel({
             </button>
           </div>
         )}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 8 }}>
-          <ModePicker mode={mode} setMode={onModeChange} />
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8, minWidth: 0 }}>
+          <ModePicker mode={mode} setMode={onModeChange} fr={fr} />
           {onToggleMap && (
             <button
               type="button"
@@ -326,8 +329,10 @@ export function StudentChatPanel({
               {mapGenerating ? '⏳' : '🗺'} {fr ? 'Carte' : 'Map'}
             </button>
           )}
+          <div style={{ flex: 1, minWidth: 8 }} />
+          <LanguageSwitcher compact />
           <button type="button" onClick={onOpenSources} style={{
-            display: 'inline-flex', alignItems: 'center', gap: 6, marginLeft: 'auto',
+            display: 'inline-flex', alignItems: 'center', gap: 6,
             background: '#F0FDFA', color: '#0891B2', border: '1px solid #A5F3FC',
             padding: '5px 11px', borderRadius: 9999, fontSize: 11, fontWeight: 700,
             fontFamily: 'inherit', cursor: 'pointer',
@@ -363,6 +368,7 @@ export function StudentChatPanel({
                     key={mode}
                     modeId={mode}
                     modeObj={modeObj}
+                    fr={fr}
                     onAddDoc={() => {
                       if (!sessionId) return;
                       addDocumentBlock(sessionId, 'explanation', {
@@ -627,7 +633,7 @@ export function StudentChatPanel({
                 disabled={disabled}
                 placeholder={fr
                   ? `Mode ${modeObj.label} — pose ta question ou colle un passage de cours…`
-                  : `Mode ${modeObj.label} — ask your question or paste course text…`}
+                  : `${modeObj.label} mode — ask your question or paste course text…`}
                 rows={1}
                 style={{
                   width: '100%', border: 'none', outline: 'none', resize: 'none',
@@ -670,7 +676,7 @@ export function StudentChatPanel({
                 transition: 'all 200ms',
               }}>
                 <StudentChatIcon name="arrow-up" size={14} color={val.trim() && !disabled ? '#fff' : '#9CA3AF'} />
-                {fr ? 'Demander à Kapsul' : 'Ask Kapsul'}
+                {t.chatAskKapsul}
               </button>
             </div>
           </div>

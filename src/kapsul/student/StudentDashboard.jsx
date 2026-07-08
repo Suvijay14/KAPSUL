@@ -11,30 +11,6 @@ import { useLearningState } from './useLearningState.jsx';
 import { useDemoMode } from '../../demo/demoMode.jsx';
 import { DemoHubView } from '../../demo/DemoHubView.jsx';
 
-const MOCK_ERRORS = [
-  {
-    id: 1, course: 'Contrôle de gestion', concept: 'Typologie des coûts',
-    question: 'Quelle est la différence entre coût fixe et coût variable ?',
-    given: 'Un coût fixe varie avec le volume.',
-    correct: 'Un coût fixe reste stable à court terme, indépendamment du volume produit.',
-    explanation: 'Les coûts fixes restent constants dans une plage d\'activité (loyer, amortissements), les variables évoluent avec la production.',
-  },
-  {
-    id: 2, course: 'Contrôle de gestion', concept: 'Seuil de rentabilité',
-    question: 'Qu\'est-ce que le seuil de rentabilité ?',
-    given: 'Le chiffre d\'affaires total.',
-    correct: 'Le point à partir duquel l\'entreprise couvre tous ses coûts et commence à réaliser un bénéfice.',
-    explanation: 'SR = Coûts fixes / Taux de marge sur coûts variables. Outil de pilotage clé en contrôle de gestion.',
-  },
-  {
-    id: 3, course: 'Finance d\'entreprise', concept: 'Structure financière',
-    question: 'Que mesure le ratio d\'endettement ?',
-    given: 'La rentabilité de l\'entreprise.',
-    correct: 'Le niveau de dette par rapport aux fonds propres.',
-    explanation: 'Ratio d\'endettement = Dettes financières / Fonds propres. Mesure le risque financier.',
-  },
-];
-
 const MOCK_COURSES = [
   { name: 'Contrôle de gestion', pct: 82, quiz: 14, trend: 'up', spark: [60, 65, 70, 72, 75, 79, 82] },
   { name: 'Finance d\'entreprise', pct: 74, quiz: 11, trend: 'flat', spark: [68, 70, 71, 73, 74, 73, 74] },
@@ -149,6 +125,7 @@ export function StudentDashboard({ sessionId, onStartChat, k, isV2 }) {
   const [briefing, setBriefing] = useState('');
   const [loading, setLoading] = useState(true);
   const [expandedError, setExpandedError] = useState(1);
+  const [mockBannerDismissed, setMockBannerDismissed] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -173,6 +150,31 @@ export function StudentDashboard({ sessionId, onStartChat, k, isV2 }) {
     if (!sessionId) setLoading(learningLoading);
   }, [sessionId, learningLoading]);
 
+  const state = learningState || FALLBACK_LEARNING_STATE;
+
+  const apiCourses = (state.subjects?.length ? state.subjects : data?.courses || []).map((c) => ({
+    name: c.name,
+    pct: Math.round((c.mastery ?? c.avg_mastery ?? 0.71) * ((c.mastery ?? c.avg_mastery ?? 0) <= 1 ? 100 : 1)),
+    quiz: c.concept_count || c.gaps || 0,
+    trend: 'flat',
+    spark: [60, 62, 64, 66, 68, 70, Math.round((c.mastery ?? c.avg_mastery ?? 0.71) * 100)],
+  }));
+  const hasRealCourses = apiCourses.length > 0;
+  const apiPriorities = (state.daily_priorities?.length ? state.daily_priorities : data?.top_concepts || []).slice(0, 5).map((c, i) => ({
+    notion: c.notion || c.concept,
+    course: c.course,
+    priority: c.priority || (c.priority_score >= 5 ? 'high' : c.priority_score >= 2 ? 'medium' : 'low'),
+    time: c.time || 10 + i * 2,
+    errors: c.errors || 2,
+    examIn: c.examIn || 7 - i,
+  }));
+  const hasRealPriorities = apiPriorities.length > 0;
+  const showMockBanner = !hasRealCourses || !hasRealPriorities;
+
+  useEffect(() => {
+    if (!showMockBanner) setMockBannerDismissed(false);
+  }, [showMockBanner]);
+
   if (loading || learningLoading) {
     return (
       <div className="kp-hub-pad" style={{ flex: 1, padding: 32, background: isV2 ? k.bg : '#fafafa', fontFamily: k.fontUI }}>
@@ -183,28 +185,10 @@ export function StudentDashboard({ sessionId, onStartChat, k, isV2 }) {
     );
   }
 
-  const state = learningState || FALLBACK_LEARNING_STATE;
-
-  const apiCourses = (state.subjects?.length ? state.subjects : data?.courses || []).map((c) => ({
-    name: c.name,
-    pct: Math.round((c.mastery ?? c.avg_mastery ?? 0.71) * ((c.mastery ?? c.avg_mastery ?? 0) <= 1 ? 100 : 1)),
-    quiz: c.concept_count || c.gaps || 0,
-    trend: 'flat',
-    spark: [60, 62, 64, 66, 68, 70, Math.round((c.mastery ?? c.avg_mastery ?? 0.71) * 100)],
-  }));
-  const displayCourses = apiCourses.length ? apiCourses : (demoMode ? [] : MOCK_COURSES);
+  const displayCourses = hasRealCourses ? apiCourses : MOCK_COURSES;
+  const displayPriorities = hasRealPriorities ? apiPriorities : MOCK_PRIORITIES;
+  const displayErrors = [];
   const ringPct = Math.round((state.overall_mastery ?? 0.71) * 100);
-
-  const apiPriorities = (state.daily_priorities?.length ? state.daily_priorities : data?.top_concepts || []).slice(0, 5).map((c, i) => ({
-    notion: c.notion || c.concept,
-    course: c.course,
-    priority: c.priority || (c.priority_score >= 5 ? 'high' : c.priority_score >= 2 ? 'medium' : 'low'),
-    time: c.time || 10 + i * 2,
-    errors: c.errors || 2,
-    examIn: c.examIn || 7 - i,
-  }));
-  const displayPriorities = apiPriorities.length ? apiPriorities : (demoMode ? [] : MOCK_PRIORITIES);
-  const displayErrors = MOCK_ERRORS;
   const displayBriefing = briefing;
   const sessionsDone = data?.sessions_done || 4;
   const locale = fr ? 'fr-FR' : 'en-US';
@@ -225,6 +209,30 @@ export function StudentDashboard({ sessionId, onStartChat, k, isV2 }) {
       fontFamily: k.fontUI, color: k.text,
     }}>
       <div style={{ maxWidth: 1200, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 20 }}>
+
+        {showMockBanner && !mockBannerDismissed && (
+          <div style={{
+            display: 'flex', alignItems: 'center', gap: 10, padding: '10px 14px',
+            borderRadius: 12, border: `1px solid ${k.border}`,
+            background: isV2 ? k.surfaceAlt : '#f8fafc',
+          }}>
+            <Pill tone="slate" k={k} isV2={isV2}>{fr ? 'Exemple' : 'Sample'}</Pill>
+            <span style={{ flex: 1, fontSize: 12, color: k.textMuted, fontStyle: 'italic' }}>
+              {t.dashboardMockData}
+            </span>
+            <button
+              type="button"
+              onClick={() => setMockBannerDismissed(true)}
+              aria-label={fr ? 'Masquer' : 'Dismiss'}
+              style={{
+                background: 'none', border: 'none', cursor: 'pointer',
+                color: k.textFaint, fontSize: 18, lineHeight: 1, padding: '0 4px', fontFamily: 'inherit',
+              }}
+            >
+              ×
+            </button>
+          </div>
+        )}
 
         {/* Block A */}
         <Card k={k} isV2={isV2} style={{ position: 'relative', overflow: 'hidden', borderRadius: 20 }}>
@@ -367,8 +375,13 @@ export function StudentDashboard({ sessionId, onStartChat, k, isV2 }) {
         <div className="kp-hub-grid-2-1" style={{ display: 'grid', gridTemplateColumns: '1fr 320px', gap: 20 }}>
           <Card k={k} isV2={isV2}>
             <SectionHeader icon={Icons.Check} title={fr ? 'Mes erreurs à revoir' : 'Errors to review'}
-              badge={`${displayErrors.length} ${fr ? 'récentes' : 'recent'}`} k={k} isV2={isV2} />
-            {displayErrors.map((e) => {
+              badge={displayErrors.length ? `${displayErrors.length} ${fr ? 'récentes' : 'recent'}` : undefined}
+              k={k} isV2={isV2} />
+            {!displayErrors.length ? (
+              <div style={{ fontSize: 13, color: k.textMuted, padding: '8px 0', lineHeight: 1.5 }}>
+                {t.dashboardNoErrors}
+              </div>
+            ) : displayErrors.map((e) => {
               const open = expandedError === e.id;
               return (
                 <div key={e.id} style={{

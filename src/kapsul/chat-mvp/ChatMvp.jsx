@@ -1185,6 +1185,10 @@ export function ChatMvp() {
             sessionId={sessionId}
             fr={fr}
             onClose={() => setMapOpen(false)}
+            onExplainConcept={(question) => {
+              setActiveMode('explication');
+              sendMessage(question);
+            }}
           />
         </div>
       )}

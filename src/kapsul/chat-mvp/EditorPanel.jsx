@@ -4,8 +4,10 @@ import remarkGfm from 'remark-gfm';
 import { fetchSuggestions, generateDiagram, addDocumentBlock } from './api.js';
 import { DiagramModal } from './DiagramModal.jsx';
 import { KapsulIcons as Icons } from '../icons.jsx';
+import { useKapsul } from '../shell.jsx';
+import { localizeMasterMarkdown } from '../i18n.js';
 
-function renderDocumentWithSuggestions(content, suggestions, dismissed, onDismiss, onAdd, onTransform) {
+function renderDocumentWithSuggestions(content, suggestions, dismissed, onDismiss, onAdd, onTransform, labels) {
   if (!content) return null;
 
   const parts = content.split(/(?=\n#{1,3} )/);
@@ -119,7 +121,7 @@ function renderDocumentWithSuggestions(content, suggestions, dismissed, onDismis
                 textTransform: 'uppercase',
               }}
               >
-                SUGGESTION KAPSUL
+                {labels.kapsulSuggestion}
               </span>
             </div>
 
@@ -143,7 +145,7 @@ function renderDocumentWithSuggestions(content, suggestions, dismissed, onDismis
                   display: 'flex', alignItems: 'center', gap: '4px',
                 }}
               >
-                + Ajouter
+                {labels.addBtn}
               </button>
               <button
                 type="button"
@@ -159,7 +161,7 @@ function renderDocumentWithSuggestions(content, suggestions, dismissed, onDismis
                   display: 'flex', alignItems: 'center', gap: '4px',
                 }}
               >
-                ✦ Transformer en schéma
+                {labels.transformToDiagram}
               </button>
               <button
                 type="button"
@@ -170,7 +172,7 @@ function renderDocumentWithSuggestions(content, suggestions, dismissed, onDismis
                   cursor: 'pointer', padding: '5px',
                 }}
               >
-                Ignorer
+                {labels.ignore}
               </button>
             </div>
           </div>
@@ -183,7 +185,6 @@ function renderDocumentWithSuggestions(content, suggestions, dismissed, onDismis
 export function EditorPanel({
   onClose,
   highlight = false,
-  lang = 'fr',
   fill = false,
   content = '',
   onContentChange,
@@ -192,6 +193,7 @@ export function EditorPanel({
   sessionId = null,
   fileNames,
 }) {
+  const { lang, t } = useKapsul();
   const fr = lang === 'fr';
   const [tab, setTab] = useState('kapsul');
   const [editMode, setEditMode] = useState(false);
@@ -227,14 +229,21 @@ export function EditorPanel({
   }, [sessionId, content, suggestionsLoaded]);
 
   const tabs = [
-    { id: 'kapsul', label: fr ? 'Éditeur Kapsul' : 'Kapsul Editor', color: '#2563EB' },
-    { id: 'word',   label: 'MS Word',   color: '#1E40AF' },
-    { id: 'notion', label: 'Notion',    color: '#111827' },
+    { id: 'kapsul', label: t.kapsulEditor, color: '#2563EB' },
+    { id: 'word',   label: t.msWord,   color: '#1E40AF' },
+    { id: 'notion', label: t.notion,    color: '#111827' },
   ];
 
-  const title = docTitle || (fr ? 'Document de session' : 'Session document');
-  const meta  = docMeta  || (fr ? 'Contenu agrégé de vos cours sélectionnés' : 'Aggregated content from selected courses');
+  const title = docTitle || t.sessionDocument;
+  const meta  = docMeta  || t.aggregatedCourses;
   const filesLabel = fileNames || meta;
+  const displayContent = localizeMasterMarkdown(content, lang);
+  const suggestionLabels = {
+    kapsulSuggestion: t.kapsulSuggestion,
+    addBtn: t.addBtn,
+    transformToDiagram: t.transformToDiagram,
+    ignore: t.ignore,
+  };
 
   return (
     <div style={{
@@ -276,10 +285,10 @@ export function EditorPanel({
             border: '1px solid #E2E8F0', background: editMode ? '#EFF6FF' : '#fff',
             color: editMode ? '#2563EB' : '#6B7280', cursor: 'pointer', fontFamily: 'inherit',
           }}>
-            {editMode ? (fr ? '← Aperçu' : '← Preview') : (fr ? '✎ Modifier' : '✎ Edit')}
+            {editMode ? t.preview : t.edit}
           </button>
         )}
-        <span style={{ fontSize: 11, color: '#22C55E', fontWeight: 600, marginLeft: 6 }}>Auto-saved</span>
+        <span style={{ fontSize: 11, color: '#22C55E', fontWeight: 600, marginLeft: 6 }}>{t.autoSaved}</span>
         {onClose && (
           <button type="button" onClick={onClose} title={fr ? 'Fermer' : 'Close'} style={{
             width: 32, height: 32, border: 'none', background: 'transparent',
@@ -321,7 +330,7 @@ export function EditorPanel({
                     textTransform: 'uppercase', marginBottom: '8px',
                   }}
                   >
-                    MASTER MD · SESSION RAG
+                    {t.masterMdSessionRag}
                   </div>
                   {title && (
                     <h1 style={{ fontSize: '22px', fontWeight: 800, color: '#0F172A', lineHeight: 1.25, margin: '0 0 6px' }}>
@@ -329,7 +338,7 @@ export function EditorPanel({
                     </h1>
                   )}
                   <div style={{ fontSize: '12px', color: '#94A3B8', marginTop: '4px' }}>
-                    {filesLabel || (fr ? 'Documents analysés' : 'Analyzed documents')}
+                    {filesLabel || t.analyzedDocuments}
                   </div>
                 </div>
 
@@ -343,12 +352,12 @@ export function EditorPanel({
                       width: '8px', height: '8px', borderRadius: '50%',
                       background: '#2563EB', opacity: 0.6,
                     }} />
-                    {fr ? 'Kapsul analyse le document...' : 'Kapsul is analyzing the document...'}
+                    {t.analyzingDocument}
                   </div>
                 )}
 
                 {renderDocumentWithSuggestions(
-                  content,
+                  displayContent,
                   suggestions,
                   dismissed,
                   (id) => setDismissed((prev) => new Set([...prev, id])),
@@ -361,6 +370,7 @@ export function EditorPanel({
                       lastInserted: null,
                     });
                   },
+                  suggestionLabels,
                 )}
 
                 {diagramModal.lastInserted && (
@@ -370,7 +380,7 @@ export function EditorPanel({
                       letterSpacing: '0.1em', textTransform: 'uppercase', marginBottom: 16,
                     }}
                     >
-                      SCHÉMAS GÉNÉRÉS
+                      {t.generatedDiagrams}
                     </div>
                     <div style={{
                       border: '1px solid #E5E7EB', borderRadius: 14, padding: 16,
@@ -400,7 +410,7 @@ export function EditorPanel({
           ) : (
             <div style={{ padding: '32px 40px' }}>
               <div style={{ fontSize: 10, fontWeight: 700, letterSpacing: '0.1em', color: '#94A3B8', textTransform: 'uppercase', marginBottom: 8 }}>
-                MASTER MD · SESSION RAG
+                {t.masterMdSessionRag}
               </div>
               <h1 style={{ fontSize: 26, fontWeight: 800, color: '#0F172A', lineHeight: 1.25, margin: '0 0 8px' }}>
                 {title}
@@ -411,25 +421,15 @@ export function EditorPanel({
                 textAlign: 'center', marginTop: '60px',
               }}
               >
-                {fr ? (
-                  <>
-                    Aucun document chargé.
-                    <br />
-                    Uploadez des fichiers pour commencer.
-                  </>
-                ) : (
-                  <>
-                    No document loaded.
-                    <br />
-                    Upload files to get started.
-                  </>
-                )}
+                {t.noDocumentLoaded}
+                <br />
+                {t.uploadToStart}
               </div>
             </div>
           )
         ) : (
           <div style={{ textAlign: 'center', padding: 48, color: '#6B7280', fontSize: 14 }}>
-            {tab === 'word' ? 'Microsoft Word' : 'Notion'} — {fr ? 'Bientôt disponible' : 'Coming soon'}
+            {tab === 'word' ? 'Microsoft Word' : 'Notion'} — {t.comingSoon}
           </div>
         )}
       </div>

@@ -49,7 +49,9 @@ export function courseGraphToMapData(payload) {
   const concepts = rawConcepts.map((n) => ({
     id: n.id,
     name: n.name || n.label,
-    definition: n.definition || '',
+    name_en: n.name_en || n.label_en || '',
+    definition: n.definition || n.definition_fr || '',
+    definition_en: n.definition_en || '',
     type: CONCEPT_TYPE_MAP[n.type] || 'supporting',
     difficulty: n.difficulty,
     importance: n.importance,
@@ -81,10 +83,44 @@ export function courseGraphToMapData(payload) {
   };
 }
 
+export function normalizeConceptKey(text) {
+  return (text || '').toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').trim();
+}
+
+/** Display label for current UI language (falls back to canonical French name). */
+export function resolveConceptLabel(concept, fr = true) {
+  if (!concept) return '';
+  if (fr) return concept.name || concept.label || '';
+  return concept.name_en || concept.label_en || concept.name || concept.label || '';
+}
+
+/** Definition text for current UI language (falls back to French definition). */
+export function resolveConceptDefinition(concept, fr = true) {
+  if (!concept) return '';
+  if (fr) return (concept.definition || concept.definition_fr || '').trim();
+  return (concept.definition_en || concept.definition || '').trim();
+}
+
+/** Audit definition coverage on concept records. */
+export function countDefinitionCompleteness(concepts) {
+  const total = concepts?.length || 0;
+  const withDef = (concepts || []).filter((c) => (c.definition || '').trim()).length;
+  return { total, withDef, withoutDef: total - withDef };
+}
+
+/** Audit bilingual field coverage on concept records. */
+export function countBilingualCompleteness(concepts) {
+  const total = concepts?.length || 0;
+  const withEnName = (concepts || []).filter((c) => (c.name_en || c.label_en || '').trim()).length;
+  const withEnDef = (concepts || []).filter((c) => (c.definition_en || '').trim()).length;
+  const withFrDef = (concepts || []).filter((c) => (c.definition || c.definition_fr || '').trim()).length;
+  return { total, withEnName, withoutEnName: total - withEnName, withEnDef, withFrDef };
+}
+
 /** Match user text / concept name to a P2 graph node (label fuzzy match). */
 export function matchConceptInGraph(text, concepts) {
   if (!text || !concepts?.length) return null;
-  const norm = (s) => (s || '').toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').trim();
+  const norm = normalizeConceptKey;
   const hay = norm(text);
   if (!hay) return null;
 
@@ -125,6 +161,19 @@ export function enrichMapWithRelationMastery(mapData, relationRows) {
     };
   });
   return { ...mapData, relationships };
+}
+
+/** Merge LLM session-map definitions onto P2 canonical concepts (by fuzzy name match). */
+export function enrichMapWithSessionDefinitions(mapData, sessionMap) {
+  if (!mapData?.concepts?.length || !sessionMap?.concepts?.length) return mapData;
+  const concepts = mapData.concepts.map((concept) => {
+    if ((concept.definition || '').trim()) return concept;
+    const match = matchConceptInGraph(concept.name, sessionMap.concepts);
+    const def = (match?.definition || '').trim();
+    if (!def) return concept;
+    return { ...concept, definition: def };
+  });
+  return { ...mapData, concepts };
 }
 
 function roundMastery(v) {

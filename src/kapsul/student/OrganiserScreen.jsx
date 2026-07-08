@@ -1,22 +1,11 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { KapsulIcons as Icons } from '../icons.jsx';
 import { Card, Button, Pill, SegmentedControl } from '../primitives.jsx';
 import { useKapsul, KAPSUL_THEME } from '../shell.jsx';
 import { useDemoMode } from '../../demo/demoMode.jsx';
+import { useAuth } from '../auth/AuthContext.jsx';
 import { seed } from '../../demo/seedData.js';
-
-const TODO_ITEMS = [
-  { id: 1, text: 'Relire les notes du CM3', src: 'Moodle', done: false, due: 'Aujourd\'hui' },
-  { id: 2, text: 'Terminer l\'exercice de micro-économie', src: 'Google Docs', done: false, due: 'Demain' },
-  { id: 3, text: 'Préparer la fiche d\'arrêt — TD Civil', src: 'Notion', done: true, due: 'Hier' },
-  { id: 4, text: 'Quiz Contrôle de gestion — chapitre 4', src: 'Kapsul', done: false, due: 'Dans 2 jours' },
-];
-
-const AGENDA = [
-  { day: 'today', time: '09:00', title: 'CM Droit Constitutionnel', loc: 'Amphi B' },
-  { day: 'today', time: '14:00', title: 'TD Statistiques', loc: 'Salle 204' },
-  { day: 'tomorrow', time: '10:00', title: 'Examen Macroéconomie', loc: 'Amphi A' },
-];
+import { fetchStudentTodos, fetchStudentCalendar, toggleStudentTodo } from '../chat-mvp/api.js';
 
 const COLLAB_SPACES = [
   { name: 'Groupe TD — Contrôle de gestion', members: 6, activity: 'Il y a 2h', docs: 3 },
@@ -24,14 +13,70 @@ const COLLAB_SPACES = [
   { name: 'Révisions Finance', members: 8, activity: 'Aujourd\'hui', docs: 12 },
 ];
 
+function mapTodoRow(row) {
+  return {
+    id: row.id,
+    text: row.text || row.title || row.titre || '',
+    src: row.src || row.source || row.matiere || '',
+    done: Boolean(row.done),
+    due: row.due || row.due_date || '',
+    urgent: Boolean(row.urgent),
+  };
+}
+
+function mapCalendarEvent(row, fr) {
+  const dayRaw = row.day || row.date || '';
+  const isToday = dayRaw === 'today' || dayRaw === new Date().toISOString().slice(0, 10);
+  return {
+    id: row.id || `${row.time}-${row.title}`,
+    time: row.time || row.start_time || '',
+    day: isToday ? 'today' : 'tomorrow',
+    dayLabel: isToday ? null : (fr ? 'Demain' : 'Tomorrow'),
+    title: row.title || row.name || '',
+    loc: row.loc || row.location || '',
+  };
+}
+
 export function OrganiserScreen({ view = 'todo' }) {
   const { version, lang, t } = useKapsul();
   const { demoMode } = useDemoMode();
+  const { user } = useAuth();
   const k = KAPSUL_THEME[version];
   const isV2 = version === 'v2';
   const fr = lang === 'fr';
-  const [items, setItems] = useState(TODO_ITEMS);
-  const [tab, setTab] = view === 'collab' ? 'collab' : 'todo';
+  const [tab, setTab] = useState(view === 'collab' ? 'collab' : 'todo');
+  const [items, setItems] = useState([]);
+  const [agenda, setAgenda] = useState([]);
+  const [loadingTodos, setLoadingTodos] = useState(false);
+  const [loadingAgenda, setLoadingAgenda] = useState(false);
+
+  useEffect(() => {
+    if (demoMode) return undefined;
+    let cancelled = false;
+    setLoadingTodos(true);
+    fetchStudentTodos()
+      .then((data) => {
+        if (cancelled) return;
+        setItems((data?.todos || []).map(mapTodoRow));
+      })
+      .catch(console.error)
+      .finally(() => { if (!cancelled) setLoadingTodos(false); });
+    return () => { cancelled = true; };
+  }, [demoMode, user?.id]);
+
+  useEffect(() => {
+    if (demoMode) return undefined;
+    let cancelled = false;
+    setLoadingAgenda(true);
+    fetchStudentCalendar()
+      .then((data) => {
+        if (cancelled) return;
+        setAgenda((data?.events || []).map((ev) => mapCalendarEvent(ev, fr)));
+      })
+      .catch(console.error)
+      .finally(() => { if (!cancelled) setLoadingAgenda(false); });
+    return () => { cancelled = true; };
+  }, [demoMode, user?.id, fr]);
 
   const todos = demoMode
     ? seed.todos.map((it, i) => ({
@@ -44,13 +89,29 @@ export function OrganiserScreen({ view = 'todo' }) {
     }))
     : items;
 
-  const agenda = AGENDA;
+  const displayAgenda = demoMode
+    ? [
+      { id: 'd1', time: '09:00', day: 'today', title: t.event1, loc: t.event1Loc },
+      { id: 'd2', time: '14:00', day: 'today', title: t.event2, loc: t.event2Loc },
+      { id: 'd3', time: '10:00', day: 'tomorrow', title: t.event3, loc: t.event3Loc },
+    ]
+    : agenda;
+
   const collabSpaces = COLLAB_SPACES;
 
-  const toggle = (id) => {
+  const toggle = useCallback(async (id) => {
     if (demoMode) return;
-    setItems((prev) => prev.map((it) => (it.id === id ? { ...it, done: !it.done } : it)));
-  };
+    const item = items.find((it) => it.id === id);
+    if (!item) return;
+    const nextDone = !item.done;
+    setItems((prev) => prev.map((it) => (it.id === id ? { ...it, done: nextDone } : it)));
+    try {
+      await toggleStudentTodo(id, nextDone);
+    } catch (e) {
+      console.error('[todos]', e);
+      setItems((prev) => prev.map((it) => (it.id === id ? { ...it, done: item.done } : it)));
+    }
+  }, [demoMode, items]);
 
   const bgStyle = isV2 ? { background: k.bg } : {
     background: 'radial-gradient(#e5e7eb 1px, transparent 1px) 0 0/20px 20px, #fafafa',
@@ -88,7 +149,17 @@ export function OrganiserScreen({ view = 'todo' }) {
               <span style={{ fontWeight: 700, fontSize: 16 }}>{t.todoLabel}</span>
               <Pill tone="blue" k={k} isV2={isV2}>LMS</Pill>
             </div>
-            {todos.map((it) => (
+            {loadingTodos ? (
+              <div style={{ fontSize: 13, color: k.textMuted, padding: '8px 0' }}>{fr ? 'Chargement…' : 'Loading…'}</div>
+            ) : !user?.id ? (
+              <div style={{ fontSize: 13, color: k.textMuted, padding: '8px 0', lineHeight: 1.5 }}>
+                {t.organiserSignInTodos}
+              </div>
+            ) : !todos.length ? (
+              <div style={{ fontSize: 13, color: k.textMuted, padding: '8px 0', lineHeight: 1.5 }}>
+                {t.organiserNoTasks}
+              </div>
+            ) : todos.map((it) => (
               <div key={it.id} style={{
                 display: 'flex', alignItems: 'center', gap: 12, padding: '12px 0',
                 borderTop: `1px solid ${k.border}`, opacity: it.done ? 0.55 : 1,
@@ -104,9 +175,13 @@ export function OrganiserScreen({ view = 'todo' }) {
                     {it.text}
                     {it.urgent && <Pill tone="red" k={k} isV2={isV2}>Urgent</Pill>}
                   </div>
-                  <div style={{ fontSize: 11, color: k.textMuted }}>{it.src} · {it.due}</div>
+                  {(it.src || it.due) && (
+                    <div style={{ fontSize: 11, color: k.textMuted }}>
+                      {[it.src, it.due].filter(Boolean).join(' · ')}
+                    </div>
+                  )}
                 </div>
-                <Pill tone="slate" k={k} isV2={isV2}>{it.due}</Pill>
+                {it.due && <Pill tone="slate" k={k} isV2={isV2}>{it.due}</Pill>}
               </div>
             ))}
             <Button variant="secondary" size="sm" icon={Icons.Plus} k={k} isV2={isV2} style={{ marginTop: 12 }}>
@@ -122,17 +197,25 @@ export function OrganiserScreen({ view = 'todo' }) {
               <span style={{ fontWeight: 700, fontSize: 16 }}>{t.agenda}</span>
               <Pill tone="blue" k={k} isV2={isV2}>Outlook</Pill>
             </div>
-            {agenda.map((ev, i) => (
-              <div key={i} style={{
+            {loadingAgenda ? (
+              <div style={{ fontSize: 13, color: k.textMuted, padding: '8px 0' }}>{fr ? 'Chargement…' : 'Loading…'}</div>
+            ) : !displayAgenda.length ? (
+              <div style={{ fontSize: 13, color: k.textMuted, padding: '8px 0', lineHeight: 1.5 }}>
+                {t.organiserNoEvents}
+              </div>
+            ) : displayAgenda.map((ev, i) => (
+              <div key={ev.id || i} style={{
                 display: 'flex', gap: 16, padding: '14px 0', borderTop: i ? `1px solid ${k.border}` : 'none',
               }}>
                 <div style={{ width: 56, textAlign: 'center', flexShrink: 0 }}>
                   <div style={{ fontSize: 11, fontWeight: 700, color: k.primary }}>{ev.time}</div>
-                  <div style={{ fontSize: 10, color: k.textFaint }}>{ev.day === 'today' ? t.today : t.tomorrow}</div>
+                  <div style={{ fontSize: 10, color: k.textFaint }}>
+                    {ev.day === 'today' ? t.today : (ev.dayLabel || t.tomorrow)}
+                  </div>
                 </div>
                 <div>
                   <div style={{ fontWeight: 600, fontSize: 14 }}>{ev.title}</div>
-                  <div style={{ fontSize: 12, color: k.textMuted }}>{ev.loc}</div>
+                  {ev.loc && <div style={{ fontSize: 12, color: k.textMuted }}>{ev.loc}</div>}
                 </div>
               </div>
             ))}

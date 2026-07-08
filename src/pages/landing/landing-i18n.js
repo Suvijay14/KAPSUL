@@ -104,16 +104,39 @@ export const KAPSUL_I18N = {
     footer: {
       tagline: "L'espace de travail IA souverain pour l'enseignement supérieur.",
       cols: [
-        { h: "Produit", links: ["Plateforme", "Fonctionnement", "Intégrations", "Sécurité"] },
-        { h: "Espaces", links: ["Étudiants", "Professeurs", "Administration"] },
-        { h: "Établissement", links: ["Souveraineté", "RGPD", "SecNumCloud", "Contact"] }
+        {
+          h: "Produit",
+          links: [
+            { label: "Plateforme", href: "#platform" },
+            { label: "Fonctionnement", href: "#how" },
+            { label: "Intégrations", href: "#integrations" },
+            { label: "Sécurité", href: "#security" },
+          ],
+        },
+        {
+          h: "Espaces",
+          links: [
+            { label: "Étudiants", href: "#roles" },
+            { label: "Professeurs", href: "#roles" },
+            { label: "Administration", href: "#roles" },
+          ],
+        },
+        {
+          h: "Établissement",
+          links: [
+            { label: "Souveraineté", href: "#security" },
+            { label: "RGPD", href: "#security" },
+            { label: "SecNumCloud", href: "#security" },
+            { label: "Contact", href: "#contact" },
+          ],
+        },
       ],
       rights: "Kapsul — Tous droits réservés."
     },
 
     contacts: [
-      { name: "Victor Haquin", linkedin: "#" },
-      { name: "Suvijay Mahendru", linkedin: "#" }
+      { name: "Victor Haquin", linkedin: "https://www.linkedin.com/in/victor-haquin-hv2/" },
+      { name: "Suvijay Mahendru", linkedin: "https://www.linkedin.com/in/suvijay-mahendru-a96932230/" },
     ]
   },
 
@@ -221,16 +244,39 @@ export const KAPSUL_I18N = {
     footer: {
       tagline: "The sovereign AI workspace for higher education.",
       cols: [
-        { h: "Product", links: ["Platform", "How it works", "Integrations", "Security"] },
-        { h: "Spaces", links: ["Students", "Professors", "Administration"] },
-        { h: "Institution", links: ["Sovereignty", "GDPR", "SecNumCloud", "Contact"] }
+        {
+          h: "Product",
+          links: [
+            { label: "Platform", href: "#platform" },
+            { label: "How it works", href: "#how" },
+            { label: "Integrations", href: "#integrations" },
+            { label: "Security", href: "#security" },
+          ],
+        },
+        {
+          h: "Spaces",
+          links: [
+            { label: "Students", href: "#roles" },
+            { label: "Professors", href: "#roles" },
+            { label: "Administration", href: "#roles" },
+          ],
+        },
+        {
+          h: "Institution",
+          links: [
+            { label: "Sovereignty", href: "#security" },
+            { label: "GDPR", href: "#security" },
+            { label: "SecNumCloud", href: "#security" },
+            { label: "Contact", href: "#contact" },
+          ],
+        },
       ],
       rights: "Kapsul — All rights reserved."
     },
 
     contacts: [
-      { name: "Victor Haquin", linkedin: "#" },
-      { name: "Suvijay Mahendru", linkedin: "#" }
+      { name: "Victor Haquin", linkedin: "https://www.linkedin.com/in/victor-haquin-hv2/" },
+      { name: "Suvijay Mahendru", linkedin: "https://www.linkedin.com/in/suvijay-mahendru-a96932230/" },
     ]
   }
 };

@@ -26,6 +26,7 @@ import { LearningStateProvider } from './kapsul/student/useLearningState.jsx';
 import { AdminPanel } from './kapsul/admin/AdminPanel.jsx';
 import CampaignPage from './campaign/CampaignPage.jsx';
 import { FounderAnalytics } from './campaign/FounderAnalytics.jsx';
+import { SettingsScreen } from './kapsul/SettingsScreen.jsx';
 import Landing from './pages/landing/Landing.jsx';
 
 const TWEAK_DEFAULTS = {
@@ -75,7 +76,7 @@ export default function App() {
         <Route path="/campaign" element={<CampaignPage />} />
         <Route path="/analyticsofcampaign" element={<FounderAnalytics />} />
         <Route path="/app/*" element={<KapsulApp />} />
-        <Route path="*" element={<Navigate to="/campaign" replace />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>
   );
@@ -143,7 +144,7 @@ class ScreenErrorBoundary extends Component {
 }
 
 function AppShell() {
-  const { version, role, screen, setScreen, t } = useKapsul();
+  const { version, role, screen, setScreen, lang, t } = useKapsul();
   const k = KAPSUL_THEME[version];
   const isV2 = version === 'v2';
 
@@ -179,6 +180,7 @@ function AppShell() {
     rag: role === 'admin' ? AdminLibrary : RagScreen,
     license: LicenseScreen,
     apikeys: ApiKeysScreen,
+    settings: SettingsScreen,
   };
   const Screen = screens[activeScreen] || (() => <PlaceholderScreen label={activeScreen} />);
 
@@ -187,6 +189,7 @@ function AppShell() {
   const headerTitleMap = {
     dashboard: t.kapsulHub,
     chat: t.aiChat,
+    settings: t.settings,
     matieres: t.subjectsTitle,
     flashcards: t.flashcardsTitle,
     mindmap: t.mindMapTitle,
@@ -213,6 +216,7 @@ function AppShell() {
     excel: () => <CreativeStudio tool="excel" />,
     todo: () => <OrganiserScreen view="todo" />,
     collab: () => <OrganiserScreen view="collab" />,
+    settings: SettingsScreen,
   };
 
   const professorFullBleed = role === 'professor' && ['studio', 'radar', 'analytics'].includes(activeScreen);
@@ -240,19 +244,19 @@ function AppShell() {
         {isStudent ? (
           Object.keys(studentScreens).includes(activeScreen) ? (
             <div className="kapsul-screen" style={screenShellStyle}>
-              <ScreenErrorBoundary key={`${version}-student-${activeScreen}`} active>
+              <ScreenErrorBoundary key={`${version}-student-${activeScreen}-${lang}`} active>
                 <StudentScreen />
               </ScreenErrorBoundary>
             </div>
           ) : (
-            <ScreenErrorBoundary key={`${version}-${role}-${activeScreen}`} active>
+            <ScreenErrorBoundary key={`${version}-${role}-${activeScreen}-${lang}`} active>
               <div className="kapsul-screen" style={screenShellStyle}>
                 <PlaceholderScreen label={activeScreen} />
               </div>
             </ScreenErrorBoundary>
           )
         ) : (
-          <ScreenErrorBoundary key={`${version}-${role}-${activeScreen}`} active>
+          <ScreenErrorBoundary key={`${version}-${role}-${activeScreen}-${lang}`} active>
             <div className="kapsul-screen" style={screenShellStyle}>
               <Screen />
             </div>

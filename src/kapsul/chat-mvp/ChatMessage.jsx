@@ -474,23 +474,22 @@ function AssistantBody({ content, streaming, textColor, onConceptMastery }) {
         ) : (
           <div style={{ fontSize: 14, lineHeight: 1.65 }}>
             <ReactMarkdown remarkPlugins={[remarkGfm]} components={MD_COMPONENTS}>{content}</ReactMarkdown>
+            {streaming && (
+              <span
+                style={{
+                  display: 'inline-block',
+                  width: '2px',
+                  height: '1em',
+                  background: '#2563EB',
+                  marginLeft: '2px',
+                  verticalAlign: 'text-bottom',
+                }}
+                aria-hidden="true"
+              />
+            )}
           </div>
         )}
       </div>
-      {streaming && content && (
-        <span
-          style={{
-            display: 'inline-block',
-            width: '2px',
-            height: '1em',
-            background: '#2563EB',
-            marginLeft: '2px',
-            verticalAlign: 'text-bottom',
-            animation: 'none',
-          }}
-          aria-hidden="true"
-        > ▋</span>
-      )}
     </div>
   );
 }

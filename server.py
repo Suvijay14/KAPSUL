@@ -71,6 +71,7 @@ from cognitive_engine import get_cognitive_decision
 from learning_engine import (
     compute_learning_state,
     record_learning_event,
+    record_interpreted_learning_event,
     fetch_scheduled_reviews,
     enrich_relationships,
     fetch_relation_mastery,
@@ -78,6 +79,7 @@ from learning_engine import (
     fetch_student_flashcards,
     relation_state,
 )
+from interpretation_layer import interpret_chat_turn, resolve_course_id_from_documents
 from learning_event_models import LearningEventCreate, LearningEventResponse
 from learning_event_store import insert_learning_event, fetch_recent_learning_events
 from knowledge_graph_models import ValidateEdgeRequest
@@ -2492,6 +2494,60 @@ def get_library_session(session_id: str):
     }
 
 
+def _user_from_auth_header(authorization: str = "") -> Optional[dict]:
+    token = (authorization or "").replace("Bearer ", "").strip()
+    if not token:
+        return None
+    return verify_token(token)
+
+
+def _record_library_turn_interpretation(
+    request: Request,
+    session_id: str,
+    body: "LibraryChatRequest",
+    db_session: Optional[dict],
+) -> Optional[dict]:
+    """Interpretation layer — runs before tutor response generation."""
+    user = _user_from_auth_header(request.headers.get("authorization", ""))
+    if not user:
+        return None
+    db = get_db()
+    if not db:
+        return None
+
+    document_ids = (db_session or {}).get("document_ids") or []
+    course_id = resolve_course_id_from_documents(db, document_ids)
+
+    try:
+        interpretation = interpret_chat_turn(
+            client,
+            db,
+            user_id=user["id"],
+            session_id=session_id,
+            course_id=course_id,
+            message=body.message,
+            tutor_mode=body.mode if body.mode in STUDENT_MODE_PROMPTS else "explication",
+            history=body.history,
+            document_ids=document_ids,
+        )
+        result = record_interpreted_learning_event(db, {
+            "user_id": user["id"],
+            "session_id": session_id,
+            **interpretation,
+            "activity_type": interpretation.get("tutor_mode") or body.mode,
+        })
+        print(
+            f"[interpret] {interpretation.get('classification')} "
+            f"concept={interpretation.get('concept_id')} "
+            f"src={interpretation.get('graph_source')} "
+            f"mastery={result.get('new_mastery_pct')}",
+        )
+        return result
+    except Exception as e:
+        print(f"[interpret] library turn failed: {e}")
+        return None
+
+
 @app.post("/api/library/chat/{session_id}")
 async def library_chat(session_id: str, body: LibraryChatRequest, request: Request):
     """
@@ -2499,6 +2555,7 @@ async def library_chat(session_id: str, body: LibraryChatRequest, request: Reque
     Same RAG pipeline as personal chat but uses library chunks.
     """
     session = sessions.get(session_id)
+    db_session = None
     if not session:
         db_session = lib_get_student_session(session_id)
         if not db_session:
@@ -2513,6 +2570,13 @@ async def library_chat(session_id: str, body: LibraryChatRequest, request: Reque
             "is_library": True,
         }
         sessions[session_id] = session
+    elif not db_session:
+        db_session = lib_get_student_session(session_id)
+
+    # Interpretation runs BEFORE Mistral — concept match uses student message + history only.
+    learning_result = _record_library_turn_interpretation(
+        request, session_id, body, db_session,
+    )
 
     if not client:
         raise HTTPException(status_code=500, detail="MISTRAL_API_KEY not configured")
@@ -2619,6 +2683,9 @@ async def library_chat(session_id: str, body: LibraryChatRequest, request: Reque
                 session["messages"] = []
             session["messages"].append({"role": "user",      "content": body.message})
             session["messages"].append({"role": "assistant",  "content": full_answer})
+
+            if learning_result:
+                yield f"data: {json.dumps({'learning_event': learning_result})}\n\n"
 
             yield "data: [DONE]\n\n"
         except Exception as e:
@@ -3503,8 +3570,8 @@ async def v1_learning_events(
     authorization: str = Header(default=""),
 ):
     """
-    Legacy — record event + adjust mastery (heuristic). Prefer POST /api/learning-events.
-    Mastery delta is pre-calibration — see learning_engine.py comments.
+    Quiz/flashcard events from the UI — maps correct boolean → classification.
+    Live chat turns use POST /api/library/chat (interpretation layer); do not post chat here.
     """
     token = authorization.replace("Bearer ", "").strip()
     user = verify_token(token)

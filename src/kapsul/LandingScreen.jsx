@@ -167,12 +167,16 @@ export function LandingScreen() {
           <span style={{ fontWeight: 900, fontSize: 22, letterSpacing: '-0.03em', color: '#0f172a' }}>Kapsul</span>
         </div>
         <div style={{ flex: 1 }} />
-        <nav style={{
-          display: 'flex', gap: 28, fontSize: 14,
-          color: 'rgba(15,23,42,.7)', fontWeight: 500,
-        }}>
+        <div
+          aria-hidden="true"
+          style={{
+            display: 'flex', gap: 28, fontSize: 14,
+            color: 'rgba(15,23,42,.45)', fontWeight: 500,
+            userSelect: 'none',
+          }}
+        >
           {navItems.map((item) => <span key={item}>{item}</span>)}
-        </nav>
+        </div>
         <div style={{ flex: 1 }} />
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <LangToggle lang={lang} setLang={setLang} />
@@ -233,31 +237,9 @@ export function LandingScreen() {
             </h1>
 
             <p style={{
-              margin: '0 0 32px', fontSize: 18, color: 'rgba(15,23,42,.7)',
+              margin: '0 0 28px', fontSize: 18, color: 'rgba(15,23,42,.7)',
               lineHeight: 1.6, maxWidth: 540,
             }}>{t.landingSub}</p>
-
-            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 28 }}>
-              <button type="button" style={{
-                display: 'inline-flex', alignItems: 'center', gap: 8,
-                background: '#0f172a', color: '#fff', border: 'none',
-                padding: '14px 22px', borderRadius: 14, fontWeight: 600, fontSize: 15,
-                cursor: 'pointer', boxShadow: '0 8px 20px -4px rgba(15,23,42,.25)',
-              }}>
-                {t.landingDemo}
-                <Icons.Arrow size={16} />
-              </button>
-              <button type="button" style={{
-                display: 'inline-flex', alignItems: 'center', gap: 8,
-                background: 'rgba(255,255,255,.8)', color: '#0f172a',
-                border: '1px solid rgba(15,23,42,.08)', padding: '14px 22px',
-                borderRadius: 14, fontWeight: 600, fontSize: 15, cursor: 'pointer',
-                backdropFilter: 'blur(12px)',
-              }}>
-                <Icons.Play size={14} />
-                {t.landingVideo}
-              </button>
-            </div>
 
             <div style={{
               display: 'flex', gap: 24, fontSize: 13,

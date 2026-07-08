@@ -1,6 +1,9 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { StudentChatIcon } from './StudentChatIcon.jsx';
-import { STUDENT_MODES, getModeById } from './studentChatModes.js';
+import { useKapsul } from '../shell.jsx';
+import {
+  STUDENT_MODES, getModeById, MODE_PRIMARY, MODE_OVERFLOW, localizeMode,
+} from './studentChatModes.js';
 
 // ── Toast ────────────────────────────────────────────────────────────────────
 // Rendered inline — position:fixed places it in the viewport without needing
@@ -20,19 +23,109 @@ export function Toast({ message, icon, tone, onDone }) {
 }
 
 // ── Mode picker ──────────────────────────────────────────────────────────────
-export function ModePicker({ mode, setMode }) {
+function ModeTab({ m, active, onSelect }) {
   return (
-  <div style={{ display:'flex', gap:4, padding:3, background:'#F8FAFC', borderRadius:12, border:'1px solid #E5E7EB' }}>
-    {STUDENT_MODES.map(m => { const a = mode === m.id; return (
-      <button type="button" key={m.id} onClick={() => setMode(m.id)} title={m.sub} style={{
-        display:'inline-flex', alignItems:'center', gap:6, padding:'6px 11px', borderRadius:8,
-        background: a?'#fff':'transparent', color: a?m.color:'#6B7280',
-        border: a?`1px solid ${m.bd}`:'1px solid transparent',
-        boxShadow: a?'0 1px 2px rgba(15,23,42,.05)':'none',
-        fontWeight:600, fontSize:12, fontFamily:'inherit', cursor:'pointer', transition:'all 180ms',
-      }}><StudentChatIcon name={m.icon} size={13} color={a?m.color:'#9CA3AF'} />{m.label}</button>
-    ); })}
-  </div>
+    <button type="button" onClick={() => onSelect(m.id)} title={m.sub} style={{
+      display: 'inline-flex', alignItems: 'center', gap: 6, padding: '6px 11px', borderRadius: 8,
+      background: active ? '#fff' : 'transparent', color: active ? m.color : '#6B7280',
+      border: active ? `1px solid ${m.bd}` : '1px solid transparent',
+      boxShadow: active ? '0 1px 2px rgba(15,23,42,.05)' : 'none',
+      fontWeight: 600, fontSize: 12, fontFamily: 'inherit', cursor: 'pointer', transition: 'all 180ms',
+      whiteSpace: 'nowrap', flexShrink: 0,
+    }}>
+      <StudentChatIcon name={m.icon} size={13} color={active ? m.color : '#9CA3AF'} />
+      {m.label}
+    </button>
+  );
+}
+
+export function ModePicker({ mode, setMode, fr = true }) {
+  const { t } = useKapsul();
+  const [moreOpen, setMoreOpen] = useState(false);
+  const moreRef = useRef(null);
+  const scrollRef = useRef(null);
+  const overflowActive = MODE_OVERFLOW.includes(mode);
+
+  useEffect(() => {
+    if (!moreOpen) return undefined;
+    const close = (e) => {
+      if (moreRef.current && !moreRef.current.contains(e.target)) setMoreOpen(false);
+    };
+    document.addEventListener('mousedown', close);
+    return () => document.removeEventListener('mousedown', close);
+  }, [moreOpen]);
+
+  const primaryModes = MODE_PRIMARY.map((id) => localizeMode(
+    STUDENT_MODES.find((m) => m.id === id),
+    fr,
+  ));
+  const overflowModes = MODE_OVERFLOW.map((id) => localizeMode(
+    STUDENT_MODES.find((m) => m.id === id),
+    fr,
+  ));
+  const activeOverflow = overflowModes.find((m) => m.id === mode);
+
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 4, minWidth: 0, flex: 1 }}>
+      <div
+        ref={scrollRef}
+        style={{
+          display: 'flex', gap: 4, padding: 3, background: '#F8FAFC', borderRadius: 12,
+          border: '1px solid #E5E7EB', overflowX: 'auto', scrollbarWidth: 'none',
+          flex: 1, minWidth: 0, touchAction: 'pan-x',
+          maskImage: 'linear-gradient(to right, transparent 0, #000 12px, #000 calc(100% - 12px), transparent 100%)',
+          WebkitMaskImage: 'linear-gradient(to right, transparent 0, #000 12px, #000 calc(100% - 12px), transparent 100%)',
+        }}
+      >
+        {primaryModes.map((m) => (
+          <ModeTab key={m.id} m={m} active={mode === m.id} onSelect={setMode} />
+        ))}
+      </div>
+      <div ref={moreRef} style={{ position: 'relative', flexShrink: 0 }}>
+        <button
+          type="button"
+          onClick={() => setMoreOpen((o) => !o)}
+          style={{
+            display: 'inline-flex', alignItems: 'center', gap: 5, padding: '6px 11px', borderRadius: 8,
+            background: overflowActive ? '#fff' : 'transparent',
+            color: overflowActive ? (activeOverflow?.color || '#2563EB') : '#6B7280',
+            border: overflowActive
+              ? `1px solid ${activeOverflow?.bd || '#DBEAFE'}`
+              : '1px solid #E5E7EB',
+            boxShadow: overflowActive ? '0 1px 2px rgba(15,23,42,.05)' : 'none',
+            fontWeight: 600, fontSize: 12, fontFamily: 'inherit', cursor: 'pointer', whiteSpace: 'nowrap',
+          }}
+        >
+          {overflowActive && activeOverflow
+            ? activeOverflow.label
+            : t.chatMoreModes}
+          <span style={{ fontSize: 10, opacity: 0.7 }}>{moreOpen ? '▴' : '▾'}</span>
+        </button>
+        {moreOpen && (
+          <div style={{
+            position: 'absolute', top: '100%', right: 0, marginTop: 6, zIndex: 30,
+            background: '#fff', border: '1px solid #E5E7EB', borderRadius: 12,
+            boxShadow: '0 8px 24px rgba(15,23,42,.12)', padding: 6, minWidth: 200,
+          }}>
+            {overflowModes.map((m) => (
+              <button
+                key={m.id}
+                type="button"
+                onClick={() => { setMode(m.id); setMoreOpen(false); }}
+                style={{
+                  display: 'flex', alignItems: 'center', gap: 8, width: '100%', textAlign: 'left',
+                  padding: '8px 10px', borderRadius: 8, cursor: 'pointer', border: 'none',
+                  background: mode === m.id ? m.bg : 'transparent', fontFamily: 'inherit',
+                }}
+              >
+                <StudentChatIcon name={m.icon} size={13} color={m.color} />
+                <span style={{ fontWeight: 600, fontSize: 12, color: m.color }}>{m.label}</span>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
   );
 }
 
@@ -187,6 +280,7 @@ export const SocraticThinking = ({ label }) => (
 // TEMPLATE 2 — SOCRATIQUE (live chat card)
 // ════════════════════════════════════════════════════════════════════════════
 export const TemplateSocratic = ({ data, onAnswer, isLatest }) => {
+  const { t } = useKapsul();
   const [answer, setAnswer] = useState('');
   const [showHint, setShowHint] = useState(false);
   const [submitted, setSubmitted] = useState(false);
@@ -213,7 +307,7 @@ export const TemplateSocratic = ({ data, onAnswer, isLatest }) => {
           border:'1px solid #BBF7D0', borderRadius:16, padding:'14px 18px',
         }}>
           <div style={{ color:'#16A34A', fontWeight:700, fontSize:13, marginBottom:8 }}>
-            ✓ Concept maîtrisé
+            ✓ {t.conceptMastered}
           </div>
           <p style={{ margin:0, color:'#374151', fontSize:14, lineHeight:1.65 }}>
             {data.validationMessage}
@@ -240,7 +334,7 @@ export const TemplateSocratic = ({ data, onAnswer, isLatest }) => {
             borderRadius:9999, padding:'4px 12px',
           }}>
             <span style={{ color:'#9333EA', fontSize:12 }}>⊘</span>
-            <span style={{ color:'#7C3AED', fontWeight:600, fontSize:13 }}>Socratique</span>
+            <span style={{ color:'#7C3AED', fontWeight:600, fontSize:13 }}>{t.socraticMode}</span>
           </div>
           <div style={{ display:'flex', alignItems:'center', gap:6 }}>
             {Array.from({ length: data.totalQuestions || 3 }, (_, i) => (
@@ -280,7 +374,7 @@ export const TemplateSocratic = ({ data, onAnswer, isLatest }) => {
               color:'#A78BFA', fontSize:12,
               textDecoration:'underline', textDecorationStyle:'dotted',
             }}>
-              Voir un indice
+              {t.showHintLink}
             </button>
           </div>
         ) : (
@@ -292,7 +386,7 @@ export const TemplateSocratic = ({ data, onAnswer, isLatest }) => {
           }}>
             <span style={{ fontSize:16, marginTop:1, flexShrink:0, color:'#7C3AED' }}>💡</span>
             <div style={{ fontSize:14, lineHeight:1.5 }}>
-              <span style={{ color:'#7C3AED', fontWeight:700 }}>Indice : </span>
+              <span style={{ color:'#7C3AED', fontWeight:700 }}>{t.hintColon} </span>
               <span style={{ color:'#7C3AED' }}>{data.hint}</span>
             </div>
           </div>
@@ -307,7 +401,7 @@ export const TemplateSocratic = ({ data, onAnswer, isLatest }) => {
               value={answer}
               onChange={e => setAnswer(e.target.value)}
               onKeyDown={e => { if (e.key === 'Enter') handleSubmit(); }}
-              placeholder="Ta réponse..."
+              placeholder={t.chatAnswerPlaceholder}
               autoFocus
               style={{
                 flex:1, background:'#F8FAFC', border:'1px solid #E5E7EB',
@@ -323,13 +417,13 @@ export const TemplateSocratic = ({ data, onAnswer, isLatest }) => {
               cursor: answer.trim() ? 'pointer' : 'default',
               transition:'all 0.2s', whiteSpace:'nowrap',
             }}>
-              → Répondre
+              → {t.chatReply}
             </button>
           </div>
         ) : (
           <div style={{ padding:'0 16px 16px 64px' }}>
             <span style={{ fontSize:12, color:'#94A3B8', fontStyle:'italic' }}>
-              {submitted ? 'Réponse envoyée...' : 'En attente...'}
+              {submitted ? t.answerSent : t.waiting}
             </span>
           </div>
         )}
@@ -343,6 +437,7 @@ export const TemplateSocratic = ({ data, onAnswer, isLatest }) => {
 // Questions guidées, jamais de réponse directe, progression visible
 // ════════════════════════════════════════════════════════════════════════════
 const TemplateSocraticDemo = ({ modeObj }) => {
+  const { t } = useKapsul();
   const [step, setStep] = useState(0);
   const [answers, setAnswers] = useState({});
   const [val, setVal] = useState('');
@@ -419,7 +514,7 @@ const TemplateSocraticDemo = ({ modeObj }) => {
               <div key={i} style={{ marginBottom:12, padding:'10px 14px', background:'#F5F3FF',
                 borderRadius:10, border:'1px solid #DDD6FE', fontSize:13, color:'#374151' }}>
                 <div style={{ fontSize:11, fontWeight:700, color:'#7C3AED', marginBottom:4, textTransform:'uppercase', letterSpacing:'0.06em' }}>
-                  Question {parseInt(i)+1} · Ta réponse
+                  {t.questionLabel} {parseInt(i)+1} · {t.yourAnswer}
                 </div>
                 {a}
               </div>
@@ -435,7 +530,7 @@ const TemplateSocraticDemo = ({ modeObj }) => {
                   border:'1px solid #C4B5FD', borderRadius:9, padding:'5px 10px',
                   fontSize:12, color:'#5B21B6', cursor:'pointer' }}>
                   <StudentChatIcon name="lightbulb" size={13} color="#7C3AED" />
-                  Indice : {current.hint}
+                  {t.hintColon} {current.hint}
                 </div>
               </div>
             </div>
@@ -443,14 +538,14 @@ const TemplateSocraticDemo = ({ modeObj }) => {
               <input
                 value={val} onChange={e => setVal(e.target.value)}
                 onKeyDown={e => e.key==='Enter' && submit()}
-                placeholder="Ta réponse…"
+                placeholder={t.chatAnswerPlaceholder}
                 style={{ flex:1, padding:'9px 14px', border:'1px solid #E5E7EB', borderRadius:10,
                   fontFamily:'inherit', fontSize:13, outline:'none', color:'#111827', background:'#F8FAFC' }}
               />
               <button type="button" onClick={submit} style={{ background:'#7C3AED', color:'#fff', border:'none',
                 padding:'9px 14px', borderRadius:10, fontWeight:600, fontSize:13,
                 fontFamily:'inherit', cursor:'pointer', display:'inline-flex', alignItems:'center', gap:6 }}>
-                <StudentChatIcon name="arrow-right" size={14} color="#fff" />Répondre
+                <StudentChatIcon name="arrow-right" size={14} color="#fff" />{t.chatReply}
               </button>
             </div>
           </>
@@ -464,9 +559,16 @@ const TemplateSocraticDemo = ({ modeObj }) => {
 // LIVE — ENTRAÎNEMENT (API-driven)
 // ════════════════════════════════════════════════════════════════════════════
 export const TemplatePractice = ({ data, onAddDoc }) => {
+  const { t } = useKapsul();
   const [showCorrection, setShowCorrection] = useState(false);
   const [showHint, setShowHint] = useState(false);
   const difficulty = data.difficulty || 'facile';
+
+  const diffLabels = {
+    facile: t.difficultyEasy,
+    moyen: t.difficultyMedium,
+    difficile: t.difficultyHard,
+  };
 
   const diffColors = {
     facile:    { bg: '#F0FDF4', text: '#16A34A', border: '#BBF7D0' },
@@ -484,7 +586,7 @@ export const TemplatePractice = ({ data, onAddDoc }) => {
         <div style={{ display:'inline-flex', alignItems:'center', gap:6,
           background:'#FFF7ED', border:'1px solid #FED7AA', borderRadius:9999, padding:'3px 10px' }}>
           <span style={{ fontSize:11 }}>🏋</span>
-          <span style={{ color:'#F97316', fontWeight:700, fontSize:12 }}>Entraînement</span>
+          <span style={{ color:'#F97316', fontWeight:700, fontSize:12 }}>{t.practiceMode}</span>
         </div>
         <div style={{ display:'flex', gap:4 }}>
           {['facile', 'moyen', 'difficile'].map((d) => (
@@ -493,20 +595,19 @@ export const TemplatePractice = ({ data, onAddDoc }) => {
               background: difficulty === d ? diffColors[d].bg : '#F9FAFB',
               color: difficulty === d ? diffColors[d].text : '#9CA3AF',
               border: `1px solid ${difficulty === d ? diffColors[d].border : '#E5E7EB'}`,
-              textTransform:'capitalize',
-            }}>{d.charAt(0).toUpperCase() + d.slice(1)}</span>
+            }}>{diffLabels[d]}</span>
           ))}
         </div>
       </div>
       <div style={{ padding:'14px 18px' }}>
         <div style={{ fontSize:11, fontWeight:700, color:'#F97316',
           letterSpacing:'0.08em', marginBottom:8 }}>
-          CONTEXTE · EXERCICE {data.exerciseNumber}/{data.totalExercises}
+          {t.contextExercise} {data.exerciseNumber}/{data.totalExercises}
         </div>
         <p style={{ margin:'0 0 14px', fontSize:14, color:'#374151', lineHeight:1.65 }}
           dangerouslySetInnerHTML={{ __html: contextHtml }}
         />
-        <div style={{ fontWeight:700, fontSize:13, color:'#111827', marginBottom:8 }}>Questions</div>
+        <div style={{ fontWeight:700, fontSize:13, color:'#111827', marginBottom:8 }}>{t.questions}</div>
         <div style={{ display:'flex', flexDirection:'column', gap:8 }}>
           {(data.questions || []).map((q, i) => (
             <div key={i} style={{ display:'flex', gap:10, alignItems:'flex-start' }}>
@@ -523,7 +624,7 @@ export const TemplatePractice = ({ data, onAddDoc }) => {
       {showCorrection && data.correction && (
         <div style={{ borderTop:'1px solid #FEE2E2', background:'#FFF7ED', padding:'14px 18px' }}>
           <div style={{ fontSize:11, fontWeight:700, color:'#F97316',
-            letterSpacing:'0.08em', marginBottom:10 }}>CORRECTION</div>
+            letterSpacing:'0.08em', marginBottom:10 }}>{t.correctionLabel}</div>
           {data.correction.map((c, i) => (
             <div key={i} style={{ display:'flex', gap:10, marginBottom:8, alignItems:'flex-start' }}>
               <span style={{
@@ -550,14 +651,14 @@ export const TemplatePractice = ({ data, onAddDoc }) => {
           padding:'10px 0', fontSize:13, fontWeight:700, fontFamily:'inherit', cursor:'pointer',
         }}>
           <span>👁</span>
-          {showCorrection ? 'Masquer la correction' : 'Voir la correction pas à pas'}
+          {showCorrection ? t.hideStepCorrection : t.showStepCorrection}
         </button>
         <button type="button" onClick={() => setShowHint((p) => !p)} style={{
           display:'flex', alignItems:'center', gap:6, padding:'10px 16px',
           background:'#FFFBEB', border:'1px solid #FDE68A', borderRadius:12,
           fontSize:13, fontWeight:600, color:'#D97706', fontFamily:'inherit', cursor:'pointer',
         }}>
-          💡 Indice
+          💡 {t.hintLabel}
         </button>
       </div>
       {onAddDoc && (
@@ -567,7 +668,7 @@ export const TemplatePractice = ({ data, onAddDoc }) => {
             background:'#2563EB', color:'#fff', border:'none', padding:'9px 14px', borderRadius:10,
             fontWeight:600, fontSize:13, fontFamily:'inherit', cursor:'pointer',
           }}>
-            <StudentChatIcon name="file-plus" size={14} color="#fff" />Ajouter au document
+            <StudentChatIcon name="file-plus" size={14} color="#fff" />{t.addToDocument}
           </button>
         </div>
       )}
@@ -843,8 +944,11 @@ export const TemplateRevision = ({ data, onAddDoc, onCardReview }) => {
 // Exercice contextualisé, difficulté visible, correction étape par étape
 // ════════════════════════════════════════════════════════════════════════════
 const TemplatePracticeDemo = ({ modeObj }) => {
+  const { t } = useKapsul();
   const [showCorrection, setShowCorrection] = useState(false);
   const [step, setStep] = useState(0);
+
+  const diffTabs = [t.difficultyEasy, t.difficultyMedium, t.difficultyHard];
 
   const correction = [
     { label:"Identifier les coûts fixes", text:"Loyer : 8 000 €, Salaires : 22 000 €, Assurances : 2 000 €. Total CF = 32 000 €." },
@@ -863,7 +967,7 @@ const TemplatePracticeDemo = ({ modeObj }) => {
           <StudentChatIcon name={modeObj.icon} size={11} color={modeObj.color} />{modeObj.label}
         </span>
         <div style={{ display:'flex', gap:8, alignItems:'center' }}>
-          {['Facile','Moyen','Difficile'].map((d,i) => (
+          {diffTabs.map((d, i) => (
             <span key={i} style={{ fontSize:11, fontWeight:600, padding:'3px 9px', borderRadius:6,
               background: i===0?'#FFF7ED':'#F8FAFC',
               color: i===0?'#F97316':'#9CA3AF',
@@ -873,13 +977,15 @@ const TemplatePracticeDemo = ({ modeObj }) => {
       </div>
       <div style={{ padding:'16px 18px' }}>
         <div style={{ background:'#FFF7ED', border:'1px solid #FED7AA', borderRadius:12, padding:'14px 16px', marginBottom:16 }}>
-          <div style={{ fontSize:11, fontWeight:700, textTransform:'uppercase', letterSpacing:'0.08em', color:'#F97316', marginBottom:8 }}>Contexte · Exercice 1/3</div>
+          <div style={{ fontSize:11, fontWeight:700, textTransform:'uppercase', letterSpacing:'0.08em', color:'#F97316', marginBottom:8 }}>
+            {t.contextExercise} 1/3
+          </div>
           <p style={{ margin:0, fontSize:14, color:'#1E293B', lineHeight:1.7 }}>
             L'entreprise <strong>TechFormation SAS</strong> réalise un chiffre d'affaires mensuel de <strong>80 000 €</strong>. Ses coûts variables s'élèvent à <strong>48 000 €</strong>. Elle supporte également des charges fixes : loyer (8 000 €), salaires fixes (22 000 €) et assurances (2 000 €).
           </p>
         </div>
         <div style={{ marginBottom:16 }}>
-          <div style={{ fontSize:13, fontWeight:700, color:'#111827', marginBottom:10 }}>Questions</div>
+          <div style={{ fontSize:13, fontWeight:700, color:'#111827', marginBottom:10 }}>{t.questions}</div>
           {['Calculez le total des coûts fixes mensuels.',
             'Calculez la marge sur coûts variables et son taux.',
             'Calculez le seuil de rentabilité mensuel. Concluez.']
@@ -900,12 +1006,12 @@ const TemplatePracticeDemo = ({ modeObj }) => {
               background:'#F97316', color:'#fff', border:'none', padding:'10px 16px', borderRadius:10,
               fontWeight:600, fontSize:13, fontFamily:'inherit', cursor:'pointer',
               boxShadow:'0 4px 12px -2px rgba(249,115,22,.3)' }}>
-              <StudentChatIcon name="eye" size={14} color="#fff" />Voir la correction pas à pas
+              <StudentChatIcon name="eye" size={14} color="#fff" />{t.showStepCorrection}
             </button>
             <button type="button" style={{ background:'#FFF7ED', color:'#F97316', border:'1px solid #FED7AA',
               padding:'10px 14px', borderRadius:10, fontWeight:600, fontSize:13,
               fontFamily:'inherit', cursor:'pointer', display:'inline-flex', alignItems:'center', gap:6 }}>
-              <StudentChatIcon name="lightbulb" size={14} color="#F97316" />Indice
+              <StudentChatIcon name="lightbulb" size={14} color="#F97316" />{t.hintLabel}
             </button>
           </div>
         ) : (
@@ -1094,6 +1200,7 @@ const TemplateCheckDemo = ({ modeObj }) => {
 // Flashcard flip, 3 boutons mémoire, planning espacé
 // ════════════════════════════════════════════════════════════════════════════
 const TemplateRecallDemo = ({ modeObj }) => {
+  const { t } = useKapsul();
   const [cardIdx, setCardIdx] = useState(0);
   const [flipped, setFlipped] = useState(false);
   const [ratings, setRatings] = useState({});
@@ -1191,10 +1298,10 @@ const TemplateRecallDemo = ({ modeObj }) => {
                   <StudentChatIcon name="repeat-2" size={14} color="#DC2626" />À revoir
                 </button>
                 <button type="button" onClick={() => rate('hard')} style={{ flex:1, padding:'9px 6px', borderRadius:10, fontWeight:600, fontSize:13, fontFamily:'inherit', cursor:'pointer', border:'1px solid #FED7AA', background:'#FFF7ED', color:'#F97316', display:'inline-flex', alignItems:'center', justifyContent:'center', gap:5 }}>
-                  <StudentChatIcon name="alert-circle" size={14} color="#F97316" />Difficile
+                  <StudentChatIcon name="alert-circle" size={14} color="#F97316" />{t.difficultyHard}
                 </button>
                 <button type="button" onClick={() => rate('easy')} style={{ flex:1, padding:'9px 6px', borderRadius:10, fontWeight:600, fontSize:13, fontFamily:'inherit', cursor:'pointer', border:'1px solid #BBF7D0', background:'#F0FDF4', color:'#22C55E', display:'inline-flex', alignItems:'center', justifyContent:'center', gap:5 }}>
-                  <StudentChatIcon name="check" size={14} color="#22C55E" />Facile
+                  <StudentChatIcon name="check" size={14} color="#22C55E" />{t.difficultyEasy}
                 </button>
               </div>
             ) : (

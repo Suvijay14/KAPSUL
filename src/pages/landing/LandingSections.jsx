@@ -1,6 +1,6 @@
 /* Kapsul landing — shared content sections. tone-aware via className. */
 import { useState } from 'react';
-import { Ic, ProductMock, KMark } from './LandingAtoms';
+import { Ic, ProductMock, KMark, AppCta } from './LandingAtoms';
 import productHubImg from './assets/product-hub.png';
 import productChatImg from './assets/product-chat.png';
 import productAdminImg from './assets/product-admin.png';
@@ -165,7 +165,7 @@ export const FinalCta = ({ t }) => (
             <span className="lp-eyebrow on-dark"><span className="dot"></span>{t.finalCta.eyebrow}</span>
             <h2 className="lp-h2" style={{ marginTop: 14 }}>{t.finalCta.title}</h2>
             <p className="lp-lead" style={{ marginBottom: 28 }}>{t.finalCta.sub}</p>
-            <a href="#contact" className="lp-btn lp-btn-brand">{t.cta.demo}<Ic n="arrow-right" /></a>
+            <AppCta>{t.cta.demo}<Ic n="arrow-right" /></AppCta>
           </div>
           <div>
             <div style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '.1em', color: 'rgba(255,255,255,.5)', marginBottom: 14 }}>{t.finalCta.contactLabel}</div>
@@ -197,7 +197,7 @@ export const Footer = ({ t }) => (
         {t.footer.cols.map((col, i) => (
           <div key={i}>
             <h5>{col.h}</h5>
-            <ul>{col.links.map((l, j) => <li key={j}><a href="#">{l}</a></li>)}</ul>
+            <ul>{col.links.map((l, j) => <li key={j}><a href={l.href}>{l.label}</a></li>)}</ul>
           </div>
         ))}
       </div>

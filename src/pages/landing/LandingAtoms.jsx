@@ -1,5 +1,6 @@
 /* Kapsul landing — shared atoms */
 import { useState, useEffect, useRef, useCallback } from 'react';
+import { Link } from 'react-router-dom';
 import productChatImg from './assets/product-chat.png';
 import { refreshLucideIcons } from './landing-lucide';
 import { KAPSUL_DEMO_VIDEO_URL } from './landing-demo-video';
@@ -13,6 +14,11 @@ export function useLucide() {
 }
 
 export const Ic = ({ n, style }) => <i data-lucide={n} style={style}></i>;
+
+/** Primary login / app entry — marketing CTAs that replace old #contact demo scroll. */
+export const AppCta = ({ children, className = 'lp-btn lp-btn-brand' }) => (
+  <Link to="/app" className={className}>{children}</Link>
+);
 
 export const KMark = ({ size = 38 }) => (
   <div className="lp-kmark" style={{ width: size, height: size, fontSize: size * 0.55, borderRadius: size * 0.29 }}>K</div>
@@ -154,7 +160,7 @@ export const Header = ({ t, lang, setLang, tone = 'light', overlay = false }) =>
       <div className="spacer"></div>
       <div className="lp-header-actions">
         <LangSwitch lang={lang} setLang={setLang} dark={tone === 'dark' && !scrolled} />
-        <a href="#contact" className="lp-btn lp-btn-brand lp-btn-sm">{t.cta.demo}</a>
+        <AppCta className="lp-btn lp-btn-brand lp-btn-sm">{t.cta.demo}</AppCta>
       </div>
     </header>
   );

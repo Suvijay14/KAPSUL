@@ -1,6 +1,7 @@
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { KapsulIcons as Ic } from '../icons.jsx';
+import { KAPSUL_I18N, localizeMasterMarkdown } from '../i18n.js';
 
 const MD_COMPONENTS = {
   h1: ({ children }) => (
@@ -79,6 +80,8 @@ const MD_COMPONENTS = {
 
 export function MasterMDPreview({ k, isV2, masterMD, onClose, mobile, lang = 'fr' }) {
   const fr = lang === 'fr';
+  const t = KAPSUL_I18N[lang] || KAPSUL_I18N.fr;
+  const displayMD = localizeMasterMarkdown(masterMD, lang);
 
   const copy = () => {
     navigator.clipboard.writeText(masterMD).catch(() => {});
@@ -127,14 +130,14 @@ export function MasterMDPreview({ k, isV2, masterMD, onClose, mobile, lang = 'fr
           {/* Document header */}
           <div style={{ padding: '16px 20px 12px', borderBottom: '1px solid #F1F5F9' }}>
             <div style={{ fontSize: 10, fontWeight: 700, letterSpacing: '0.1em', color: '#94A3B8', textTransform: 'uppercase', marginBottom: 4 }}>
-              MASTER MD · SESSION RAG
+              {t.masterMdSessionRag}
             </div>
           </div>
 
           {/* Formatted markdown body */}
           <div style={{ padding: '16px 20px', fontFamily: "'Inter', -apple-system, sans-serif", fontSize: 14, lineHeight: 1.7, color: '#1E293B' }}>
-            {masterMD ? (
-              <ReactMarkdown remarkPlugins={[remarkGfm]} components={MD_COMPONENTS}>{masterMD}</ReactMarkdown>
+            {displayMD ? (
+              <ReactMarkdown remarkPlugins={[remarkGfm]} components={MD_COMPONENTS}>{displayMD}</ReactMarkdown>
             ) : (
               <div style={{ textAlign: 'center', padding: '32px 0', color: '#94A3B8', fontSize: 13 }}>
                 {fr ? 'Démarrez une session pour charger la référence.' : 'Start a session to load the reference.'}

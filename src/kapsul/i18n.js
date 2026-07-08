@@ -116,6 +116,66 @@ export const KAPSUL_I18N = {
     suggest3V2: 'Explique ce concept →',
     chatPlaceholder: 'Tapez pour parler…',
     generative: 'Génératif', ragInfo: 'RAG Info', smart: 'SMART',
+    sidebarMastery: 'Maîtrise',
+    sidebarDefaultSignals: 'Signaux par défaut',
+    dashboardMockData: 'Données d\'exemple — en attente de vos sessions réelles',
+    dashboardNoErrors: 'Aucune erreur enregistrée pour l\'instant.',
+    organiserNoTasks: 'Aucune tâche pour l\'instant.',
+    organiserNoEvents: 'Aucun événement à l\'agenda.',
+    organiserSignInTodos: 'Connectez-vous pour voir vos tâches synchronisées.',
+    chatAskKapsul: 'Demander à Kapsul',
+    chatMoreModes: 'Plus',
+
+    // Language
+    language: 'Langue',
+    languageDesc: 'Langue d\'affichage de l\'interface Kapsul.',
+    settingsSubtitle: 'Préférences du compte et de l\'interface.',
+
+    // Chat — Socratic / Practice UI
+    chatReply: 'Répondre',
+    chatAnswerPlaceholder: 'Ta réponse…',
+    showHintLink: 'Voir un indice',
+    hintLabel: 'Indice',
+    hintColon: 'Indice :',
+    showStepCorrection: 'Voir la correction pas à pas',
+    hideStepCorrection: 'Masquer la correction',
+    difficultyEasy: 'Facile',
+    difficultyMedium: 'Moyen',
+    difficultyHard: 'Difficile',
+    contextExercise: 'CONTEXTE · EXERCICE',
+    questions: 'Questions',
+    correctionLabel: 'CORRECTION',
+    yourAnswer: 'Ta réponse',
+    questionLabel: 'Question',
+    answerSent: 'Réponse envoyée…',
+    waiting: 'En attente…',
+    practiceMode: 'Entraînement',
+    socraticMode: 'Socratique',
+    conceptMastered: 'Concept maîtrisé',
+    addToDocument: 'Ajouter au document',
+
+    // Editor panel
+    masterMdSessionRag: 'MASTER MD · SESSION RAG',
+    kapsulSuggestion: 'SUGGESTION KAPSUL',
+    addBtn: '+ Ajouter',
+    transformToDiagram: '+ Transformer en schéma',
+    ignore: 'Ignorer',
+    executiveSummary: 'Résumé Exécutif',
+    keyConcepts: 'Concepts Clés',
+    conceptCol: 'CONCEPT',
+    definitionCol: 'DÉFINITION',
+    edit: '✎ Modifier',
+    preview: '← Aperçu',
+    autoSaved: 'Auto-saved',
+    selectedCourses: '{n} cours sélectionnés',
+    sessionDocument: 'Document de session',
+    aggregatedCourses: 'Contenu agrégé de vos cours sélectionnés',
+    analyzedDocuments: 'Documents analysés',
+    noDocumentLoaded: 'Aucun document chargé.',
+    uploadToStart: 'Uploadez des fichiers pour commencer.',
+    analyzingDocument: 'Kapsul analyse le document…',
+    generatedDiagrams: 'SCHÉMAS GÉNÉRÉS',
+    comingSoon: 'Bientôt disponible',
 
     // Editor
     kapsulEditor: 'Kapsul Editor', msWord: 'MS Word', notion: 'Notion',
@@ -282,6 +342,63 @@ export const KAPSUL_I18N = {
     suggest3V2: 'Explain this concept →',
     chatPlaceholder: 'Type to talk…',
     generative: 'Generative', ragInfo: 'RAG Info', smart: 'SMART',
+    sidebarMastery: 'Mastery',
+    sidebarDefaultSignals: 'Default signals',
+    dashboardMockData: 'Sample data — awaiting your real sessions',
+    dashboardNoErrors: 'No recorded errors yet.',
+    organiserNoTasks: 'No tasks yet.',
+    organiserNoEvents: 'No events on your calendar.',
+    organiserSignInTodos: 'Sign in to see your synced tasks.',
+    chatAskKapsul: 'Ask Kapsul',
+    chatMoreModes: 'More',
+
+    language: 'Language',
+    languageDesc: 'Display language for the Kapsul interface.',
+    settingsSubtitle: 'Account and interface preferences.',
+
+    chatReply: 'Reply',
+    chatAnswerPlaceholder: 'Your answer…',
+    showHintLink: 'See a hint',
+    hintLabel: 'Hint',
+    hintColon: 'Hint:',
+    showStepCorrection: 'See step-by-step solution',
+    hideStepCorrection: 'Hide solution',
+    difficultyEasy: 'Easy',
+    difficultyMedium: 'Medium',
+    difficultyHard: 'Hard',
+    contextExercise: 'CONTEXT · EXERCISE',
+    questions: 'Questions',
+    correctionLabel: 'ANSWER KEY',
+    yourAnswer: 'Your answer',
+    questionLabel: 'Question',
+    answerSent: 'Answer sent…',
+    waiting: 'Waiting…',
+    practiceMode: 'Practice',
+    socraticMode: 'Socratic',
+    conceptMastered: 'Concept mastered',
+    addToDocument: 'Add to document',
+
+    masterMdSessionRag: 'MASTER MD · SESSION RAG',
+    kapsulSuggestion: 'KAPSUL SUGGESTION',
+    addBtn: '+ Add',
+    transformToDiagram: '+ Turn into diagram',
+    ignore: 'Ignore',
+    executiveSummary: 'Executive Summary',
+    keyConcepts: 'Key Concepts',
+    conceptCol: 'CONCEPT',
+    definitionCol: 'DEFINITION',
+    edit: '✎ Edit',
+    preview: '← Preview',
+    autoSaved: 'Auto-saved',
+    selectedCourses: '{n} selected courses',
+    sessionDocument: 'Session document',
+    aggregatedCourses: 'Aggregated content from selected courses',
+    analyzedDocuments: 'Analyzed documents',
+    noDocumentLoaded: 'No document loaded.',
+    uploadToStart: 'Upload files to get started.',
+    analyzingDocument: 'Kapsul is analyzing the document…',
+    generatedDiagrams: 'GENERATED DIAGRAMS',
+    comingSoon: 'Coming soon',
 
     kapsulEditor: 'Kapsul Editor', msWord: 'MS Word', notion: 'Notion',
     normalText: 'Normal text', save: 'Save',
@@ -335,3 +452,18 @@ export const KAPSUL_I18N = {
     days: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
   },
 };
+
+/** Replace common French master-MD headings when UI is English (API content may stay FR). */
+export function localizeMasterMarkdown(md, lang) {
+  if (!md || lang === 'fr') return md;
+  const t = KAPSUL_I18N.en;
+  return md
+    .replace(/Résumé Exécutif/g, t.executiveSummary)
+    .replace(/Concepts Clés/g, t.keyConcepts)
+    .replace(/\|\s*CONCEPT\s*\|\s*DÉFINITION\s*\|/g, `| ${t.conceptCol} | ${t.definitionCol} |`);
+}
+
+export function formatSelectedCourses(n, lang) {
+  const t = KAPSUL_I18N[lang] || KAPSUL_I18N.fr;
+  return t.selectedCourses.replace('{n}', String(n));
+}

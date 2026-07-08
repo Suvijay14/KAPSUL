@@ -1,11 +1,11 @@
 /**
- * Wire live StudentLibrary chat → POST /api/v1/learning-events (full mastery loop).
+ * Live StudentLibrary — quiz/flashcard events only.
+ * Chat-turn interpretation runs server-side in POST /api/library/chat/{session_id}.
  */
 import { useCallback, useRef } from 'react';
 import { useAuth } from './auth/AuthContext.jsx';
 import { postLearningEventLegacy } from './chat-mvp/api.js';
 import { matchConceptInGraph } from './chat-mvp/courseGraphAdapter.js';
-import { modeToActivityType } from './useEventTracker.js';
 import { notifyLearningUpdated } from './student/useLearningState.jsx';
 
 const V1_ACTIVITY = {
@@ -38,7 +38,7 @@ export function useLibraryLearningEvents({ sessionId, courseId, knowledgeMap, de
   const emit = useCallback(async ({
     activityType,
     textOrConcept,
-    correct = true,
+    correct = false,
     misconception,
   }) => {
     if (demoMode || !user?.id || !sessionId) return null;
@@ -66,14 +66,10 @@ export function useLibraryLearningEvents({ sessionId, courseId, knowledgeMap, de
     turnStartRef.current = Date.now();
   }, []);
 
-  const onChatTurn = useCallback((text, mode) => {
-    markTurnStart();
-    return emit({
-      activityType: modeToActivityType(mode),
-      textOrConcept: text,
-      correct: true,
-    });
-  }, [emit, markTurnStart]);
+  const onChatTurn = useCallback(() => {
+    // Interpretation + mastery update handled by backend library chat endpoint.
+    return Promise.resolve(null);
+  }, []);
 
   const onQuizAnswer = useCallback((questionText, correct) => {
     return emit({
@@ -93,12 +89,10 @@ export function useLibraryLearningEvents({ sessionId, courseId, knowledgeMap, de
   }, [emit]);
 
   const onSocraticAnswer = useCallback((answer) => {
-    return emit({
-      activityType: 'socratic',
-      textOrConcept: answer,
-      correct: true,
-    });
-  }, [emit]);
+    // Socratic path: interpretation not yet on /api/socratic — no bogus correct:true event.
+    markTurnStart();
+    return Promise.resolve(null);
+  }, [markTurnStart]);
 
   return {
     emit,

@@ -176,7 +176,9 @@ function NavItem({ item, active, onClick, k, isV2, t, hover, professorNav = fals
 
 function MasteryStrip({ k, isV2 }) {
   const { masteryPct, loadPct, reviewHint, state, isComputed } = useLearningState();
-  const fr = true;
+  const { lang, t } = useKapsul();
+  const fr = lang === 'fr';
+  const showPlaceholder = !isComputed || state?.source === 'default' || state?.source === 'no_data_yet';
   return (
     <div style={{ padding: '0 10px 10px' }}>
       <div style={{
@@ -184,15 +186,24 @@ function MasteryStrip({ k, isV2 }) {
         border: `1px solid ${k.border}`, borderRadius: 12, padding: '10px 12px',
       }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
-          <span className="kp-eyebrow" style={{ color: k.textMuted }}>Maîtrise</span>
-          <span style={{ fontSize: 11, fontWeight: 700, color: k.primary }}>{masteryPct}%</span>
+          <span className="kp-eyebrow" style={{ color: k.textMuted }}>{t.sidebarMastery}</span>
+          {masteryPct != null ? (
+            <span style={{ fontSize: 11, fontWeight: 700, color: k.primary }}>{masteryPct}%</span>
+          ) : (
+            <span style={{ fontSize: 10, fontWeight: 600, color: k.textFaint }}>—</span>
+          )}
         </div>
         <CognitiveLoadMeter level={state.cognitive_load} k={k} isV2={isV2} fr={fr} />
-        {reviewHint && (
+        {reviewHint && !showPlaceholder && (
           <div style={{ fontSize: 11, color: k.accent2, marginTop: 8 }}>{reviewHint}</div>
         )}
-        {!isComputed && (
-          <div style={{ fontSize: 10, color: k.textFaint, marginTop: 6 }}>Signaux par défaut</div>
+        {showPlaceholder && (
+          <div style={{
+            fontSize: 10, color: k.textFaint, marginTop: 8,
+            fontStyle: 'italic', letterSpacing: '0.02em',
+          }}>
+            {t.sidebarDefaultSignals}
+          </div>
         )}
       </div>
     </div>
@@ -303,7 +314,7 @@ export function SidebarV1() {
 
 // ─────────────── V2 Sidebar (collapsible, 232 expanded) ───────────────
 export function SidebarV2() {
-  const { role, screen, setScreen, lang, setLang, t } = useKapsul();
+  const { role, screen, setScreen, t } = useKapsul();
   const { user } = useAuth();
   const k = KAPSUL_THEME.v2;
   const nav = KAPSUL_NAV[role];
@@ -359,19 +370,6 @@ export function SidebarV2() {
       {role === 'student' && expanded && <MasteryStrip k={k} isV2 />}
 
       <div style={{ padding: '8px 8px 14px', borderTop: `1px solid ${k.border}` }}>
-        <button type="button" onClick={() => setLang(lang === 'fr' ? 'en' : 'fr')}
-          style={{
-            width: '100%', display: 'flex', alignItems: 'center', gap: 14,
-            padding: '10px 12px', background: 'transparent', border: 'none',
-            borderRadius: 4, cursor: 'pointer', color: k.textMuted,
-            fontFamily: k.fontMono, fontSize: 12, textAlign: 'left',
-          }}
-        >
-          <Icons.Globe size={18} sw={1.6} />
-          <span style={{ opacity: expanded ? 1 : 0, transition: 'opacity 0.18s' }}>
-            {lang.toUpperCase()}
-          </span>
-        </button>
         <button type="button" onClick={() => setScreen('settings')}
           style={{
             width: '100%', display: 'flex', alignItems: 'center', gap: 14,
@@ -407,7 +405,7 @@ export function SidebarV2() {
 
 // ─────────────── V1 Header ───────────────
 export function HeaderV1({ title, subtitle, right }) {
-  const { lang, setLang, t } = useKapsul();
+  const { t } = useKapsul();
   const k = KAPSUL_THEME.v1;
   return (
     <header style={{
@@ -420,21 +418,6 @@ export function HeaderV1({ title, subtitle, right }) {
         {subtitle && <div style={{ fontSize: 12, color: k.textMuted, marginTop: 2 }}>{subtitle}</div>}
       </div>
       {right}
-      <div style={{
-        display: 'flex', alignItems: 'center', background: '#F1F5F9',
-        borderRadius: 6, padding: 2, fontSize: 12, fontWeight: 600,
-      }}>
-        {['fr', 'en'].map(l => (
-          <button key={l} onClick={() => setLang(l)}
-            style={{
-              padding: '4px 10px', background: lang === l ? '#fff' : 'transparent',
-              color: lang === l ? k.primary : k.textMuted, border: 'none',
-              borderRadius: 4, cursor: 'pointer', fontFamily: 'inherit', fontWeight: 600,
-              boxShadow: lang === l ? '0 1px 2px rgba(0,0,0,.06)' : 'none',
-            }}
-          >{l.toUpperCase()}</button>
-        ))}
-      </div>
       <button style={{
         width: 36, height: 36, borderRadius: 6, border: `1px solid ${k.border}`,
         background: '#fff', cursor: 'pointer', color: k.text,

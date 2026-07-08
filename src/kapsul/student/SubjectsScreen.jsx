@@ -3,6 +3,7 @@ import { Card, ProgressBar, Pill } from '../primitives.jsx';
 import { useKapsul, KAPSUL_THEME } from '../shell.jsx';
 import { useDemoMode } from '../../demo/demoMode.jsx';
 import { seed, DEMO_STATE_COLORS } from '../../demo/seedData.js';
+// TODO: wire real subject folders via chat-mvp/librarySubjects.js (same source as Chat IA picker).
 
 const LABEL_TONE = {
   Maîtrisé: 'green',

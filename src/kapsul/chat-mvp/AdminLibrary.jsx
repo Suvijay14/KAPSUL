@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { KAPSUL_THEME, useKapsul } from '../shell.jsx';
 import { adminUploadToLibrary, adminGetLibrary, adminDeleteDocument } from './api.js';
+import { uniqueSubjects } from './librarySubjects.js';
+import { filesFromDropEvent, groupFilesBySubject, previewUploadSubjects } from './adminUploadHelpers.js';
 
 export function AdminLibrary() {
   const { version, lang } = useKapsul();
@@ -30,13 +32,31 @@ export function AdminLibrary() {
 
   useEffect(() => { fetchDocs(); }, [fetchDocs]);
 
+  const existingSubjects = useMemo(() => uniqueSubjects(documents), [documents]);
+  const uploadPreview = useMemo(
+    () => previewUploadSubjects(uploadFiles, subject),
+    [uploadFiles, subject],
+  );
+
+  const addFiles = useCallback((files) => {
+    if (!files.length) return;
+    setUploadFiles((prev) => [...prev, ...files]);
+  }, []);
+
   const handleUpload = async () => {
     if (!uploadFiles.length) return;
     setUploading(true);
     setUploadResults(null);
     try {
-      const data = await adminUploadToLibrary(uploadFiles, subject, description);
-      setUploadResults(data);
+      const batches = groupFilesBySubject(uploadFiles, subject);
+      const merged = { results: [], total: 0, indexed: 0 };
+      for (const batch of batches) {
+        const data = await adminUploadToLibrary(batch.files, batch.subject, description);
+        merged.results.push(...(data.results || []));
+        merged.total += data.total || 0;
+        merged.indexed += data.indexed || 0;
+      }
+      setUploadResults(merged);
       setUploadFiles([]);
       setSubject('');
       setDescription('');
@@ -61,17 +81,27 @@ export function AdminLibrary() {
     }
   };
 
-  const handleDrop = (e) => {
+  const handleDrop = async (e) => {
     e.preventDefault();
     setDragOver(false);
-    const dropped = Array.from(e.dataTransfer.files || []);
-    if (dropped.length) setUploadFiles((prev) => [...prev, ...dropped]);
+    try {
+      const dropped = await filesFromDropEvent(e);
+      addFiles(dropped);
+    } catch (err) {
+      console.error('[AdminLibrary] drop failed:', err);
+    }
   };
 
   const handleFileInput = (e) => {
     const picked = Array.from(e.target.files || []);
     e.target.value = '';
-    if (picked.length) setUploadFiles((prev) => [...prev, ...picked]);
+    addFiles(picked);
+  };
+
+  const handleFolderInput = (e) => {
+    const picked = Array.from(e.target.files || []);
+    e.target.value = '';
+    addFiles(picked);
   };
 
   const statusPill = (status) => {
@@ -138,18 +168,37 @@ export function AdminLibrary() {
           <div style={{ fontSize: 16, fontWeight: 600 }}>
             {fr ? 'Déposez vos fichiers ici' : 'Drop files here'}
           </div>
-          <div style={{ fontSize: 13, color: k.textMuted }}>
-            PDF, DOCX, PPTX, TXT
+          <div style={{ fontSize: 13, color: k.textMuted, textAlign: 'center', maxWidth: 420 }}>
+            PDF, DOCX, PPTX, TXT — {fr ? 'fichiers ou dossiers entiers' : 'files or entire folders'}
           </div>
-          <label style={{
-            marginTop: 8, padding: '8px 18px', borderRadius: 6,
-            background: '#0F172A', color: '#fff',
-            fontSize: 13, fontWeight: 600, cursor: 'pointer',
-          }}>
-            {fr ? 'Parcourir' : 'Browse'}
-            <input type="file" multiple accept=".pdf,.docx,.pptx,.txt"
-              style={{ display: 'none' }} onChange={handleFileInput} />
-          </label>
+          <div style={{ display: 'flex', gap: 10, marginTop: 8, flexWrap: 'wrap', justifyContent: 'center' }}>
+            <label style={{
+              padding: '8px 18px', borderRadius: 6,
+              background: '#0F172A', color: '#fff',
+              fontSize: 13, fontWeight: 600, cursor: 'pointer',
+            }}>
+              {fr ? 'Parcourir fichiers' : 'Browse files'}
+              <input type="file" multiple accept=".pdf,.docx,.pptx,.txt"
+                style={{ display: 'none' }} onChange={handleFileInput} />
+            </label>
+            <label style={{
+              padding: '8px 18px', borderRadius: 6,
+              background: '#fff', color: '#0F172A',
+              border: `1px solid ${k.border}`,
+              fontSize: 13, fontWeight: 600, cursor: 'pointer',
+            }}>
+              {fr ? 'Parcourir dossier' : 'Browse folder'}
+              <input
+                type="file"
+                multiple
+                webkitdirectory=""
+                directory=""
+                accept=".pdf,.docx,.pptx,.txt"
+                style={{ display: 'none' }}
+                onChange={handleFolderInput}
+              />
+            </label>
+          </div>
         </div>
 
         {/* Selected files list */}
@@ -167,7 +216,7 @@ export function AdminLibrary() {
                 padding: '6px 0', borderBottom: i < uploadFiles.length - 1 ? `1px solid ${k.border}` : 'none',
               }}>
                 <span style={{ fontSize: 13, flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                  {f.name}
+                  {f.webkitRelativePath || f.name}
                 </span>
                 <span style={{ fontSize: 11, color: k.textMuted }}>
                   {(f.size / 1024).toFixed(0)} KB
@@ -181,28 +230,53 @@ export function AdminLibrary() {
             ))}
 
             {/* Subject + Description */}
-            <div style={{ display: 'flex', gap: 12, marginTop: 14 }}>
-              <input
-                value={subject}
-                onChange={(e) => setSubject(e.target.value)}
-                placeholder={fr ? 'Matière (optionnel)' : 'Subject (optional)'}
-                style={{
-                  flex: 1, padding: '8px 12px', borderRadius: 6,
-                  border: `1px solid ${k.border}`, background: '#F8FAFC',
-                  fontFamily: 'inherit', fontSize: 13, color: k.text,
-                }}
-              />
+            <div style={{ display: 'flex', gap: 12, marginTop: 14, flexWrap: 'wrap' }}>
+              <div style={{ flex: 1, minWidth: 200 }}>
+                <input
+                  list="kapsul-subject-list"
+                  value={subject}
+                  onChange={(e) => setSubject(e.target.value)}
+                  placeholder={fr ? 'Matière — existante ou nouvelle' : 'Subject — existing or new'}
+                  style={{
+                    width: '100%', padding: '8px 12px', borderRadius: 6,
+                    border: `1px solid ${k.border}`, background: '#F8FAFC',
+                    fontFamily: 'inherit', fontSize: 13, color: k.text,
+                  }}
+                />
+                <datalist id="kapsul-subject-list">
+                  {existingSubjects.map((s) => (
+                    <option key={s} value={s} />
+                  ))}
+                </datalist>
+                <div style={{ fontSize: 11, color: k.textMuted, marginTop: 4 }}>
+                  {fr
+                    ? 'Laissez vide pour créer la matière depuis le nom du dossier.'
+                    : 'Leave empty to derive subject from folder name.'}
+                </div>
+              </div>
               <input
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder={fr ? 'Description (optionnel)' : 'Description (optional)'}
                 style={{
-                  flex: 2, padding: '8px 12px', borderRadius: 6,
+                  flex: 2, minWidth: 220, padding: '8px 12px', borderRadius: 6,
                   border: `1px solid ${k.border}`, background: '#F8FAFC',
                   fontFamily: 'inherit', fontSize: 13, color: k.text,
                 }}
               />
             </div>
+
+            {uploadPreview.length > 0 && (
+              <div style={{
+                marginTop: 12, padding: '10px 12px', borderRadius: 6,
+                background: '#F8FAFC', border: `1px solid ${k.border}`,
+                fontSize: 12, color: k.textMuted,
+              }}>
+                {fr ? 'Répartition par matière :' : 'Subject breakdown:'}
+                {' '}
+                {uploadPreview.map((p) => `${p.subject} (${p.count})`).join(' · ')}
+              </div>
+            )}
 
             <button onClick={handleUpload} disabled={uploading}
               style={{

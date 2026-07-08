@@ -4,7 +4,7 @@ import { AuthControls } from './auth/AuthControls.jsx';
 import { DemoModeToggle } from '../demo/DemoModeToggle.jsx';
 
 export function AppHeader({ title, subtitle, right, showSearch = true, k: kProp, isV2: isV2Prop }) {
-  const { version, lang, setLang } = useKapsul();
+  const { version } = useKapsul();
   const k = kProp || KAPSUL_THEME[version];
   const isV2 = isV2Prop ?? version === 'v2';
 
@@ -45,21 +45,6 @@ export function AppHeader({ title, subtitle, right, showSearch = true, k: kProp,
       <div style={{ flex: 1 }} />
       {right}
       <DemoModeToggle k={k} isV2={isV2} />
-      <div style={{
-        display: 'flex', alignItems: 'center', background: isV2 ? k.surfaceAlt : '#F1F5F9',
-        borderRadius: isV2 ? 4 : 6, padding: 2, fontSize: 12, fontWeight: 600,
-      }}>
-        {['fr', 'en'].map((l) => (
-          <button key={l} type="button" onClick={() => setLang(l)} style={{
-            padding: '4px 10px',
-            background: lang === l ? (isV2 ? k.surface : '#fff') : 'transparent',
-            color: lang === l ? k.primary : k.textMuted,
-            border: 'none', borderRadius: isV2 ? 3 : 4, cursor: 'pointer',
-            fontFamily: 'inherit', fontWeight: 600,
-            boxShadow: lang === l && !isV2 ? '0 1px 2px rgba(0,0,0,.06)' : 'none',
-          }}>{l.toUpperCase()}</button>
-        ))}
-      </div>
       <button type="button" style={{
         width: 36, height: 36, borderRadius: isV2 ? 4 : 8,
         border: `1px solid ${k.border}`, background: isV2 ? k.surfaceAlt : '#fff',

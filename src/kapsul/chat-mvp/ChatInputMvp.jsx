@@ -88,6 +88,26 @@ const MODE_ORDER = [
   'teach_back', 'metacognition', 'rappel_libre', 'correction', 'entrelacement', 'debat',
 ];
 
+function localizeModeConfig(modeId, fr) {
+  const mode = MODE_CONFIG[modeId];
+  if (!mode) return null;
+  if (fr) return mode;
+  const en = {
+    explication: { label: 'EXPLANATION', desc: 'I explain step by step with examples suited to your level' },
+    socratique: { label: 'SOCRATIC', desc: 'I won\'t give you the answer — I guide you' },
+    entrainement: { label: 'PRACTICE', desc: 'I generate exercises with feedback and progressive difficulty' },
+    verification: { label: 'VERIFICATION', desc: 'Quick test, gap detection, links to key passages' },
+    revision: { label: 'REVISION', desc: 'Flashcards and spaced recall on what you\'ve understood' },
+    teach_back: { label: 'TEACH-BACK', desc: 'You explain, I play the student — evaluation at the end' },
+    metacognition: { label: 'METACOG.', desc: 'Reflection on how you learn: blockers, strategies' },
+    rappel_libre: { label: 'FREE RECALL', desc: 'You recall without help — memory assessment' },
+    correction: { label: 'CORRECTION', desc: 'Precise correction of your work with constructive feedback' },
+    entrelacement: { label: 'INTERLEAVED', desc: 'Alternate between two related concepts' },
+    debat: { label: 'DEBATE', desc: 'Structured debate — two theses, you decide or defend' },
+  };
+  return { ...mode, ...en[modeId] };
+}
+
 function generateShadowPills(text, currentMode, fr) {
   if (!text || text.trim().length < 3) return [];
 
@@ -165,7 +185,7 @@ export function ChatInputMvp({
   };
 
   const displayMode = hoveredMode || selectedMode;
-  const displayConfig = MODE_CONFIG[displayMode];
+  const displayConfig = localizeModeConfig(displayMode, fr);
 
   const DATA_SOURCES = [
     { id: 'entreprises', label: 'Entreprises FR', emoji: '🏢', group: 'french', color: '#003F7D' },
@@ -237,7 +257,7 @@ export function ChatInputMvp({
           touchAction: 'pan-x',
         }}>
           {MODE_ORDER.map((modeId) => {
-            const mode = MODE_CONFIG[modeId];
+            const mode = localizeModeConfig(modeId, fr);
             const isActive = selectedMode === modeId;
             return (
               <button

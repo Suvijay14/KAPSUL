@@ -1,13 +1,18 @@
 /** Shared P2 course graph fetch — used by Chat Carte panel + Carte mentale screen. */
 
-import { fetchCourseKnowledgeGraph } from './api.js';
-import { courseGraphToMapData, DEFAULT_COURSE_ID } from './courseGraphAdapter.js';
+import { fetchCourseKnowledgeGraph, getKnowledgeMap } from './api.js';
+import {
+  courseGraphToMapData,
+  DEFAULT_COURSE_ID,
+  enrichMapWithSessionDefinitions,
+  countDefinitionCompleteness,
+} from './courseGraphAdapter.js';
 
 /**
  * Load canonical course graph from API.
  * @returns {{ ok: boolean, mapped?: object, courseId: string, error?: string, needsRedeploy?: boolean }}
  */
-export async function loadCanonicalCourseGraph(courseId = DEFAULT_COURSE_ID) {
+export async function loadCanonicalCourseGraph(courseId = DEFAULT_COURSE_ID, { sessionId } = {}) {
   const result = await fetchCourseKnowledgeGraph(courseId);
   if (result.error === 'unauthorized') {
     return {
@@ -20,7 +25,15 @@ export async function loadCanonicalCourseGraph(courseId = DEFAULT_COURSE_ID) {
   if (result.error) {
     return { ok: false, courseId, error: result.error };
   }
-  const mapped = courseGraphToMapData(result.data);
+  let mapped = courseGraphToMapData(result.data);
+  if (sessionId) {
+    try {
+      const sessionMap = await getKnowledgeMap(sessionId);
+      mapped = enrichMapWithSessionDefinitions(mapped, sessionMap);
+    } catch {
+      /* session map optional */
+    }
+  }
   if (!mapped.concepts?.length) {
     return {
       ok: false,
@@ -28,5 +41,6 @@ export async function loadCanonicalCourseGraph(courseId = DEFAULT_COURSE_ID) {
       error: 'No concepts returned — run course ingest for this courseId.',
     };
   }
-  return { ok: true, mapped, courseId, raw: result.data };
+  const defs = countDefinitionCompleteness(mapped.concepts);
+  return { ok: true, mapped, courseId, raw: result.data, definitions: defs };
 }
