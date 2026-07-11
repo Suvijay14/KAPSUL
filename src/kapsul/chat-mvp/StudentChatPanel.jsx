@@ -189,7 +189,7 @@ export function StudentChatPanel({
   disabled = false,
   streaming = false,
   apiMessages = [],
-  hasDemo = true,
+  hasDemo = false,
   onAddToDoc,
   sessionId = null,
   sourceCount = 0,

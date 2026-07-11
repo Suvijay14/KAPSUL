@@ -2,6 +2,9 @@ import { useState } from 'react';
 import { KapsulIcons as Icons } from '../icons.jsx';
 import { Card, Button, Pill, SegmentedControl } from '../primitives.jsx';
 import { useKapsul, KAPSUL_THEME } from '../shell.jsx';
+import { useDemoMode } from '../../demo/demoMode.jsx';
+import { isStudentScreenAllowed } from './sidebarFeatureFlags.js';
+import { StudentHiddenScreen } from './StudentHiddenScreen.jsx';
 
 const TOOL_META = {
   word: {
@@ -23,9 +26,15 @@ const TOOL_META = {
 
 export function CreativeStudio({ tool = 'word' }) {
   const { version, lang } = useKapsul();
+  const { demoMode } = useDemoMode();
   const k = KAPSUL_THEME[version];
   const isV2 = version === 'v2';
   const fr = lang === 'fr';
+
+  if (!isStudentScreenAllowed(tool, { demoMode })) {
+    return <StudentHiddenScreen screenId={tool} />;
+  }
+
   const meta = TOOL_META[tool] || TOOL_META.word;
   const [tab, setTab] = useState('editor');
   const [content, setContent] = useState('');

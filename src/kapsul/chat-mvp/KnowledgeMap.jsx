@@ -15,6 +15,36 @@ import {
 } from './knowledgeMapLayout.js';
 
 import { DEMO_STATE_COLORS } from '../../demo/seedData.js';
+import { useWeaknessEvidence } from '../student/useWeaknessEvidence.jsx';
+
+const BAND_THEME = {
+  low: { bg: '#fff7ed', bd: '#fdba74', fg: '#ea580c', labelEn: 'Low', labelFr: 'Faible' },
+  medium: { bg: '#fef2f2', bd: '#fca5a5', fg: '#dc2626', labelEn: 'Medium', labelFr: 'Moyen' },
+  high: { bg: '#fef2f2', bd: '#f87171', fg: '#b91c1c', labelEn: 'High', labelFr: 'Élevé' },
+  very_high: { bg: '#450a0a', bd: '#7f1d1d', fg: '#fecaca', labelEn: 'Very high', labelFr: 'Très élevé' },
+};
+
+const GAP_LABEL = {
+  possible_gap: { en: 'Possible gap', fr: 'Écart possible' },
+  confirmed_gap: { en: 'Confirmed gap', fr: 'Écart confirmé' },
+};
+
+function findWeaknessForNode(node, weaknessConcepts) {
+  if (!node || !weaknessConcepts?.length) return null;
+  const nodeId = String(node.id || '').toLowerCase();
+  const names = [
+    node.canonicalName,
+    node.name,
+    node.label,
+  ].map((n) => String(n || '').toLowerCase()).filter(Boolean);
+
+  return weaknessConcepts.find((c) => {
+    const cid = String(c.concept_id || '').toLowerCase();
+    const clabel = String(c.concept_label || '').toLowerCase();
+    if (nodeId && cid && nodeId === cid) return true;
+    return names.some((n) => n === clabel || n.includes(clabel) || clabel.includes(n));
+  }) || null;
+}
 
 const TYPE_COLORS = {
   core: '#2563EB',
@@ -257,8 +287,134 @@ function MapHeader({
   );
 }
 
+function WeaknessBadges({ weakness, fr }) {
+  if (!weakness) return null;
+  const band = BAND_THEME[weakness.band] || BAND_THEME.low;
+  const gap = GAP_LABEL[weakness.gap_type] || GAP_LABEL.possible_gap;
+  return (
+    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>
+      <span style={{
+        fontSize: 10, fontWeight: 700, color: band.fg,
+        background: band.bg, padding: '2px 7px', borderRadius: 6,
+        border: `1px solid ${band.bd}`,
+      }}
+      >
+        {fr ? band.labelFr : band.labelEn}
+      </span>
+      <span style={{
+        fontSize: 10, fontWeight: 600, color: '#64748B',
+        background: '#F8FAFC', padding: '2px 7px', borderRadius: 6,
+        border: '1px solid #E2E8F0',
+      }}
+      >
+        {fr ? gap.fr : gap.en}
+      </span>
+    </div>
+  );
+}
+
+function ConceptDetailContent({
+  node, fr, weakness, onExplain, showExplainButton = true,
+}) {
+  const base = TYPE_COLORS[node.type] || '#64748B';
+
+  return (
+    <>
+      <div style={{ fontSize: 14, fontWeight: 700, color: '#1E293B', marginBottom: 4, lineHeight: 1.35 }}>
+        {node.name}
+      </div>
+      <div style={{ fontSize: 11, color: base, fontWeight: 600, marginBottom: 8, textTransform: 'capitalize' }}>
+        {node.type}
+        {node.mastery && ` · ${node.mastery}`}
+      </div>
+      <WeaknessBadges weakness={weakness} fr={fr} />
+      <p style={{ margin: showExplainButton && onExplain ? '0 0 12px' : 0, fontSize: 12, color: '#475569', lineHeight: 1.5 }}>
+        {node.definition?.trim()
+          ? node.definition
+          : (fr ? 'Pas de définition disponible pour ce concept.' : 'No definition available for this concept.')}
+      </p>
+      {showExplainButton && onExplain && (
+        <button
+          type="button"
+          onClick={() => onExplain(node)}
+          style={{
+            width: '100%', padding: '9px 12px', borderRadius: 8, border: 'none',
+            background: '#2563EB', color: '#fff', fontWeight: 700, fontSize: 12,
+            cursor: 'pointer', fontFamily: 'inherit',
+          }}
+        >
+          {fr ? 'Expliquer ce concept' : 'Explain this concept'}
+        </button>
+      )}
+    </>
+  );
+}
+
+function ConceptDrawer({
+  node, fr, weakness, onClose, onExplain,
+}) {
+  if (!node) return null;
+
+  return (
+    <div style={{
+      position: 'absolute', top: 0, right: 0, height: '100%', width: 290,
+      background: '#fff', borderLeft: '1px solid #E5E7EB',
+      boxShadow: '-6px 0 24px rgba(15,23,42,.08)',
+      display: 'flex', flexDirection: 'column', overflow: 'hidden', zIndex: 16,
+    }}
+    >
+      <div style={{
+        padding: '12px 14px', borderBottom: '1px solid #F1F5F9',
+        display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexShrink: 0,
+      }}
+      >
+        <div style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: '#9CA3AF' }}>
+          {fr ? 'Concept' : 'Concept'}
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label={fr ? 'Fermer' : 'Close'}
+          style={{
+            width: 26, height: 26, borderRadius: 7, background: '#F8FAFC',
+            border: '1px solid #E5E7EB', display: 'flex', alignItems: 'center',
+            justifyContent: 'center', cursor: 'pointer', flexShrink: 0,
+            fontFamily: 'inherit', fontSize: 16, color: '#6B7280',
+          }}
+        >
+          ×
+        </button>
+      </div>
+      <div style={{ flex: 1, overflowY: 'auto', padding: '12px 14px' }}>
+        <ConceptDetailContent
+          node={node}
+          fr={fr}
+          weakness={weakness}
+          showExplainButton={false}
+        />
+      </div>
+      {onExplain && (
+        <div style={{ padding: '12px 14px', borderTop: '1px solid #F1F5F9', flexShrink: 0 }}>
+          <button
+            type="button"
+            onClick={() => onExplain(node)}
+            style={{
+              width: '100%', padding: '10px 16px', borderRadius: 10, border: 'none',
+              background: '#2563EB', color: '#fff', fontWeight: 600, fontSize: 13,
+              cursor: 'pointer', fontFamily: 'inherit',
+              boxShadow: '0 4px 12px -2px rgba(37,99,235,.3)',
+            }}
+          >
+            {fr ? 'Revoir maintenant' : 'Review now'}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function ConceptPopover({
-  node, fr, anchor, containerSize, onClose, onExplain,
+  node, fr, anchor, containerSize, weakness, onClose, onExplain,
 }) {
   if (!node) return null;
 
@@ -270,8 +426,6 @@ function ConceptPopover({
   if (top + popH > containerSize.h - 8) top = containerSize.h - popH - 8;
   left = clamp(left, 8, containerSize.w - popW - 8);
   top = clamp(top, 8, containerSize.h - popH - 8);
-
-  const base = TYPE_COLORS[node.type] || '#64748B';
 
   return (
     <>
@@ -289,31 +443,12 @@ function ConceptPopover({
           boxShadow: '0 12px 32px rgba(15,23,42,0.18)', border: '1px solid #E2E8F0',
         }}
       >
-        <div style={{ fontSize: 14, fontWeight: 700, color: '#1E293B', marginBottom: 4, lineHeight: 1.35 }}>
-          {node.name}
-        </div>
-        <div style={{ fontSize: 11, color: base, fontWeight: 600, marginBottom: 8, textTransform: 'capitalize' }}>
-          {node.type}
-          {node.mastery && ` · ${node.mastery}`}
-        </div>
-        <p style={{ margin: '0 0 12px', fontSize: 12, color: '#475569', lineHeight: 1.5 }}>
-          {node.definition?.trim()
-            ? node.definition
-            : (fr ? 'Pas de définition disponible pour ce concept.' : 'No definition available for this concept.')}
-        </p>
-        {onExplain && (
-          <button
-            type="button"
-            onClick={() => onExplain(node)}
-            style={{
-              width: '100%', padding: '9px 12px', borderRadius: 8, border: 'none',
-              background: '#2563EB', color: '#fff', fontWeight: 700, fontSize: 12,
-              cursor: 'pointer', fontFamily: 'inherit',
-            }}
-          >
-            {fr ? 'Expliquer ce concept' : 'Explain this concept'}
-          </button>
-        )}
+        <ConceptDetailContent
+          node={node}
+          fr={fr}
+          weakness={weakness}
+          onExplain={onExplain}
+        />
       </div>
     </>
   );
@@ -514,7 +649,9 @@ function KnowledgeMapBody({
   onExplainConcept,
   fullscreen = false,
   onExitFullscreen,
+  detailLayout = 'popover',
 }) {
+  const { concepts: weaknessConcepts } = useWeaknessEvidence(courseId);
   const [selected, setSelected] = useState(null);
   const [popoverAnchor, setPopoverAnchor] = useState({ x: 0, y: 0 });
   const [selectedEdge, setSelectedEdge] = useState(null);
@@ -579,6 +716,7 @@ function KnowledgeMapBody({
   const interleaved = useMemo(() => weakestEdge(edges, nodes), [edges, nodes]);
   const criticalGaps = graph.critical_gaps || [];
   const focusId = hoveredId || selected?.id || null;
+  const selectedWeakness = findWeaknessForNode(selected, weaknessConcepts);
 
   const handleExplain = useCallback((node) => {
     const label = node.canonicalName || node.name;
@@ -656,12 +794,22 @@ function KnowledgeMapBody({
           onNodeHover={setHoveredId}
           onEdgeClick={(edge, from, to) => setSelectedEdge({ edge, from, to })}
         />
-        {selected && (
+        {selected && detailLayout === 'drawer' && (
+          <ConceptDrawer
+            node={selected}
+            fr={fr}
+            weakness={selectedWeakness}
+            onClose={() => setSelected(null)}
+            onExplain={onExplainConcept ? handleExplain : undefined}
+          />
+        )}
+        {selected && detailLayout !== 'drawer' && (
           <ConceptPopover
             node={selected}
             fr={fr}
             anchor={popoverAnchor}
             containerSize={size}
+            weakness={selectedWeakness}
             onClose={() => setSelected(null)}
             onExplain={onExplainConcept ? handleExplain : undefined}
           />
@@ -779,6 +927,7 @@ export function KnowledgeMap({
   fr = true,
   onClose,
   onExplainConcept,
+  detailLayout = 'popover',
 }) {
   const [graph, setGraph] = useState(mapData || { concepts: [], relationships: [], critical_gaps: [] });
   const [loading, setLoading] = useState(false);
@@ -860,6 +1009,7 @@ export function KnowledgeMap({
       onExplainConcept={onExplainConcept}
       fullscreen={fullscreen}
       onExitFullscreen={handleFullscreenToggle}
+      detailLayout={detailLayout}
     />
   );
 

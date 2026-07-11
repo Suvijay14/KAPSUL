@@ -83,6 +83,13 @@ export function StudentLibrary() {
   }, [sessionId, chatActive, masterMD, editorContent, mode, hasDemo, selected, editorOpen]);
 
   useEffect(() => {
+    if (!demoMode) {
+      setHasDemo(false);
+      chatPersist.hasDemo = false;
+    }
+  }, [demoMode]);
+
+  useEffect(() => {
     const id = requestAnimationFrame(() => setUiReady(true));
     return () => {
       cancelAnimationFrame(id);
@@ -357,8 +364,8 @@ export function StudentLibrary() {
 
   const handleModeChange = useCallback((newMode) => {
     setMode(newMode);
-    if (messages.length === 0) setHasDemo(true);
-  }, [messages.length]);
+    if (demoMode && messages.length === 0) setHasDemo(true);
+  }, [messages.length, demoMode]);
 
   const handleSend = useCallback(async (text, modeId, selectedSources) => {
     const sources = normalizeEnabledSources(
@@ -417,7 +424,7 @@ export function StudentLibrary() {
       sessionStorage.removeItem(LIBRARY_SESSION_KEY);
       setSessionId(null);
       setMessages([]);
-      setHasDemo(true);
+      if (demoMode) setHasDemo(true);
       chatPersist.sessionId = null;
       await startSession(selected);
       setSourcesModalOpen(false);
@@ -551,7 +558,7 @@ export function StudentLibrary() {
             disabled={busy || loadingDocs}
             streaming={streaming}
             apiMessages={messages}
-            hasDemo={hasDemo}
+            hasDemo={false}
             sessionId={sessionId}
             onAddToDoc={handleAddToDoc}
             onSocraticAnswer={handleSocraticAnswer}

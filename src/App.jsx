@@ -28,6 +28,9 @@ import CampaignPage from './campaign/CampaignPage.jsx';
 import { FounderAnalytics } from './campaign/FounderAnalytics.jsx';
 import { SettingsScreen } from './kapsul/SettingsScreen.jsx';
 import { StudentOnboardingGate } from './kapsul/student/StudentOnboardingGate.jsx';
+import { useDemoMode } from './demo/demoMode.jsx';
+import { isStudentScreenAllowed } from './kapsul/student/sidebarFeatureFlags.js';
+import { StudentHiddenScreen } from './kapsul/student/StudentHiddenScreen.jsx';
 import Landing from './pages/landing/Landing.jsx';
 
 const TWEAK_DEFAULTS = {
@@ -146,6 +149,7 @@ class ScreenErrorBoundary extends Component {
 
 function AppShell() {
   const { version, role, screen, setScreen, lang, t } = useKapsul();
+  const { demoMode } = useDemoMode();
   const k = KAPSUL_THEME[version];
   const isV2 = version === 'v2';
   const [tourReplayToken, setTourReplayToken] = useState(0);
@@ -253,7 +257,11 @@ function AppShell() {
             <StudentOnboardingGate tourReplayToken={tourReplayToken}>
               <div className="kapsul-screen" style={screenShellStyle}>
                 <ScreenErrorBoundary key={`${version}-student-${activeScreen}-${lang}`} active>
-                  <StudentScreen />
+                  {isStudentScreenAllowed(activeScreen, { demoMode }) ? (
+                    <StudentScreen />
+                  ) : (
+                    <StudentHiddenScreen screenId={activeScreen} />
+                  )}
                 </ScreenErrorBoundary>
               </div>
             </StudentOnboardingGate>

@@ -14,11 +14,32 @@ export function courseIdToLabel(courseId) {
   return folderNameToSubject(courseId);
 }
 
+function buildCourseContext({ courseId, subjectLabel, sessionId, source }) {
+  const resolvedCourseId = courseId
+    || (subjectLabel ? subjectLabel.toLowerCase().replace(/\s+/g, '-') : DEFAULT_COURSE_ID);
+  return {
+    courseId: resolvedCourseId,
+    subjectLabel: subjectLabel || courseIdToLabel(resolvedCourseId),
+    sessionId: sessionId || null,
+    source,
+  };
+}
+
 /**
- * Active course = open Chat IA library session (selected docs + session id).
- * Returns null on Hub / other screens with no live chat session.
+ * Active course from chat session — survives sidebar navigation away from Chat IA.
+ * Prefers persisted courseId/subjectLabel when a session exists, even if chatActive
+ * is false on non-chat routes.
  */
 export function resolveSessionCourseContext(documents = []) {
+  if (chatPersist.sessionId && (chatPersist.courseId || chatPersist.subjectLabel)) {
+    return buildCourseContext({
+      courseId: chatPersist.courseId,
+      subjectLabel: chatPersist.subjectLabel,
+      sessionId: chatPersist.sessionId,
+      source: 'session',
+    });
+  }
+
   if (!chatPersist.chatActive || !chatPersist.selected?.length) return null;
 
   const courseId = chatPersist.courseId
@@ -33,14 +54,43 @@ export function resolveSessionCourseContext(documents = []) {
   if (!subjectLabel && courseId) subjectLabel = courseIdToLabel(courseId);
   if (!subjectLabel && subjects.length > 0) subjectLabel = subjects[0];
 
-  const resolvedCourseId = courseId || (subjectLabel ? subjectLabel.toLowerCase().replace(/\s+/g, '-') : DEFAULT_COURSE_ID);
-
-  return {
-    courseId: resolvedCourseId,
-    subjectLabel: subjectLabel || courseIdToLabel(resolvedCourseId),
-    sessionId: chatPersist.sessionId || null,
+  return buildCourseContext({
+    courseId,
+    subjectLabel,
+    sessionId: chatPersist.sessionId,
     source: 'session',
-  };
+  });
+}
+
+/** Last sidebar picker choice — survives route changes within the app session. */
+export function resolvePersistedSidebarCourse() {
+  try {
+    const raw = sessionStorage.getItem('kapsul_sidebar_manual_course');
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed?.courseId || !parsed?.subjectLabel) return null;
+    return {
+      courseId: parsed.courseId,
+      subjectLabel: parsed.subjectLabel,
+      sessionId: parsed.sessionId || null,
+      source: 'picker',
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function persistSidebarCourse(course) {
+  if (!course?.courseId || !course?.subjectLabel) {
+    sessionStorage.removeItem('kapsul_sidebar_manual_course');
+    return;
+  }
+  sessionStorage.setItem('kapsul_sidebar_manual_course', JSON.stringify({
+    courseId: course.courseId,
+    subjectLabel: course.subjectLabel,
+    sessionId: course.sessionId || null,
+    source: 'picker',
+  }));
 }
 
 export function setSessionCourseContext({ courseId, subjectLabel, sessionId } = {}) {

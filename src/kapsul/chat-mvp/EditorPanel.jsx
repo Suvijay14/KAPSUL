@@ -6,6 +6,98 @@ import { DiagramModal } from './DiagramModal.jsx';
 import { KapsulIcons as Icons } from '../icons.jsx';
 import { useKapsul } from '../shell.jsx';
 import { localizeMasterMarkdown } from '../i18n.js';
+import { useDemoMode } from '../../demo/demoMode.jsx';
+import { STUDENT_SIDEBAR_FLAGS } from '../student/sidebarFeatureFlags.js';
+
+function applySuggestionToContent(content, suggestion) {
+  if (!content || !suggestion) return content;
+  const parts = content.split(/(?=\n#{1,3} )/);
+  const idx = suggestion.section_index;
+  if (idx == null || idx < 0 || idx >= parts.length) return content;
+  const note = `\n\n> ✦ **Suggestion Kapsul :** ${suggestion.text}\n`;
+  parts[idx] = `${parts[idx]}${note}`;
+  return parts.join('');
+}
+
+function KapsulSuggestionCard({
+  suggestion,
+  labels,
+  onAdd,
+  onTransform,
+  onDismiss,
+}) {
+  return (
+    <div style={{
+      margin: '12px 0',
+      background: '#ECFEFF',
+      borderLeft: '3px solid #06B6D4',
+      borderRadius: '0 10px 10px 0',
+      padding: '10px 14px',
+      display: 'flex',
+      flexDirection: 'column',
+      gap: 8,
+    }}
+    >
+      <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
+        <div style={{
+          width: 20, height: 20, borderRadius: 6,
+          background: 'linear-gradient(135deg,#2563EB,#06B6D4)',
+          display: 'flex', alignItems: 'center', justifyContent: 'center',
+          flexShrink: 0, marginTop: 1,
+        }}
+        >
+          <Icons.Sparkle size={11} style={{ color: '#fff' }} />
+        </div>
+        <div>
+          <div style={{
+            fontSize: 11, fontWeight: 700, color: '#0E7490',
+            textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 3,
+          }}
+          >
+            {labels.kapsulSuggestion}
+          </div>
+          <div style={{ fontSize: 13, color: '#0E7490', lineHeight: 1.5 }}>{suggestion.text}</div>
+        </div>
+      </div>
+      <div style={{ display: 'flex', gap: 6, paddingLeft: 28, flexWrap: 'wrap' }}>
+        <button
+          type="button"
+          onClick={onAdd}
+          style={{
+            display: 'inline-flex', alignItems: 'center', gap: 5,
+            background: '#06B6D4', color: '#fff', border: 'none',
+            padding: '5px 10px', borderRadius: 7, fontWeight: 600, fontSize: 11,
+            fontFamily: 'inherit', cursor: 'pointer',
+          }}
+        >
+          {labels.addBtn}
+        </button>
+        <button
+          type="button"
+          onClick={onTransform}
+          style={{
+            display: 'inline-flex', alignItems: 'center', gap: 5,
+            background: '#CFFAFE', color: '#0E7490', border: '1px solid #A5F3FC',
+            padding: '5px 10px', borderRadius: 7, fontWeight: 600, fontSize: 11,
+            fontFamily: 'inherit', cursor: 'pointer',
+          }}
+        >
+          {labels.transformToDiagram}
+        </button>
+        <button
+          type="button"
+          onClick={onDismiss}
+          style={{
+            background: 'transparent', border: 'none', color: '#0E7490',
+            fontSize: 11, fontWeight: 500, fontFamily: 'inherit', cursor: 'pointer',
+          }}
+        >
+          {labels.ignore}
+        </button>
+      </div>
+    </div>
+  );
+}
 
 function renderDocumentWithSuggestions(content, suggestions, dismissed, onDismiss, onAdd, onTransform, labels) {
   if (!content) return null;
@@ -94,88 +186,16 @@ function renderDocumentWithSuggestions(content, suggestions, dismissed, onDismis
         </ReactMarkdown>
 
         {suggestion && (
-          <div style={{
-            background: '#EFF6FF',
-            border: '1px solid #BFDBFE',
-            borderLeft: '3px solid #2563EB',
-            borderRadius: '0 10px 10px 0',
-            padding: '12px 16px',
-            margin: '12px 0 16px',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '10px',
-          }}>
-            <div style={{
-              display: 'flex', alignItems: 'center', gap: '6px',
-            }}>
-              <div style={{
-                width: '20px', height: '20px', borderRadius: '6px',
-                background: '#2563EB', display: 'flex',
-                alignItems: 'center', justifyContent: 'center', flexShrink: 0,
-              }}>
-                <span style={{ color: 'white', fontSize: '11px' }}>✦</span>
-              </div>
-              <span style={{
-                fontSize: '10px', fontWeight: 800,
-                letterSpacing: '0.1em', color: '#2563EB',
-                textTransform: 'uppercase',
-              }}
-              >
-                {labels.kapsulSuggestion}
-              </span>
-            </div>
-
-            <p style={{
-              fontSize: '13px', color: '#1E40AF',
-              margin: 0, lineHeight: '1.55',
+          <KapsulSuggestionCard
+            suggestion={suggestion}
+            labels={labels}
+            onAdd={() => onAdd?.(suggestion)}
+            onTransform={() => {
+              const sourceText = content?.slice(0, 2000) || '';
+              onTransform?.({ suggestion, sourceText });
             }}
-            >
-              {suggestion.text}
-            </p>
-
-            <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
-              <button
-                type="button"
-                onClick={() => onAdd && onAdd(suggestion)}
-                style={{
-                  background: '#2563EB', color: 'white',
-                  border: 'none', borderRadius: '7px',
-                  padding: '5px 14px', fontSize: '12px',
-                  fontWeight: 600, cursor: 'pointer',
-                  display: 'flex', alignItems: 'center', gap: '4px',
-                }}
-              >
-                {labels.addBtn}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  const sourceText = content?.slice(0, 2000) || '';
-                  onTransform?.({ suggestion, sourceText });
-                }}
-                style={{
-                  background: 'white', color: '#2563EB',
-                  border: '1px solid #BFDBFE', borderRadius: '7px',
-                  padding: '5px 14px', fontSize: '12px',
-                  fontWeight: 600, cursor: 'pointer',
-                  display: 'flex', alignItems: 'center', gap: '4px',
-                }}
-              >
-                {labels.transformToDiagram}
-              </button>
-              <button
-                type="button"
-                onClick={() => onDismiss(suggestion.id)}
-                style={{
-                  background: 'none', border: 'none',
-                  color: '#94A3B8', fontSize: '12px',
-                  cursor: 'pointer', padding: '5px',
-                }}
-              >
-                {labels.ignore}
-              </button>
-            </div>
-          </div>
+            onDismiss={() => onDismiss(suggestion.id)}
+          />
         )}
       </div>
     );
@@ -194,6 +214,7 @@ export function EditorPanel({
   fileNames,
 }) {
   const { lang, t } = useKapsul();
+  const { demoMode } = useDemoMode();
   const fr = lang === 'fr';
   const [tab, setTab] = useState('kapsul');
   const [editMode, setEditMode] = useState(false);
@@ -228,11 +249,23 @@ export function EditorPanel({
       .finally(() => setLoadingSuggestions(false));
   }, [sessionId, content, suggestionsLoaded]);
 
+  const showStudioTabs = demoMode || (
+    STUDENT_SIDEBAR_FLAGS.word !== false
+    || STUDENT_SIDEBAR_FLAGS.ppt !== false
+    || STUDENT_SIDEBAR_FLAGS.excel !== false
+  );
+
   const tabs = [
     { id: 'kapsul', label: t.kapsulEditor, color: '#2563EB' },
-    { id: 'word',   label: t.msWord,   color: '#1E40AF' },
-    { id: 'notion', label: t.notion,    color: '#111827' },
+    ...(showStudioTabs ? [
+      { id: 'word', label: t.msWord, color: '#1E40AF' },
+      { id: 'notion', label: t.notion, color: '#111827' },
+    ] : []),
   ];
+
+  useEffect(() => {
+    if (!showStudioTabs && tab !== 'kapsul') setTab('kapsul');
+  }, [showStudioTabs, tab]);
 
   const title = docTitle || t.sessionDocument;
   const meta  = docMeta  || t.aggregatedCourses;
@@ -361,7 +394,11 @@ export function EditorPanel({
                   suggestions,
                   dismissed,
                   (id) => setDismissed((prev) => new Set([...prev, id])),
-                  (suggestion) => console.log('Add suggestion:', suggestion),
+                  (suggestion) => {
+                    const updated = applySuggestionToContent(content, suggestion);
+                    onContentChange?.(updated);
+                    setDismissed((prev) => new Set([...prev, suggestion.id]));
+                  },
                   ({ suggestion, sourceText }) => {
                     setDiagramModal({
                       open: true,

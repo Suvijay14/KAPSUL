@@ -96,6 +96,7 @@ export function StudentMindMapScreen() {
             mapData={mapData}
             courseId={DEFAULT_COURSE_ID}
             fr={fr}
+            detailLayout="drawer"
           />
         )}
       </div>

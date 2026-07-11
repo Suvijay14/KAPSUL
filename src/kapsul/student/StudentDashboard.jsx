@@ -1,8 +1,8 @@
 import { useState, useEffect, useMemo } from 'react';
 import { KapsulIcons as Icons } from '../icons.jsx';
 import {
-  Card, Button, ScoreRing, ProgressBar, Pill,
-  masteryTheme, SectionHeader,
+  Card, Button, ScoreRing, Pill,
+  SectionHeader,
   CognitiveLoadMeter, ZPDStatus,
 } from '../primitives.jsx';
 import { useKapsul } from '../shell.jsx';
@@ -13,11 +13,14 @@ import { DemoHubView } from '../../demo/DemoHubView.jsx';
 import { getStudentLibrary } from '../chat-mvp/api.js';
 import { groupDocumentsBySubject, UNCategorized_SUBJECT_KEY } from '../chat-mvp/librarySubjects.js';
 import { resolveCourseId, DEFAULT_COURSE_ID } from '../chat-mvp/courseGraphAdapter.js';
-import { buildRealCourses } from './subjectCourses.js';
+import { buildRealSubjectCards } from './subjectCourses.js';
+import { HubSubjectCard } from './HubSubjectCard.jsx';
+import { ScheduledReviewsPopover } from './ScheduledReviewsPopover.jsx';
 import { useOrchestratorRecommendation } from './useOrchestratorRecommendation.jsx';
 import { OrchestratorRecommendationCard } from './OrchestratorRecommendationCard.jsx';
 import { useWeaknessEvidence } from './useWeaknessEvidence.jsx';
 import { WeaknessConceptsPanel } from './WeaknessConceptsPanel.jsx';
+import { MemoryTimelineGrid } from './MemoryTimelineGrid.jsx';
 
 const PRIORITY_THEME = {
   high: { bg: '#fef2f2', bd: '#fca5a5', fg: '#dc2626', label: 'Priorité élevée' },
@@ -35,40 +38,7 @@ async function fetchBriefing(sessionId) {
   } catch { return null; }
 }
 
-function MemoryTimeline({ reviews, k, isV2, fr }) {
-  if (!reviews?.length) {
-    return (
-      <div style={{ fontSize: 12, color: k.textMuted, padding: '8px 0' }}>
-        {fr ? 'Aucun rappel programmé pour l\'instant.' : 'No reviews scheduled yet.'}
-      </div>
-    );
-  }
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-      {reviews.slice(0, 5).map((r) => (
-        <div key={r.id || `${r.concept_id}-${r.scheduled_for}`} style={{
-          display: 'flex', alignItems: 'center', gap: 10, padding: '8px 10px',
-          borderRadius: 10, background: isV2 ? k.surfaceAlt : '#F8FAFC',
-          border: `1px solid ${k.border}`,
-        }}>
-          <Icons.Clock size={14} style={{ color: k.primary, flexShrink: 0 }} />
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontSize: 13, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-              {r.concept_name || r.concept_id}
-            </div>
-            <div style={{ fontSize: 11, color: k.textMuted }}>
-              {r.review_type === 'flashcard' ? (fr ? 'Flashcard' : 'Flashcard') : (fr ? 'Rappel' : 'Recall')}
-              {' · '}{r.scheduled_for}
-            </div>
-          </div>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-
-export function StudentDashboard({ sessionId, onStartChat, k, isV2 }) {
+export function StudentDashboard({ sessionId, onStartChat, onOpenCalendar, k, isV2 }) {
   const { lang, t } = useKapsul();
   const { user } = useAuth();
   const { demoMode } = useDemoMode();
@@ -88,6 +58,7 @@ export function StudentDashboard({ sessionId, onStartChat, k, isV2 }) {
   const [briefing, setBriefing] = useState('');
   const [libraryDocs, setLibraryDocs] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [reviewsPopoverOpen, setReviewsPopoverOpen] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -120,8 +91,8 @@ export function StudentDashboard({ sessionId, onStartChat, k, isV2 }) {
   const kpis = state.kpis || {};
   const defaultsUsed = state.defaults_used || {};
 
-  const realCourses = useMemo(
-    () => buildRealCourses(libraryDocs, state.subjects),
+  const realSubjects = useMemo(
+    () => buildRealSubjectCards(libraryDocs, state.subjects),
     [libraryDocs, state.subjects],
   );
 
@@ -289,49 +260,33 @@ export function StudentDashboard({ sessionId, onStartChat, k, isV2 }) {
         <div className="kp-hub-grid-2-1" style={{ display: 'grid', gridTemplateColumns: '1fr', gap: 20 }}>
           <Card k={k} isV2={isV2}>
             <SectionHeader icon={Icons.Pulse} title={fr ? 'Mes cours' : 'My courses'}
-              badge={realCourses.length ? `${realCourses.length} ${fr ? 'cours actifs' : 'active'}` : undefined}
+              badge={realSubjects.length ? `${realSubjects.length} ${fr ? 'cours actifs' : 'active'}` : undefined}
               k={k} isV2={isV2}
             />
-            {!realCourses.length ? (
+            {!realSubjects.length ? (
               <div style={{ fontSize: 13, color: k.textMuted, padding: '12px 0', lineHeight: 1.5 }}>
                 {fr
                   ? 'Aucun cours pour l\'instant. Sélectionne des documents dans Chat IA pour commencer.'
                   : 'No courses yet. Select library documents in AI Chat to get started.'}
               </div>
-            ) : realCourses.map((c, i) => {
-              const pctDisplay = c.pct != null ? c.pct : null;
-              const mt = pctDisplay != null ? masteryTheme(pctDisplay) : null;
-              return (
-                <div key={c.name} style={{
-                  padding: '14px 0', borderTop: i ? `1px solid ${k.border}` : 'none',
-                  display: 'grid', gridTemplateColumns: '1fr auto', gap: 16, alignItems: 'center',
-                }}>
-                  <div style={{ minWidth: 0 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-                      <span style={{ fontSize: 14, fontWeight: 600 }}>{c.name}</span>
-                      {mt && (
-                        <span style={{ fontSize: 10, fontWeight: 600, color: mt.fg, background: mt.bg, padding: '2px 7px', borderRadius: 6, border: `1px solid ${mt.bd}` }}>{mt.label}</span>
-                      )}
-                    </div>
-                    {pctDisplay != null ? (
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                        <ProgressBar pct={pctDisplay} />
-                        <span style={{ fontSize: 14, fontWeight: 700, color: mt?.fg, width: 36 }}>{pctDisplay}%</span>
-                      </div>
-                    ) : (
-                      <div style={{ fontSize: 12, color: k.textFaint, fontStyle: 'italic' }}>
-                        {fr ? 'Pas encore de données de maîtrise' : 'No mastery data yet'}
-                      </div>
-                    )}
-                    {c.docCount != null && (
-                      <div style={{ marginTop: 5, fontSize: 11, color: k.textFaint }}>
-                        {c.docCount} {fr ? 'document(s)' : 'document(s)'}
-                      </div>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
+            ) : (
+              <div style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))',
+                gap: 10,
+              }}>
+                {realSubjects.map((subject) => (
+                  <HubSubjectCard
+                    key={subject.courseId || subject.name}
+                    subject={subject}
+                    k={k}
+                    isV2={isV2}
+                    fr={fr}
+                    onStartChat={onStartChat}
+                  />
+                ))}
+              </div>
+            )}
           </Card>
         </div>
 
@@ -378,8 +333,34 @@ export function StudentDashboard({ sessionId, onStartChat, k, isV2 }) {
             )}
 
             <Card k={k} isV2={isV2}>
-              <SectionHeader icon={Icons.Clock} title={fr ? 'Rappels programmés' : 'Scheduled reviews'} k={k} isV2={isV2} />
-              <MemoryTimeline reviews={reviews} k={k} isV2={isV2} fr={fr} />
+              <SectionHeader
+                icon={Icons.Clock}
+                title={fr ? 'Rappels programmés' : 'Scheduled reviews'}
+                k={k}
+                isV2={isV2}
+                right={reviews.length > 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => setReviewsPopoverOpen(true)}
+                    style={{
+                      fontSize: 12, color: k.primary, fontWeight: 600,
+                      background: 'none', border: 'none', cursor: 'pointer',
+                      fontFamily: 'inherit', display: 'flex', alignItems: 'center', gap: 4,
+                    }}
+                  >
+                    {fr ? 'Voir tout' : 'View all'}
+                    <Icons.Arrow size={11} />
+                  </button>
+                ) : null}
+              />
+              <MemoryTimelineGrid
+                reviews={reviews}
+                k={k}
+                isV2={isV2}
+                fr={fr}
+                onOpenCalendar={onOpenCalendar}
+                onStartChat={onStartChat}
+              />
             </Card>
 
             <Card k={k} isV2={isV2}>
@@ -464,6 +445,17 @@ export function StudentDashboard({ sessionId, onStartChat, k, isV2 }) {
 
         <div style={{ height: 20 }} />
       </div>
+
+      <ScheduledReviewsPopover
+        open={reviewsPopoverOpen}
+        onClose={() => setReviewsPopoverOpen(false)}
+        reviews={reviews}
+        fr={fr}
+        k={k}
+        isV2={isV2}
+        onStartChat={onStartChat}
+        onOpenCalendar={onOpenCalendar}
+      />
     </div>
   );
 }

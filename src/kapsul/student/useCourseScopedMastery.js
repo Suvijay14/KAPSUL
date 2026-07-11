@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { useDemoMode } from '../../demo/demoMode.jsx';
-import { fetchLearningState } from '../chat-mvp/api.js';
+import { fetchLearningState, getStudentLibrary } from '../chat-mvp/api.js';
 import { chatPersist } from '../chat-mvp/chatPersist.js';
-import { groupDocumentsBySubject } from '../chat-mvp/librarySubjects.js';
+import { groupDocumentsBySubject, UNCategorized_SUBJECT_KEY } from '../chat-mvp/librarySubjects.js';
 import {
   COURSE_CONTEXT_EVENT,
+  persistSidebarCourse,
+  resolvePersistedSidebarCourse,
   resolveSessionCourseContext,
 } from './activeCourseContext.js';
 import { seed } from '../../demo/seedData.js';
@@ -17,15 +19,27 @@ const FALLBACK_COURSE_STATE = {
   weak_concepts: [],
 };
 
+function folderToCourseOption(folder) {
+  return {
+    courseId: folder.key.startsWith('__') ? folder.key : folder.key.toLowerCase().replace(/\s+/g, '-'),
+    subjectLabel: folder.name || folder.key,
+  };
+}
+
 export function useCourseScopedMastery() {
   const { user } = useAuth();
   const { demoMode } = useDemoMode();
   const [tick, setTick] = useState(0);
-  const [manualCourse, setManualCourse] = useState(null);
+  const [manualCourse, setManualCourseState] = useState(() => resolvePersistedSidebarCourse());
   const [courseState, setCourseState] = useState(null);
   const [loading, setLoading] = useState(false);
 
   const bump = useCallback(() => setTick((n) => n + 1), []);
+
+  const setManualCourse = useCallback((course) => {
+    setManualCourseState(course);
+    persistSidebarCourse(course);
+  }, []);
 
   useEffect(() => {
     const onCtx = () => bump();
@@ -38,12 +52,25 @@ export function useCourseScopedMastery() {
     };
   }, [bump]);
 
+  useEffect(() => {
+    if (demoMode || chatPersist.documentsLoaded) return undefined;
+    let cancelled = false;
+    getStudentLibrary()
+      .then((res) => {
+        if (cancelled) return;
+        const docs = res?.documents || [];
+        chatPersist.documents = docs;
+        chatPersist.documentsLoaded = true;
+        bump();
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [demoMode, bump]);
+
   const sessionCourse = useMemo(
     () => resolveSessionCourseContext(chatPersist.documents),
     [tick],
   );
-
-  const activeCourse = sessionCourse || manualCourse;
 
   const pickerOptions = useMemo(() => {
     if (demoMode) {
@@ -52,11 +79,22 @@ export function useCourseScopedMastery() {
         subjectLabel: s.nom,
       }));
     }
-    return groupDocumentsBySubject(chatPersist.documents).map((f) => ({
-      courseId: f.key.startsWith('__') ? f.key : f.key.toLowerCase().replace(/\s+/g, '-'),
-      subjectLabel: f.name || f.key,
-    }));
+    return groupDocumentsBySubject(chatPersist.documents)
+      .filter((f) => f.key !== UNCategorized_SUBJECT_KEY)
+      .map(folderToCourseOption);
   }, [demoMode, tick]);
+
+  const fallbackCourse = useMemo(() => {
+    if (demoMode || sessionCourse || manualCourse) return null;
+    const persisted = resolvePersistedSidebarCourse();
+    if (persisted) return persisted;
+    if (pickerOptions.length === 1) {
+      return { ...pickerOptions[0], sessionId: chatPersist.sessionId || null, source: 'picker' };
+    }
+    return null;
+  }, [demoMode, sessionCourse, manualCourse, pickerOptions, tick]);
+
+  const activeCourse = sessionCourse || manualCourse || fallbackCourse;
 
   const reload = useCallback(async () => {
     if (!activeCourse) {

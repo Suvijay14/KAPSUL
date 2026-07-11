@@ -223,6 +223,7 @@ export function OrganiserScreen({ view = 'todo' }) {
         )}
 
         {tab === 'collab' && (
+          demoMode ? (
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 16 }}>
             {collabSpaces.map((space) => (
               <Card key={space.name} k={k} isV2={isV2}>
@@ -245,6 +246,15 @@ export function OrganiserScreen({ view = 'todo' }) {
               </div>
             </Card>
           </div>
+          ) : (
+            <Card k={k} isV2={isV2}>
+              <div style={{ fontSize: 13, color: k.textMuted, lineHeight: 1.5, padding: '8px 0' }}>
+                {fr
+                  ? 'Les espaces collaboratifs ne sont pas encore disponibles.'
+                  : 'Collaboration spaces are not available yet.'}
+              </div>
+            </Card>
+          )
         )}
       </div>
     </div>

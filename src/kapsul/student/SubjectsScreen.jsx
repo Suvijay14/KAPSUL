@@ -2,17 +2,16 @@ import { useEffect, useMemo, useState } from 'react';
 import { KapsulIcons as Icons } from '../icons.jsx';
 import {
   Card, ProgressBar, Pill, Button,
-  masteryTheme, CognitiveLoadMeter,
 } from '../primitives.jsx';
 import { useKapsul, KAPSUL_THEME } from '../shell.jsx';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { useDemoMode } from '../../demo/demoMode.jsx';
 import { seed, DEMO_STATE_COLORS } from '../../demo/seedData.js';
 import { useLearningState, FALLBACK_LEARNING_STATE } from './useLearningState.jsx';
-import { getStudentLibrary, fetchLearningState } from '../chat-mvp/api.js';
+import { getStudentLibrary } from '../chat-mvp/api.js';
 import { buildRealSubjectCards } from './subjectCourses.js';
-import { useWeaknessEvidence } from './useWeaknessEvidence.jsx';
-import { WeaknessConceptsPanel } from './WeaknessConceptsPanel.jsx';
+import { SubjectSummaryCard } from './SubjectSummaryCard.jsx';
+import { SubjectDetailPanel } from './SubjectDetailPanel.jsx';
 
 const LABEL_TONE = {
   Maîtrisé: 'green',
@@ -20,22 +19,6 @@ const LABEL_TONE = {
   'À consolider': 'orange',
   Urgent: 'red',
 };
-
-function formatNextReview(dateStr, fr) {
-  if (!dateStr) return '—';
-  try {
-    const d = new Date(`${String(dateStr).slice(0, 10)}T12:00:00`);
-    const today = new Date();
-    today.setHours(12, 0, 0, 0);
-    const diff = Math.round((d - today) / (24 * 60 * 60 * 1000));
-    if (diff === 0) return fr ? "Aujourd'hui" : 'Today';
-    if (diff === 1) return fr ? 'Demain' : 'Tomorrow';
-    if (diff > 1 && diff <= 7) return fr ? `Dans ${diff}j` : `In ${diff}d`;
-    return String(dateStr).slice(0, 10);
-  } catch {
-    return String(dateStr).slice(0, 10);
-  }
-}
 
 function EtatBar({ etats, k, isV2 }) {
   const total = etats.maitrise + etats.fragile + etats.confus + etats.nonVu || 1;
@@ -119,130 +102,12 @@ function DemoSubjectCard({ subject, k, isV2, fr }) {
   );
 }
 
-function RealSubjectCard({ subject, k, isV2, fr, onOpenChat }) {
-  const { user } = useAuth();
-  const [courseState, setCourseState] = useState(null);
-  const [loadingCourse, setLoadingCourse] = useState(false);
-  const { concepts: weaknessConcepts, loading: weaknessLoading } = useWeaknessEvidence(subject.courseId);
-
-  useEffect(() => {
-    if (!user?.id || !subject.courseId) {
-      setCourseState(null);
-      return undefined;
-    }
-    let cancelled = false;
-    setLoadingCourse(true);
-    fetchLearningState(user.id, {
-      courseId: subject.courseId,
-      subjectLabel: subject.name,
-    })
-      .then((data) => { if (!cancelled) setCourseState(data); })
-      .catch(() => { if (!cancelled) setCourseState(null); })
-      .finally(() => { if (!cancelled) setLoadingCourse(false); });
-    return () => { cancelled = true; };
-  }, [user?.id, subject.courseId, subject.name]);
-
-  const scopedPct = courseState?.overall_mastery != null
-    ? Math.round(courseState.overall_mastery * 100)
-    : null;
-  const displayPct = subject.masteryPct ?? scopedPct;
-  const mt = displayPct != null ? masteryTheme(displayPct) : null;
-  const recallPct = subject.recallRate != null
-    ? Math.round(subject.recallRate * (subject.recallRate <= 1 ? 100 : 1))
-    : null;
-  const gaps = subject.gaps != null
-    ? subject.gaps
-    : (courseState?.weak_concepts?.length ?? null);
-  const cognitiveLoad = courseState?.cognitive_load || null;
-
+function SubjectsHeader({ title, subtitle, stats, k, isV2, compact = false }) {
   return (
-    <Card k={k} isV2={isV2} style={{ padding: 20 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 12 }}>
-        <div style={{ minWidth: 0 }}>
-          <div style={{ fontSize: 11, fontWeight: 700, color: k.textFaint, letterSpacing: '0.06em' }}>
-            {subject.courseId}
-          </div>
-          <div style={{ fontSize: 17, fontWeight: 800, marginTop: 4 }}>{subject.name}</div>
-          {subject.docCount != null && (
-            <div style={{ fontSize: 11, color: k.textMuted, marginTop: 4 }}>
-              {subject.docCount} {fr ? 'document(s)' : 'document(s)'}
-            </div>
-          )}
-        </div>
-        <div style={{ textAlign: 'right', flexShrink: 0 }}>
-          {loadingCourse && displayPct == null ? (
-            <div style={{ fontSize: 11, color: k.textFaint }}>…</div>
-          ) : displayPct != null ? (
-            <>
-              <div style={{ fontSize: 32, fontWeight: 900, color: k.primary, lineHeight: 1 }}>{displayPct}%</div>
-              {mt && (
-                <Pill tone={mt.tone} k={k} isV2={isV2} style={{ marginTop: 6 }}>{mt.label}</Pill>
-              )}
-            </>
-          ) : (
-            <div style={{ fontSize: 11, fontWeight: 600, color: k.textFaint, maxWidth: 100, lineHeight: 1.3 }}>
-              {fr ? 'Pas assez de données' : 'Not enough data'}
-            </div>
-          )}
-        </div>
-      </div>
-
-      {displayPct != null && <ProgressBar pct={displayPct} />}
-
-      <div style={{
-        display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8, margin: '14px 0',
-        fontSize: 12, textAlign: 'center',
-      }}>
-        <div style={{ padding: 8, background: isV2 ? k.surfaceAlt : '#F8FAFC', borderRadius: 10 }}>
-          <div style={{ fontWeight: 800, color: recallPct != null ? '#059669' : k.textFaint }}>
-            {recallPct != null ? `${recallPct}%` : '—'}
-          </div>
-          <div style={{ color: k.textMuted, marginTop: 2 }}>{fr ? 'Rappel libre' : 'Free recall'}</div>
-        </div>
-        <div style={{ padding: 8, background: isV2 ? k.surfaceAlt : '#F8FAFC', borderRadius: 10 }}>
-          <div style={{ fontWeight: 800, color: gaps ? '#EA580C' : k.textFaint }}>
-            {gaps != null ? gaps : '—'}
-          </div>
-          <div style={{ color: k.textMuted, marginTop: 2 }}>{fr ? 'Lacunes' : 'Gaps'}</div>
-        </div>
-        <div style={{ padding: 8, background: isV2 ? k.surfaceAlt : '#F8FAFC', borderRadius: 10 }}>
-          <div style={{ fontWeight: 800 }}>{formatNextReview(subject.nextReview, fr)}</div>
-          <div style={{ color: k.textMuted, marginTop: 2 }}>{fr ? 'Prochaine' : 'Next'}</div>
-        </div>
-      </div>
-
-      {cognitiveLoad ? (
-        <div style={{ marginBottom: 14 }}>
-          <CognitiveLoadMeter level={cognitiveLoad} k={k} isV2={isV2} fr={fr} />
-        </div>
-      ) : null}
-
-      <WeaknessConceptsPanel
-        concepts={weaknessConcepts}
-        loading={weaknessLoading}
-        k={k}
-        isV2={isV2}
-        fr={fr}
-        variant="sidebar"
-        emptyMessage={fr
-          ? 'Aucune notion faible détectée pour l\'instant.'
-          : 'No weak concepts detected yet.'}
-      />
-
-      {onOpenChat && (
-        <div style={{ marginTop: 14 }}>
-          <Button variant="primary" size="sm" icon={Icons.Play} onClick={onOpenChat} k={k} isV2={isV2}>
-            {fr ? 'Ouvrir dans Chat IA' : 'Open in AI Chat'}
-          </Button>
-        </div>
-      )}
-    </Card>
-  );
-}
-
-function SubjectsHeader({ title, subtitle, stats, k, isV2 }) {
-  return (
-    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16, marginBottom: 24, flexWrap: 'wrap' }}>
+    <div style={{
+      display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start',
+      gap: 16, marginBottom: compact ? 0 : 24, flexWrap: 'wrap',
+    }}>
       <div>
         <h1 style={{ margin: '0 0 6px', fontSize: 26, fontWeight: 800 }}>{title}</h1>
         {subtitle && (
@@ -272,6 +137,7 @@ function RealSubjectsView({ k, isV2, fr }) {
   const { state: learningState, loading: learningLoading } = useLearningState();
   const [libraryDocs, setLibraryDocs] = useState([]);
   const [libraryLoading, setLibraryLoading] = useState(true);
+  const [selectedId, setSelectedId] = useState(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -290,6 +156,8 @@ function RealSubjectsView({ k, isV2, fr }) {
     () => buildRealSubjectCards(libraryDocs, state.subjects),
     [libraryDocs, state.subjects],
   );
+
+  const selectedSubject = subjectCards.find((s) => s.courseId === selectedId) || null;
 
   const headerStats = useMemo(() => {
     const withPct = subjectCards.filter((s) => s.masteryPct != null);
@@ -352,30 +220,58 @@ function RealSubjectsView({ k, isV2, fr }) {
   }
 
   return (
-    <div data-screen-label="Matières · live" className="kp-hub-pad" style={{
-      flex: 1, overflowY: 'auto', padding: '28px 36px', ...bgStyle, fontFamily: k.fontUI, color: k.text,
+    <div data-screen-label="Matières · live" style={{
+      flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden',
+      background: isV2 ? k.bg : '#F8FAFC', fontFamily: k.fontUI, color: k.text,
     }}>
-      <div style={{ maxWidth: 1100, margin: '0 auto' }}>
+      <div style={{
+        padding: '14px 20px 12px', borderBottom: `1px solid ${k.border}`,
+        background: isV2 ? k.surface : '#fff', flexShrink: 0,
+      }}>
         <SubjectsHeader
           title={fr ? 'Mes matières' : 'My subjects'}
           subtitle={`${subjectCards.length} ${fr ? 'matières actives' : 'active subjects'}`}
           stats={headerStats}
           k={k}
           isV2={isV2}
+          compact
         />
+      </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(320px,1fr))', gap: 20 }}>
-          {subjectCards.map((s) => (
-            <RealSubjectCard
-              key={s.courseId || s.name}
-              subject={s}
-              k={k}
-              isV2={isV2}
-              fr={fr}
-              onOpenChat={() => setScreen('chat')}
-            />
-          ))}
+      <div style={{ flex: 1, display: 'flex', minHeight: 0 }}>
+        <div style={{ flex: 1, overflowY: 'auto', padding: '16px 20px' }}>
+          <div style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))',
+            gap: 16,
+            maxWidth: selectedSubject ? 900 : 1100,
+            margin: '0 auto',
+          }}>
+            {subjectCards.map((s) => (
+              <SubjectSummaryCard
+                key={s.courseId || s.name}
+                subject={s}
+                isSelected={selectedId === s.courseId}
+                k={k}
+                isV2={isV2}
+                fr={fr}
+                onSelect={(id) => setSelectedId((cur) => (cur === id ? null : id))}
+              />
+            ))}
+          </div>
         </div>
+
+        {selectedSubject && (
+          <SubjectDetailPanel
+            subject={selectedSubject}
+            k={k}
+            isV2={isV2}
+            fr={fr}
+            onClose={() => setSelectedId(null)}
+            onOpenChat={() => setScreen('chat')}
+            onOpenGraph={() => setScreen('mindmap')}
+          />
+        )}
       </div>
     </div>
   );

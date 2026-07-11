@@ -5,10 +5,14 @@ import { StudentDashboard } from './student/StudentDashboard.jsx';
 import { Pill } from './primitives.jsx';
 import { AuthControls, userInitials } from './auth/AuthControls.jsx';
 import { useAuth } from './auth/AuthContext.jsx';
+import { useDemoMode } from '../demo/demoMode.jsx';
 import { useCourseScopedMastery } from './student/useCourseScopedMastery.js';
+import { filterStudentNavSections } from './student/sidebarFeatureFlags.js';
 import { useWeaknessEvidence } from './student/useWeaknessEvidence.jsx';
 import { WeaknessConceptsPanel } from './student/WeaknessConceptsPanel.jsx';
 import { CognitiveLoadMeter } from './primitives.jsx';
+import { useOrchestratorRecommendation } from './student/useOrchestratorRecommendation.jsx';
+import { formatOrchestratorLine } from './student/formatOrchestratorLine.js';
 
 const KapsulCtx = createContext(null);
 export function useKapsul() {
@@ -73,12 +77,12 @@ export const KAPSUL_NAV = {
       { id: 'dashboard', t: 'kapsulHub', icon: 'Grid' },
       { id: 'chat', t: 'aiChat', icon: 'Chat' },
       { id: 'matieres', t: 'subjectsTitle', icon: 'Pulse' },
+      { id: 'calendar', t: 'calendarTitle', icon: 'Calendar' },
       { id: 'flashcards', t: 'flashcardsTitle', icon: 'Sheet' },
       { id: 'mindmap', t: 'mindMapTitle', icon: 'Pulse' },
       { id: 'analytics', t: 'studentAnalytics', icon: 'Pulse' },
     ]},
     { label: 'organiser', items: [
-      { id: 'calendar', t: 'calendarTitle', icon: 'Calendar' },
       { id: 'todo', t: 'todo', icon: 'Check' },
       { id: 'collab', t: 'collab', icon: 'Grid' },
     ]},
@@ -196,9 +200,21 @@ function MasteryStrip({ k, isV2 }) {
     activeCourse?.courseId,
     { sessionId: activeCourse?.sessionId },
   );
+  const { recommendation: orchestratorRec, loading: orchestratorLoading } = useOrchestratorRecommendation(
+    activeCourse?.courseId,
+    { sessionId: activeCourse?.sessionId },
+  );
   const [expanded, setExpanded] = useState(false);
 
   const showPicker = !sessionCourse && pickerOptions.length > 0;
+
+  const orchestratorConceptLabel = weaknessConcepts.find(
+    (c) => c.concept_id === orchestratorRec?.concept_id,
+  )?.concept_label;
+
+  const nextActionLine = !orchestratorLoading
+    ? formatOrchestratorLine(orchestratorRec, { fr, conceptLabel: orchestratorConceptLabel })
+    : null;
 
   return (
     <div style={{ padding: '0 10px 10px' }}>
@@ -268,6 +284,15 @@ function MasteryStrip({ k, isV2 }) {
               </div>
             )}
 
+            {nextActionLine && (
+              <div style={{
+                fontSize: 11, fontWeight: 600, color: k.primary,
+                marginTop: 8, lineHeight: 1.4,
+              }}>
+                {nextActionLine}
+              </div>
+            )}
+
             {weaknessConcepts.length > 0 && (
               <div style={{ marginTop: 10 }}>
                 <button
@@ -315,8 +340,11 @@ function MasteryStrip({ k, isV2 }) {
 export function SidebarV1({ onReplayTour }) {
   const { role, screen, setScreen, t } = useKapsul();
   const { user } = useAuth();
+  const { demoMode } = useDemoMode();
   const k = KAPSUL_THEME.v1;
-  const nav = KAPSUL_NAV[role];
+  const nav = role === 'student'
+    ? filterStudentNavSections(KAPSUL_NAV[role], { demoMode })
+    : KAPSUL_NAV[role];
   const isProfessor = role === 'professor';
   const isAdmin = role === 'admin';
   const sidebarBg = isProfessor ? 'var(--kp-sidebar, #f8faff)' : k.sidebarBg;
@@ -429,8 +457,11 @@ export function SidebarV1({ onReplayTour }) {
 export function SidebarV2({ onReplayTour }) {
   const { role, screen, setScreen, t } = useKapsul();
   const { user } = useAuth();
+  const { demoMode } = useDemoMode();
   const k = KAPSUL_THEME.v2;
-  const nav = KAPSUL_NAV[role];
+  const nav = role === 'student'
+    ? filterStudentNavSections(KAPSUL_NAV[role], { demoMode })
+    : KAPSUL_NAV[role];
   const [hover, setHover] = useState(false);
   const expanded = hover;
   const isProfessor = role === 'professor';
@@ -568,6 +599,7 @@ export function StudentDashboardScreen() {
     <StudentDashboard
       sessionId={sessionId}
       onStartChat={() => setScreen('chat')}
+      onOpenCalendar={() => setScreen('calendar')}
       k={k}
       isV2={isV2}
     />
