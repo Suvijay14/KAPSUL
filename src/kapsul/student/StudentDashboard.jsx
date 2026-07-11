@@ -13,6 +13,7 @@ import { DemoHubView } from '../../demo/DemoHubView.jsx';
 import { getStudentLibrary } from '../chat-mvp/api.js';
 import { groupDocumentsBySubject, UNCategorized_SUBJECT_KEY } from '../chat-mvp/librarySubjects.js';
 import { resolveCourseId, DEFAULT_COURSE_ID } from '../chat-mvp/courseGraphAdapter.js';
+import { buildRealCourses } from './subjectCourses.js';
 import { useOrchestratorRecommendation } from './useOrchestratorRecommendation.jsx';
 import { OrchestratorRecommendationCard } from './OrchestratorRecommendationCard.jsx';
 import { useWeaknessEvidence } from './useWeaknessEvidence.jsx';
@@ -66,64 +67,6 @@ function MemoryTimeline({ reviews, k, isV2, fr }) {
   );
 }
 
-
-/** Real-mode courses: library document folders (proxy for enrolment) + mastery from API. */
-function slugCourse(name) {
-  return (name || '').trim().toLowerCase().replace(/\s+/g, '-');
-}
-
-function buildRealCourses(libraryDocs, subjects) {
-  const masteryByCourseId = {};
-  const masteryByName = {};
-  for (const s of subjects || []) {
-    if (s.mastery == null) continue;
-    if (s.course_id) {
-      masteryByCourseId[s.course_id] = s.mastery;
-      masteryByCourseId[slugCourse(s.course_id)] = s.mastery;
-    }
-    masteryByName[s.name] = s.mastery;
-    masteryByName[s.name.toLowerCase()] = s.mastery;
-    masteryByName[slugCourse(s.name)] = s.mastery;
-  }
-  const folders = groupDocumentsBySubject(libraryDocs).filter(
-    (f) => f.key !== UNCategorized_SUBJECT_KEY,
-  );
-
-  if (folders.length) {
-    return folders.map((f) => {
-      const docIds = (f.documents || []).map((d) => d.id);
-      const resolvedCid = resolveCourseId(docIds, libraryDocs);
-      const mastery = (resolvedCid
-        ? (masteryByCourseId[resolvedCid] ?? masteryByCourseId[slugCourse(resolvedCid)])
-        : null)
-        ?? masteryByName[f.name]
-        ?? masteryByName[f.name?.toLowerCase()]
-        ?? masteryByName[slugCourse(f.name)]
-        ?? null;
-      return {
-        name: f.name,
-        pct: mastery != null ? Math.round(mastery * (mastery <= 1 ? 100 : 1)) : null,
-        quiz: null,
-        trend: null,
-        spark: null,
-        docCount: f.docCount,
-      };
-    });
-  }
-
-  if (subjects?.length) {
-    return subjects.map((s) => ({
-      name: s.name,
-      pct: s.mastery != null ? Math.round(s.mastery * (s.mastery <= 1 ? 100 : 1)) : null,
-      quiz: s.gaps ?? null,
-      trend: null,
-      spark: null,
-      docCount: null,
-    }));
-  }
-
-  return [];
-}
 
 export function StudentDashboard({ sessionId, onStartChat, k, isV2 }) {
   const { lang, t } = useKapsul();
