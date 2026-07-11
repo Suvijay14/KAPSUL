@@ -19,7 +19,8 @@
 <div id="root"></div>
 
 <script type="text/babel" src="primitives.jsx"></script>
-<script type="text/babel" src="Sidebar.jsx"></script>
+<script type="text/babel" src="OnboardingFlow.jsx"></script>
+<script type="text/babel" src="StudentSidebar.jsx"></script>
 <script type="text/babel" src="Hub.jsx"></script>
 <script type="text/babel" src="ChatPanel.jsx"></script>
 <script type="text/babel" src="EditorPanel.jsx"></script>
@@ -28,14 +29,39 @@
 const { useState, useEffect, useRef } = React;
 
 function App() {
-  // Hub is the default home screen
   const [view, setView] = useState('hub');
   const [editorOpen, setEditorOpen] = useState(true);
   const [editorHighlight, setEditorHighlight] = useState(false);
+  const [tourReplayToken, setTourReplayToken] = useState(0);
+  const [authUser, setAuthUser] = useState(null);
   const [messages, setMessages] = useState([
     { role: 'user', mode: 'explain', text: "Explique-moi la théorie de la charge cognitive de Sweller, avec un exemple tiré du CM3." },
     { role: 'ai',   mode: 'explain', text: '' },
   ]);
+
+  const token = localStorage.getItem('kapsul_token') || '';
+  const API_BASE = window.KAPSUL_API_BASE || '';
+
+  useEffect(() => {
+    if (!token) return;
+    fetch(`${API_BASE}/api/v1/auth/me`, { headers: { Authorization: `Bearer ${token}` } })
+      .then((r) => r.ok ? r.json() : null)
+      .then((u) => { if (u) setAuthUser(u); })
+      .catch(() => {});
+  }, []);
+
+  const studentName = authUser?.full_name || 'Camille Durand';
+  const studentId = authUser?.id || null;
+
+  const handleReplayTour = () => {
+    setView('hub');
+    setTourReplayToken((n) => n + 1);
+  };
+
+  const handleTourStepChange = (step) => {
+    if (step === 1) setView('chat');
+    else if (step === 0 || step >= 2) setView('hub');
+  };
 
   const onSend = (txt, mode = 'explain') => {
     setMessages(m => [
@@ -55,7 +81,7 @@ function App() {
   return (
     <div style={{ display: 'flex', height: '100vh', overflow: 'hidden' }}
          data-screen-label={view === 'hub' ? '01 Hub' : '02 Chat IA'}>
-      <Sidebar active={view} onNav={setView} />
+      <StudentSidebar active={view} onNav={setView} onReplayTour={handleReplayTour} />
       <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0 }}>
 
         {/* App header */}
@@ -91,7 +117,17 @@ function App() {
 
         {/* Main area */}
         <div style={{ flex: 1, display: 'flex', minHeight: 0 }}>
-          {view === 'hub' && <Hub onNav={setView} />}
+          {view === 'hub' && (
+            <Hub
+              onNav={setView}
+              studentName={studentName}
+              studentId={studentId}
+              authToken={token}
+              tourReplayToken={tourReplayToken}
+              onTourReplayConsumed={() => {}}
+              onTourStepChange={handleTourStepChange}
+            />
+          )}
           {view === 'chat' && (
             <>
               <ChatPanel onAddToDoc={onAddToDoc} />

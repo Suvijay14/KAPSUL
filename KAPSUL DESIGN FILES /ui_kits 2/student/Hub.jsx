@@ -190,10 +190,86 @@ const MODE_RING = {
 
 // ── Main Dashboard ────────────────────────────────────────────────────────────
 
-const Hub = ({ onNav }) => {
+const Hub = ({ onNav, studentName = 'Camille', studentId, authToken, tourReplayToken = 0, onTourReplayConsumed, onTourStepChange }) => {
   const [expandedError, setExpandedError] = useState(1);
+  const [statusLoading, setStatusLoading] = useState(!!studentId);
+  const [onboardingDone, setOnboardingDone] = useState(studentId ? null : true);
+  const [flowPhase, setFlowPhase] = useState(null);
+  const [tourOnly, setTourOnly] = useState(false);
+  const firstName = (studentName || 'Étudiant').split(' ')[0];
 
-  return (
+  const API_BASE = window.KAPSUL_API_BASE || '';
+
+  useEffect(() => {
+    if (tourReplayToken > 0) {
+      setTourOnly(true);
+      setFlowPhase('tour');
+      setOnboardingDone(true);
+      setStatusLoading(false);
+      onTourReplayConsumed?.();
+      return;
+    }
+    if (!studentId || !authToken) {
+      setOnboardingDone(true);
+      setStatusLoading(false);
+      return;
+    }
+    let cancelled = false;
+    setStatusLoading(true);
+    fetch(`${API_BASE}/api/v1/students/${studentId}/onboarding-status`, {
+      headers: { Authorization: `Bearer ${authToken}` },
+    })
+      .then((r) => r.json())
+      .then((data) => {
+        if (cancelled) return;
+        const done = !!data.onboarding_completed;
+        setOnboardingDone(done);
+        if (!done) setFlowPhase('welcome');
+        setStatusLoading(false);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setOnboardingDone(true);
+        setStatusLoading(false);
+      });
+    return () => { cancelled = true; };
+  }, [studentId, authToken, tourReplayToken]);
+
+  const handleOnboardingComplete = () => {
+    setOnboardingDone(true);
+    setFlowPhase(null);
+    setTourOnly(false);
+  };
+
+  const handleEnterTour = () => {
+    setFlowPhase('tour');
+  };
+
+  if (statusLoading) {
+    return (
+      <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#fafafa' }}>
+        <div style={{ width: 32, height: 32, borderRadius: '50%', border: '3px solid #E2E8F0', borderTopColor: '#2563EB', animation: 'spin 0.8s linear infinite' }} />
+        <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
+      </div>
+    );
+  }
+
+  if (!onboardingDone && flowPhase && flowPhase !== 'tour') {
+    return (
+      <OnboardingFlow
+        studentName={studentName}
+        studentId={studentId}
+        authToken={authToken}
+        initialPhase={flowPhase}
+        tourOnly={tourOnly}
+        onComplete={handleOnboardingComplete}
+        onEnterTour={handleEnterTour}
+        onTourStepChange={onTourStepChange}
+      />
+    );
+  }
+
+  const hubContent = (
     <div style={{
       flex: 1, overflow: 'auto', padding: '28px 36px',
       background: 'radial-gradient(#e5e7eb 1px, transparent 1px) 0 0/20px 20px, #fafafa',
@@ -209,11 +285,13 @@ const Hub = ({ onNav }) => {
           <div style={{ position: 'absolute', top: -60, right: -60, width: 280, height: 280, background: 'radial-gradient(circle,rgba(37,99,235,0.07),transparent 65%)', pointerEvents: 'none' }} />
           <div style={{ position: 'absolute', bottom: -40, left: '40%', width: 200, height: 200, background: 'radial-gradient(circle,rgba(249,115,22,0.06),transparent 65%)', pointerEvents: 'none' }} />
           <div style={{ display: 'flex', alignItems: 'center', gap: 28, position: 'relative', zIndex: 1 }}>
-            <ScoreRing pct={71} size={120} />
+            <div data-tour="mastery-ring" style={{ flexShrink: 0 }}>
+              <ScoreRing pct={45} size={120} />
+            </div>
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: '#94a3b8', marginBottom: 6 }}>Mardi 27 mai 2026</div>
               <h1 style={{ margin: '0 0 6px', fontWeight: 800, fontSize: 28, letterSpacing: '-0.02em', color: '#0f172a' }}>
-                Bonjour, <span style={{ background: 'linear-gradient(90deg,#2563eb,#06b6d4,#f97316)', WebkitBackgroundClip: 'text', backgroundClip: 'text', color: 'transparent' }}>Camille</span>
+                Bonjour, <span style={{ background: 'linear-gradient(90deg,#2563eb,#06b6d4,#f97316)', WebkitBackgroundClip: 'text', backgroundClip: 'text', color: 'transparent' }}>{firstName}</span>
               </h1>
               <div style={{
                 display: 'inline-flex', alignItems: 'flex-start', gap: 10,
@@ -226,7 +304,7 @@ const Hub = ({ onNav }) => {
                 </span>
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                <button onClick={() => onNav('chat')} style={{
+                <button data-tour="revision-cta" onClick={() => onNav('chat')} style={{
                   display: 'inline-flex', alignItems: 'center', gap: 8,
                   background: '#0f172a', color: '#fff', border: 'none',
                   padding: '10px 18px', borderRadius: 12, fontWeight: 600, fontSize: 14,
@@ -559,6 +637,23 @@ const Hub = ({ onNav }) => {
         <div style={{ height: 20 }} />
       </div>
     </div>
+  );
+
+  return (
+    <>
+      {hubContent}
+      {flowPhase === 'tour' && (
+        <OnboardingFlow
+          studentName={studentName}
+          studentId={studentId}
+          authToken={authToken}
+          initialPhase="tour"
+          tourOnly
+          onComplete={handleOnboardingComplete}
+          onTourStepChange={onTourStepChange}
+        />
+      )}
+    </>
   );
 };
 

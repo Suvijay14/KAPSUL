@@ -43,7 +43,7 @@ const Toast = ({ message, icon, tone, onDone }) => {
 
 // ── Mode picker ──────────────────────────────────────────────────────────────
 const ModePicker = ({ mode, setMode }) => (
-  <div style={{ display:'flex', gap:4, padding:3, background:'#F8FAFC', borderRadius:12, border:'1px solid #E5E7EB' }}>
+  <div data-tour="chat-mode-toggle" style={{ display:'flex', gap:4, padding:3, background:'#F8FAFC', borderRadius:12, border:'1px solid #E5E7EB' }}>
     {MODES.map(m => { const a = mode === m.id; return (
       <button key={m.id} onClick={() => setMode(m.id)} title={m.sub} style={{
         display:'inline-flex', alignItems:'center', gap:6, padding:'6px 11px', borderRadius:8,

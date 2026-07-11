@@ -166,11 +166,14 @@ export function SegmentedControl({ options, value, onChange, k, isV2 }) {
   );
 }
 
-export function ScoreRing({ pct, size = 120, k, isV2 }) {
+export function ScoreRing({ pct, size = 120, k, isV2, emptyLabel }) {
   const r = 44;
   const circ = 2 * Math.PI * r;
-  const offset = circ * (1 - pct / 100);
+  const hasPct = pct != null && Number.isFinite(pct);
+  const offset = hasPct ? circ * (1 - pct / 100) : circ;
   const gradId = `ringGrad-${Math.random().toString(36).slice(2, 7)}`;
+  const centerText = hasPct ? `${pct}%` : (emptyLabel || '—');
+  const centerSize = hasPct ? 20 : (emptyLabel?.length > 6 ? 9 : 16);
   return (
     <svg width={size} height={size} viewBox="0 0 100 100">
       <defs>
@@ -181,14 +184,18 @@ export function ScoreRing({ pct, size = 120, k, isV2 }) {
         </linearGradient>
       </defs>
       <circle cx="50" cy="50" r={r} fill="none" stroke={isV2 ? k.border : '#f1f5f9'} strokeWidth="8" />
-      <circle
-        cx="50" cy="50" r={r} fill="none" stroke={`url(#${gradId})`} strokeWidth="8"
-        strokeDasharray={circ} strokeDashoffset={offset}
-        strokeLinecap="round" transform="rotate(-90 50 50)"
-        style={{ transition: 'stroke-dashoffset 800ms cubic-bezier(.4,0,.2,1)' }}
-      />
-      <text x="50" y="46" textAnchor="middle" fill={k.text} fontSize="20" fontWeight="900" fontFamily={k.fontUI} letterSpacing="-1">{pct}%</text>
-      <text x="50" y="61" textAnchor="middle" fill={k.textFaint} fontSize="9" fontWeight="600" fontFamily={k.fontUI} letterSpacing="1">MAÎTRISE</text>
+      {hasPct && (
+        <circle
+          cx="50" cy="50" r={r} fill="none" stroke={`url(#${gradId})`} strokeWidth="8"
+          strokeDasharray={circ} strokeDashoffset={offset}
+          strokeLinecap="round" transform="rotate(-90 50 50)"
+          style={{ transition: 'stroke-dashoffset 800ms cubic-bezier(.4,0,.2,1)' }}
+        />
+      )}
+      <text x="50" y={hasPct ? 46 : 50} textAnchor="middle" fill={hasPct ? k.text : k.textFaint} fontSize={centerSize} fontWeight="900" fontFamily={k.fontUI} letterSpacing={hasPct ? -1 : 0}>{centerText}</text>
+      {hasPct && (
+        <text x="50" y="61" textAnchor="middle" fill={k.textFaint} fontSize="9" fontWeight="600" fontFamily={k.fontUI} letterSpacing="1">MAÎTRISE</text>
+      )}
     </svg>
   );
 }

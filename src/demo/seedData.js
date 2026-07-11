@@ -82,8 +82,65 @@ export const hub = {
 };
 
 export const chat = {
-  modes: ['Explication', 'Socratique', 'Entraînement', 'Vérification', 'Rappel libre', 'Correction', 'Entrelacé', 'Débat'],
-  activeTagline: 'J\'explique pas à pas, avec des exemples de ton cours.',
+  modes: ['Explication', 'Socratique', 'Entraînement', 'Vérification', 'Révision', 'Teach-Back', 'Coach métacog.', 'Rappel libre', 'Correction', 'Entrelacé', 'Débat'],
+  graphBlurb: {
+    fr: 'Le graphe de connaissances relie les notions de tes cours : prérequis, confusions et maîtrise par concept. Clique un nœud pour lancer une explication ciblée.',
+    en: 'The knowledge graph links concepts from your courses: prerequisites, confusions, and mastery per concept. Click a node to start a targeted explanation.',
+  },
+  modeSnippets: {
+    explain: null,
+    socratic: {
+      headline: 'Commençons par ce que tu sais déjà.',
+      body: 'Quand tu entends « seuil de rentabilité », quelle image ou formule te vient en tête — même incomplète ?',
+      hint: 'Je ne te donne pas la réponse tout de suite : on construit ta compréhension par étapes.',
+    },
+    practice: {
+      headline: 'Exercice · Niveau 1',
+      body: 'Une PME vend 1 200 unités à 45 €. Coûts variables unitaires : 28 €. Coûts fixes mensuels : 14 400 €. Calcule le seuil de rentabilité en unités.',
+      hint: 'Indice : SR = Coûts fixes ÷ (prix unitaire − coût variable unitaire).',
+    },
+    check: {
+      headline: 'Mini-test · 3 questions',
+      body: '1) Charge intrinsèque vs extrinsèque ?  2) Que mesure le SR ?  3) Effet d\'une hausse des coûts fixes ?',
+      hint: 'Lacune détectée sur la charge extrinsèque → renvoi au CM3, §2.',
+    },
+    recall: {
+      headline: 'Session de révision · 4 flashcards',
+      body: '① Seuil de rentabilité  ② Coûts fixes/variables  ③ Charge cognitive  ④ Marge sur coût variable',
+      hint: 'Rappel espacé : prochaine carte dans 2 jours si tu réussis.',
+    },
+    teach_back: {
+      headline: 'À toi de jouer le prof.',
+      body: 'Explique-moi le seuil de rentabilité comme si j\'étais un élève de L1 qui n\'a jamais entendu ce terme.',
+      hint: 'Je poserai des questions naïves pour tester la clarté de ton explication.',
+    },
+    metacog: {
+      headline: 'Réflexion métacognitive',
+      body: 'Tu confonds souvent coûts fixes et coûts variables. À quel moment de tes révisions cette confusion apparaît-elle ?',
+      hint: 'On identifie le pattern avant de choisir une stratégie de révision.',
+    },
+    rappel_libre: {
+      headline: 'Rappel libre — sans aide',
+      body: 'Écris tout ce dont tu te souviens sur le seuil de rentabilité : définition, formule, exemple, limites.',
+      hint: 'Aucun indice fourni. Ton texte sera comparé aux passages clés du cours.',
+    },
+    correction: {
+      headline: 'Correction de ta réponse',
+      body: 'Tu as écrit : « Le SR est le prix minimum pour vendre ». C\'est partiellement vrai mais imprécis.',
+      hint: 'Correction bienveillante + reformulation attendue + passage du cours à relire.',
+    },
+    entrelace: {
+      headline: 'Session entrelacée · 2 notions',
+      body: 'Alternance : (A) coûts fixes vs variables → (B) seuil de rentabilité → (A) cas limite → (B) application chiffrée.',
+      hint: 'L\'entrelacement renforce les distinctions entre concepts proches.',
+    },
+    debat: {
+      headline: 'Débat structuré',
+      body: 'Thèse A : le SR reste indispensable en gestion. Thèse B : il est trop simpliste pour les PME modernes. Quelle position défends-tu ?',
+      hint: 'Tu tranches ou argumentes les deux côtés avec des exemples de cours.',
+    },
+  },
+  activeTagline: '11 modes d\'apprentissage — fais défiler pour tout voir',
   sample: {
     userMsg: 'Explique-moi la théorie de la charge cognitive de Sweller, avec un exemple tiré du CM3.',
     mode: 'Explication',

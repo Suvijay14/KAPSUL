@@ -1,4 +1,4 @@
-import { Component, useEffect } from 'react';
+import { Component, useEffect, useState } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { KapsulProvider, useKapsul, SidebarV1, SidebarV2, KAPSUL_THEME, StudentDashboardScreen } from './kapsul/shell.jsx';
 import { AppHeader } from './kapsul/AppHeader.jsx';
@@ -27,6 +27,7 @@ import { AdminPanel } from './kapsul/admin/AdminPanel.jsx';
 import CampaignPage from './campaign/CampaignPage.jsx';
 import { FounderAnalytics } from './campaign/FounderAnalytics.jsx';
 import { SettingsScreen } from './kapsul/SettingsScreen.jsx';
+import { StudentOnboardingGate } from './kapsul/student/StudentOnboardingGate.jsx';
 import Landing from './pages/landing/Landing.jsx';
 
 const TWEAK_DEFAULTS = {
@@ -147,6 +148,12 @@ function AppShell() {
   const { version, role, screen, setScreen, lang, t } = useKapsul();
   const k = KAPSUL_THEME[version];
   const isV2 = version === 'v2';
+  const [tourReplayToken, setTourReplayToken] = useState(0);
+
+  const handleReplayTour = () => {
+    setScreen('dashboard');
+    setTourReplayToken((n) => n + 1);
+  };
 
   useEffect(() => {
     if (role === 'professor' && screen === 'chat') {
@@ -233,7 +240,7 @@ function AppShell() {
       background: k.bg, color: k.text,
       fontFamily: k.fontUI,
     }}>
-      <Sidebar />
+      <Sidebar onReplayTour={isStudent ? handleReplayTour : undefined} />
       <main style={{
         flex: 1, display: 'flex', flexDirection: 'column',
         minWidth: 0, minHeight: 0, position: 'relative',
@@ -243,11 +250,13 @@ function AppShell() {
         )}
         {isStudent ? (
           Object.keys(studentScreens).includes(activeScreen) ? (
-            <div className="kapsul-screen" style={screenShellStyle}>
-              <ScreenErrorBoundary key={`${version}-student-${activeScreen}-${lang}`} active>
-                <StudentScreen />
-              </ScreenErrorBoundary>
-            </div>
+            <StudentOnboardingGate tourReplayToken={tourReplayToken}>
+              <div className="kapsul-screen" style={screenShellStyle}>
+                <ScreenErrorBoundary key={`${version}-student-${activeScreen}-${lang}`} active>
+                  <StudentScreen />
+                </ScreenErrorBoundary>
+              </div>
+            </StudentOnboardingGate>
           ) : (
             <ScreenErrorBoundary key={`${version}-${role}-${activeScreen}-${lang}`} active>
               <div className="kapsul-screen" style={screenShellStyle}>

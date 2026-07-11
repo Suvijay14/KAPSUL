@@ -5,7 +5,7 @@ import { StudentDashboard } from './student/StudentDashboard.jsx';
 import { Pill } from './primitives.jsx';
 import { AuthControls, userInitials } from './auth/AuthControls.jsx';
 import { useAuth } from './auth/AuthContext.jsx';
-import { useLearningState } from './student/useLearningState.jsx';
+import { useCourseScopedMastery } from './student/useCourseScopedMastery.js';
 import { CognitiveLoadMeter } from './primitives.jsx';
 
 const KapsulCtx = createContext(null);
@@ -118,12 +118,14 @@ function NavItem({ item, active, onClick, k, isV2, t, hover, professorNav = fals
   const Icon = Icons[item.icon];
   const label = item.label || t[item.t];
   const showLabel = isV2 ? hover : true;
+  const tourAttr = item.id === 'chat' ? 'chat-nav' : item.id === 'matieres' ? 'subjects-nav' : undefined;
 
   const profActive = professorNav && active;
   const profIdle = professorNav && !active;
 
   return (
     <button type="button" onClick={() => onClick(item.id)} title={!showLabel ? label : undefined}
+      data-tour={tourAttr}
       style={{
         width: '100%', display: 'flex', alignItems: 'center', gap: professorNav ? 10 : (isV2 ? 14 : 9),
         padding: professorNav ? '9px 10px' : (isV2 ? '10px 12px' : '8px 10px'),
@@ -175,35 +177,140 @@ function NavItem({ item, active, onClick, k, isV2, t, hover, professorNav = fals
 }
 
 function MasteryStrip({ k, isV2 }) {
-  const { masteryPct, loadPct, reviewHint, state, isComputed } = useLearningState();
   const { lang, t } = useKapsul();
   const fr = lang === 'fr';
-  const showPlaceholder = !isComputed || state?.source === 'default' || state?.source === 'no_data_yet';
+  const {
+    activeCourse,
+    sessionCourse,
+    pickerOptions,
+    setManualCourse,
+    masteryPct,
+    weakConcepts,
+    cognitiveLoad,
+    hasData,
+    isNoData,
+    loading,
+  } = useCourseScopedMastery();
+  const [expanded, setExpanded] = useState(false);
+
+  const showPicker = !sessionCourse && pickerOptions.length > 0;
+
   return (
     <div style={{ padding: '0 10px 10px' }}>
       <div style={{
         background: isV2 ? k.surfaceAlt : '#fff',
         border: `1px solid ${k.border}`, borderRadius: 12, padding: '10px 12px',
       }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
-          <span className="kp-eyebrow" style={{ color: k.textMuted }}>{t.sidebarMastery}</span>
-          {masteryPct != null ? (
-            <span style={{ fontSize: 11, fontWeight: 700, color: k.primary }}>{masteryPct}%</span>
-          ) : (
-            <span style={{ fontSize: 10, fontWeight: 600, color: k.textFaint }}>—</span>
-          )}
-        </div>
-        <CognitiveLoadMeter level={state.cognitive_load} k={k} isV2={isV2} fr={fr} />
-        {reviewHint && !showPlaceholder && (
-          <div style={{ fontSize: 11, color: k.accent2, marginTop: 8 }}>{reviewHint}</div>
-        )}
-        {showPlaceholder && (
-          <div style={{
-            fontSize: 10, color: k.textFaint, marginTop: 8,
-            fontStyle: 'italic', letterSpacing: '0.02em',
-          }}>
-            {t.sidebarDefaultSignals}
+        {showPicker && (
+          <div style={{ marginBottom: 10 }}>
+            <div style={{ fontSize: 10, fontWeight: 700, color: k.textFaint, marginBottom: 4, letterSpacing: '0.06em' }}>
+              {t.sidebarPickSubject}
+            </div>
+            <select
+              value={activeCourse ? `${activeCourse.courseId}::${activeCourse.subjectLabel}` : ''}
+              onChange={(e) => {
+                const val = e.target.value;
+                if (!val) {
+                  setManualCourse(null);
+                  return;
+                }
+                const [courseId, subjectLabel] = val.split('::');
+                setManualCourse({ courseId, subjectLabel, sessionId: null, source: 'picker' });
+              }}
+              style={{
+                width: '100%', padding: '6px 8px', borderRadius: 6,
+                border: `1px solid ${k.border}`, background: '#F8FAFC',
+                fontFamily: 'inherit', fontSize: 12, color: k.text,
+              }}
+            >
+              <option value="">{fr ? '— Choisir une matière —' : '— Pick a subject —'}</option>
+              {pickerOptions.map((opt) => (
+                <option key={`${opt.courseId}::${opt.subjectLabel}`} value={`${opt.courseId}::${opt.subjectLabel}`}>
+                  {opt.subjectLabel}
+                </option>
+              ))}
+            </select>
           </div>
+        )}
+
+        {!activeCourse ? (
+          <div style={{ fontSize: 11, color: k.textFaint, fontStyle: 'italic', lineHeight: 1.4 }}>
+            {t.sidebarNoCourseContext}
+          </div>
+        ) : (
+          <>
+            <div style={{ marginBottom: 8 }}>
+              <div style={{ fontSize: 11, fontWeight: 700, color: k.text, lineHeight: 1.3, marginBottom: 4 }}>
+                {activeCourse.subjectLabel}
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                <span className="kp-eyebrow" style={{ color: k.textMuted }}>{t.sidebarMastery}</span>
+                {loading ? (
+                  <span style={{ fontSize: 10, color: k.textFaint }}>…</span>
+                ) : hasData ? (
+                  <span style={{ fontSize: 11, fontWeight: 700, color: k.primary }}>{masteryPct}%</span>
+                ) : (
+                  <span style={{ fontSize: 10, fontWeight: 600, color: k.textFaint }}>{t.sidebarNotEnoughData}</span>
+                )}
+              </div>
+            </div>
+
+            {cognitiveLoad ? (
+              <CognitiveLoadMeter level={cognitiveLoad} k={k} isV2={isV2} fr={fr} />
+            ) : isNoData && (
+              <div style={{ fontSize: 10, color: k.textFaint, marginTop: 4 }}>
+                {t.sidebarLoadUnavailable}
+              </div>
+            )}
+
+            {hasData && weakConcepts.length > 0 && (
+              <div style={{ marginTop: 10 }}>
+                <button
+                  type="button"
+                  onClick={() => setExpanded((v) => !v)}
+                  style={{
+                    background: 'none', border: 'none', padding: 0,
+                    fontSize: 11, fontWeight: 600, color: k.primary,
+                    cursor: 'pointer', fontFamily: 'inherit',
+                  }}
+                >
+                  {expanded ? '▾' : '▸'} {t.sidebarWeakConcepts} ({weakConcepts.length})
+                </button>
+                {expanded && (
+                  <div style={{ marginTop: 6, display: 'flex', flexDirection: 'column', gap: 4 }}>
+                    {weakConcepts.map((c) => (
+                      <div
+                        key={c.concept_id || c.name}
+                        style={{
+                          display: 'flex', justifyContent: 'space-between', gap: 8,
+                          fontSize: 11, color: k.textMuted,
+                        }}
+                      >
+                        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          {c.name}
+                        </span>
+                        <span style={{
+                          fontWeight: 700, flexShrink: 0,
+                          color: c.score < 0.4 ? k.danger : k.warning,
+                        }}>
+                          {Math.round((c.score || 0) * 100)}%
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {isNoData && !loading && (
+              <div style={{
+                fontSize: 10, color: k.textFaint, marginTop: 8,
+                fontStyle: 'italic', letterSpacing: '0.02em',
+              }}>
+                {t.sidebarNotEnoughDataHint}
+              </div>
+            )}
+          </>
         )}
       </div>
     </div>
@@ -211,7 +318,7 @@ function MasteryStrip({ k, isV2 }) {
 }
 
 // ─────────────── V1 Sidebar (232px) ───────────────
-export function SidebarV1() {
+export function SidebarV1({ onReplayTour }) {
   const { role, screen, setScreen, t } = useKapsul();
   const { user } = useAuth();
   const k = KAPSUL_THEME.v1;
@@ -295,6 +402,18 @@ export function SidebarV1() {
         >
           <Icons.Settings size={15} sw={1.6} />{t.settings}
         </button>
+        {role === 'student' && onReplayTour && (
+          <button type="button" onClick={onReplayTour}
+            style={{
+              width: '100%', display: 'flex', alignItems: 'center', gap: 9,
+              padding: '8px 10px', background: 'transparent', border: 'none',
+              borderRadius: 8, cursor: 'pointer', color: k.textMuted, fontSize: 13,
+              fontFamily: 'inherit', textAlign: 'left', marginBottom: 4,
+            }}
+          >
+            <Icons.Compass size={15} sw={1.6} />Revoir le tutoriel
+          </button>
+        )}
         {(isProfessor || isAdmin) && <AuthControls variant="sidebar" k={k} />}
         <div style={{ display: 'flex', alignItems: 'center', gap: 9, padding: '8px 10px' }}>
           <div style={{
@@ -313,7 +432,7 @@ export function SidebarV1() {
 };
 
 // ─────────────── V2 Sidebar (collapsible, 232 expanded) ───────────────
-export function SidebarV2() {
+export function SidebarV2({ onReplayTour }) {
   const { role, screen, setScreen, t } = useKapsul();
   const { user } = useAuth();
   const k = KAPSUL_THEME.v2;
@@ -381,6 +500,19 @@ export function SidebarV2() {
           <Icons.Settings size={18} sw={1.6} />
           <span style={{ opacity: expanded ? 1 : 0, transition: 'opacity 0.18s' }}>{t.settings}</span>
         </button>
+        {role === 'student' && onReplayTour && (
+          <button type="button" onClick={onReplayTour}
+            style={{
+              width: '100%', display: 'flex', alignItems: 'center', gap: 14,
+              padding: '10px 12px', background: 'transparent', border: 'none',
+              borderRadius: 4, cursor: 'pointer', color: k.textMuted,
+              fontSize: 14, fontFamily: 'inherit', textAlign: 'left',
+            }}
+          >
+            <Icons.Compass size={18} sw={1.6} />
+            <span style={{ opacity: expanded ? 1 : 0, transition: 'opacity 0.18s' }}>Revoir le tutoriel</span>
+          </button>
+        )}
         {(isProfessor || isAdmin) && expanded && <AuthControls variant="sidebar" k={k} isV2 />}
         <div style={{
           display: 'flex', alignItems: 'center', gap: 14, padding: '6px 8px',

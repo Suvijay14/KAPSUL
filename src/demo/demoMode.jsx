@@ -21,8 +21,8 @@ function readInitialDemoMode() {
   } catch {
     /* private mode */
   }
-  // Production default: real app (library + live chat). Use ?demo=1 for director demos.
-  return import.meta.env.DEV;
+  // Default: real data. Use ?demo=1 or the Demo toggle for pitch screenshots.
+  return false;
 }
 
 const DemoModeCtx = createContext(null);

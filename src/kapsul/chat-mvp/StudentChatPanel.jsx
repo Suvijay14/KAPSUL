@@ -311,8 +311,7 @@ export function StudentChatPanel({
             </button>
           </div>
         )}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8, minWidth: 0 }}>
-          <ModePicker mode={mode} setMode={onModeChange} fr={fr} />
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10, minWidth: 0, flexWrap: 'wrap' }}>
           {onToggleMap && (
             <button
               type="button"
@@ -322,7 +321,7 @@ export function StudentChatPanel({
                 display: 'inline-flex', alignItems: 'center', gap: 6,
                 background: mapOpen ? '#EFF6FF' : '#F8FAFC',
                 color: '#2563EB', border: `1px solid ${mapOpen ? '#BFDBFE' : '#E2E8F0'}`,
-                padding: '5px 11px', borderRadius: 9999, fontSize: 11, fontWeight: 700,
+                padding: '6px 12px', borderRadius: 9999, fontSize: 12, fontWeight: 700,
                 fontFamily: 'inherit', cursor: mapGenerating ? 'wait' : 'pointer',
               }}
             >
@@ -334,14 +333,16 @@ export function StudentChatPanel({
           <button type="button" onClick={onOpenSources} style={{
             display: 'inline-flex', alignItems: 'center', gap: 6,
             background: '#F0FDFA', color: '#0891B2', border: '1px solid #A5F3FC',
-            padding: '5px 11px', borderRadius: 9999, fontSize: 11, fontWeight: 700,
+            padding: '6px 12px', borderRadius: 9999, fontSize: 12, fontWeight: 700,
             fontFamily: 'inherit', cursor: 'pointer',
           }}>
             <span style={{ width: 5, height: 5, borderRadius: '50%', background: '#22C55E' }} />
             RAG · {sourceCount} {fr ? 'cours' : 'courses'}
           </button>
         </div>
-        <div style={{ fontSize: 12, color: '#6B7280', padding: '0 2px 6px', lineHeight: 1.4 }}>{modeObj.sub}</div>
+        <div style={{ paddingBottom: 12 }}>
+          <ModePicker mode={mode} setMode={onModeChange} fr={fr} showDescription />
+        </div>
       </div>
 
       <div ref={scrollRef} style={{ flex: 1, overflow: 'auto', padding: '16px 28px' }}>

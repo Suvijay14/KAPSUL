@@ -10,4 +10,6 @@ export const chatPersist = {
   editorOpen: typeof window !== 'undefined' && window.innerWidth >= 768,
   documents: [],
   documentsLoaded: false,
+  courseId: null,
+  subjectLabel: null,
 };

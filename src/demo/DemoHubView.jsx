@@ -28,6 +28,24 @@ export function DemoHubView({ onStartChat, k, isV2 }) {
       fontFamily: k.fontUI, color: k.text,
     }}>
       <div style={{ maxWidth: 1200, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 20 }}>
+        <div style={{
+          display: 'flex', alignItems: 'center', gap: 10, padding: '10px 16px',
+          borderRadius: 12, background: '#FEF3C7', border: '2px solid #F59E0B',
+          boxShadow: '0 2px 8px rgba(245,158,11,0.15)',
+        }}>
+          <span style={{
+            fontSize: 11, fontWeight: 900, letterSpacing: '0.12em',
+            color: '#92400E', textTransform: 'uppercase',
+          }}>
+            DEMO MODE
+          </span>
+          <span style={{ fontSize: 12, color: '#78350F', fontWeight: 500 }}>
+            {fr
+              ? 'Données fictives pour démo — ne pas utiliser comme profil étudiant réel'
+              : 'Fictional data for demos — not a real student profile'}
+          </span>
+        </div>
+
         <Pill tone="slate" k={k} isV2={isV2} style={{ alignSelf: 'flex-start' }}>
           {fr ? 'Données démo — non calculées' : 'Demo data — not computed'}
         </Pill>

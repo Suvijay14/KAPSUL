@@ -18,7 +18,7 @@ const V1_ACTIVITY = {
   revision: 'flashcard',
 };
 
-export function useLibraryLearningEvents({ sessionId, courseId, knowledgeMap, demoMode }) {
+export function useLibraryLearningEvents({ sessionId, courseId, subjectLabel, knowledgeMap, demoMode }) {
   const { user } = useAuth();
   const turnStartRef = useRef(Date.now());
 
@@ -51,6 +51,8 @@ export function useLibraryLearningEvents({ sessionId, courseId, knowledgeMap, de
       correct: Boolean(correct),
       misconception,
     };
+    if (courseId) payload.course_id = courseId;
+    if (subjectLabel) payload.subject_label = subjectLabel;
     try {
       const result = await postLearningEventLegacy(payload);
       notifyLearningUpdated();
@@ -60,7 +62,7 @@ export function useLibraryLearningEvents({ sessionId, courseId, knowledgeMap, de
       console.error('[v1/learning-event]', e);
       return null;
     }
-  }, [demoMode, user?.id, sessionId, resolveConcept]);
+  }, [demoMode, user?.id, sessionId, courseId, subjectLabel, resolveConcept]);
 
   const markTurnStart = useCallback(() => {
     turnStartRef.current = Date.now();

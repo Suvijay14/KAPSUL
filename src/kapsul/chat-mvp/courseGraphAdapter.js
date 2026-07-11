@@ -20,6 +20,7 @@ export const DEFAULT_COURSE_ID = 'finance-internationale';
 /** Map library subject labels → canonical course id (until all docs have course_id). */
 const SUBJECT_TO_COURSE_ID = {
   'finance internationale': DEFAULT_COURSE_ID,
+  'international finance': DEFAULT_COURSE_ID,
 };
 
 export function resolveCourseId(documentIds, documents) {

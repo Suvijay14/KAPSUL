@@ -265,16 +265,23 @@ def lib_get_master_mds_for_documents(document_ids: list[str]) -> str:
 
 # ── Student Session Operations ────────────────────────────────────────────────
 
-def lib_create_student_session(session_id: str, document_ids: list[str]) -> bool:
+def lib_create_student_session(
+    session_id: str,
+    document_ids: list[str],
+    user_id: Optional[str] = None,
+) -> bool:
     """Create a student chat session linked to selected library documents."""
     db = get_db()
     if not db:
         return False
     try:
-        db.table("student_sessions").insert({
+        row: dict = {
             "id":           session_id,
             "document_ids": document_ids,
-        }).execute()
+        }
+        if user_id:
+            row["user_id"] = user_id
+        db.table("student_sessions").insert(row).execute()
         return True
     except Exception as e:
         print(f"[lib_db] create_student_session failed: {e}")

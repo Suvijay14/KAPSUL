@@ -63,6 +63,8 @@ def register_user(email: str, password: str, full_name: str,
             "full_name": full_name,
             "email":     email.lower().strip(),
             "role":      "student",
+            "onboarding_completed": False,
+            "onboarding_skipped": False,
         }
     except Exception as e:
         return {"success": False, "error": str(e)}
@@ -104,6 +106,8 @@ def login_user(email: str, password: str) -> dict:
             "token":   token,
         }).execute()
 
+        flags = get_onboarding_status(str(user["id"])) or _onboarding_defaults()
+
         return {
             "success":   True,
             "user_id":   user["id"],
@@ -111,9 +115,26 @@ def login_user(email: str, password: str) -> dict:
             "full_name": user["full_name"],
             "email":     user["email"],
             "role":      user["role"],
+            "onboarding_completed": bool(flags.get("onboarding_completed")),
+            "onboarding_skipped": bool(flags.get("onboarding_skipped")),
         }
     except Exception as e:
         return {"success": False, "error": str(e)}
+
+
+def _onboarding_defaults() -> dict:
+    return {"onboarding_completed": False, "onboarding_skipped": False}
+
+
+def _attach_onboarding(user: dict) -> dict:
+    """Merge onboarding flags onto a user row; default false if columns missing."""
+    if not user or not user.get("id"):
+        return user
+    status = get_onboarding_status(str(user["id"]))
+    flags = status if status is not None else _onboarding_defaults()
+    user["onboarding_completed"] = bool(flags.get("onboarding_completed"))
+    user["onboarding_skipped"] = bool(flags.get("onboarding_skipped"))
+    return user
 
 
 def verify_token(token: str) -> Optional[dict]:
@@ -141,13 +162,29 @@ def verify_token(token: str) -> Optional[dict]:
             return None
 
         user_res = db.table("kapsul_users")\
-                     .select("id, email, full_name, role, institution")\
+                     .select("id, email, full_name, role, institution, onboarding_completed, onboarding_skipped")\
                      .eq("id", row["user_id"])\
                      .limit(1)\
                      .execute()
-        return user_res.data[0] if user_res.data else None
+        if not user_res.data:
+            return None
+        user = user_res.data[0]
+        user["onboarding_completed"] = bool(user.get("onboarding_completed"))
+        user["onboarding_skipped"] = bool(user.get("onboarding_skipped"))
+        return user
     except Exception:
-        return None
+        # Columns may not exist yet — fall back to base profile + default flags
+        try:
+            user_res = db.table("kapsul_users")\
+                         .select("id, email, full_name, role, institution")\
+                         .eq("id", row["user_id"])\
+                         .limit(1)\
+                         .execute()
+            if not user_res.data:
+                return None
+            return _attach_onboarding(user_res.data[0])
+        except Exception:
+            return None
 
 
 def logout_token(token: str) -> bool:
@@ -160,6 +197,67 @@ def logout_token(token: str) -> bool:
         return True
     except Exception:
         return False
+
+
+def get_onboarding_status(user_id: str) -> Optional[dict]:
+    """Lightweight onboarding gate check for Hub render."""
+    db = get_db()
+    if not db:
+        return None
+    try:
+        res = db.table("kapsul_users")\
+                .select("onboarding_completed, onboarding_skipped")\
+                .eq("id", user_id)\
+                .limit(1)\
+                .execute()
+        if res.data:
+            return res.data[0]
+        return None
+    except Exception as e:
+        print(f"[auth] get_onboarding_status failed: {e}")
+        # User row exists but columns missing — treat as not completed
+        try:
+            exists = db.table("kapsul_users").select("id").eq("id", user_id).limit(1).execute()
+            if exists.data:
+                return _onboarding_defaults()
+        except Exception:
+            pass
+        return None
+
+
+def update_onboarding(
+    user_id: str,
+    *,
+    skipped: bool = False,
+    declared_goal: Optional[str] = None,
+    preferred_learning_mode: Optional[str] = None,
+    initial_confidence: Optional[str] = None,
+    reset_completed: bool = False,
+) -> dict:
+    """Persist onboarding completion or reset for tour replay."""
+    db = get_db()
+    if not db:
+        return {"success": False, "error": "Database not available"}
+    try:
+        updates: dict = {}
+        if reset_completed:
+            updates["onboarding_completed"] = False
+            updates["onboarding_completed_at"] = None
+        else:
+            updates["onboarding_completed"] = True
+            updates["onboarding_completed_at"] = "now()"
+            updates["onboarding_skipped"] = skipped
+            if declared_goal is not None:
+                updates["declared_goal"] = declared_goal
+            if preferred_learning_mode is not None:
+                updates["preferred_learning_mode"] = preferred_learning_mode
+            if initial_confidence is not None:
+                updates["initial_confidence"] = initial_confidence
+
+        db.table("kapsul_users").update(updates).eq("id", user_id).execute()
+        return {"success": True}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
 
 
 def get_all_students() -> list[dict]:

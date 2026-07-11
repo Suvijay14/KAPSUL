@@ -165,11 +165,25 @@ def _compute_recall_rate(concepts: list[dict], events: list[dict]) -> tuple[floa
     return DEFAULTS["recall_rate"], "default"
 
 
+def _label_from_course_id(course_id: Optional[str]) -> str:
+    if not course_id:
+        return ""
+    return " ".join(w.capitalize() for w in course_id.replace("_", "-").split("-") if w)
+
+
 def _group_subjects(concepts: list[dict]) -> list[dict]:
     courses: dict[str, list[dict]] = {}
+    course_ids: dict[str, str] = {}
     for c in concepts:
-        course = c.get("course") or "Cours général"
+        cid = (c.get("course_id") or "").strip()
+        course = (
+            c.get("course")
+            or _label_from_course_id(cid)
+            or "Cours général"
+        )
         courses.setdefault(course, []).append(c)
+        if cid and course not in course_ids:
+            course_ids[course] = cid
     subjects = []
     for idx, (name, items) in enumerate(sorted(courses.items())):
         scores = [_concept_score(x) for x in items]
@@ -184,6 +198,7 @@ def _group_subjects(concepts: list[dict]) -> list[dict]:
         subjects.append({
             "id": f"subject_{idx}",
             "name": name,
+            "course_id": course_ids.get(name),
             "mastery": round(avg, 2),
             "recall_rate": round(
                 sum(1 for s in scores if s >= 0.75) / max(1, len(scores)), 2
@@ -192,6 +207,158 @@ def _group_subjects(concepts: list[dict]) -> list[dict]:
             "next_review": next_review,
         })
     return subjects
+
+
+def _slugify_course(name: str) -> str:
+    return (name or "").strip().lower().replace(" ", "-")
+
+
+def _concept_matches_course(row: dict, course_id: str, subject_label: str) -> bool:
+    cid = (course_id or "").strip().lower()
+    subj = (subject_label or "").strip().lower()
+    if not cid and not subj:
+        return False
+    row_cid = (row.get("course_id") or "").strip().lower()
+    row_course = (row.get("course") or "").strip().lower()
+    if row_cid and cid and row_cid == cid:
+        return True
+    if subj and row_course == subj:
+        return True
+    if cid and row_course and _slugify_course(row_course) == cid:
+        return True
+    if subj and row_cid and _slugify_course(subj) == row_cid:
+        return True
+    if subj and row_course and _slugify_course(row_course) == _slugify_course(subj):
+        return True
+    return False
+
+
+def _filter_concepts_for_course(
+    concepts: list[dict], course_id: str, subject_label: str = "",
+    session_id: Optional[str] = None,
+) -> list[dict]:
+    filtered = [
+        c for c in concepts
+        if _concept_matches_course(c, course_id, subject_label)
+    ]
+    if filtered:
+        return filtered
+    if session_id:
+        return [
+            c for c in concepts
+            if (c.get("session_id") or "") == session_id
+        ]
+    return []
+
+
+def _mastery_event_total(concepts: list[dict]) -> int:
+    return sum(int(c.get("event_count") or 0) for c in concepts)
+
+
+def _has_confident_course_mastery(concepts: list[dict]) -> bool:
+    """Require at least one interpreted event before showing course mastery %."""
+    if not concepts:
+        return False
+    total_events = _mastery_event_total(concepts)
+    if total_events >= 1:
+        return True
+    return any(_concept_score(c) != 0.5 for c in concepts)
+
+
+def _weakest_concepts(concepts: list[dict], limit: int = 5) -> list[dict]:
+    ranked = sorted(
+        (
+            {
+                "concept_id": c.get("concept_id") or c.get("concept") or "",
+                "name": c.get("concept") or c.get("concept_name") or "Notion",
+                "score": round(_concept_score(c), 2),
+                "event_count": int(c.get("event_count") or 0),
+            }
+            for c in concepts
+        ),
+        key=lambda x: x["score"],
+    )
+    return [r for r in ranked if r["score"] < 0.70][:limit]
+
+
+def compute_course_scoped_state(
+    db,
+    user_id: str,
+    course_id: str,
+    subject_label: str = "",
+    session_id: Optional[str] = None,
+) -> dict:
+    """
+    Course-scoped mastery + cognitive load for the sidebar widget.
+    Reuses _concept_score mean (same aggregation as compute_learning_state).
+    """
+    session_ids = _user_session_ids(db, user_id) if db else []
+    all_concepts = _fetch_concepts(db, user_id, session_ids) if db else []
+    concepts = _filter_concepts_for_course(
+        all_concepts, course_id, subject_label, session_id=session_id,
+    )
+
+    confident = _has_confident_course_mastery(concepts)
+    if not concepts or not confident:
+        overall = None
+        mastery_source = "no_data_yet"
+        weak_concepts: list[dict] = []
+    else:
+        overall = round(sum(_concept_score(c) for c in concepts) / len(concepts), 2)
+        mastery_source = "computed"
+        weak_concepts = _weakest_concepts(concepts)
+
+    cognitive_load = None
+    load_source = "no_data_yet"
+    try:
+        if db:
+            load_session_ids: list[str] = []
+            if session_id:
+                load_session_ids = [session_id]
+            elif session_ids:
+                load_session_ids = session_ids[:20]
+
+            if load_session_ids:
+                res = (
+                    db.table("cognitive_load_log")
+                    .select("total_load_score, load_zone, created_at, session_id")
+                    .in_("session_id", load_session_ids)
+                    .order("created_at", desc=True)
+                    .limit(session_id and 5 or 10)
+                    .execute()
+                )
+                rows = res.data or []
+                if session_id:
+                    rows = [r for r in rows if r.get("session_id") == session_id]
+                if rows:
+                    avg_score = sum(float(r.get("total_load_score") or 0.5) for r in rows) / len(rows)
+                    zone = rows[0].get("load_zone")
+                    cognitive_load = _map_load_zone(avg_score, zone)
+                    load_source = "computed"
+    except Exception:
+        pass
+
+    if mastery_source == "no_data_yet" and load_source != "computed":
+        cognitive_load = None
+
+    source = mastery_source if mastery_source == "computed" else (
+        "computed" if load_source == "computed" else "no_data_yet"
+    )
+
+    return {
+        "source": source,
+        "course_id": course_id,
+        "subject_label": subject_label or course_id,
+        "overall_mastery": overall,
+        "cognitive_load": cognitive_load,
+        "weak_concepts": weak_concepts,
+        "concept_count": len(concepts),
+        "event_count": _mastery_event_total(concepts),
+        "defaults_used": {
+            "overall_mastery": mastery_source == "no_data_yet",
+            "cognitive_load": load_source != "computed",
+        },
+    }
 
 
 def relation_state(mastery: Optional[float]) -> str:
@@ -314,29 +481,44 @@ def compute_learning_state(db, user_id: str) -> dict:
         overall = None
         mastery_source = "no_data_yet"
 
-    # Cognitive load from recent logs
-    cognitive_load = DEFAULTS["cognitive_load"]
+    # Cognitive load from recent logs (session_ids first, then student_id fallback)
+    cognitive_load = None
+    cognitive_load_default = True
     try:
-        if db and session_ids:
-            res = (
-                db.table("cognitive_load_log")
-                .select("total_load_score, load_zone, created_at")
-                .in_("session_id", session_ids)
-                .order("created_at", desc=True)
-                .limit(10)
-                .execute()
-            )
-            rows = res.data or []
+        if db:
+            rows: list[dict] = []
+            if session_ids:
+                res = (
+                    db.table("cognitive_load_log")
+                    .select("total_load_score, load_zone, created_at")
+                    .in_("session_id", session_ids)
+                    .order("created_at", desc=True)
+                    .limit(10)
+                    .execute()
+                )
+                rows = res.data or []
+            if not rows:
+                res = (
+                    db.table("cognitive_load_log")
+                    .select("total_load_score, load_zone, created_at")
+                    .eq("student_id", user_id)
+                    .order("created_at", desc=True)
+                    .limit(10)
+                    .execute()
+                )
+                rows = res.data or []
             if rows:
                 avg_score = sum(float(r.get("total_load_score") or 0.5) for r in rows) / len(rows)
                 zone = rows[0].get("load_zone")
                 cognitive_load = _map_load_zone(avg_score, zone)
+                cognitive_load_default = False
                 signals_computed += 1
     except Exception:
         pass
 
     # ZPD from calibration or event success rate
-    zpd_state = DEFAULTS["zpd_state"]
+    zpd_state = None
+    zpd_default = True
     try:
         if db:
             res = (
@@ -349,6 +531,7 @@ def compute_learning_state(db, user_id: str) -> dict:
             )
             if res.data:
                 zpd_state = _map_zpd_zone(res.data[0].get("zpd_zone"), res.data[0].get("rolling_avg"))
+                zpd_default = False
                 signals_computed += 1
             elif session_ids:
                 res = (
@@ -361,15 +544,17 @@ def compute_learning_state(db, user_id: str) -> dict:
                 )
                 if res.data:
                     zpd_state = _map_zpd_zone(res.data[0].get("zpd_zone"), res.data[0].get("rolling_avg"))
+                    zpd_default = False
                     signals_computed += 1
     except Exception:
         pass
 
-    if zpd_state == DEFAULTS["zpd_state"] and events:
+    if zpd_default and events:
         quiz = [e for e in events if "correct" in e]
         if quiz:
             rate = sum(1 for e in quiz if e.get("correct")) / len(quiz)
             zpd_state = _map_zpd_zone(None, rate)
+            zpd_default = False
             signals_computed += 1
 
     recall_rate, recall_source = _compute_recall_rate(concepts, events)
@@ -431,8 +616,8 @@ def compute_learning_state(db, user_id: str) -> dict:
         "interleaved_recommendation": interleaved,
         "defaults_used": {
             "overall_mastery": mastery_source == "no_data_yet",
-            "cognitive_load": cognitive_load == DEFAULTS["cognitive_load"] and signals_computed < 2,
-            "zpd_state": zpd_state == DEFAULTS["zpd_state"],
+            "cognitive_load": cognitive_load_default,
+            "zpd_state": zpd_default,
             "recall_rate": recall_source == "default",
         },
     }
@@ -592,6 +777,8 @@ def _update_concept_mastery_ema(
                 "updated_at": datetime.now(timezone.utc).isoformat(),
                 "last_seen": datetime.now(timezone.utc).isoformat(),
             }
+            if course_id and not row.get("course_id"):
+                update_row["course_id"] = course_id
             try:
                 update_row["uncertainty"] = round(uncertainty, 3)
                 update_row["event_count"] = event_count
@@ -709,6 +896,7 @@ def record_interpreted_learning_event(db, payload: dict) -> dict:
     classification = payload.get("classification") or "not_applicable"
     tutor_mode = payload.get("tutor_mode") or payload.get("activity_type") or "explication"
     course_id = payload.get("course_id")
+    subject_label = payload.get("subject_label") or payload.get("course")
     graph_source = payload.get("graph_source")
     correct = payload.get("correct")
     if correct is None:

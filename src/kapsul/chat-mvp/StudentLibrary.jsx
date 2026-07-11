@@ -22,12 +22,20 @@ import { resolveCourseId, enrichMapWithRelationMastery, enrichMapWithSessionDefi
 import { MODE_TO_API } from './studentChatModes.js';
 import { StudentChatIcon } from './StudentChatIcon.jsx';
 import { chatPersist } from './chatPersist.js';
+import { setSessionCourseContext, clearSessionCourseContext, courseIdToLabel } from '../student/activeCourseContext.js';
 import { useDemoMode } from '../../demo/demoMode.jsx';
 import { seedGraphToMapData } from '../../demo/seedData.js';
 import { DemoChatPreview } from '../../demo/DemoChatPreview.jsx';
 import './chat-mvp.css';
 
 const LIBRARY_CACHE_KEY = 'kapsul_library_docs_v2';
+
+function subjectLabelFromSelection(docIds, documents) {
+  const docs = (documents || []).filter((d) => docIds.includes(d.id));
+  const subjects = [...new Set(docs.map((d) => d.subject).filter(Boolean))];
+  if (subjects.length === 1) return subjects[0];
+  return '';
+}
 
 export function StudentLibrary() {
   const { lang } = useKapsul();
@@ -55,7 +63,8 @@ export function StudentLibrary() {
   const [uiReady, setUiReady] = useState(false);
   const [enabledSources, setEnabledSources] = useState([]);
   const [knowledgeMap, setKnowledgeMap] = useState(null);
-  const [courseId, setCourseId] = useState(null);
+  const [courseId, setCourseId] = useState(() => chatPersist.courseId ?? null);
+  const [subjectLabel, setSubjectLabel] = useState(() => chatPersist.subjectLabel ?? '');
   const [mapOpen, setMapOpen] = useState(false);
   const [mapGenerating, setMapGenerating] = useState(false);
   const enabledSourcesRef = useRef(enabledSources);
@@ -159,6 +168,9 @@ export function StudentLibrary() {
     const cid = resolveCourseId(docIds, documents);
     if (!cid) return false;
     setCourseId(cid);
+    const subj = subjectLabelFromSelection(docIds, documents) || courseIdToLabel(cid);
+    setSubjectLabel(subj);
+    setSessionCourseContext({ courseId: cid, subjectLabel: subj, sessionId: sid });
     setMapGenerating(true);
     try {
       const result = await loadCanonicalCourseGraph(cid, { sessionId: sid });
@@ -193,6 +205,7 @@ export function StudentLibrary() {
   } = useLibraryLearningEvents({
     sessionId,
     courseId,
+    subjectLabel,
     knowledgeMap,
     demoMode,
   });
@@ -212,6 +225,7 @@ export function StudentLibrary() {
     if (!sessionId) {
       setKnowledgeMap(null);
       setCourseId(null);
+      setSubjectLabel('');
       graphLoadKeyRef.current = '';
     }
   }, [demoMode, sessionId]);
@@ -426,6 +440,7 @@ export function StudentLibrary() {
     setChatActive(false);
     chatPersist.sessionId = null;
     chatPersist.chatActive = false;
+    clearSessionCourseContext();
     setKnowledgeMap(null);
     setCourseId(null);
     setMapOpen(false);

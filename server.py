@@ -39,6 +39,7 @@ from pydantic import BaseModel
 from auth import (
     register_user, login_user, verify_token,
     logout_token, get_all_students,
+    get_onboarding_status, update_onboarding,
 )
 from data_sources import detect_data_needs, fetch_all, format_data_for_prompt
 from src.kapsul.data_sources import fetch_external_sources
@@ -70,6 +71,7 @@ from db_library import (
 from cognitive_engine import get_cognitive_decision
 from learning_engine import (
     compute_learning_state,
+    compute_course_scoped_state,
     record_learning_event,
     record_interpreted_learning_event,
     fetch_scheduled_reviews,
@@ -85,6 +87,7 @@ from learning_event_store import insert_learning_event, fetch_recent_learning_ev
 from knowledge_graph_models import ValidateEdgeRequest
 from knowledge_graph_ingest import ingest_course
 from knowledge_graph_store import get_course_graph, validate_relation
+from orchestrator import get_orchestrator_recommendation
 
 load_dotenv(".env.local")
 load_dotenv()
@@ -712,6 +715,8 @@ def _fetch_cognitive_context(
     db,
     session_id: str,
     current_concept: str,
+    user_id: str | None = None,
+    course_id: str | None = None,
 ) -> tuple[list[float], float]:
     session_scores: list[float] = []
     current_mastery_score = 0.5
@@ -733,13 +738,52 @@ def _fetch_cognitive_context(
                 r.get("session_3_score") or 0.5,
             ]
 
-        mastery_row = db.table("concept_mastery")\
-            .select("mastery_score")\
-            .eq("session_id", session_id)\
-            .eq("concept_id", concept)\
-            .execute()
-        if mastery_row.data:
-            current_mastery_score = mastery_row.data[0].get("mastery_score", 0.5)
+        mastery_found = False
+        if user_id and concept != "general":
+            for col in ("user_id", "student_id"):
+                try:
+                    mastery_row = (
+                        db.table("concept_mastery")
+                        .select("mastery_score")
+                        .eq(col, user_id)
+                        .eq("concept_id", concept)
+                        .order("updated_at", desc=True)
+                        .limit(1)
+                        .execute()
+                    )
+                    if mastery_row.data:
+                        current_mastery_score = mastery_row.data[0].get("mastery_score", 0.5)
+                        mastery_found = True
+                        break
+                except Exception:
+                    continue
+
+        if not mastery_found:
+            mastery_row = db.table("concept_mastery")\
+                .select("mastery_score")\
+                .eq("session_id", session_id)\
+                .eq("concept_id", concept)\
+                .execute()
+            if mastery_row.data:
+                current_mastery_score = mastery_row.data[0].get("mastery_score", 0.5)
+                mastery_found = True
+
+        if not mastery_found and user_id and course_id:
+            for col in ("user_id", "student_id"):
+                try:
+                    rows = (
+                        db.table("concept_mastery")
+                        .select("mastery_score")
+                        .eq(col, user_id)
+                        .eq("course_id", course_id)
+                        .execute()
+                    )
+                    if rows.data:
+                        scores = [float(r.get("mastery_score") or 0.5) for r in rows.data]
+                        current_mastery_score = sum(scores) / len(scores)
+                        break
+                except Exception:
+                    continue
     except Exception as e:
         print(f"[cognitive] DB lookup failed: {e}")
 
@@ -2436,7 +2480,10 @@ def get_student_library():
 
 
 @app.post("/api/library/session")
-def create_library_session(body: StartStudentSessionRequest):
+def create_library_session(
+    body: StartStudentSessionRequest,
+    authorization: str = Header(default=""),
+):
     """
     Student selects documents and starts a chat session.
     Creates a student_session linked to those document IDs.
@@ -2446,7 +2493,13 @@ def create_library_session(body: StartStudentSessionRequest):
         raise HTTPException(status_code=400, detail="No documents selected")
 
     session_id = str(uuid.uuid4())
-    lib_create_student_session(session_id, body.document_ids)
+    token = authorization.replace("Bearer ", "").strip()
+    user = verify_token(token) if token else None
+    lib_create_student_session(
+        session_id,
+        body.document_ids,
+        user_id=str(user["id"]) if user else None,
+    )
 
     combined_master_md = lib_get_master_mds_for_documents(body.document_ids)
     chunks = lib_get_chunks_for_documents(body.document_ids)
@@ -2578,6 +2631,42 @@ async def library_chat(session_id: str, body: LibraryChatRequest, request: Reque
         request, session_id, body, db_session,
     )
 
+    db_conn = get_db()
+    library_user = _user_from_auth_header(request.headers.get("authorization", ""))
+    student_id = str(library_user["id"]) if library_user else None
+    document_ids = (db_session or {}).get("document_ids") or []
+    course_id = resolve_course_id_from_documents(db_conn, document_ids) if db_conn else None
+
+    body_dict = body.model_dump()
+    if body_dict.get("response_time_ms") is None:
+        body_dict["response_time_ms"] = 10000
+
+    current_concept = "general"
+    if learning_result:
+        current_concept = (
+            learning_result.get("concept_id")
+            or learning_result.get("concept")
+            or "general"
+        )
+
+    selected_mode = body.mode if body.mode in STUDENT_MODE_PROMPTS else "explication"
+    session_scores, current_mastery = _fetch_cognitive_context(
+        db_conn,
+        session_id,
+        current_concept,
+        user_id=student_id,
+        course_id=course_id,
+    )
+    _, cognitive_result = _run_v2_cognitive(
+        body=body_dict,
+        mode=selected_mode,
+        message=body.message,
+        history=body.history,
+        session_scores=session_scores,
+        current_mastery=current_mastery,
+    )
+    cognitive_meta = _cognitive_response_meta(cognitive_result, selected_mode)
+
     if not client:
         raise HTTPException(status_code=500, detail="MISTRAL_API_KEY not configured")
 
@@ -2623,7 +2712,6 @@ async def library_chat(session_id: str, body: LibraryChatRequest, request: Reque
                     "Contexte RAG et Sources Externes:\n"
                     + rag_context.replace("SOURCES:", "Sources RAG:", 1)
                 )
-            selected_mode  = body.mode if body.mode in STUDENT_MODE_PROMPTS else "explication"
             mode_prompt    = STUDENT_MODE_PROMPTS[selected_mode]
             system_content = build_system_content(mode_prompt, rag_context, external_data_text)
             print(f"[lib_chat] Mode: {selected_mode} | RAG chunks: {len(relevant)}")
@@ -2642,7 +2730,6 @@ async def library_chat(session_id: str, body: LibraryChatRequest, request: Reque
             use_rag = False
 
     if not use_rag:
-        selected_mode  = body.mode if body.mode in STUDENT_MODE_PROMPTS else "explication"
         mode_prompt    = STUDENT_MODE_PROMPTS[selected_mode]
         rag_context = f"SOURCES:\n{session['master_md'][:6000]}" + external_data_text
         if external_data_text:
@@ -2661,6 +2748,8 @@ async def library_chat(session_id: str, body: LibraryChatRequest, request: Reque
     def generate():
         full_answer = ""
         try:
+            yield f"data: {json.dumps(cognitive_meta)}\n\n"
+
             if sources:
                 yield f"data: {json.dumps({'sources': sources})}\n\n"
 
@@ -2683,6 +2772,19 @@ async def library_chat(session_id: str, body: LibraryChatRequest, request: Reque
                 session["messages"] = []
             session["messages"].append({"role": "user",      "content": body.message})
             session["messages"].append({"role": "assistant",  "content": full_answer})
+
+            _log_v2_cognitive(
+                db_conn,
+                session_id=session_id,
+                student_id=student_id,
+                body=body_dict,
+                message=body.message,
+                history=body.history,
+                mode=selected_mode,
+                cognitive_result=cognitive_result,
+                ai_response=full_answer,
+                current_concept=current_concept,
+            )
 
             if learning_result:
                 yield f"data: {json.dumps({'learning_event': learning_result})}\n\n"
@@ -2910,6 +3012,58 @@ def auth_me(authorization: str = Header(default="")):
     if not user:
         raise HTTPException(401, "Token invalide ou expiré.")
     return user
+
+
+class OnboardingPatchRequest(BaseModel):
+    declared_goal: Optional[str] = None
+    preferred_learning_mode: Optional[str] = None
+    initial_confidence: Optional[str] = None
+    skipped: bool = False
+    reset_completed: bool = False
+
+
+def _require_self_or_401(user_id: str, authorization: str) -> dict:
+    token = authorization.replace("Bearer ", "").strip()
+    user = verify_token(token)
+    if not user:
+        raise HTTPException(401, "Not authenticated")
+    if str(user["id"]) != str(user_id):
+        raise HTTPException(403, "Forbidden")
+    return user
+
+
+@app.get("/api/v1/students/{user_id}/onboarding-status")
+def student_onboarding_status(user_id: str, authorization: str = Header(default="")):
+    """Lightweight gate check before rendering Hub."""
+    _require_self_or_401(user_id, authorization)
+    status = get_onboarding_status(user_id)
+    if status is None:
+        raise HTTPException(404, "Student not found")
+    return {
+        "onboarding_completed": bool(status.get("onboarding_completed")),
+        "onboarding_skipped": bool(status.get("onboarding_skipped")),
+    }
+
+
+@app.patch("/api/v1/students/{user_id}/onboarding")
+def student_onboarding_patch(
+    user_id: str,
+    body: OnboardingPatchRequest,
+    authorization: str = Header(default=""),
+):
+    """Complete or skip onboarding; optionally reset for tour replay."""
+    _require_self_or_401(user_id, authorization)
+    result = update_onboarding(
+        user_id,
+        skipped=body.skipped,
+        declared_goal=body.declared_goal,
+        preferred_learning_mode=body.preferred_learning_mode,
+        initial_confidence=body.initial_confidence,
+        reset_completed=body.reset_completed,
+    )
+    if not result.get("success"):
+        raise HTTPException(500, result.get("error", "Update failed"))
+    return {"success": True}
 
 @app.get("/api/v1/auth/login")
 def auth_login_get():
@@ -3394,6 +3548,9 @@ def v1_export_document(doc_id: str, format: str = "docx"):
 @app.get("/api/v1/learning-state")
 def v1_learning_state(
     user_id: str = "",
+    course_id: str = "",
+    subject_label: str = "",
+    session_id: str = "",
     authorization: str = Header(default=""),
 ):
     """Computed learning signals for the student hub (pre-calibration heuristics)."""
@@ -3405,7 +3562,38 @@ def v1_learning_state(
     if target_id != user["id"] and user.get("role") != "admin":
         raise HTTPException(status_code=403, detail="Forbidden")
     db = get_db()
+    if (course_id or "").strip():
+        return compute_course_scoped_state(
+            db,
+            target_id,
+            course_id.strip(),
+            subject_label=subject_label.strip(),
+            session_id=session_id.strip() or None,
+        )
     return compute_learning_state(db, target_id)
+
+
+@app.get("/api/v1/orchestrator/next-action")
+def v1_orchestrator_next_action(
+    course_id: str = "",
+    session_id: str = "",
+    authorization: str = Header(default=""),
+):
+    """Rule-based next-action recommendation for student × course (suggest only, no mode switch)."""
+    token = authorization.replace("Bearer ", "").strip()
+    user = verify_token(token)
+    if not user:
+        raise HTTPException(status_code=401, detail="Unauthorized")
+    cid = (course_id or "").strip()
+    if not cid:
+        raise HTTPException(status_code=400, detail="course_id is required")
+    db = get_db()
+    return get_orchestrator_recommendation(
+        db,
+        user["id"],
+        cid,
+        session_id=session_id.strip() or None,
+    )
 
 
 @app.post("/api/learning-events")

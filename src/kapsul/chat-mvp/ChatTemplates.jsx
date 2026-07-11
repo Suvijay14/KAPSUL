@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { StudentChatIcon } from './StudentChatIcon.jsx';
 import { useKapsul } from '../shell.jsx';
 import {
-  STUDENT_MODES, getModeById, MODE_PRIMARY, MODE_OVERFLOW, localizeMode,
+  STUDENT_MODES, getModeById, localizeMode, getModeSuggestions,
 } from './studentChatModes.js';
 
 // ── Toast ────────────────────────────────────────────────────────────────────
@@ -23,108 +23,109 @@ export function Toast({ message, icon, tone, onDone }) {
 }
 
 // ── Mode picker ──────────────────────────────────────────────────────────────
-function ModeTab({ m, active, onSelect }) {
+function ModeTab({ m, active, onSelect, size = 'lg' }) {
+  const large = size === 'lg';
   return (
     <button type="button" onClick={() => onSelect(m.id)} title={m.sub} style={{
-      display: 'inline-flex', alignItems: 'center', gap: 6, padding: '6px 11px', borderRadius: 8,
-      background: active ? '#fff' : 'transparent', color: active ? m.color : '#6B7280',
-      border: active ? `1px solid ${m.bd}` : '1px solid transparent',
-      boxShadow: active ? '0 1px 2px rgba(15,23,42,.05)' : 'none',
-      fontWeight: 600, fontSize: 12, fontFamily: 'inherit', cursor: 'pointer', transition: 'all 180ms',
-      whiteSpace: 'nowrap', flexShrink: 0,
+      display: 'inline-flex', alignItems: 'center', gap: large ? 8 : 6,
+      padding: large ? '11px 16px' : '6px 11px', borderRadius: large ? 10 : 8,
+      background: active ? m.bg : '#fff', color: active ? m.color : '#64748B',
+      border: active ? `1.5px solid ${m.bd}` : '1.5px solid #E2E8F0',
+      boxShadow: active ? '0 2px 8px rgba(15,23,42,.06)' : 'none',
+      fontWeight: 700, fontSize: large ? 14 : 12, fontFamily: 'inherit', cursor: 'pointer',
+      transition: 'all 180ms', whiteSpace: 'nowrap', flexShrink: 0,
     }}>
-      <StudentChatIcon name={m.icon} size={13} color={active ? m.color : '#9CA3AF'} />
+      <StudentChatIcon name={m.icon} size={large ? 16 : 13} color={active ? m.color : '#94A3B8'} />
       {m.label}
     </button>
   );
 }
 
-export function ModePicker({ mode, setMode, fr = true }) {
-  const { t } = useKapsul();
-  const [moreOpen, setMoreOpen] = useState(false);
-  const moreRef = useRef(null);
+export function ModeDescription({ modeObj, fr = true, compact = false }) {
+  if (!modeObj) return null;
+  const suggestions = getModeSuggestions(modeObj.id, fr).slice(0, 2);
+  return (
+    <div style={{
+      padding: compact ? '10px 12px' : '14px 16px',
+      borderRadius: 12,
+      background: modeObj.bg,
+      border: `1px solid ${modeObj.bd}`,
+      display: 'flex', flexDirection: 'column', gap: compact ? 6 : 8,
+    }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+        <span style={{
+          display: 'inline-flex', alignItems: 'center', gap: 6,
+          fontSize: compact ? 13 : 15, fontWeight: 800, color: modeObj.color,
+        }}>
+          <StudentChatIcon name={modeObj.icon} size={compact ? 14 : 16} color={modeObj.color} />
+          {modeObj.label}
+        </span>
+        <span style={{ fontSize: compact ? 11 : 12, color: '#64748B', fontWeight: 600 }}>
+          {fr ? '11 modes d\'apprentissage' : '11 learning modes'}
+        </span>
+      </div>
+      <p style={{ margin: 0, fontSize: compact ? 13 : 14, lineHeight: 1.55, color: '#334155' }}>
+        {modeObj.sub}
+      </p>
+      {!compact && (
+        <div style={{ fontSize: 12, color: '#64748B', fontStyle: 'italic', lineHeight: 1.5 }}>
+          {fr ? 'Exemple :' : 'Example:'} « {modeObj.demoQ} »
+        </div>
+      )}
+      {suggestions.length > 0 && (
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+          {suggestions.map((s) => (
+            <span key={s} style={{
+              padding: '4px 10px', borderRadius: 999, fontSize: 11, fontWeight: 600,
+              background: '#fff', border: `1px solid ${modeObj.bd}`, color: modeObj.color,
+            }}>{s}</span>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function ModePicker({ mode, setMode, fr = true, showDescription = false, compact = false }) {
   const scrollRef = useRef(null);
-  const overflowActive = MODE_OVERFLOW.includes(mode);
+  const allModes = STUDENT_MODES.map((m) => localizeMode(m, fr));
+  const activeMode = getModeById(mode, fr);
 
   useEffect(() => {
-    if (!moreOpen) return undefined;
-    const close = (e) => {
-      if (moreRef.current && !moreRef.current.contains(e.target)) setMoreOpen(false);
-    };
-    document.addEventListener('mousedown', close);
-    return () => document.removeEventListener('mousedown', close);
-  }, [moreOpen]);
-
-  const primaryModes = MODE_PRIMARY.map((id) => localizeMode(
-    STUDENT_MODES.find((m) => m.id === id),
-    fr,
-  ));
-  const overflowModes = MODE_OVERFLOW.map((id) => localizeMode(
-    STUDENT_MODES.find((m) => m.id === id),
-    fr,
-  ));
-  const activeOverflow = overflowModes.find((m) => m.id === mode);
+    const el = scrollRef.current;
+    if (!el) return undefined;
+    const tab = el.querySelector(`[data-mode-id="${mode}"]`);
+    if (tab) tab.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+  }, [mode]);
 
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 4, minWidth: 0, flex: 1 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: compact ? 8 : 10, minWidth: 0, flex: 1 }}>
       <div
+        data-tour="chat-mode-toggle"
         ref={scrollRef}
+        className="kp-mode-picker-scroll"
         style={{
-          display: 'flex', gap: 4, padding: 3, background: '#F8FAFC', borderRadius: 12,
-          border: '1px solid #E5E7EB', overflowX: 'auto', scrollbarWidth: 'none',
+          display: 'flex', gap: 8, padding: compact ? '6px 8px' : '8px 10px',
+          background: '#F8FAFC', borderRadius: 14,
+          border: '1px solid #E5E7EB', overflowX: 'auto', overflowY: 'hidden',
           flex: 1, minWidth: 0, touchAction: 'pan-x',
-          maskImage: 'linear-gradient(to right, transparent 0, #000 12px, #000 calc(100% - 12px), transparent 100%)',
-          WebkitMaskImage: 'linear-gradient(to right, transparent 0, #000 12px, #000 calc(100% - 12px), transparent 100%)',
+          minHeight: compact ? 48 : 58,
+          scrollbarWidth: 'thin',
+          scrollbarColor: '#CBD5E1 #F1F5F9',
         }}
       >
-        {primaryModes.map((m) => (
-          <ModeTab key={m.id} m={m} active={mode === m.id} onSelect={setMode} />
+        {allModes.map((m) => (
+          <span key={m.id} data-mode-id={m.id} style={{ display: 'inline-flex' }}>
+            <ModeTab
+              m={m}
+              active={mode === m.id}
+              onSelect={setMode}
+              size={compact ? 'sm' : 'lg'}
+            />
+          </span>
         ))}
       </div>
-      <div ref={moreRef} style={{ position: 'relative', flexShrink: 0 }}>
-        <button
-          type="button"
-          onClick={() => setMoreOpen((o) => !o)}
-          style={{
-            display: 'inline-flex', alignItems: 'center', gap: 5, padding: '6px 11px', borderRadius: 8,
-            background: overflowActive ? '#fff' : 'transparent',
-            color: overflowActive ? (activeOverflow?.color || '#2563EB') : '#6B7280',
-            border: overflowActive
-              ? `1px solid ${activeOverflow?.bd || '#DBEAFE'}`
-              : '1px solid #E5E7EB',
-            boxShadow: overflowActive ? '0 1px 2px rgba(15,23,42,.05)' : 'none',
-            fontWeight: 600, fontSize: 12, fontFamily: 'inherit', cursor: 'pointer', whiteSpace: 'nowrap',
-          }}
-        >
-          {overflowActive && activeOverflow
-            ? activeOverflow.label
-            : t.chatMoreModes}
-          <span style={{ fontSize: 10, opacity: 0.7 }}>{moreOpen ? '▴' : '▾'}</span>
-        </button>
-        {moreOpen && (
-          <div style={{
-            position: 'absolute', top: '100%', right: 0, marginTop: 6, zIndex: 30,
-            background: '#fff', border: '1px solid #E5E7EB', borderRadius: 12,
-            boxShadow: '0 8px 24px rgba(15,23,42,.12)', padding: 6, minWidth: 200,
-          }}>
-            {overflowModes.map((m) => (
-              <button
-                key={m.id}
-                type="button"
-                onClick={() => { setMode(m.id); setMoreOpen(false); }}
-                style={{
-                  display: 'flex', alignItems: 'center', gap: 8, width: '100%', textAlign: 'left',
-                  padding: '8px 10px', borderRadius: 8, cursor: 'pointer', border: 'none',
-                  background: mode === m.id ? m.bg : 'transparent', fontFamily: 'inherit',
-                }}
-              >
-                <StudentChatIcon name={m.icon} size={13} color={m.color} />
-                <span style={{ fontWeight: 600, fontSize: 12, color: m.color }}>{m.label}</span>
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
+      {showDescription && <ModeDescription modeObj={activeMode} fr={fr} compact={compact} />}
     </div>
   );
 }

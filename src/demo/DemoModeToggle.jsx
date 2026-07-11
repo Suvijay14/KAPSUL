@@ -10,7 +10,7 @@ export function DemoModeToggle({ k, isV2, compact = false }) {
     <button
       type="button"
       onClick={toggleDemoMode}
-      title={demoMode ? 'Test mode ON — showing demo data' : 'Test mode OFF — real data'}
+      title={demoMode ? 'Demo mode ON — showing pitch data' : 'Demo mode OFF — real student data'}
       style={{
         display: 'inline-flex',
         alignItems: 'center',
@@ -35,7 +35,7 @@ export function DemoModeToggle({ k, isV2, compact = false }) {
         background: dotColor,
         flexShrink: 0,
       }} />
-      Demo
+      Demo{demoMode ? ' ON' : ''}
     </button>
   );
 }

@@ -1,5 +1,6 @@
 import { createContext, useContext, useState, useEffect } from 'react';
 import { buildApiUrl, fetchJson } from '../api-base.js';
+import { syncOnboardingPending } from '../student/onboardingStorage.js';
 
 const AuthContext = createContext(null);
 
@@ -11,7 +12,24 @@ function applySession(setToken, setUser, data) {
     email: data.email,
     full_name: data.full_name,
     role: data.role,
+    onboarding_completed: data.onboarding_completed === true,
+    onboarding_skipped: data.onboarding_skipped === true,
   });
+  syncOnboardingPending(data.onboarding_completed === true);
+}
+
+function normalizeUser(data) {
+  if (!data) return null;
+  const user = {
+    id: data.id || data.user_id,
+    email: data.email,
+    full_name: data.full_name,
+    role: data.role,
+    onboarding_completed: data.onboarding_completed === true,
+    onboarding_skipped: data.onboarding_skipped === true,
+  };
+  syncOnboardingPending(user.onboarding_completed);
+  return user;
 }
 
 export function AuthProvider({ children }) {
@@ -24,7 +42,7 @@ export function AuthProvider({ children }) {
     fetchJson('/api/v1/auth/me', {
       headers: { Authorization: `Bearer ${token}` },
     }, 30000)
-      .then(({ res, data }) => { if (res.ok) setUser(data); else clearAuth(); })
+      .then(({ res, data }) => { if (res.ok) setUser(normalizeUser(data)); else clearAuth(); })
       .catch(() => clearAuth())
       .finally(() => setLoading(false));
   }, []);
@@ -33,6 +51,7 @@ export function AuthProvider({ children }) {
     setUser(null);
     setToken('');
     localStorage.removeItem('kapsul_token');
+    localStorage.removeItem('kapsul-demo-mode');
   }
 
   async function register(email, password, fullName, institution = '') {

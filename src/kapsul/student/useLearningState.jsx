@@ -8,8 +8,8 @@ import { getSeedReviewHint } from '../../demo/seedData.js';
 export const FALLBACK_LEARNING_STATE = {
   source: 'no_data_yet',
   overall_mastery: null,
-  cognitive_load: 'moderate',
-  zpd_state: 'optimal',
+  cognitive_load: null,
+  zpd_state: null,
   kpis: {
     recall_rate: null,
     mastered_concepts: 0,
@@ -69,7 +69,7 @@ export function LearningStateProvider({ children }) {
 
   const state = demoMode ? seedToLearningState() : (learningState || FALLBACK_LEARNING_STATE);
   const activeReviews = demoMode ? seedToReviews() : reviews;
-  const loadPct = LOAD_PCT[state.cognitive_load] ?? 50;
+  const loadPct = state.cognitive_load != null ? (LOAD_PCT[state.cognitive_load] ?? null) : null;
   const masteryPct = state.overall_mastery != null
     ? Math.round(state.overall_mastery * 100)
     : null;
@@ -106,7 +106,7 @@ export function useLearningState() {
       loading: false,
       reload: async () => {},
       masteryPct: null,
-      loadPct: 50,
+      loadPct: null,
       reviewHint: null,
       isComputed: false,
       hasMasteryData: false,

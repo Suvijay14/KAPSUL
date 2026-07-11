@@ -686,9 +686,26 @@ export async function getProfessorQuestionLog(sessionId, timePeriod = 'this_week
   return res.json();
 }
 
-export async function fetchLearningState(userId) {
+export async function fetchLearningState(userId, { courseId, subjectLabel, sessionId } = {}) {
+  const params = new URLSearchParams({ user_id: userId });
+  if (courseId) params.set('course_id', courseId);
+  if (subjectLabel) params.set('subject_label', subjectLabel);
+  if (sessionId) params.set('session_id', sessionId);
   const res = await apiFetch(
-    `/api/v1/learning-state?user_id=${encodeURIComponent(userId)}`,
+    `/api/v1/learning-state?${params}`,
+    { headers: getAuthHeaders() },
+  );
+  if (!res.ok) return null;
+  return res.json();
+}
+
+/** Day 5 orchestrator — read-only next-action (no mode switch). */
+export async function fetchOrchestratorRecommendation(courseId, { sessionId } = {}) {
+  if (!courseId) return null;
+  const params = new URLSearchParams({ course_id: courseId });
+  if (sessionId) params.set('session_id', sessionId);
+  const res = await apiFetch(
+    `/api/v1/orchestrator/next-action?${params}`,
     { headers: getAuthHeaders() },
   );
   if (!res.ok) return null;
