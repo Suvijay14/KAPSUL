@@ -712,6 +712,19 @@ export async function fetchOrchestratorRecommendation(courseId, { sessionId } = 
   return res.json();
 }
 
+/** Phase 3 weakness display — bands + evidence (no raw score). */
+export async function fetchWeaknessDisplay(courseId, { lang } = {}) {
+  if (!courseId) return null;
+  const params = new URLSearchParams({ course_id: courseId });
+  if (lang) params.set('lang', lang);
+  const res = await apiFetch(
+    `/api/v1/weakness?${params}`,
+    { headers: getAuthHeaders() },
+  );
+  if (!res.ok) return null;
+  return res.json();
+}
+
 /** P1 contract — POST /api/learning-events (dumb collector). */
 export async function postLearningEvent(payload) {
   const res = await apiFetch('/api/learning-events', {

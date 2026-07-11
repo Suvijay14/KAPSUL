@@ -322,19 +322,39 @@ def lib_get_student_session(session_id: str) -> Optional[dict]:
         return None
 
 
-def lib_save_student_message(session_id: str, role: str, content: str) -> bool:
+def lib_save_student_message(
+    session_id: str,
+    role: str,
+    content: str,
+    turn_id: str | None = None,
+) -> bool:
     """Append a message to the student session history."""
     db = get_db()
     if not db:
         return False
     try:
-        db.table("student_messages").insert({
+        row: dict = {
             "session_id": session_id,
             "role":       role,
             "content":    content,
-        }).execute()
+        }
+        if turn_id:
+            row["turn_id"] = turn_id
+        db.table("student_messages").insert(row).execute()
         return True
     except Exception as e:
+        err = str(e).lower()
+        if turn_id and "turn_id" in err:
+            try:
+                db.table("student_messages").insert({
+                    "session_id": session_id,
+                    "role": role,
+                    "content": content,
+                }).execute()
+                return True
+            except Exception as e2:
+                print(f"[lib_db] save_student_message fallback failed: {e2}")
+                return False
         print(f"[lib_db] save_student_message failed: {e}")
         return False
 

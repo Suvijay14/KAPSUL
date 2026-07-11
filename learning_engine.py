@@ -10,6 +10,12 @@ from datetime import date, datetime, timedelta, timezone
 from typing import Any, Optional
 import json
 
+from weakness_engine import (
+    fetch_prior_concept_events,
+    persist_weakness_turn_signals,
+    update_concept_weakness_evidence,
+)
+
 # Research-based defaults when insufficient session data exists
 DEFAULTS = {
     "overall_mastery": 0.71,
@@ -695,29 +701,43 @@ def _classification_to_correct(classification: Optional[str]) -> Optional[bool]:
     return None
 
 
-def _insert_learning_event_row(db, event_row: dict) -> None:
-    """Insert learning event; strip P4 columns if migration not yet applied."""
+def _insert_learning_event_row(db, event_row: dict) -> Optional[str]:
+    """Insert learning event; strip P4/P6 columns if migration not yet applied. Returns event id."""
     try:
-        db.table("learning_events").insert(event_row).execute()
-        return
+        res = db.table("learning_events").insert(event_row).execute()
+        if res.data:
+            return str(res.data[0].get("id") or "")
+        return None
     except Exception as e:
         err = str(e).lower()
-        if "classification" not in err and "graph_source" not in err and "tutor_mode" not in err:
+        if (
+            "classification" not in err
+            and "graph_source" not in err
+            and "tutor_mode" not in err
+            and "turn_id" not in err
+        ):
             print(f"[learning] event insert failed: {e}")
-            return
+            return None
         fallback = {k: v for k, v in event_row.items()
-                    if k not in ("classification", "graph_source", "tutor_mode", "seconds_since_last_touch")}
+                    if k not in (
+                        "classification", "graph_source", "tutor_mode",
+                        "seconds_since_last_touch", "turn_id",
+                    )}
         meta = {
             k: event_row[k] for k in (
-                "classification", "graph_source", "tutor_mode", "seconds_since_last_touch",
+                "classification", "graph_source", "tutor_mode",
+                "seconds_since_last_touch", "turn_id",
             ) if event_row.get(k) is not None
         }
         if meta:
             fallback["misconception"] = json.dumps(meta, ensure_ascii=False)[:500]
         try:
-            db.table("learning_events").insert(fallback).execute()
+            res = db.table("learning_events").insert(fallback).execute()
+            if res.data:
+                return str(res.data[0].get("id") or "")
         except Exception as e2:
             print(f"[learning] event insert fallback failed: {e2}")
+        return None
 
 
 def _find_concept_mastery_row(
@@ -904,6 +924,8 @@ def record_interpreted_learning_event(db, payload: dict) -> dict:
 
     activity_type = payload.get("activity_type") or tutor_mode
 
+    turn_id = payload.get("turn_id")
+
     event_row = {
         "user_id": user_id,
         "session_id": session_id,
@@ -922,16 +944,35 @@ def record_interpreted_learning_event(db, payload: dict) -> dict:
         "self_reported_confidence": payload.get("student_expressed_confidence"),
         "seconds_since_last_touch": payload.get("seconds_since_last_touch"),
         "time_spent_sec": payload.get("time_spent_sec"),
+        "turn_id": turn_id,
     }
     event_row = {k: v for k, v in event_row.items() if v is not None}
 
-    _insert_learning_event_row(db, event_row)
+    event_id = _insert_learning_event_row(db, event_row)
+
+    if concept_id and payload.get("weakness_turn_signals"):
+        persist_weakness_turn_signals(
+            db,
+            user_id=user_id,
+            concept_id=concept_id,
+            course_id=course_id,
+            session_id=session_id,
+            turn_id=turn_id,
+            event_id=event_id,
+            signals=payload["weakness_turn_signals"],
+        )
 
     new_mastery = None
     if concept_id and classification != "not_applicable":
         new_mastery = _update_concept_mastery_ema(
             db, user_id, session_id, concept_id, concept_name,
             classification, course_id=course_id,
+        )
+
+    weakness_result = None
+    if concept_id:
+        weakness_result = update_concept_weakness_evidence(
+            db, user_id, concept_id, course_id=course_id,
         )
 
     scheduled_review = None
@@ -966,6 +1007,9 @@ def record_interpreted_learning_event(db, payload: dict) -> dict:
         "scheduled_review": scheduled_review,
         "graph_source": graph_source,
         "relation_mastery": relation_mastery,
+        "turn_id": turn_id,
+        "event_id": event_id,
+        "weakness": weakness_result,
     }
 
 

@@ -15,6 +15,8 @@ import { groupDocumentsBySubject, UNCategorized_SUBJECT_KEY } from '../chat-mvp/
 import { resolveCourseId, DEFAULT_COURSE_ID } from '../chat-mvp/courseGraphAdapter.js';
 import { useOrchestratorRecommendation } from './useOrchestratorRecommendation.jsx';
 import { OrchestratorRecommendationCard } from './OrchestratorRecommendationCard.jsx';
+import { useWeaknessEvidence } from './useWeaknessEvidence.jsx';
+import { WeaknessConceptsPanel } from './WeaknessConceptsPanel.jsx';
 
 const PRIORITY_THEME = {
   high: { bg: '#fef2f2', bd: '#fca5a5', fg: '#dc2626', label: 'Priorité élevée' },
@@ -201,6 +203,9 @@ export function StudentDashboard({ sessionId, onStartChat, k, isV2 }) {
   const { recommendation: orchestratorRec, loading: orchestratorLoading } =
     useOrchestratorRecommendation(dashboardCourseId);
 
+  const { concepts: weaknessConcepts, loading: weaknessLoading } =
+    useWeaknessEvidence(dashboardCourseId);
+
   const displayPriorities = (state.daily_priorities || []).slice(0, 5).map((c, i) => ({
     notion: c.notion || c.concept,
     course: c.course,
@@ -211,7 +216,6 @@ export function StudentDashboard({ sessionId, onStartChat, k, isV2 }) {
   }));
 
   const interleaved = state.interleaved_recommendation;
-  const displayErrors = [];
 
   const ringPct = hasMasteryData && state.overall_mastery != null
     ? Math.round(state.overall_mastery * 100)
@@ -390,14 +394,14 @@ export function StudentDashboard({ sessionId, onStartChat, k, isV2 }) {
 
         {/* Blocks C + D + E */}
         <div className="kp-hub-grid-2-1" style={{ display: 'grid', gridTemplateColumns: '1fr 320px', gap: 20 }}>
-          <Card k={k} isV2={isV2}>
-            <SectionHeader icon={Icons.Check} title={fr ? 'Mes erreurs à revoir' : 'Errors to review'}
-              badge={displayErrors.length ? `${displayErrors.length} ${fr ? 'récentes' : 'recent'}` : undefined}
-              k={k} isV2={isV2} />
-            <div style={{ fontSize: 13, color: k.textMuted, padding: '8px 0', lineHeight: 1.5 }}>
-              {t.dashboardNoErrors}
-            </div>
-          </Card>
+          <WeaknessConceptsPanel
+            concepts={weaknessConcepts}
+            loading={weaknessLoading}
+            k={k}
+            isV2={isV2}
+            fr={fr}
+            title={fr ? 'Écarts à travailler' : 'Gaps to work on'}
+          />
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
             <OrchestratorRecommendationCard

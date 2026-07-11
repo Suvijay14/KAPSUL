@@ -6,6 +6,8 @@ import { Pill } from './primitives.jsx';
 import { AuthControls, userInitials } from './auth/AuthControls.jsx';
 import { useAuth } from './auth/AuthContext.jsx';
 import { useCourseScopedMastery } from './student/useCourseScopedMastery.js';
+import { useWeaknessEvidence } from './student/useWeaknessEvidence.jsx';
+import { WeaknessConceptsPanel } from './student/WeaknessConceptsPanel.jsx';
 import { CognitiveLoadMeter } from './primitives.jsx';
 
 const KapsulCtx = createContext(null);
@@ -185,12 +187,15 @@ function MasteryStrip({ k, isV2 }) {
     pickerOptions,
     setManualCourse,
     masteryPct,
-    weakConcepts,
     cognitiveLoad,
     hasData,
     isNoData,
     loading,
   } = useCourseScopedMastery();
+  const { concepts: weaknessConcepts, loading: weaknessLoading } = useWeaknessEvidence(
+    activeCourse?.courseId,
+    { sessionId: activeCourse?.sessionId },
+  );
   const [expanded, setExpanded] = useState(false);
 
   const showPicker = !sessionCourse && pickerOptions.length > 0;
@@ -263,7 +268,7 @@ function MasteryStrip({ k, isV2 }) {
               </div>
             )}
 
-            {hasData && weakConcepts.length > 0 && (
+            {weaknessConcepts.length > 0 && (
               <div style={{ marginTop: 10 }}>
                 <button
                   type="button"
@@ -274,29 +279,18 @@ function MasteryStrip({ k, isV2 }) {
                     cursor: 'pointer', fontFamily: 'inherit',
                   }}
                 >
-                  {expanded ? '▾' : '▸'} {t.sidebarWeakConcepts} ({weakConcepts.length})
+                  {expanded ? '▾' : '▸'} {t.sidebarWeakConcepts} ({weaknessConcepts.length})
                 </button>
                 {expanded && (
-                  <div style={{ marginTop: 6, display: 'flex', flexDirection: 'column', gap: 4 }}>
-                    {weakConcepts.map((c) => (
-                      <div
-                        key={c.concept_id || c.name}
-                        style={{
-                          display: 'flex', justifyContent: 'space-between', gap: 8,
-                          fontSize: 11, color: k.textMuted,
-                        }}
-                      >
-                        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                          {c.name}
-                        </span>
-                        <span style={{
-                          fontWeight: 700, flexShrink: 0,
-                          color: c.score < 0.4 ? k.danger : k.warning,
-                        }}>
-                          {Math.round((c.score || 0) * 100)}%
-                        </span>
-                      </div>
-                    ))}
+                  <div style={{ marginTop: 6 }}>
+                    <WeaknessConceptsPanel
+                      concepts={weaknessConcepts}
+                      loading={weaknessLoading}
+                      k={k}
+                      isV2={isV2}
+                      fr={fr}
+                      variant="sidebar"
+                    />
                   </div>
                 )}
               </div>

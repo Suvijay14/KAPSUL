@@ -82,6 +82,8 @@ from learning_engine import (
     relation_state,
 )
 from interpretation_layer import interpret_chat_turn, resolve_course_id_from_documents
+from weakness_signal_classifier import classify_weakness_turn_signals
+from weakness_engine import fetch_course_weakness_display, fetch_prior_concept_events
 from learning_event_models import LearningEventCreate, LearningEventResponse
 from learning_event_store import insert_learning_event, fetch_recent_learning_events
 from knowledge_graph_models import ValidateEdgeRequest
@@ -2571,6 +2573,8 @@ def _record_library_turn_interpretation(
     document_ids = (db_session or {}).get("document_ids") or []
     course_id = resolve_course_id_from_documents(db, document_ids)
 
+    turn_id = str(uuid.uuid4())
+
     try:
         interpretation = interpret_chat_turn(
             client,
@@ -2583,11 +2587,30 @@ def _record_library_turn_interpretation(
             history=body.history,
             document_ids=document_ids,
         )
+
+        weakness_turn_signals: list = []
+        concept_id = interpretation.get("concept_id")
+        if concept_id:
+            prior_events = fetch_prior_concept_events(
+                db, user["id"], concept_id, course_id,
+            )
+            weakness_turn_signals = classify_weakness_turn_signals(
+                client,
+                message=body.message,
+                history=body.history,
+                concept_id=concept_id,
+                concept_label=interpretation.get("concept_name") or "",
+                tutor_mode=body.mode if body.mode in STUDENT_MODE_PROMPTS else "explication",
+                prior_concept_events=prior_events,
+            )
+
         result = record_interpreted_learning_event(db, {
             "user_id": user["id"],
             "session_id": session_id,
+            "turn_id": turn_id,
             **interpretation,
             "activity_type": interpretation.get("tutor_mode") or body.mode,
+            "weakness_turn_signals": weakness_turn_signals,
         })
         print(
             f"[interpret] {interpretation.get('classification')} "
@@ -2766,8 +2789,9 @@ async def library_chat(session_id: str, body: LibraryChatRequest, request: Reque
                     full_answer += delta
                     yield f"data: {json.dumps({'token': delta})}\n\n"
 
-            lib_save_student_message(session_id, "user", body.message)
-            lib_save_student_message(session_id, "assistant", full_answer)
+            turn_id = (learning_result or {}).get("turn_id")
+            lib_save_student_message(session_id, "user", body.message, turn_id=turn_id)
+            lib_save_student_message(session_id, "assistant", full_answer, turn_id=turn_id)
             if "messages" not in session:
                 session["messages"] = []
             session["messages"].append({"role": "user",      "content": body.message})
@@ -3571,6 +3595,29 @@ def v1_learning_state(
             session_id=session_id.strip() or None,
         )
     return compute_learning_state(db, target_id)
+
+
+@app.get("/api/v1/weakness")
+def v1_weakness(
+    course_id: str = "",
+    lang: str = "en",
+    authorization: str = Header(default=""),
+):
+    """Phase 3 weakness display — bands + evidence only (no raw score to student)."""
+    token = authorization.replace("Bearer ", "").strip()
+    user = verify_token(token)
+    if not user:
+        raise HTTPException(status_code=401, detail="Unauthorized")
+    cid = (course_id or "").strip()
+    if not cid:
+        raise HTTPException(status_code=400, detail="course_id is required")
+    db = get_db()
+    return fetch_course_weakness_display(
+        db,
+        user["id"],
+        cid,
+        lang=(lang or "en").strip(),
+    )
 
 
 @app.get("/api/v1/orchestrator/next-action")
