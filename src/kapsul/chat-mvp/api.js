@@ -495,7 +495,7 @@ export async function getLibrarySession(sessionId) {
 
 export function streamLibraryChat(sessionId, message, history,
                                    { onToken, onDone, onError, onSources },
-                                   enabledSources = [], mode = 'explication') {
+                                   enabledSources = [], mode = 'explication', v2Signals = {}) {
   let streamFinished = false;
   const finish = () => {
     if (streamFinished) return;
@@ -517,6 +517,14 @@ export function streamLibraryChat(sessionId, message, history,
       history,
       enabled_sources: selectedSources,
       mode,
+      ...(v2Signals.response_time_ms != null
+        ? { response_time_ms: v2Signals.response_time_ms }
+        : {}),
+      ...(v2Signals.error_count > 0 ? { error_count: v2Signals.error_count } : {}),
+      ...(v2Signals.retry_count > 0 ? { retry_count: v2Signals.retry_count } : {}),
+      ...(v2Signals.session_duration_s != null
+        ? { session_duration_s: v2Signals.session_duration_s }
+        : {}),
     }),
     signal: controller.signal,
   })

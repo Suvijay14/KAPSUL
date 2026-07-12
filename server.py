@@ -803,12 +803,12 @@ def _run_v2_cognitive(
 ) -> tuple[str, dict]:
     message_count = len([m for m in history if m.get("role") == "user"])
     cognitive_result = get_cognitive_decision(
-        response_time_ms=body.get("response_time_ms", 10000),
+        response_time_ms=body.get("response_time_ms"),
         message_length=len(message),
-        error_count=body.get("error_count", 0),
-        retry_count=body.get("retry_count", 0),
+        error_count=body.get("error_count"),
+        retry_count=body.get("retry_count"),
         messages_in_session=message_count,
-        session_duration_s=body.get("session_duration_s", 0),
+        session_duration_s=body.get("session_duration_s"),
         concept_difficulty=1.0 - current_mastery,
         mode_switches=body.get("mode_switches", 0),
         session_scores=session_scores,
@@ -831,18 +831,49 @@ def _run_v2_cognitive(
     return mode, cognitive_result
 
 
-def _cognitive_system_suffix(cognitive_result: dict, message_count: int) -> str:
-    meta = cognitive_result.get("meta", {})
-    return f"""
+def _cognitive_system_suffix(cognitive_result: dict, message_count: int, *, has_telemetry: bool) -> str:
+    """Behavioural teaching instructions only — never diagnostic labels for the tutor to repeat."""
+    if not has_telemetry:
+        return ""
 
-CONTEXTE COGNITIF :
-- Charge cognitive : {cognitive_result['load']['total_score']:.0%}
-- Zone ZPD : {cognitive_result['zpd']['zone']}
-- Engagement : {cognitive_result['engagement']['engagement_score']:.0%}
-- Nombre d'échanges cette session : {message_count}
-{"- ATTENTION : surcharge détectée. Réponses courtes uniquement." if meta.get("overload_gate_fired") else ""}
-{"- Risque d'abandon détecté. Sois particulièrement encourageant." if meta.get("dropout_risk") else ""}
+    zone = cognitive_result["load"]["zone"]
+    meta = cognitive_result.get("meta", {})
+
+    if zone in ("overload", "high_load") or meta.get("overload_gate_fired"):
+        return """
+
+INSTRUCTION PÉDAGOGIQUE (à suivre sans en parler à l'élève) :
+- Réponses courtes (3 à 5 phrases maximum).
+- Une seule idée à la fois.
+- Donne un exemple concret et simple.
+- Pas de digressions ni de terminologie nouvelle.
 """
+
+    if zone == "low_load":
+        return """
+
+INSTRUCTION PÉDAGOGIQUE (à suivre sans en parler à l'élève) :
+- Tu peux aller plus en profondeur sur le sujet.
+- Introduis un concept connexe si pertinent.
+- Pose une question d'extension pour approfondir.
+"""
+
+    if zone == "boredom":
+        return """
+
+INSTRUCTION PÉDAGOGIQUE (à suivre sans en parler à l'élève) :
+- Propose un défi court ou un exercice pour relancer l'attention.
+"""
+
+    if meta.get("dropout_risk"):
+        return """
+
+INSTRUCTION PÉDAGOGIQUE (à suivre sans en parler à l'élève) :
+- Sois particulièrement encourageant et valorise chaque progrès.
+- Garde les réponses courtes et structurées.
+"""
+
+    return ""
 
 
 def _cognitive_response_meta(cognitive_result: dict, mode: str) -> dict:
@@ -888,8 +919,8 @@ def _log_v2_cognitive(
             "concept_id": concept,
             "response_time_ms": body.get("response_time_ms"),
             "message_length": len(message),
-            "error_count": body.get("error_count", 0),
-            "retry_count": body.get("retry_count", 0),
+            "error_count": body.get("error_count"),
+            "retry_count": body.get("retry_count"),
             "abandoned": body.get("abandoned", False),
             "intrinsic_load": cognitive_result["load"]["intrinsic_load"],
             "extraneous_load": cognitive_result["load"]["extraneous_load"],
@@ -897,7 +928,7 @@ def _log_v2_cognitive(
             "total_load_score": cognitive_result["load"]["total_score"],
             "load_zone": cognitive_result["load"]["zone"],
             "agent_mode": mode,
-            "session_duration_s": body.get("session_duration_s", 0),
+            "session_duration_s": body.get("session_duration_s"),
             "messages_in_session": message_count,
         }).execute()
 
@@ -1024,6 +1055,10 @@ class LibraryChatRequest(BaseModel):
     history: list[dict[str, str]] = []
     enabled_sources: list[str] = []
     mode: str = "explication"  # one of: explication, socratique, entrainement, verification, revision
+    response_time_ms: int | None = None
+    error_count: int | None = None
+    retry_count: int | None = None
+    session_duration_s: int | None = None
 
 
 class ReportSubsectionRequest(BaseModel):
@@ -1530,7 +1565,11 @@ async def chat(session_id: str, body: ChatRequest, request: Request):
     )
     prompt_mode = selected_mode if selected_mode in STUDENT_MODE_PROMPTS else "explication"
     message_count = len([m for m in body.history if m.get("role") == "user"])
-    cognitive_suffix = _cognitive_system_suffix(cognitive_result, message_count)
+    cognitive_suffix = _cognitive_system_suffix(
+        cognitive_result,
+        message_count,
+        has_telemetry=body_dict.get("response_time_ms") is not None,
+    )
     cognitive_meta = _cognitive_response_meta(cognitive_result, selected_mode)
 
     # ── LAYER 2: RAG Retrieval ────────────────────────────────────────
@@ -2661,8 +2700,6 @@ async def library_chat(session_id: str, body: LibraryChatRequest, request: Reque
     course_id = resolve_course_id_from_documents(db_conn, document_ids) if db_conn else None
 
     body_dict = body.model_dump()
-    if body_dict.get("response_time_ms") is None:
-        body_dict["response_time_ms"] = 10000
 
     current_concept = "general"
     if learning_result:
@@ -2689,6 +2726,12 @@ async def library_chat(session_id: str, body: LibraryChatRequest, request: Reque
         current_mastery=current_mastery,
     )
     cognitive_meta = _cognitive_response_meta(cognitive_result, selected_mode)
+    message_count = len([m for m in body.history if m.get("role") == "user"])
+    cognitive_suffix = _cognitive_system_suffix(
+        cognitive_result,
+        message_count,
+        has_telemetry=body_dict.get("response_time_ms") is not None,
+    )
 
     if not client:
         raise HTTPException(status_code=500, detail="MISTRAL_API_KEY not configured")
@@ -2737,6 +2780,7 @@ async def library_chat(session_id: str, body: LibraryChatRequest, request: Reque
                 )
             mode_prompt    = STUDENT_MODE_PROMPTS[selected_mode]
             system_content = build_system_content(mode_prompt, rag_context, external_data_text)
+            system_content += cognitive_suffix
             print(f"[lib_chat] Mode: {selected_mode} | RAG chunks: {len(relevant)}")
             sources = [
                 {
@@ -2761,6 +2805,7 @@ async def library_chat(session_id: str, body: LibraryChatRequest, request: Reque
                 + rag_context.replace("SOURCES:", "Sources RAG:", 1)
             )
         system_content = build_system_content(mode_prompt, rag_context, external_data_text)
+        system_content += cognitive_suffix
 
     messages_to_send = [{"role": "system", "content": system_content}]
     for h in body.history:
@@ -3297,7 +3342,11 @@ async def v1_student_chat(request: Request, body: dict = Body(...)):
         system_prompt = agent_prompt
 
     message_count = len([m for m in history if m.get("role") == "user"])
-    system_prompt += _cognitive_system_suffix(cognitive_result, message_count)
+    system_prompt += _cognitive_system_suffix(
+        cognitive_result,
+        message_count,
+        has_telemetry=body.get("response_time_ms") is not None,
+    )
 
     if session and session.get("master_md"):
         system_prompt += f"\n\nCONTEXTE DU COURS:\n{session['master_md'][:6000]}"

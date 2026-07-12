@@ -20,19 +20,23 @@ class CognitiveLoadMonitor:
 
     def compute(
         self,
-        response_time_ms: int,
+        response_time_ms: Optional[int],
         message_length: int,
-        error_count: int,
-        retry_count: int,
+        error_count: Optional[int],
+        retry_count: Optional[int],
         messages_in_session: int,
-        session_duration_s: int,
+        session_duration_s: Optional[int],
         concept_difficulty: float,
         mode_switches: int,
     ) -> dict:
         intrinsic = min(1.0, concept_difficulty * 1.2)
 
-        slow_response = min(1.0, max(0, (response_time_ms - 30000) / 120000))
-        fast_response = 1.0 if response_time_ms < 3000 else 0.0
+        if response_time_ms is not None:
+            slow_response = min(1.0, max(0, (response_time_ms - 30000) / 120000))
+            fast_response = 1.0 if response_time_ms < 3000 else 0.0
+        else:
+            slow_response = 0.0
+            fast_response = 0.0
         mode_friction = min(1.0, mode_switches / 5.0)
         extraneous = slow_response * 0.4 + mode_friction * 0.3 + fast_response * 0.3
 
@@ -41,8 +45,14 @@ class CognitiveLoadMonitor:
         session_pace = min(1.0, messages_in_session / 10)
         germane = length_score * 0.6 + session_pace * 0.4
 
-        error_penalty = min(0.3, (error_count * 0.08) + (retry_count * 0.05))
-        time_fatigue = min(0.2, max(0, (session_duration_s - 2700) / 5400))
+        error_penalty = 0.0
+        if error_count is not None or retry_count is not None:
+            errors = error_count or 0
+            retries = retry_count or 0
+            error_penalty = min(0.3, (errors * 0.08) + (retries * 0.05))
+        time_fatigue = 0.0
+        if session_duration_s is not None:
+            time_fatigue = min(0.2, max(0, (session_duration_s - 2700) / 5400))
         msg_fatigue = min(0.15, max(0, (messages_in_session - 20) / 40))
 
         total = (
@@ -156,7 +166,7 @@ class EngagementDetector:
 
     def analyse(
         self,
-        response_time_ms: int,
+        response_time_ms: Optional[int],
         message_length: int,
         abandoned: bool,
         rage_clicks: int,
@@ -174,17 +184,18 @@ class EngagementDetector:
             eng_score -= 0.25
             fru_score += 0.30
 
-        if response_time_ms < 2000:
-            signals.append("rapid_fire")
-            eng_score -= 0.10
-            fru_score += 0.10
-        elif response_time_ms > 120000:
-            signals.append("slow_response")
-            eng_score -= 0.15
-            fru_score += 0.15
-        elif 5000 <= response_time_ms <= 30000:
-            signals.append("deep_engagement")
-            eng_score += 0.10
+        if response_time_ms is not None:
+            if response_time_ms < 2000:
+                signals.append("rapid_fire")
+                eng_score -= 0.10
+                fru_score += 0.10
+            elif response_time_ms > 120000:
+                signals.append("slow_response")
+                eng_score -= 0.15
+                fru_score += 0.15
+            elif 5000 <= response_time_ms <= 30000:
+                signals.append("deep_engagement")
+                eng_score += 0.10
 
         if message_length < 20:
             signals.append("fast_skip")
@@ -257,12 +268,12 @@ class CognitiveDecisionEngine:
 
     def decide(
         self,
-        response_time_ms: int,
+        response_time_ms: Optional[int],
         message_length: int,
-        error_count: int,
-        retry_count: int,
+        error_count: Optional[int],
+        retry_count: Optional[int],
         messages_in_session: int,
-        session_duration_s: int,
+        session_duration_s: Optional[int],
         concept_difficulty: float,
         mode_switches: int,
         session_scores: list[float],

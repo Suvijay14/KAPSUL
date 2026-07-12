@@ -59,7 +59,18 @@ export function useLibraryChat(sessionId, isActive = true, hooks = {}) {
   const [socraticLoading, setSocraticLoading] = useState(false);
   const streamAbortRef = useRef(null);
   const activeRef = useRef(isActive);
+  const responseTimeStartRef = useRef(null);
+  const sessionStartTimeRef = useRef(Date.now());
+  const errorCountRef = useRef(0);
+  const retryCountRef = useRef(0);
   activeRef.current = isActive;
+
+  useEffect(() => {
+    sessionStartTimeRef.current = Date.now();
+    responseTimeStartRef.current = null;
+    errorCountRef.current = 0;
+    retryCountRef.current = 0;
+  }, [sessionId]);
 
   useEffect(() => () => {
     streamAbortRef.current?.();
@@ -205,6 +216,10 @@ export function useLibraryChat(sessionId, isActive = true, hooks = {}) {
     setStreaming(true);
     setLoadingChat(true);
 
+    const responseTimeMs = responseTimeStartRef.current != null
+      ? Date.now() - responseTimeStartRef.current
+      : null;
+
     let assistantText = '';
     let messageSources = [];
     let tokenFlushScheduled = false;
@@ -212,6 +227,19 @@ export function useLibraryChat(sessionId, isActive = true, hooks = {}) {
 
     streamAbortRef.current?.();
     streamAbortRef.current = () => { cancelled = true; };
+
+    const v2Signals = {
+      session_duration_s: Math.round((Date.now() - sessionStartTimeRef.current) / 1000),
+    };
+    if (responseTimeMs != null) {
+      v2Signals.response_time_ms = Math.round(responseTimeMs);
+    }
+    if (errorCountRef.current > 0) {
+      v2Signals.error_count = errorCountRef.current;
+    }
+    if (retryCountRef.current > 0) {
+      v2Signals.retry_count = retryCountRef.current;
+    }
 
     streamLibraryChat(sessionId, text, history, {
       onToken: (token) => {
@@ -241,19 +269,22 @@ export function useLibraryChat(sessionId, isActive = true, hooks = {}) {
             sources: messageSources.length ? messageSources : undefined,
           }));
         }
+        responseTimeStartRef.current = Date.now();
         setStreaming(false);
         setLoadingChat(false);
         streamAbortRef.current = null;
       },
       onError: (e) => {
         if (cancelled) return;
+        errorCountRef.current += 1;
+        retryCountRef.current += 1;
         setStreaming(false);
         setLoadingChat(false);
         streamAbortRef.current = null;
         alert(e.message || 'Chat error');
         setMessages((m) => dropEmptyAssistantTail(m));
       },
-    }, sources, activeMode);
+    }, sources, activeMode, v2Signals);
   }, [sessionId, messages, streaming, socraticHistory, socraticLoading]);
 
   return {
