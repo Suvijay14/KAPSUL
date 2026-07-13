@@ -112,6 +112,7 @@ try:
         SOCRATIC_SYSTEM,
         STUDENT_DIAGRAM_SYSTEM_PROMPT,
         STUDENT_MODE_PROMPTS,
+        STUDENT_MODE_PROMPTS_REDUCED,
         STUDENT_RAG_PROMPT,
         VERIFY_SYSTEM,
         get_campaign_mode_prompt,
@@ -131,6 +132,7 @@ except ImportError:
         SOCRATIC_SYSTEM,
         STUDENT_DIAGRAM_SYSTEM_PROMPT,
         STUDENT_MODE_PROMPTS,
+        STUDENT_MODE_PROMPTS_REDUCED,
         STUDENT_RAG_PROMPT,
         VERIFY_SYSTEM,
         get_campaign_mode_prompt,
@@ -701,6 +703,26 @@ def build_system_content(mode_prompt: str, rag_context: str, external_data_text:
     return content
 
 
+def _is_high_cognitive_load(cognitive_result: dict, *, has_telemetry: bool) -> bool:
+    if not has_telemetry:
+        return False
+    zone = cognitive_result["load"]["zone"]
+    meta = cognitive_result.get("meta", {})
+    return zone in ("high_load", "overload") or bool(meta.get("overload_gate_fired"))
+
+
+def _resolve_mode_prompt(
+    mode: str,
+    cognitive_result: dict,
+    *,
+    has_telemetry: bool,
+) -> str:
+    """Select full or reduced mode prompt based on cognitive load zone."""
+    if _is_high_cognitive_load(cognitive_result, has_telemetry=has_telemetry):
+        return STUDENT_MODE_PROMPTS_REDUCED.get(mode) or STUDENT_MODE_PROMPTS_REDUCED["explication"]
+    return STUDENT_MODE_PROMPTS.get(mode, DEFAULT_MODE_PROMPT)
+
+
 def _resolve_student_id(
     session_id: str,
     explicit_id: str | None,
@@ -840,14 +862,7 @@ def _cognitive_system_suffix(cognitive_result: dict, message_count: int, *, has_
     meta = cognitive_result.get("meta", {})
 
     if zone in ("overload", "high_load") or meta.get("overload_gate_fired"):
-        return """
-
-INSTRUCTION PÉDAGOGIQUE (à suivre sans en parler à l'élève) :
-- Réponses courtes (3 à 5 phrases maximum).
-- Une seule idée à la fois.
-- Donne un exemple concret et simple.
-- Pas de digressions ni de terminologie nouvelle.
-"""
+        return ""
 
     if zone == "low_load":
         return """
@@ -1594,7 +1609,10 @@ async def chat(session_id: str, body: ChatRequest, request: Request):
                     + rag_context.replace("SOURCES:", "Sources RAG:", 1)
                 )
             selected_mode  = prompt_mode
-            mode_prompt    = STUDENT_MODE_PROMPTS[selected_mode]
+            mode_prompt    = _resolve_mode_prompt(
+                selected_mode, cognitive_result,
+                has_telemetry=body_dict.get("response_time_ms") is not None,
+            )
             system_content = build_system_content(mode_prompt, rag_context, external_data_text)
             system_content += cognitive_suffix
             print(f"[chat] Mode: {selected_mode} | RAG chunks: {len(relevant)}")
@@ -1614,7 +1632,10 @@ async def chat(session_id: str, body: ChatRequest, request: Request):
 
     if not use_rag:
         selected_mode  = prompt_mode
-        mode_prompt    = STUDENT_MODE_PROMPTS[selected_mode]
+        mode_prompt    = _resolve_mode_prompt(
+            selected_mode, cognitive_result,
+            has_telemetry=body_dict.get("response_time_ms") is not None,
+        )
         rag_context = f"SOURCES:\n{session['master_md'][:6000]}" + external_data_text
         if external_data_text:
             rag_context = (
@@ -2727,10 +2748,11 @@ async def library_chat(session_id: str, body: LibraryChatRequest, request: Reque
     )
     cognitive_meta = _cognitive_response_meta(cognitive_result, selected_mode)
     message_count = len([m for m in body.history if m.get("role") == "user"])
+    has_telemetry = body_dict.get("response_time_ms") is not None
     cognitive_suffix = _cognitive_system_suffix(
         cognitive_result,
         message_count,
-        has_telemetry=body_dict.get("response_time_ms") is not None,
+        has_telemetry=has_telemetry,
     )
 
     if not client:
@@ -2778,10 +2800,12 @@ async def library_chat(session_id: str, body: LibraryChatRequest, request: Reque
                     "Contexte RAG et Sources Externes:\n"
                     + rag_context.replace("SOURCES:", "Sources RAG:", 1)
                 )
-            mode_prompt    = STUDENT_MODE_PROMPTS[selected_mode]
+            mode_prompt    = _resolve_mode_prompt(
+                selected_mode, cognitive_result, has_telemetry=has_telemetry,
+            )
             system_content = build_system_content(mode_prompt, rag_context, external_data_text)
             system_content += cognitive_suffix
-            print(f"[lib_chat] Mode: {selected_mode} | RAG chunks: {len(relevant)}")
+            print(f"[lib_chat] Mode: {selected_mode} | RAG chunks: {len(relevant)} | reduced={_is_high_cognitive_load(cognitive_result, has_telemetry=has_telemetry)}")
             sources = [
                 {
                     "doc":   c["doc_name"],
@@ -2797,7 +2821,9 @@ async def library_chat(session_id: str, body: LibraryChatRequest, request: Reque
             use_rag = False
 
     if not use_rag:
-        mode_prompt    = STUDENT_MODE_PROMPTS[selected_mode]
+        mode_prompt    = _resolve_mode_prompt(
+            selected_mode, cognitive_result, has_telemetry=has_telemetry,
+        )
         rag_context = f"SOURCES:\n{session['master_md'][:6000]}" + external_data_text
         if external_data_text:
             rag_context = (

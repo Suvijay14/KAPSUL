@@ -1,4 +1,5 @@
 import { resolveApiBase } from '../api-base.js';
+import { getCached } from '../requestCache.js';
 
 const CHAT_TIMEOUT_MS = 180000;
 const LIBRARY_TIMEOUT_MS = 45000;
@@ -463,12 +464,14 @@ export async function adminDeleteDocument(docId) {
 // ── Student Library API ───────────────────────────────────────────────────
 
 export async function getStudentLibrary() {
-  const res = await apiFetch('/api/library', { timeoutMs: LIBRARY_TIMEOUT_MS });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(formatApiError(err, `Could not load library (${res.status})`, res.status));
-  }
-  return res.json();
+  return getCached('library:all', async () => {
+    const res = await apiFetch('/api/library', { timeoutMs: LIBRARY_TIMEOUT_MS });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(formatApiError(err, `Could not load library (${res.status})`, res.status));
+    }
+    return res.json();
+  });
 }
 
 export async function startLibrarySession(documentIds) {
@@ -699,12 +702,15 @@ export async function fetchLearningState(userId, { courseId, subjectLabel, sessi
   if (courseId) params.set('course_id', courseId);
   if (subjectLabel) params.set('subject_label', subjectLabel);
   if (sessionId) params.set('session_id', sessionId);
-  const res = await apiFetch(
-    `/api/v1/learning-state?${params}`,
-    { headers: getAuthHeaders() },
-  );
-  if (!res.ok) return null;
-  return res.json();
+  const key = `learning-state:${params.toString()}`;
+  return getCached(key, async () => {
+    const res = await apiFetch(
+      `/api/v1/learning-state?${params}`,
+      { headers: getAuthHeaders() },
+    );
+    if (!res.ok) return null;
+    return res.json();
+  });
 }
 
 /** Day 5 orchestrator — read-only next-action (no mode switch). */
@@ -712,12 +718,15 @@ export async function fetchOrchestratorRecommendation(courseId, { sessionId } = 
   if (!courseId) return null;
   const params = new URLSearchParams({ course_id: courseId });
   if (sessionId) params.set('session_id', sessionId);
-  const res = await apiFetch(
-    `/api/v1/orchestrator/next-action?${params}`,
-    { headers: getAuthHeaders() },
-  );
-  if (!res.ok) return null;
-  return res.json();
+  const key = `orchestrator:${params.toString()}`;
+  return getCached(key, async () => {
+    const res = await apiFetch(
+      `/api/v1/orchestrator/next-action?${params}`,
+      { headers: getAuthHeaders() },
+    );
+    if (!res.ok) return null;
+    return res.json();
+  });
 }
 
 /** Phase 3 weakness display — bands + evidence (no raw score). */
@@ -725,12 +734,15 @@ export async function fetchWeaknessDisplay(courseId, { lang } = {}) {
   if (!courseId) return null;
   const params = new URLSearchParams({ course_id: courseId });
   if (lang) params.set('lang', lang);
-  const res = await apiFetch(
-    `/api/v1/weakness?${params}`,
-    { headers: getAuthHeaders() },
-  );
-  if (!res.ok) return null;
-  return res.json();
+  const key = `weakness:${params.toString()}`;
+  return getCached(key, async () => {
+    const res = await apiFetch(
+      `/api/v1/weakness?${params}`,
+      { headers: getAuthHeaders() },
+    );
+    if (!res.ok) return null;
+    return res.json();
+  });
 }
 
 /** P1 contract — POST /api/learning-events (dumb collector). */

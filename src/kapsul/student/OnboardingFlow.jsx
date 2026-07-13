@@ -248,16 +248,12 @@ export function OnboardingFlow({
   const finishFlow = async (body) => {
     if (studentId && authToken) {
       const result = await persist(body);
-      if (!result.ok) {
-        if (body.skipped) {
-          clearOnboardingPending();
-          onComplete?.();
-        }
-        return;
-      }
+      if (!result.ok) return;
+      onComplete?.({ skipped: body.skipped === true });
+      return;
     }
     clearOnboardingPending();
-    onComplete?.();
+    onComplete?.({ skipped: body.skipped === true });
   };
 
   if (phase === 'welcome') {

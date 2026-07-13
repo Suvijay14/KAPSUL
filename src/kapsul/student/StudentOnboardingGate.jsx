@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { useKapsul, KAPSUL_THEME } from '../shell.jsx';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { OnboardingFlow, fetchOnboardingStatus } from './OnboardingFlow.jsx';
-import { isOnboardingPending, clearOnboardingPending, markOnboardingPending } from './onboardingStorage.js';
+import { clearOnboardingPending, markOnboardingPending } from './onboardingStorage.js';
 
 function LoadingSpinner({ k, isV2 }) {
   return (
@@ -20,15 +20,9 @@ function LoadingSpinner({ k, isV2 }) {
   );
 }
 
-function userNeedsOnboarding(user) {
-  if (isOnboardingPending()) return true;
-  if (!user) return false;
-  return user.onboarding_completed !== true;
-}
-
 export function StudentOnboardingGate({ children, tourReplayToken = 0 }) {
   const { version, setScreen } = useKapsul();
-  const { user, token, loading: authLoading } = useAuth();
+  const { user, token, loading: authLoading, updateOnboardingFlags } = useAuth();
   const k = KAPSUL_THEME[version];
   const isV2 = version === 'v2';
 
@@ -55,43 +49,43 @@ export function StudentOnboardingGate({ children, tourReplayToken = 0 }) {
       return;
     }
 
-    const showWelcome = () => {
-      markOnboardingPending();
-      setShowOnboarding(true);
-      setFlowPhase('welcome');
-      setReady(true);
-    };
-
-    if (userNeedsOnboarding(user)) {
-      showWelcome();
-      return;
-    }
-
     let cancelled = false;
+    setReady(false);
+
     fetchOnboardingStatus(user.id, token)
       .then((data) => {
         if (cancelled) return;
-        if (!data.onboarding_completed) showWelcome();
-        else {
+        const completed = data.onboarding_completed === true;
+        if (completed) {
           clearOnboardingPending();
+          updateOnboardingFlags({
+            completed: true,
+            skipped: data.onboarding_skipped === true,
+          });
           setShowOnboarding(false);
+        } else {
+          markOnboardingPending();
+          setShowOnboarding(true);
+          setFlowPhase('welcome');
         }
         setReady(true);
       })
       .catch(() => {
         if (cancelled) return;
-        showWelcome();
+        setShowOnboarding(false);
+        setReady(true);
       });
     return () => { cancelled = true; };
-  }, [authLoading, user?.id, user?.onboarding_completed, token, tourReplayToken]);
+  }, [authLoading, user?.id, token, tourReplayToken, updateOnboardingFlags]);
 
   const handleTourStepChange = (step) => {
     if (step === 1) setScreen('chat');
     else if (step === 0 || step >= 2) setScreen('dashboard');
   };
 
-  const handleComplete = () => {
+  const handleComplete = ({ skipped } = {}) => {
     clearOnboardingPending();
+    updateOnboardingFlags({ completed: true, skipped: skipped === true });
     setShowOnboarding(false);
     setFlowPhase(null);
     setTourOnly(false);

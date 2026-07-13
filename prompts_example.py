@@ -68,6 +68,15 @@ KAPSUL_EXPLICATION_SCHEMA = """
 - Short answer, step-by-step explanation, course example, mini-check.
 """
 
+KAPSUL_REDUCED_FORMAT_RULES = """
+FORMAT OBLIGATOIRE (réponse minimale — ne pas dévier) :
+- Un seul bloc de texte continu, maximum 4 phrases et 80 mots au total.
+- Une seule idée + un exemple concret tiré des sources.
+- INTERDIT : titres, sections, listes, numérotation, "Réponse courte", "Explication pas à pas",
+  mini-vérification, question de suivi, digressions, terminologie nouvelle.
+- Ne mentionne jamais l'état cognitif de l'étudiant.
+"""
+
 STUDENT_MODE_PROMPTS = {
     "explication": (
         "Explain step by step from course sources only.\n"
@@ -112,6 +121,53 @@ STUDENT_MODE_PROMPTS = {
     "rappel_libre": (
         "Free recall: no hints, no new information.\n"
         f"{RAG_GROUNDING_RULES}\n{{evidence_pack}}"
+    ),
+}
+
+STUDENT_MODE_PROMPTS_REDUCED = {
+    "explication": (
+        "Réponds uniquement depuis les sources du cours.\n"
+        f"{KAPSUL_REDUCED_FORMAT_RULES}\n{RAG_GROUNDING_RULES}\n{{evidence_pack}}"
+    ),
+    "socratique": (
+        "Pose UNE seule question courte pour guider l'étudiant. Pas de réponse directe.\n"
+        f"{KAPSUL_REDUCED_FORMAT_RULES}\n{RAG_GROUNDING_RULES}\n{{evidence_pack}}"
+    ),
+    "entrainement": (
+        "Propose UN seul exercice simple. Pas de plan ni de série.\n"
+        f"{KAPSUL_REDUCED_FORMAT_RULES}\n{RAG_GROUNDING_RULES}\n{{evidence_pack}}"
+    ),
+    "verification": (
+        "Pose UNE seule question de vérification courte. Pas de quiz multi-questions.\n"
+        f"{KAPSUL_REDUCED_FORMAT_RULES}\n{RAG_GROUNDING_RULES}\n{{evidence_pack}}"
+    ),
+    "revision": (
+        "Une seule flashcard : recto (question) et verso (réponse) en 4 phrases max.\n"
+        f"{KAPSUL_REDUCED_FORMAT_RULES}\n{RAG_GROUNDING_RULES}\n{{evidence_pack}}"
+    ),
+    "teach_back": (
+        "Joue l'élève naïf en UNE réplique courte. Pas d'évaluation longue.\n"
+        f"{KAPSUL_REDUCED_FORMAT_RULES}\n{RAG_GROUNDING_RULES}\n{{evidence_pack}}"
+    ),
+    "metacognition": (
+        "Pose UNE question sur la stratégie d'apprentissage. Pas d'analyse longue.\n"
+        f"{KAPSUL_REDUCED_FORMAT_RULES}\n{RAG_GROUNDING_RULES}\n{{evidence_pack}}"
+    ),
+    "entrelacement": (
+        "Lie deux notions en UNE phrase + un exemple. Pas de structure multi-sections.\n"
+        f"{KAPSUL_REDUCED_FORMAT_RULES}\n{RAG_GROUNDING_RULES}\n{{evidence_pack}}"
+    ),
+    "debat": (
+        "Expose UNE thèse et UNE antithèse en 4 phrases max. Pas de débat structuré long.\n"
+        f"{KAPSUL_REDUCED_FORMAT_RULES}\n{RAG_GROUNDING_RULES}\n{{evidence_pack}}"
+    ),
+    "correction": (
+        "Corrige UNE erreur précise en 4 phrases max avec l'exemple attendu.\n"
+        f"{KAPSUL_REDUCED_FORMAT_RULES}\n{RAG_GROUNDING_RULES}\n{{evidence_pack}}"
+    ),
+    "rappel_libre": (
+        "Demande UN rappel libre court. Pas d'indices ni de nouvelle information.\n"
+        f"{KAPSUL_REDUCED_FORMAT_RULES}\n{RAG_GROUNDING_RULES}\n{{evidence_pack}}"
     ),
 }
 

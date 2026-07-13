@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useEffect } from 'react';
+import { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { buildApiUrl, fetchJson } from '../api-base.js';
 import { syncOnboardingPending } from '../student/onboardingStorage.js';
 
@@ -96,8 +96,23 @@ export function AuthProvider({ children }) {
     });
   }
 
+  const updateOnboardingFlags = useCallback(({ completed, skipped }) => {
+    setUser((prev) => {
+      if (!prev) return prev;
+      const next = {
+        ...prev,
+        onboarding_completed: completed === true,
+        onboarding_skipped: skipped === true,
+      };
+      syncOnboardingPending(next.onboarding_completed);
+      return next;
+    });
+  }, []);
+
   return (
-    <AuthContext.Provider value={{ user, token, loading, register, login, logout, authFetch, clearAuth }}>
+    <AuthContext.Provider value={{
+      user, token, loading, register, login, logout, authFetch, clearAuth, updateOnboardingFlags,
+    }}>
       {children}
     </AuthContext.Provider>
   );

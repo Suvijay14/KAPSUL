@@ -115,6 +115,11 @@ export function useLearningState() {
   return ctx;
 }
 
+import { invalidateCache } from '../requestCache.js';
+
 export function notifyLearningUpdated() {
+  invalidateCache('learning-state:');
+  invalidateCache('weakness:');
+  invalidateCache('orchestrator:');
   window.dispatchEvent(new CustomEvent('kapsul:learning-updated'));
 }
