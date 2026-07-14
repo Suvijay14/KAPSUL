@@ -27,13 +27,14 @@ const LOAD_PCT = { low: 25, moderate: 50, high: 75, overload: 100 };
 const LearningStateCtx = createContext(null);
 
 export function LearningStateProvider({ children }) {
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const { demoMode } = useDemoMode();
   const [learningState, setLearningState] = useState(null);
   const [reviews, setReviews] = useState([]);
   const [loading, setLoading] = useState(true);
 
   const reload = useCallback(async () => {
+    if (authLoading) return;
     if (demoMode) {
       setLearningState(seedToLearningState());
       setReviews(seedToReviews());
@@ -57,9 +58,15 @@ export function LearningStateProvider({ children }) {
     } finally {
       setLoading(false);
     }
-  }, [user?.id, demoMode]);
+  }, [user?.id, demoMode, authLoading]);
 
-  useEffect(() => { reload(); }, [reload]);
+  useEffect(() => {
+    if (authLoading) {
+      setLoading(true);
+      return;
+    }
+    reload();
+  }, [reload, authLoading]);
 
   useEffect(() => {
     const onUpdate = () => { reload(); };
@@ -83,14 +90,14 @@ export function LearningStateProvider({ children }) {
   const value = useMemo(() => ({
     state,
     reviews: activeReviews,
-    loading: demoMode ? false : loading,
+    loading: demoMode ? false : (authLoading || loading),
     reload,
     masteryPct,
     loadPct,
     reviewHint,
     isComputed: demoMode || state.source === 'computed',
     hasMasteryData: demoMode || (state.overall_mastery != null && state.source !== 'no_data_yet'),
-  }), [state, activeReviews, loading, reload, masteryPct, loadPct, reviewHint, demoMode]);
+  }), [state, activeReviews, loading, authLoading, reload, masteryPct, loadPct, reviewHint, demoMode]);
 
   return (
     <LearningStateCtx.Provider value={value}>{children}</LearningStateCtx.Provider>

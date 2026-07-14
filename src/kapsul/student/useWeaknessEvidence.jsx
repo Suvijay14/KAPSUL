@@ -9,14 +9,14 @@ import { useDemoMode } from '../../demo/demoMode.jsx';
  * Real mode only — demo skips the call (same pattern as orchestrator).
  */
 export function useWeaknessEvidence(courseId, { sessionId } = {}) {
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const { demoMode } = useDemoMode();
   const { lang } = useKapsul();
   const [payload, setPayload] = useState(null);
   const [loading, setLoading] = useState(true);
 
   const reload = useCallback(async () => {
-    if (demoMode || !user?.id || !courseId) {
+    if (authLoading || demoMode || !user?.id || !courseId) {
       setPayload(null);
       setLoading(false);
       return;
@@ -30,9 +30,15 @@ export function useWeaknessEvidence(courseId, { sessionId } = {}) {
     } finally {
       setLoading(false);
     }
-  }, [user?.id, courseId, sessionId, demoMode, lang]);
+  }, [authLoading, user?.id, courseId, sessionId, demoMode, lang]);
 
-  useEffect(() => { reload(); }, [reload]);
+  useEffect(() => {
+    if (authLoading) {
+      setLoading(true);
+      return;
+    }
+    reload();
+  }, [reload, authLoading]);
 
   useEffect(() => {
     const onUpdate = () => { reload(); };

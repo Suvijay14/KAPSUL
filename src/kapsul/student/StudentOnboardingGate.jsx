@@ -4,6 +4,10 @@ import { useAuth } from '../auth/AuthContext.jsx';
 import { OnboardingFlow, fetchOnboardingStatus } from './OnboardingFlow.jsx';
 import { clearOnboardingPending, markOnboardingPending } from './onboardingStorage.js';
 
+function isOnboardingDone(data) {
+  return data?.onboarding_completed === true || data?.onboarding_skipped === true;
+}
+
 function LoadingSpinner({ k, isV2 }) {
   return (
     <div style={{
@@ -55,11 +59,10 @@ export function StudentOnboardingGate({ children, tourReplayToken = 0 }) {
     fetchOnboardingStatus(user.id, token)
       .then((data) => {
         if (cancelled) return;
-        const completed = data.onboarding_completed === true;
-        if (completed) {
+        if (isOnboardingDone(data)) {
           clearOnboardingPending();
           updateOnboardingFlags({
-            completed: true,
+            completed: data.onboarding_completed === true,
             skipped: data.onboarding_skipped === true,
           });
           setShowOnboarding(false);

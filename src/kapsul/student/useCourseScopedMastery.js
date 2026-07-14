@@ -27,7 +27,7 @@ function folderToCourseOption(folder) {
 }
 
 export function useCourseScopedMastery() {
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const { demoMode } = useDemoMode();
   const [tick, setTick] = useState(0);
   const [manualCourse, setManualCourseState] = useState(() => resolvePersistedSidebarCourse());
@@ -119,6 +119,10 @@ export function useCourseScopedMastery() {
       });
       return;
     }
+    if (authLoading) {
+      setCourseState(null);
+      return;
+    }
     if (!user?.id) {
       setCourseState(FALLBACK_COURSE_STATE);
       return;
@@ -134,9 +138,15 @@ export function useCourseScopedMastery() {
     } finally {
       setLoading(false);
     }
-  }, [activeCourse, demoMode, user?.id]);
+  }, [activeCourse, demoMode, user?.id, authLoading]);
 
-  useEffect(() => { reload(); }, [reload]);
+  useEffect(() => {
+    if (authLoading) {
+      setLoading(true);
+      return;
+    }
+    reload();
+  }, [reload, authLoading]);
 
   const state = courseState || FALLBACK_COURSE_STATE;
   const hasData = state.source === 'computed' && state.overall_mastery != null;

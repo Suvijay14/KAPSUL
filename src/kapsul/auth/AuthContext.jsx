@@ -1,11 +1,13 @@
-import { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import { createContext, useContext, useState, useEffect, useCallback, useLayoutEffect } from 'react';
 import { buildApiUrl, fetchJson } from '../api-base.js';
+import { setApiAuthToken } from '../chat-mvp/api.js';
 import { syncOnboardingPending } from '../student/onboardingStorage.js';
 
 const AuthContext = createContext(null);
 
 function applySession(setToken, setUser, data) {
   localStorage.setItem('kapsul_token', data.token);
+  setApiAuthToken(data.token);
   setToken(data.token);
   setUser({
     id: data.user_id,
@@ -15,7 +17,11 @@ function applySession(setToken, setUser, data) {
     onboarding_completed: data.onboarding_completed === true,
     onboarding_skipped: data.onboarding_skipped === true,
   });
-  syncOnboardingPending(data.onboarding_completed === true);
+  syncOnboardingPending(isOnboardingDone(data));
+}
+
+function isOnboardingDone(flags) {
+  return flags?.onboarding_completed === true || flags?.onboarding_skipped === true;
 }
 
 function normalizeUser(data) {
@@ -28,7 +34,7 @@ function normalizeUser(data) {
     onboarding_completed: data.onboarding_completed === true,
     onboarding_skipped: data.onboarding_skipped === true,
   };
-  syncOnboardingPending(user.onboarding_completed);
+  syncOnboardingPending(isOnboardingDone(user));
   return user;
 }
 
@@ -37,19 +43,39 @@ export function AuthProvider({ children }) {
   const [token,   setToken]   = useState(() => localStorage.getItem('kapsul_token') || '');
   const [loading, setLoading] = useState(true);
 
+  useLayoutEffect(() => {
+    setApiAuthToken(token);
+  }, [token]);
+
   useEffect(() => {
-    if (!token) { setLoading(false); return; }
+    let cancelled = false;
+    const storedToken = localStorage.getItem('kapsul_token') || '';
+    if (!storedToken) {
+      setLoading(false);
+      return undefined;
+    }
+    setApiAuthToken(storedToken);
     fetchJson('/api/v1/auth/me', {
-      headers: { Authorization: `Bearer ${token}` },
+      headers: { Authorization: `Bearer ${storedToken}` },
     }, 30000)
-      .then(({ res, data }) => { if (res.ok) setUser(normalizeUser(data)); else clearAuth(); })
-      .catch(() => clearAuth())
-      .finally(() => setLoading(false));
+      .then(({ res, data }) => {
+        if (cancelled) return;
+        if (res.ok) {
+          setToken(storedToken);
+          setUser(normalizeUser(data));
+          return;
+        }
+        if (res.status === 401 || res.status === 403) clearAuth();
+      })
+      .catch(() => { /* keep token on transient network errors */ })
+      .finally(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
   }, []);
 
   function clearAuth() {
     setUser(null);
     setToken('');
+    setApiAuthToken('');
     localStorage.removeItem('kapsul_token');
     localStorage.removeItem('kapsul-demo-mode');
   }
@@ -104,7 +130,7 @@ export function AuthProvider({ children }) {
         onboarding_completed: completed === true,
         onboarding_skipped: skipped === true,
       };
-      syncOnboardingPending(next.onboarding_completed);
+      syncOnboardingPending(isOnboardingDone(next));
       return next;
     });
   }, []);

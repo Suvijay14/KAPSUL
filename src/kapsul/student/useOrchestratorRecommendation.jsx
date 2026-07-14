@@ -8,13 +8,13 @@ import { useDemoMode } from '../../demo/demoMode.jsx';
  * Same auth/reload pattern as useLearningState — demo mode skips the call.
  */
 export function useOrchestratorRecommendation(courseId, { sessionId } = {}) {
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const { demoMode } = useDemoMode();
   const [recommendation, setRecommendation] = useState(null);
   const [loading, setLoading] = useState(true);
 
   const reload = useCallback(async () => {
-    if (demoMode || !user?.id || !courseId) {
+    if (authLoading || demoMode || !user?.id || !courseId) {
       setRecommendation(null);
       setLoading(false);
       return;
@@ -28,9 +28,15 @@ export function useOrchestratorRecommendation(courseId, { sessionId } = {}) {
     } finally {
       setLoading(false);
     }
-  }, [user?.id, courseId, sessionId, demoMode]);
+  }, [authLoading, user?.id, courseId, sessionId, demoMode]);
 
-  useEffect(() => { reload(); }, [reload]);
+  useEffect(() => {
+    if (authLoading) {
+      setLoading(true);
+      return;
+    }
+    reload();
+  }, [reload, authLoading]);
 
   useEffect(() => {
     const onUpdate = () => { reload(); };

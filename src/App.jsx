@@ -20,7 +20,8 @@ import { StudentFlashcardsScreen } from './kapsul/student/StudentFlashcardsScree
 import { StudentAnalyticsScreen } from './kapsul/student/StudentAnalyticsScreen.jsx';
 import { StudentMindMapScreen } from './kapsul/student/StudentMindMapScreen.jsx';
 import { DevTweaks } from './DevTweaks.jsx';
-import { AuthProvider } from './kapsul/auth/AuthContext.jsx';
+import { AuthProvider, useAuth } from './kapsul/auth/AuthContext.jsx';
+import { AuthBootstrapGate } from './kapsul/auth/AuthBootstrapGate.jsx';
 import { DemoModeProvider } from './demo/demoMode.jsx';
 import { LearningStateProvider } from './kapsul/student/useLearningState.jsx';
 import { AdminPanel } from './kapsul/admin/AdminPanel.jsx';
@@ -60,14 +61,16 @@ function KapsulApp() {
 
   return (
     <AuthProvider>
-      <DemoModeProvider>
-        <LearningStateProvider>
-          <KapsulProvider initial={initial}>
-            <AppShell />
-            {import.meta.env.DEV && <DevTweaks />}
-          </KapsulProvider>
-        </LearningStateProvider>
-      </DemoModeProvider>
+      <AuthBootstrapGate>
+        <DemoModeProvider>
+          <LearningStateProvider>
+            <KapsulProvider initial={initial}>
+              <AppShell />
+              {import.meta.env.DEV && <DevTweaks />}
+            </KapsulProvider>
+          </LearningStateProvider>
+        </DemoModeProvider>
+      </AuthBootstrapGate>
     </AuthProvider>
   );
 }
@@ -148,11 +151,23 @@ class ScreenErrorBoundary extends Component {
 }
 
 function AppShell() {
-  const { version, role, screen, setScreen, lang, t } = useKapsul();
+  const { version, role, screen, setScreen, lang, t, setRole } = useKapsul();
   const { demoMode } = useDemoMode();
+  const { user } = useAuth();
   const k = KAPSUL_THEME[version];
   const isV2 = version === 'v2';
   const [tourReplayToken, setTourReplayToken] = useState(0);
+
+  useEffect(() => {
+    if (!user?.id) return;
+    if (user.role && user.role !== role) setRole(user.role);
+    if (screen !== 'auth') return;
+    setScreen(
+      user.role === 'professor' ? 'studio'
+        : user.role === 'admin' ? 'pulse'
+          : 'dashboard',
+    );
+  }, [user?.id, user?.role, role, screen, setRole, setScreen]);
 
   const handleReplayTour = () => {
     setScreen('dashboard');

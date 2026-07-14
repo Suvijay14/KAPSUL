@@ -68,8 +68,16 @@ async function parseJsonResponse(res, fallbackLabel) {
   }
 }
 
+let runtimeAuthToken = '';
+
+/** Set by AuthContext once session is restored — avoids races with localStorage reads. */
+export function setApiAuthToken(token) {
+  runtimeAuthToken = (token || '').trim();
+}
+
 export function getAuthHeaders(extra = {}) {
-  const token = localStorage.getItem('kapsul_token')
+  const token = runtimeAuthToken
+    || localStorage.getItem('kapsul_token')
     || localStorage.getItem('token')
     || sessionStorage.getItem('kapsul_token')
     || sessionStorage.getItem('token')
