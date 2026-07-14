@@ -20,6 +20,8 @@ import { useLibraryLearningEvents } from '../useLibraryLearningEvents.js';
 import { notifyLearningUpdated } from '../student/useLearningState.jsx';
 import { resolveCourseId, enrichMapWithRelationMastery, enrichMapWithSessionDefinitions, countDefinitionCompleteness } from './courseGraphAdapter.js';
 import { MODE_TO_API } from './studentChatModes.js';
+import { classifyModeIntent } from './api.js';
+import { MODE_PIN_TURNS, resolveModeFromIntent } from './modeIntentPin.js';
 import { StudentChatIcon } from './StudentChatIcon.jsx';
 import { chatPersist } from './chatPersist.js';
 import { setSessionCourseContext, clearSessionCourseContext, courseIdToLabel } from '../student/activeCourseContext.js';
@@ -70,6 +72,8 @@ export function StudentLibrary() {
   const enabledSourcesRef = useRef(enabledSources);
   enabledSourcesRef.current = enabledSources;
   const graphLoadKeyRef = useRef('');
+  /** Remaining sends where a manual tab pick is honored (decays; see modeIntentPin.js). */
+  const modePinTurnsRef = useRef(0);
 
   useEffect(() => {
     chatPersist.sessionId = sessionId;
@@ -363,6 +367,7 @@ export function StudentLibrary() {
   }, [documents, startSession]);
 
   const handleModeChange = useCallback((newMode) => {
+    modePinTurnsRef.current = MODE_PIN_TURNS;
     setMode(newMode);
     if (demoMode && messages.length === 0) setHasDemo(true);
   }, [messages.length, demoMode]);
@@ -374,7 +379,21 @@ export function StudentLibrary() {
     try {
       if (!sessionId) await startSession(selected);
       setHasDemo(false);
-      const apiMode = MODE_TO_API[modeId] || 'explication';
+
+      const currentApiMode = MODE_TO_API[modeId] || 'explication';
+      const intent = await classifyModeIntent(text, currentApiMode);
+      const resolved = resolveModeFromIntent({
+        modeId,
+        intent,
+        pinTurnsRemaining: modePinTurnsRef.current,
+      });
+      modePinTurnsRef.current = resolved.nextPinTurns;
+      const effectiveModeId = resolved.effectiveModeId;
+      if (resolved.switched) {
+        setMode(effectiveModeId);
+      }
+
+      const apiMode = MODE_TO_API[effectiveModeId] || 'explication';
       await onChatTurn(text, apiMode);
       sendMessage(text, apiMode, sources);
     } catch (e) {

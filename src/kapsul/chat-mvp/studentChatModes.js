@@ -164,6 +164,11 @@ export const MODE_TO_API = {
   debat: 'debat',
 };
 
+/** Backend mode key → UI tab id (inverse of MODE_TO_API). */
+export const API_TO_MODE = Object.fromEntries(
+  Object.entries(MODE_TO_API).map(([uiId, apiKey]) => [apiKey, uiId]),
+);
+
 export const MODE_SUGGESTIONS = {
   explain: {
     fr: ['Explique-moi la charge cognitive de Sweller', 'Différence mémoire de travail vs long terme ?'],

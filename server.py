@@ -83,6 +83,7 @@ from learning_engine import (
 )
 from interpretation_layer import interpret_chat_turn, resolve_course_id_from_documents
 from weakness_signal_classifier import classify_weakness_turn_signals
+from mode_intent_classifier import classify_mode_intent
 from weakness_engine import fetch_course_weakness_display, fetch_prior_concept_events
 from learning_event_models import LearningEventCreate, LearningEventResponse
 from learning_event_store import insert_learning_event, fetch_recent_learning_events
@@ -2682,6 +2683,25 @@ def _record_library_turn_interpretation(
     except Exception as e:
         print(f"[interpret] library turn failed: {e}")
         return None
+
+
+class ModeIntentRequest(BaseModel):
+    message: str
+    current_mode: str = "explication"
+    history: list[dict[str, str]] = []
+
+
+@app.post("/api/library/classify-mode-intent")
+async def library_classify_mode_intent(body: ModeIntentRequest):
+    """Lightweight mode-intent classifier — separate from tutor prompt."""
+    current = body.current_mode if body.current_mode in STUDENT_MODE_PROMPTS else "explication"
+    result = classify_mode_intent(
+        client,
+        message=body.message,
+        current_mode=current,
+        history=body.history,
+    )
+    return JSONResponse(result)
 
 
 @app.post("/api/library/chat/{session_id}")

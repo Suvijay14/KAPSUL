@@ -404,6 +404,51 @@ export async function revisionChat(sessionId, message) {
   return res.json();
 }
 
+const MODE_INTENT_TIMEOUT_MS = 1500;
+
+const MODE_INTENT_NO_SIGNAL = Object.freeze({
+  detected_mode: null,
+  confidence: null,
+  reason: 'classifier_unavailable',
+});
+
+/** Lightweight mode-intent classifier — fail-open, never blocks chat. */
+export async function classifyModeIntent(
+  message,
+  currentMode = 'explication',
+  history = [],
+  { timeoutMs = MODE_INTENT_TIMEOUT_MS } = {},
+) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await apiFetch('/api/library/classify-mode-intent', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        message,
+        current_mode: currentMode,
+        history,
+      }),
+      signal: controller.signal,
+    });
+    if (!res.ok) {
+      return { ...MODE_INTENT_NO_SIGNAL, reason: 'classifier_http_error' };
+    }
+    const data = await res.json().catch(() => null);
+    if (!data || typeof data !== 'object') {
+      return { ...MODE_INTENT_NO_SIGNAL, reason: 'classifier_malformed_json' };
+    }
+    return data;
+  } catch {
+    return { ...MODE_INTENT_NO_SIGNAL, reason: 'classifier_timeout_or_network' };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export { MODE_INTENT_TIMEOUT_MS };
+
 /**
  * generateReport — calls /api/report/{sessionId} and triggers a browser download.
  * @param {string} sessionId
