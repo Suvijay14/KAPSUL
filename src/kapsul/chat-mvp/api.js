@@ -404,7 +404,7 @@ export async function revisionChat(sessionId, message) {
   return res.json();
 }
 
-const MODE_INTENT_TIMEOUT_MS = 1500;
+const MODE_INTENT_TIMEOUT_MS = 3500;
 
 const MODE_INTENT_NO_SIGNAL = Object.freeze({
   detected_mode: null,
@@ -448,6 +448,11 @@ export async function classifyModeIntent(
 }
 
 export { MODE_INTENT_TIMEOUT_MS };
+
+/** Fire-and-forget wake-up so the first real classify is less likely to cold-start timeout. */
+export function warmModeIntentClassifier() {
+  classifyModeIntent('', 'explication', [], { timeoutMs: 8000 }).catch(() => {});
+}
 
 /**
  * generateReport — calls /api/report/{sessionId} and triggers a browser download.

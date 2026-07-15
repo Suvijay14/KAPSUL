@@ -19,9 +19,10 @@ import { pingApi } from '../api-base.js';
 import { useLibraryLearningEvents } from '../useLibraryLearningEvents.js';
 import { notifyLearningUpdated } from '../student/useLearningState.jsx';
 import { resolveCourseId, enrichMapWithRelationMastery, enrichMapWithSessionDefinitions, countDefinitionCompleteness } from './courseGraphAdapter.js';
-import { MODE_TO_API } from './studentChatModes.js';
-import { classifyModeIntent } from './api.js';
+import { MODE_TO_API, getModeById } from './studentChatModes.js';
+import { classifyModeIntent, warmModeIntentClassifier } from './api.js';
 import { MODE_PIN_TURNS, resolveModeFromIntent } from './modeIntentPin.js';
+import { Toast } from './ChatTemplates.jsx';
 import { StudentChatIcon } from './StudentChatIcon.jsx';
 import { chatPersist } from './chatPersist.js';
 import { setSessionCourseContext, clearSessionCourseContext, courseIdToLabel } from '../student/activeCourseContext.js';
@@ -69,6 +70,7 @@ export function StudentLibrary() {
   const [subjectLabel, setSubjectLabel] = useState(() => chatPersist.subjectLabel ?? '');
   const [mapOpen, setMapOpen] = useState(false);
   const [mapGenerating, setMapGenerating] = useState(false);
+  const [modeSwitchToast, setModeSwitchToast] = useState(null);
   const enabledSourcesRef = useRef(enabledSources);
   enabledSourcesRef.current = enabledSources;
   const graphLoadKeyRef = useRef('');
@@ -272,6 +274,11 @@ export function StudentLibrary() {
   }, [demoMode, chatActive]);
 
   useEffect(() => {
+    if (!chatActive || demoMode) return;
+    warmModeIntentClassifier();
+  }, [chatActive, demoMode]);
+
+  useEffect(() => {
     const saved = sessionStorage.getItem(LIBRARY_SESSION_KEY);
     if (!saved || sessionId) return undefined;
     let cancelled = false;
@@ -391,6 +398,12 @@ export function StudentLibrary() {
       const effectiveModeId = resolved.effectiveModeId;
       if (resolved.switched) {
         setMode(effectiveModeId);
+        const label = getModeById(effectiveModeId, fr).label;
+        setModeSwitchToast({
+          msg: fr ? `Mode basculé → ${label}` : `Switched to ${label}`,
+          icon: 'sparkles',
+          tone: 'green',
+        });
       }
 
       const apiMode = MODE_TO_API[effectiveModeId] || 'explication';
@@ -399,7 +412,7 @@ export function StudentLibrary() {
     } catch (e) {
       alert(e.message || 'Failed to start session');
     }
-  }, [sessionId, selected, startSession, sendMessage, onChatTurn]);
+  }, [sessionId, selected, startSession, sendMessage, onChatTurn, fr]);
 
   const handleExplainFromGraph = useCallback((question) => {
     setMode('explain');
@@ -527,6 +540,15 @@ export function StudentLibrary() {
       background: '#F8FAFC',
     }}>
       <StudentChatHeader title={fr ? 'Chat IA' : 'AI Chat'} fr={fr} />
+
+      {modeSwitchToast && (
+        <Toast
+          message={modeSwitchToast.msg}
+          icon={modeSwitchToast.icon}
+          tone={modeSwitchToast.tone}
+          onDone={() => setModeSwitchToast(null)}
+        />
+      )}
 
       {!chatActive ? (
         docsError ? (

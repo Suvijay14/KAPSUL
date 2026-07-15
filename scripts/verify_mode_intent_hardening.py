@@ -259,7 +259,7 @@ def main() -> int:
 
     print("\n=== FIX 3: fail-open + 1500ms timeout ===")
     print("See: node scripts/verify_mode_intent_failopen.mjs")
-    print("classifyModeIntent never throws; timeout=1500ms; chat sends in current mode on any error.")
+    print("classifyModeIntent never throws; timeout=3500ms; chat sends in current mode on any error.")
 
     ok = all(results)
     print(f"\nOverall: {'PASS' if ok else 'FAIL'} ({sum(results)}/{len(results)} sections)")
