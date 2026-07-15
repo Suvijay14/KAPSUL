@@ -164,6 +164,38 @@ export function enrichMapWithRelationMastery(mapData, relationRows) {
   return { ...mapData, relationships };
 }
 
+/** Attach per-user concept_mastery onto P2 nodes (DB is source of truth). */
+export function enrichMapWithConceptMastery(mapData, masteryRows) {
+  if (!mapData?.concepts?.length || !masteryRows?.length) return mapData;
+  const byId = new Map();
+  const byName = new Map();
+  for (const row of masteryRows) {
+    const score = Number(row.mastery_score);
+    if (Number.isNaN(score)) continue;
+    const status = score >= 0.7 ? 'mastered' : 'fading';
+    const payload = {
+      mastery: status,
+      mastery_score: roundMastery(score),
+      event_count: intOrZero(row.event_count),
+    };
+    if (row.concept_id) byId.set(String(row.concept_id), payload);
+    const nameKey = normalizeConceptKey(row.concept || row.concept_name || '');
+    if (nameKey) byName.set(nameKey, payload);
+  }
+  const concepts = mapData.concepts.map((concept) => {
+    const hit = byId.get(String(concept.id))
+      || byName.get(normalizeConceptKey(concept.name || concept.label || ''));
+    if (!hit) return concept;
+    return { ...concept, ...hit };
+  });
+  return { ...mapData, concepts };
+}
+
+function intOrZero(v) {
+  const n = Number(v);
+  return Number.isFinite(n) ? n : 0;
+}
+
 /** Merge LLM session-map definitions onto P2 canonical concepts (by fuzzy name match). */
 export function enrichMapWithSessionDefinitions(mapData, sessionMap) {
   if (!mapData?.concepts?.length || !sessionMap?.concepts?.length) return mapData;

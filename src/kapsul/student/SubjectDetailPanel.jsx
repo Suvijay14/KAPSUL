@@ -9,6 +9,8 @@ import { useLearningState } from './useLearningState.jsx';
 import { useWeaknessEvidence } from './useWeaknessEvidence.jsx';
 import { WeaknessConceptsPanel } from './WeaknessConceptsPanel.jsx';
 import { formatNextReview } from './formatNextReview.js';
+import { FETCH_FAILED, mergeLearningFetchResult } from './learningStateFetchPolicy.js';
+import { KAPSUL_I18N } from '../i18n.js';
 
 const REVIEW_TYPE_LABEL = {
   recall: { fr: 'Rappel libre', en: 'Free recall' },
@@ -39,6 +41,7 @@ export function SubjectDetailPanel({
 }) {
   const { user } = useAuth();
   const { reviews } = useLearningState();
+  const t = KAPSUL_I18N[fr ? 'fr' : 'en'] || KAPSUL_I18N.fr;
   const { concepts: weaknessConcepts, loading: weaknessLoading } = useWeaknessEvidence(subject.courseId);
   const [courseState, setCourseState] = useState(null);
   const [loadingCourse, setLoadingCourse] = useState(false);
@@ -49,17 +52,29 @@ export function SubjectDetailPanel({
       return undefined;
     }
     let cancelled = false;
-    setLoadingCourse(true);
-    fetchLearningState(user.id, {
-      courseId: subject.courseId,
-      subjectLabel: subject.name,
-    })
-      .then((data) => { if (!cancelled) setCourseState(data); })
-      .catch(() => { if (!cancelled) setCourseState(null); })
-      .finally(() => { if (!cancelled) setLoadingCourse(false); });
-    return () => { cancelled = true; };
+    const load = () => {
+      setLoadingCourse(true);
+      fetchLearningState(user.id, {
+        courseId: subject.courseId,
+        subjectLabel: subject.name,
+      })
+        .then((result) => {
+          if (cancelled) return;
+          setCourseState((prev) => mergeLearningFetchResult(prev, result));
+        })
+        .finally(() => { if (!cancelled) setLoadingCourse(false); });
+    };
+    load();
+    const onUpdate = () => { load(); };
+    window.addEventListener('kapsul:learning-updated', onUpdate);
+    return () => {
+      cancelled = true;
+      window.removeEventListener('kapsul:learning-updated', onUpdate);
+    };
   }, [user?.id, subject.courseId, subject.name]);
 
+  const isFetchFailed = courseState?.source === FETCH_FAILED;
+  const isStale = Boolean(courseState?.stale && isFetchFailed);
   const scopedPct = courseState?.overall_mastery != null
     ? Math.round(courseState.overall_mastery * 100)
     : null;
@@ -69,7 +84,7 @@ export function SubjectDetailPanel({
     ? Math.round(subject.recallRate * (subject.recallRate <= 1 ? 100 : 1))
     : null;
   const gaps = subject.gaps ?? courseState?.weak_concepts?.length ?? null;
-  const cognitiveLoad = courseState?.cognitive_load || null;
+  const cognitiveLoad = (!isFetchFailed || isStale) ? (courseState?.cognitive_load || null) : null;
   const accent = mt?.fg || k.primary;
 
   const courseReviews = useMemo(
@@ -99,7 +114,7 @@ export function SubjectDetailPanel({
               {subject.name}
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              {loadingCourse && displayPct == null ? (
+              {loadingCourse && displayPct == null && !isFetchFailed ? (
                 <span style={{ fontSize: 11, color: k.textFaint }}>…</span>
               ) : displayPct != null ? (
                 <>
@@ -107,10 +122,33 @@ export function SubjectDetailPanel({
                   {mt && (
                     <Pill tone={mt.tone} k={k} isV2={isV2}>{mt.label}</Pill>
                   )}
+                  {isStale && (
+                    <Pill tone="slate" k={k} isV2={isV2}>{t.learningStaleIndicator}</Pill>
+                  )}
                 </>
+              ) : isFetchFailed ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLoadingCourse(true);
+                    fetchLearningState(user.id, {
+                      courseId: subject.courseId,
+                      subjectLabel: subject.name,
+                    }).then((result) => {
+                      setCourseState((prev) => mergeLearningFetchResult(prev, result));
+                    }).finally(() => setLoadingCourse(false));
+                  }}
+                  style={{
+                    fontSize: 11, fontWeight: 600, color: k.primary, background: 'none',
+                    border: 'none', cursor: 'pointer', fontFamily: 'inherit', padding: 0,
+                    textAlign: 'left',
+                  }}
+                >
+                  {t.learningFetchFailedRetry}
+                </button>
               ) : (
                 <span style={{ fontSize: 11, fontWeight: 600, color: k.textFaint }}>
-                  {fr ? 'Pas assez de données' : 'Not enough data'}
+                  {t.learningNoActivityYet}
                 </span>
               )}
             </div>
@@ -161,11 +199,15 @@ export function SubjectDetailPanel({
       </div>
 
       <div style={{ flex: 1, overflowY: 'auto', padding: '12px 14px' }}>
-        {cognitiveLoad && (
+        {cognitiveLoad ? (
           <div style={{ marginBottom: 14 }}>
             <CognitiveLoadMeter level={cognitiveLoad} k={k} isV2={isV2} fr={fr} />
           </div>
-        )}
+        ) : isFetchFailed && !isStale ? (
+          <div style={{ marginBottom: 14, fontSize: 12, color: k.textMuted }}>
+            {t.learningFetchFailed}
+          </div>
+        ) : null}
 
         <div style={{ marginBottom: 14 }}>
           <div style={{

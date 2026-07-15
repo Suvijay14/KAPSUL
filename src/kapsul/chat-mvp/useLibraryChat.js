@@ -260,6 +260,16 @@ export function useLibraryChat(sessionId, isActive = true, hooks = {}) {
         messageSources = srcs;
         setMessages((m) => patchLastAssistant(m, { sources: srcs }));
       },
+      onLearningEvent: (ev) => {
+        if (cancelled || !activeRef.current || !ev) return;
+        const patch = {};
+        if (ev.turn_id) patch.turn_id = ev.turn_id;
+        if (ev.concept_id) patch.concept_id = ev.concept_id;
+        if (ev.concept_name) patch.concept_name = ev.concept_name;
+        if (Object.keys(patch).length) {
+          setMessages((m) => patchLastAssistant(m, patch));
+        }
+      },
       onDone: () => {
         if (cancelled) return;
         tokenFlushScheduled = false;

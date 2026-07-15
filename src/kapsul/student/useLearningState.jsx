@@ -1,26 +1,21 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../auth/AuthContext.jsx';
-import { fetchLearningState, fetchScheduledReviews } from '../chat-mvp/api.js';
+import { fetchLearningState, fetchScheduledReviews, subscribeLearningUpdates } from '../chat-mvp/api.js';
 import { useDemoMode } from '../../demo/demoMode.jsx';
 import { seedToLearningState, seedToReviews } from '../../demo/seedAdapter.js';
 import { getSeedReviewHint } from '../../demo/seedData.js';
+import { notifyLearningUpdated } from '../learningNotify.js';
+import {
+  EMPTY_LEARNING_STATE,
+  FETCH_FAILED,
+  mergeLearningFetchResult,
+  NO_DATA_YET,
+} from './learningStateFetchPolicy.js';
 
-export const FALLBACK_LEARNING_STATE = {
-  source: 'no_data_yet',
-  overall_mastery: null,
-  cognitive_load: null,
-  zpd_state: null,
-  kpis: {
-    recall_rate: null,
-    mastered_concepts: 0,
-    next_deadline_days: null,
-    quizzes_done: 0,
-    to_review: 0,
-  },
-  subjects: [],
-  daily_priorities: [],
-  interleaved_recommendation: null,
-};
+export { notifyLearningUpdated } from '../learningNotify.js';
+
+/** @deprecated Prefer EMPTY_LEARNING_STATE — name kept for existing imports. */
+export const FALLBACK_LEARNING_STATE = EMPTY_LEARNING_STATE;
 
 const LOAD_PCT = { low: 25, moderate: 50, high: 75, overload: 100 };
 
@@ -49,12 +44,12 @@ export function LearningStateProvider({ children }) {
     }
     setLoading(true);
     try {
-      const [state, rev] = await Promise.all([
+      const [result, rev] = await Promise.all([
         fetchLearningState(user.id),
         fetchScheduledReviews(),
       ]);
-      if (state) setLearningState(state);
-      setReviews(rev?.reviews || []);
+      setLearningState((prev) => mergeLearningFetchResult(prev, result));
+      if (result.ok) setReviews(rev?.reviews || []);
     } finally {
       setLoading(false);
     }
@@ -74,7 +69,38 @@ export function LearningStateProvider({ children }) {
     return () => window.removeEventListener('kapsul:learning-updated', onUpdate);
   }, [reload]);
 
-  const state = demoMode ? seedToLearningState() : (learningState || FALLBACK_LEARNING_STATE);
+  useEffect(() => {
+    if (authLoading || demoMode || !user?.id) return undefined;
+    let cancelled = false;
+    let sawConnected = false;
+    const ac = new AbortController();
+
+    const run = () => {
+      subscribeLearningUpdates({
+        signal: ac.signal,
+        onHint: () => {
+          if (!cancelled) notifyLearningUpdated();
+        },
+        onConnected: () => {
+          if (cancelled) return;
+          if (sawConnected) notifyLearningUpdated();
+          sawConnected = true;
+        },
+      }).catch(() => {
+        /* closed / aborted */
+      }).finally(() => {
+        if (cancelled) return;
+        setTimeout(run, 1500);
+      });
+    };
+    run();
+    return () => {
+      cancelled = true;
+      ac.abort();
+    };
+  }, [user?.id, demoMode, authLoading]);
+
+  const state = demoMode ? seedToLearningState() : (learningState || EMPTY_LEARNING_STATE);
   const activeReviews = demoMode ? seedToReviews() : reviews;
   const loadPct = state.cognitive_load != null ? (LOAD_PCT[state.cognitive_load] ?? null) : null;
   const masteryPct = state.overall_mastery != null
@@ -87,6 +113,9 @@ export function LearningStateProvider({ children }) {
       ? `${nextReview.review_type === 'flashcard' ? 'Flashcards' : 'Rappel'} · ${nextReview.scheduled_for}`
       : null);
 
+  const isFetchFailed = state.source === FETCH_FAILED;
+  const isStale = Boolean(state.stale && isFetchFailed);
+
   const value = useMemo(() => ({
     state,
     reviews: activeReviews,
@@ -95,9 +124,15 @@ export function LearningStateProvider({ children }) {
     masteryPct,
     loadPct,
     reviewHint,
-    isComputed: demoMode || state.source === 'computed',
-    hasMasteryData: demoMode || (state.overall_mastery != null && state.source !== 'no_data_yet'),
-  }), [state, activeReviews, loading, authLoading, reload, masteryPct, loadPct, reviewHint, demoMode]);
+    isComputed: demoMode || state.source === 'computed' || (isStale && state.overall_mastery != null),
+    hasMasteryData: demoMode || (
+      state.overall_mastery != null
+      && state.source !== NO_DATA_YET
+    ),
+    isFetchFailed,
+    isStale,
+    conceptMastery: state.concept_mastery || [],
+  }), [state, activeReviews, loading, authLoading, reload, masteryPct, loadPct, reviewHint, demoMode, isFetchFailed, isStale]);
 
   return (
     <LearningStateCtx.Provider value={value}>{children}</LearningStateCtx.Provider>
@@ -108,7 +143,7 @@ export function useLearningState() {
   const ctx = useContext(LearningStateCtx);
   if (!ctx) {
     return {
-      state: FALLBACK_LEARNING_STATE,
+      state: EMPTY_LEARNING_STATE,
       reviews: [],
       loading: false,
       reload: async () => {},
@@ -117,16 +152,10 @@ export function useLearningState() {
       reviewHint: null,
       isComputed: false,
       hasMasteryData: false,
+      isFetchFailed: false,
+      isStale: false,
+      conceptMastery: [],
     };
   }
   return ctx;
-}
-
-import { invalidateCache } from '../requestCache.js';
-
-export function notifyLearningUpdated() {
-  invalidateCache('learning-state:');
-  invalidateCache('weakness:');
-  invalidateCache('orchestrator:');
-  window.dispatchEvent(new CustomEvent('kapsul:learning-updated'));
 }

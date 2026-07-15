@@ -1,0 +1,69 @@
+name: Lint and test
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  unit-tests:
+    name: Unit tests (mastery hard-gate)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt -r requirements-dev.txt
+
+      - name: Run headless tests
+        run: python -m pytest tests/ -q
+
+  frontend-tests:
+    name: Frontend tests (GuidedActionCard)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+
+      - name: Install JS dependencies
+        run: npm ci
+
+      - name: Run Vitest (headless)
+        run: npm run test:js
+
+  lint:
+    name: ESLint
+    runs-on: ubuntu-latest
+    # Repo currently has large pre-existing lint debt (~387 errors).
+    # Keep the step visible on every PR; do not block merges until debt is cleared.
+    # Unit-tests job above is the required gate for mastery honesty.
+    continue-on-error: true
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+
+      - name: Install JS dependencies
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint

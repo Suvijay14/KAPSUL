@@ -194,7 +194,10 @@ function MasteryStrip({ k, isV2 }) {
     cognitiveLoad,
     hasData,
     isNoData,
+    isFetchFailed,
+    isStale,
     loading,
+    reload,
   } = useCourseScopedMastery();
   const { concepts: weaknessConcepts, loading: weaknessLoading } = useWeaknessEvidence(
     activeCourse?.courseId,
@@ -269,15 +272,35 @@ function MasteryStrip({ k, isV2 }) {
                 {loading ? (
                   <span style={{ fontSize: 10, color: k.textFaint }}>…</span>
                 ) : hasData ? (
-                  <span style={{ fontSize: 11, fontWeight: 700, color: k.primary }}>{masteryPct}%</span>
+                  <span style={{ fontSize: 11, fontWeight: 700, color: k.primary }}>
+                    {masteryPct}%
+                    {isStale ? ` · ${t.learningStaleIndicator}` : ''}
+                  </span>
+                ) : isFetchFailed ? (
+                  <button
+                    type="button"
+                    onClick={() => reload()}
+                    style={{
+                      fontSize: 10, fontWeight: 700, color: k.primary, background: 'none',
+                      border: 'none', cursor: 'pointer', fontFamily: 'inherit', padding: 0,
+                    }}
+                  >
+                    {t.learningFetchFailedRetry}
+                  </button>
                 ) : (
-                  <span style={{ fontSize: 10, fontWeight: 600, color: k.textFaint }}>{t.sidebarNotEnoughData}</span>
+                  <span style={{ fontSize: 10, fontWeight: 600, color: k.textFaint }}>
+                    {t.learningNoActivityYet}
+                  </span>
                 )}
               </div>
             </div>
 
             {cognitiveLoad ? (
               <CognitiveLoadMeter level={cognitiveLoad} k={k} isV2={isV2} fr={fr} />
+            ) : isFetchFailed && !isStale ? (
+              <div style={{ fontSize: 10, color: k.textMuted, marginTop: 4 }}>
+                {t.learningFetchFailed}
+              </div>
             ) : isNoData && (
               <div style={{ fontSize: 10, color: k.textFaint, marginTop: 4 }}>
                 {t.sidebarLoadUnavailable}

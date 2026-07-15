@@ -133,8 +133,8 @@ function SubjectsHeader({ title, subtitle, stats, k, isV2, compact = false }) {
 
 function RealSubjectsView({ k, isV2, fr }) {
   const { user } = useAuth();
-  const { setScreen } = useKapsul();
-  const { state: learningState, loading: learningLoading } = useLearningState();
+  const { setScreen, t } = useKapsul();
+  const { state: learningState, loading: learningLoading, isFetchFailed, isStale, reload } = useLearningState();
   const [libraryDocs, setLibraryDocs] = useState([]);
   const [libraryLoading, setLibraryLoading] = useState(true);
   const [selectedId, setSelectedId] = useState(null);
@@ -160,21 +160,30 @@ function RealSubjectsView({ k, isV2, fr }) {
   const selectedSubject = subjectCards.find((s) => s.courseId === selectedId) || null;
 
   const headerStats = useMemo(() => {
+    if (isFetchFailed && !isStale) {
+      return [
+        { v: '—', l: fr ? 'Maîtrise moy.' : 'Avg mastery' },
+        { v: '—', l: fr ? 'Maîtrisées' : 'Mastered' },
+        { v: '—', l: fr ? 'Lacunes' : 'Gaps' },
+      ];
+    }
     const withPct = subjectCards.filter((s) => s.masteryPct != null);
     const avgMastery = withPct.length
       ? Math.round(withPct.reduce((sum, s) => sum + s.masteryPct, 0) / withPct.length)
       : null;
     const totalGaps = subjectCards.reduce((sum, s) => sum + (s.gaps ?? 0), 0)
-      || kpis.to_review
-      || 0;
+      || (kpis.to_review ?? 0);
     return [
       avgMastery != null
         ? { v: `${avgMastery}%`, l: fr ? 'Maîtrise moy.' : 'Avg mastery' }
         : { v: '—', l: fr ? 'Maîtrise moy.' : 'Avg mastery' },
-      { v: String(kpis.mastered_concepts ?? 0), l: fr ? 'Maîtrisées' : 'Mastered' },
+      {
+        v: kpis.mastered_concepts != null ? String(kpis.mastered_concepts) : '—',
+        l: fr ? 'Maîtrisées' : 'Mastered',
+      },
       { v: String(totalGaps), l: fr ? 'Lacunes' : 'Gaps' },
     ];
-  }, [subjectCards, kpis, fr]);
+  }, [subjectCards, kpis, fr, isFetchFailed, isStale]);
 
   const bgStyle = isV2 ? { background: k.bg } : {
     background: 'radial-gradient(#e5e7eb 1px, transparent 1px) 0 0/20px 20px, #fafafa',
@@ -228,6 +237,30 @@ function RealSubjectsView({ k, isV2, fr }) {
         padding: '14px 20px 12px', borderBottom: `1px solid ${k.border}`,
         background: isV2 ? k.surface : '#fff', flexShrink: 0,
       }}>
+        {isFetchFailed && (
+          <div style={{
+            display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12,
+            marginBottom: 10, padding: '8px 10px', borderRadius: 8,
+            background: isStale ? '#FFFBEB' : '#FEF2F2',
+            border: `1px solid ${isStale ? '#FDE68A' : '#FECACA'}`,
+            fontSize: 12, color: k.text,
+          }}>
+            <span>
+              {isStale ? t.learningStaleIndicator : t.learningFetchFailed}
+              {isStale ? ` — ${t.learningFetchFailed}` : ''}
+            </span>
+            <button
+              type="button"
+              onClick={() => reload()}
+              style={{
+                fontWeight: 700, color: k.primary, background: 'none', border: 'none',
+                cursor: 'pointer', fontFamily: 'inherit', fontSize: 12,
+              }}
+            >
+              {t.learningFetchFailedRetry}
+            </button>
+          </div>
+        )}
         <SubjectsHeader
           title={fr ? 'Mes matières' : 'My subjects'}
           subtitle={`${subjectCards.length} ${fr ? 'matières actives' : 'active subjects'}`}

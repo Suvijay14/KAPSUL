@@ -3,7 +3,7 @@ import { useKapsul } from '../shell.jsx';
 import { formatSelectedCourses } from '../i18n.js';
 import {
   getStudentLibrary, startLibrarySession, getLibrarySession, LIBRARY_SESSION_KEY,
-  normalizeEnabledSources, fetchRelationMastery,
+  normalizeEnabledSources, fetchRelationMastery, fetchLearningState,
 } from './api.js';
 import { useLibraryChat } from './useLibraryChat.js';
 import { StudentChatHeader } from './StudentChatHeader.jsx';
@@ -18,7 +18,14 @@ import { loadCanonicalCourseGraph } from './courseGraphLoader.js';
 import { pingApi } from '../api-base.js';
 import { useLibraryLearningEvents } from '../useLibraryLearningEvents.js';
 import { notifyLearningUpdated } from '../student/useLearningState.jsx';
-import { resolveCourseId, enrichMapWithRelationMastery, enrichMapWithSessionDefinitions, countDefinitionCompleteness } from './courseGraphAdapter.js';
+import { useAuth } from '../auth/AuthContext.jsx';
+import {
+  resolveCourseId,
+  enrichMapWithRelationMastery,
+  enrichMapWithConceptMastery,
+  enrichMapWithSessionDefinitions,
+  countDefinitionCompleteness,
+} from './courseGraphAdapter.js';
 import { MODE_TO_API, getModeById } from './studentChatModes.js';
 import { classifyModeIntent, warmModeIntentClassifier } from './api.js';
 import { MODE_PIN_TURNS, resolveModeFromIntent } from './modeIntentPin.js';
@@ -43,6 +50,7 @@ function subjectLabelFromSelection(docIds, documents) {
 export function StudentLibrary() {
   const { lang } = useKapsul();
   const { demoMode } = useDemoMode();
+  const { user } = useAuth();
   const fr = lang === 'fr';
 
   const [documents, setDocuments] = useState(() => [...(chatPersist.documents ?? [])]);
@@ -196,6 +204,15 @@ export function StudentLibrary() {
         const relRows = await fetchRelationMastery(sid);
         mapped = enrichMapWithRelationMastery(mapped, relRows);
       }
+      // Hydrate concept rings from DB concept_mastery — never leave empty client defaults
+      // after a relaunch when the student already has evidence.
+      if (user?.id) {
+        const learning = await fetchLearningState(user.id);
+        const rows = learning.ok ? learning.data?.concept_mastery : null;
+        if (rows?.length) {
+          mapped = enrichMapWithConceptMastery(mapped, rows);
+        }
+      }
       setKnowledgeMap(mapped);
       setMapOpen(true);
       const defs = countDefinitionCompleteness(mapped.concepts);
@@ -208,7 +225,7 @@ export function StudentLibrary() {
       setMapGenerating(false);
     }
     return false;
-  }, [documents, triggerMapGeneration]);
+  }, [documents, triggerMapGeneration, user?.id]);
 
   const {
     onChatTurn,
@@ -312,6 +329,8 @@ export function StudentLibrary() {
         }
         setChatActive(true);
         chatPersist.chatActive = true;
+        // Session restore = relaunch path — re-hydrate Hub mastery from DB.
+        notifyLearningUpdated();
         const docIds = data?.document_ids?.length ? data.document_ids : selected;
         loadCourseGraph(docIds, sid).then((loaded) => {
           if (loaded) return;
@@ -348,6 +367,8 @@ export function StudentLibrary() {
       sessionStorage.setItem(LIBRARY_SESSION_KEY, sid);
       setChatActive(true);
       chatPersist.chatActive = true;
+      // New/restored session — Hub + map must read mastery from DB, not client defaults.
+      notifyLearningUpdated();
       const loaded = await loadCourseGraph(ids, sid);
       if (!loaded) triggerMapGeneration(sid);
       return sid;

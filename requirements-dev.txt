@@ -1,0 +1,2 @@
+# Dev / CI-only Python deps (not required for the API runtime).
+pytest>=8.0.0,<9

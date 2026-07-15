@@ -470,6 +470,39 @@ def compute_daily_priorities(
     return [item for _, item in scored[:limit]]
 
 
+def _serialize_concept_mastery_row(row: dict) -> dict:
+    """Compact concept_mastery projection for client hydration (DB is source of truth)."""
+    return {
+        "id": row.get("id"),
+        "concept_id": row.get("concept_id") or row.get("concept"),
+        "concept": row.get("concept") or row.get("concept_name") or row.get("concept_id"),
+        "mastery_score": _concept_score(row),
+        "event_count": int(row.get("event_count") or 0),
+        "course_id": row.get("course_id"),
+        "session_id": row.get("session_id"),
+    }
+
+
+def hydrate_learning_progress(db, user_id: str) -> dict:
+    """
+    Read-only hydration for session start / app relaunch.
+
+    The client must never invent empty mastery — call this (or compute_learning_state)
+    against the DB and render what comes back. Returns learning_state plus the raw
+    concept_mastery rows and learning_events that underlie it.
+    """
+    session_ids = _user_session_ids(db, user_id) if db else []
+    concepts = _fetch_concepts(db, user_id, session_ids) if db else []
+    events = _fetch_learning_events(db, user_id) if db else []
+    learning_state = compute_learning_state(db, user_id)
+    return {
+        "learning_state": learning_state,
+        "concept_mastery": [_serialize_concept_mastery_row(c) for c in concepts],
+        "learning_events": events,
+        "learning_events_count": len(events),
+    }
+
+
 def compute_learning_state(db, user_id: str) -> dict:
     session_ids = _user_session_ids(db, user_id) if db else []
     concepts = _fetch_concepts(db, user_id, session_ids) if db else []
@@ -620,6 +653,9 @@ def compute_learning_state(db, user_id: str) -> dict:
         "subjects": subjects,
         "daily_priorities": priorities,
         "interleaved_recommendation": interleaved,
+        # Hydration payload — client must render these from DB, never invent empty mastery.
+        "concept_mastery": [_serialize_concept_mastery_row(c) for c in concepts],
+        "learning_events_count": len(events),
         "defaults_used": {
             "overall_mastery": mastery_source == "no_data_yet",
             "cognitive_load": cognitive_load_default,
@@ -703,10 +739,18 @@ def _classification_to_correct(classification: Optional[str]) -> Optional[bool]:
 
 def _insert_learning_event_row(db, event_row: dict) -> Optional[str]:
     """Insert learning event; strip P4/P6 columns if migration not yet applied. Returns event id."""
+    from learning_push import notify_learning_event_written
+
+    user_id = event_row.get("user_id")
     try:
         res = db.table("learning_events").insert(event_row).execute()
         if res.data:
-            return str(res.data[0].get("id") or "")
+            event_id = str(res.data[0].get("id") or "")
+            if event_id:
+                notify_learning_event_written(
+                    user_id, event_id=event_id, source="interpreted",
+                )
+            return event_id or None
         return None
     except Exception as e:
         err = str(e).lower()
@@ -734,7 +778,12 @@ def _insert_learning_event_row(db, event_row: dict) -> Optional[str]:
         try:
             res = db.table("learning_events").insert(fallback).execute()
             if res.data:
-                return str(res.data[0].get("id") or "")
+                event_id = str(res.data[0].get("id") or "")
+                if event_id:
+                    notify_learning_event_written(
+                        user_id, event_id=event_id, source="interpreted",
+                    )
+                return event_id or None
         except Exception as e2:
             print(f"[learning] event insert fallback failed: {e2}")
         return None
@@ -765,12 +814,22 @@ def _update_concept_mastery_ema(
     concept_id: str,
     concept_name: str,
     classification: str,
+    learning_event_id: str,
     course_id: Optional[str] = None,
 ) -> Optional[float]:
     """
     EMA mastery update weighted by uncertainty.
     Faster moves early (high uncertainty), smaller moves after many events.
+
+    HARD GATE: learning_event_id is required. Mastery must never move without a
+    real learning_events row reference — prevents fabricated correctness signals.
     """
+    if not learning_event_id or not str(learning_event_id).strip():
+        raise ValueError(
+            "mastery update requires a valid learning_event_id "
+            "(learning_events row must exist first)"
+        )
+
     if classification not in CLASSIFICATION_TARGETS:
         return None
 
@@ -850,12 +909,20 @@ def _update_concept_mastery_ema(
     return new_score
 
 
-def _update_concept_mastery_row(db, user_id: str, session_id: Optional[str],
-                                concept_id: str, concept_name: str, correct: bool) -> float:
-    """Legacy boolean path — maps to EMA classification."""
+def _update_concept_mastery_row(
+    db,
+    user_id: str,
+    session_id: Optional[str],
+    concept_id: str,
+    concept_name: str,
+    correct: bool,
+    learning_event_id: str,
+) -> float:
+    """Legacy boolean path — maps to EMA classification. Requires learning_event_id."""
     classification = "correct" if correct else "incorrect"
     result = _update_concept_mastery_ema(
         db, user_id, session_id, concept_id, concept_name, classification,
+        learning_event_id=learning_event_id,
     )
     return result if result is not None else 0.5
 
@@ -867,8 +934,21 @@ def _update_relation_mastery_row(
     from_concept_id: str,
     to_concept_id: str,
     correct: bool,
+    learning_event_id: str,
 ) -> Optional[float]:
-    """Pre-calibration heuristic for edge mastery between two concepts."""
+    """
+    Pre-calibration heuristic for edge mastery between two concepts.
+
+    HARD GATE: learning_event_id is required. Relation mastery is student-visible
+    (Hub interleaved %, KnowledgeMap edge %) and must never move without a real
+    learning_events row reference — same class of bug as fabricated concept mastery.
+    """
+    if not learning_event_id or not str(learning_event_id).strip():
+        raise ValueError(
+            "mastery update requires a valid learning_event_id "
+            "(learning_events row must exist first)"
+        )
+
     if not from_concept_id or not to_concept_id:
         return None
     delta = RELATION_DELTA_SUCCESS if correct else -RELATION_DELTA_FAILURE
@@ -963,10 +1043,10 @@ def record_interpreted_learning_event(db, payload: dict) -> dict:
         )
 
     new_mastery = None
-    if concept_id and classification != "not_applicable":
+    if concept_id and classification != "not_applicable" and event_id:
         new_mastery = _update_concept_mastery_ema(
             db, user_id, session_id, concept_id, concept_name,
-            classification, course_id=course_id,
+            classification, learning_event_id=event_id, course_id=course_id,
         )
 
     weakness_result = None
@@ -990,11 +1070,14 @@ def record_interpreted_learning_event(db, payload: dict) -> dict:
     relation_mastery = None
     from_id = payload.get("from_concept_id")
     to_id = payload.get("to_concept_id")
-    if (concept_id and payload.get("activity_type") == "interleaved") or (from_id and to_id):
+    if event_id and (
+        (concept_id and payload.get("activity_type") == "interleaved") or (from_id and to_id)
+    ):
         relation_mastery = _update_relation_mastery_row(
             db, user_id, session_id,
             from_id or concept_id, to_id or concept_id,
             classification in ("correct", "partially_correct"),
+            learning_event_id=event_id,
         )
 
     return {

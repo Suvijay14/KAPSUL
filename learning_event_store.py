@@ -9,6 +9,8 @@ from learning_event_models import LearningEventCreate, LearningEventResponse
 
 def insert_learning_event(db, event: LearningEventCreate) -> LearningEventResponse:
     """Validate + write ONE event. No mastery or orchestration logic."""
+    from learning_push import notify_learning_event_written
+
     row = {
         "user_id": event.user_id,
         "course_id": event.course_id,
@@ -26,7 +28,13 @@ def insert_learning_event(db, event: LearningEventCreate) -> LearningEventRespon
     res = db.table("learning_events").insert(row).execute()
     if not res.data:
         raise RuntimeError("learning_events insert returned no row")
-    return LearningEventResponse.from_row(res.data[0])
+    saved = res.data[0]
+    event_id = str(saved.get("id") or "")
+    if event_id:
+        notify_learning_event_written(
+            event.user_id, event_id=event_id, source="p1_collector",
+        )
+    return LearningEventResponse.from_row(saved)
 
 
 def fetch_recent_learning_events(

@@ -11,12 +11,18 @@ import {
   resolveSessionCourseContext,
 } from './activeCourseContext.js';
 import { seed } from '../../demo/seedData.js';
+import {
+  EMPTY_LEARNING_STATE,
+  FETCH_FAILED,
+  mergeLearningFetchResult,
+} from './learningStateFetchPolicy.js';
 
 const FALLBACK_COURSE_STATE = {
-  source: 'no_data_yet',
+  source: EMPTY_LEARNING_STATE.source,
   overall_mastery: null,
   cognitive_load: null,
   weak_concepts: [],
+  stale: false,
 };
 
 function folderToCourseOption(folder) {
@@ -129,12 +135,12 @@ export function useCourseScopedMastery() {
     }
     setLoading(true);
     try {
-      const data = await fetchLearningState(user.id, {
+      const result = await fetchLearningState(user.id, {
         courseId: activeCourse.courseId,
         subjectLabel: activeCourse.subjectLabel,
         sessionId: activeCourse.sessionId,
       });
-      setCourseState(data || FALLBACK_COURSE_STATE);
+      setCourseState((prev) => mergeLearningFetchResult(prev, result));
     } finally {
       setLoading(false);
     }
@@ -149,7 +155,10 @@ export function useCourseScopedMastery() {
   }, [reload, authLoading]);
 
   const state = courseState || FALLBACK_COURSE_STATE;
-  const hasData = state.source === 'computed' && state.overall_mastery != null;
+  const isFetchFailed = state.source === FETCH_FAILED;
+  const isStale = Boolean(state.stale && isFetchFailed);
+  const hasData = (state.source === 'computed' || isStale)
+    && state.overall_mastery != null;
   const masteryPct = hasData ? Math.round(state.overall_mastery * 100) : null;
   const weakConcepts = state.weak_concepts || [];
   const cognitiveLoad = state.cognitive_load || null;
@@ -166,7 +175,9 @@ export function useCourseScopedMastery() {
     weakConcepts,
     cognitiveLoad,
     hasData,
-    isNoData: !hasData,
+    isNoData: !hasData && !isFetchFailed,
+    isFetchFailed,
+    isStale,
     reload,
   };
 }

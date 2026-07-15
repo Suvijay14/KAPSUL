@@ -1,5 +1,6 @@
 import { resolveApiBase } from '../api-base.js';
 import { getCached } from '../requestCache.js';
+import { notifyLearningUpdated } from '../learningNotify.js';
 
 const CHAT_TIMEOUT_MS = 180000;
 const LIBRARY_TIMEOUT_MS = 45000;
@@ -555,7 +556,7 @@ export async function getLibrarySession(sessionId) {
 }
 
 export function streamLibraryChat(sessionId, message, history,
-                                   { onToken, onDone, onError, onSources },
+                                   { onToken, onDone, onError, onSources, onLearningEvent },
                                    enabledSources = [], mode = 'explication', v2Signals = {}) {
   let streamFinished = false;
   const finish = () => {
@@ -622,7 +623,13 @@ export function streamLibraryChat(sessionId, message, history,
               if (parsed.token) onToken(parsed.token);
               if (parsed.sources) onSources?.(parsed.sources);
               if (parsed.learning_event) {
-                window.dispatchEvent(new CustomEvent('kapsul:learning-updated'));
+                onLearningEvent?.(parsed.learning_event);
+                // Invalidate TTL cache then notify Hub/sidebar — a bare CustomEvent
+                // left stale learning-state cached for up to 120s.
+                notifyLearningUpdated();
+              }
+              if (parsed.turn) {
+                onLearningEvent?.(parsed.turn);
               }
               if (parsed.error) {
                 streamFinished = true;
@@ -761,14 +768,71 @@ export async function fetchLearningState(userId, { courseId, subjectLabel, sessi
   if (subjectLabel) params.set('subject_label', subjectLabel);
   if (sessionId) params.set('session_id', sessionId);
   const key = `learning-state:${params.toString()}`;
-  return getCached(key, async () => {
-    const res = await apiFetch(
-      `/api/v1/learning-state?${params}`,
-      { headers: getAuthHeaders() },
-    );
-    if (!res.ok) return null;
-    return res.json();
+  try {
+    const data = await getCached(key, async () => {
+      const res = await apiFetch(
+        `/api/v1/learning-state?${params}`,
+        { headers: getAuthHeaders() },
+      );
+      // Throw on failure so getCached does NOT store fetch_failed as empty progress.
+      // (Cached null/empty after a blip looked like wiped mastery — 3.2 / 3.3.)
+      if (!res.ok) throw new Error(`learning-state ${res.status}`);
+      const body = await res.json();
+      // Never persist a client-side fetch_failed marker if one ever slipped in.
+      if (body?.source === 'fetch_failed') {
+        throw new Error('learning-state refused fetch_failed payload');
+      }
+      return body;
+    });
+    return { ok: true, data };
+  } catch {
+    return { ok: false, data: null };
+  }
+}
+
+/**
+ * Long-lived SSE: hints when learning_events rows are written.
+ * Uses fetch (not EventSource) so Authorization headers work.
+ * onConnected fires on each successful open — callers treat 2nd+ as reconnect → refetch.
+ */
+export async function subscribeLearningUpdates({
+  onHint,
+  onConnected,
+  signal,
+} = {}) {
+  const res = await apiFetch('/api/v1/learning-updates/stream', {
+    headers: getAuthHeaders({ Accept: 'text/event-stream' }),
+    signal,
   });
+  if (!res.ok) {
+    throw new Error(`learning-updates stream ${res.status}`);
+  }
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const lines = buffer.split('\n');
+    buffer = lines.pop() || '';
+    for (const line of lines) {
+      if (!line.startsWith('data: ')) continue;
+      const raw = line.slice(6).trim();
+      if (!raw) continue;
+      let parsed;
+      try {
+        parsed = JSON.parse(raw);
+      } catch {
+        continue;
+      }
+      if (parsed.type === 'connected') {
+        onConnected?.(parsed);
+      } else if (parsed.type === 'learning_event_written') {
+        onHint?.(parsed);
+      }
+    }
+  }
 }
 
 /** Day 5 orchestrator — read-only next-action (no mode switch). */
@@ -919,4 +983,40 @@ export async function toggleStudentTodo(todoId, done) {
     throw new Error(err.detail || 'Todo update failed');
   }
   return res.json();
+}
+
+/** Phase 1 guided actions — rule-engine recommendation after an assistant turn. */
+export async function fetchNextActionRecommendation({ conceptId, turnId, lang = 'fr' }) {
+  const res = await apiFetch('/api/chat/recommend-next-action', {
+    method: 'POST',
+    headers: { ...getAuthHeaders(), 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      concept_id: conceptId,
+      turn_id: turnId,
+      lang,
+    }),
+    timeoutMs: 15000,
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(formatApiError(err, `Recommend failed (${res.status})`, res.status));
+  }
+  return res.json();
+}
+
+/** Fire-and-forget analytics when student clicks an action. */
+export async function selectActionRecommendation(recId, resultingPromptText) {
+  if (!recId) return null;
+  try {
+    const res = await apiFetch(`/api/chat/action-recommendations/${recId}`, {
+      method: 'PATCH',
+      headers: { ...getAuthHeaders(), 'Content-Type': 'application/json' },
+      body: JSON.stringify({ resulting_prompt_text: resultingPromptText }),
+      timeoutMs: 8000,
+    });
+    if (!res.ok) return null;
+    return res.json();
+  } catch {
+    return null;
+  }
 }

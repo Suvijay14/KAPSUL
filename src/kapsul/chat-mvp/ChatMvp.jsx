@@ -697,9 +697,14 @@ export function ChatMvp() {
       ? Date.now() - responseTimeStart
       : 10000;
     const copyPasteDetected = text.length > 100 && responseTimeMs < 2000;
-    const masteredConcepts = (knowledgeMap?.concepts || [])
-      .filter((c) => c.mastery === 'mastered')
-      .map((c) => c.name || c.label)
+    // Tutor prompt context — same bar as Hub KPI mastered_concepts (0.75).
+    // Do NOT use knowledge_map string mastery (ungated POST concept-mastery);
+    // do NOT use enrichMapWithConceptMastery's 0.7 ring threshold here.
+    // Empty until real EMA rows exist is correct — never fabricate this list.
+    const MASTERED_FOR_PROMPT = 0.75;
+    const masteredConcepts = (learningState?.concept_mastery || [])
+      .filter((c) => Number(c.mastery_score) >= MASTERED_FOR_PROMPT)
+      .map((c) => c.concept || c.concept_name)
       .filter(Boolean);
 
     let assistantText = '';
@@ -793,7 +798,7 @@ export function ChatMvp() {
       student_id: userId,
       language: lang,
     });
-  }, [sessionId, messages, streaming, enabledSources, activeMode, socraticHistory, socraticLoading, userId, fr, lang, responseTimeStart, errorCount, retryCount, modeSwitches, rageClickCount, qualityScores, currentConcept, knowledgeMap, emitInteraction, markTurnStart]);
+  }, [sessionId, messages, streaming, enabledSources, activeMode, socraticHistory, socraticLoading, userId, fr, lang, responseTimeStart, errorCount, retryCount, modeSwitches, rageClickCount, qualityScores, currentConcept, learningState, emitInteraction, markTurnStart]);
 
   const handleGenerateReport = async () => {
     if (!sessionId || reportGenerating) return;

@@ -48,6 +48,9 @@ export function StudentDashboard({ sessionId, onStartChat, onOpenCalendar, k, is
     loading: learningLoading,
     hasMasteryData,
     isComputed,
+    isFetchFailed,
+    isStale,
+    reload,
   } = useLearningState();
   const fr = lang === 'fr';
 
@@ -134,16 +137,22 @@ export function StudentDashboard({ sessionId, onStartChat, onOpenCalendar, k, is
   const ringPct = hasMasteryData && state.overall_mastery != null
     ? Math.round(state.overall_mastery * 100)
     : null;
-  const ringEmptyLabel = fr ? 'Pas encore\nde données' : 'No data\nyet';
+  const ringEmptyLabel = isFetchFailed && !hasMasteryData
+    ? (fr ? '—' : '—')
+    : t.learningNoActivityYet.replace(' ', '\n');
 
-  const showCognitiveLoad = isComputed && !defaultsUsed.cognitive_load;
-  const showZpd = isComputed && !defaultsUsed.zpd_state;
+  const showCognitiveLoad = (isComputed || isStale) && !defaultsUsed.cognitive_load
+    && state.cognitive_load != null;
+  const showZpd = (isComputed || isStale) && !defaultsUsed.zpd_state
+    && state.zpd_state != null;
 
   const sourceLabel = state.source === 'computed'
-    ? (fr ? 'Calculé' : 'Computed')
-    : state.source === 'no_data_yet'
-      ? (fr ? 'Pas encore de données' : 'No data yet')
-      : (fr ? 'Valeurs par défaut' : 'Default values');
+    ? t.learningSourceComputed
+    : state.source === 'fetch_failed'
+      ? (isStale ? t.learningStaleIndicator : t.learningSourceFetchFailed)
+      : state.source === 'no_data_yet'
+        ? t.learningSourceNoData
+        : t.learningSourceNoData;
 
   const locale = fr ? 'fr-FR' : 'en-US';
   const studentName = user?.full_name?.split(' ')[0] || (fr ? 'Étudiant' : 'Student');
@@ -179,12 +188,41 @@ export function StudentDashboard({ sessionId, onStartChat, onOpenCalendar, k, is
           )}
           <div style={{ display: 'flex', alignItems: 'center', gap: 28, flexWrap: 'wrap', position: 'relative', zIndex: 1 }}>
             <div data-tour="mastery-ring">
-              <ScoreRing pct={ringPct} size={120} k={k} isV2={isV2} emptyLabel={ringEmptyLabel} />
+              {isFetchFailed && ringPct == null ? (
+                <div style={{
+                  width: 120, height: 120, borderRadius: '50%',
+                  border: `2px dashed ${k.border}`,
+                  display: 'flex', flexDirection: 'column', alignItems: 'center',
+                  justifyContent: 'center', gap: 6, padding: 8, textAlign: 'center',
+                }}>
+                  <span style={{ fontSize: 10, color: k.textMuted, lineHeight: 1.3 }}>
+                    {t.learningFetchFailed}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => reload()}
+                    style={{
+                      fontSize: 11, fontWeight: 700, color: k.primary, background: 'none',
+                      border: 'none', cursor: 'pointer', fontFamily: 'inherit',
+                    }}
+                  >
+                    {t.learningFetchFailedRetry}
+                  </button>
+                </div>
+              ) : (
+                <ScoreRing pct={ringPct} size={120} k={k} isV2={isV2} emptyLabel={ringEmptyLabel} />
+              )}
             </div>
             <div style={{ flex: 1, minWidth: 260 }}>
               <div className="kp-eyebrow" style={{ marginBottom: 6, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                 <span>{new Date().toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</span>
-                <Pill tone={state.source === 'computed' ? 'green' : 'slate'} k={k} isV2={isV2}>{sourceLabel}</Pill>
+                <Pill
+                  tone={state.source === 'computed' ? 'green' : (isFetchFailed ? 'amber' : 'slate')}
+                  k={k}
+                  isV2={isV2}
+                >
+                  {sourceLabel}
+                </Pill>
               </div>
               <h1 style={{ margin: '0 0 6px', fontWeight: 800, fontSize: 28, letterSpacing: '-0.02em' }}>
                 {fr ? 'Bonjour, ' : 'Hello, '}
@@ -193,16 +231,20 @@ export function StudentDashboard({ sessionId, onStartChat, onOpenCalendar, k, is
               <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', marginBottom: 14 }}>
                 {showCognitiveLoad ? (
                   <CognitiveLoadMeter level={state.cognitive_load} k={k} isV2={isV2} fr={fr} />
+                ) : isFetchFailed && !isStale ? (
+                  <div style={{ fontSize: 11, color: k.textMuted }}>
+                    {t.learningFetchFailed}
+                  </div>
                 ) : (
                   <div style={{ fontSize: 11, color: k.textFaint, fontStyle: 'italic' }}>
-                    {fr ? 'Charge cognitive : pas encore de données' : 'Cognitive load: no data yet'}
+                    {fr ? 'Charge cognitive : ' : 'Cognitive load: '}{t.learningNoActivityYet.toLowerCase()}
                   </div>
                 )}
                 {showZpd ? (
                   <ZPDStatus state={state.zpd_state} k={k} fr={fr} />
-                ) : (
+                ) : isFetchFailed && !isStale ? null : (
                   <div style={{ fontSize: 11, color: k.textFaint, fontStyle: 'italic' }}>
-                    {fr ? 'ZPD : pas encore de données' : 'ZPD: no data yet'}
+                    {fr ? 'ZPD : ' : 'ZPD: '}{t.learningNoActivityYet.toLowerCase()}
                   </div>
                 )}
               </div>

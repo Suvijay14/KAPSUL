@@ -11,6 +11,7 @@ import {
   TemplatePractice, TemplateVerify, TemplateRevision,
 } from './ChatTemplates.jsx';
 import { StudentChatIcon } from './StudentChatIcon.jsx';
+import { GuidedActionCard } from './GuidedActionCard.jsx';
 
 const DATA_SOURCES = [
   { id: 'entreprises', label: 'Entreprises FR', emoji: '🏢', group: 'french', color: '#003F7D' },
@@ -214,6 +215,23 @@ export function StudentChatPanel({
   const modeObj = getModeById(mode, fr);
 
   const showToast = useCallback((msg, icon, tone) => setToast({ msg, icon, tone }), []);
+
+  const insertPrompt = useCallback((text) => {
+    const next = text || '';
+    setVal(next);
+    setShowSlash(next.trim().startsWith('/'));
+    requestAnimationFrame(() => {
+      const el = inputRef.current;
+      if (!el) return;
+      el.focus();
+      const len = next.length;
+      try {
+        el.setSelectionRange(len, len);
+      } catch {
+        /* ignore */
+      }
+    });
+  }, []);
 
   const submit = useCallback((override) => {
     const text = (override ?? val).trim();
@@ -519,24 +537,34 @@ export function StudentChatPanel({
                       fontSize: 14, lineHeight: 1.6, color: '#1E293B',
                     }}>{m.content}</div>
                   ) : (
-                    <AssistantAnswerCard
-                      content={m.content}
-                      streaming={isStreamingThis}
-                      sources={m.sources}
-                      modeObj={modeObj}
-                      fr={fr}
-                      onAddDoc={m.content ? () => {
-                        if (sessionId) {
-                          addDocumentBlock(sessionId, 'explanation', {
-                            text: m.content,
-                            mode,
-                          }).then(() => {
-                            showToast(fr ? 'Ajouté au document ✓' : 'Added to document ✓', 'file-check', 'blue');
-                          }).catch((e) => console.error('[addDoc]', e));
-                        }
-                        onAddToDoc?.(m.content);
-                      } : undefined}
-                    />
+                    <>
+                      <AssistantAnswerCard
+                        content={m.content}
+                        streaming={isStreamingThis}
+                        sources={m.sources}
+                        modeObj={modeObj}
+                        fr={fr}
+                        onAddDoc={m.content ? () => {
+                          if (sessionId) {
+                            addDocumentBlock(sessionId, 'explanation', {
+                              text: m.content,
+                              mode,
+                            }).then(() => {
+                              showToast(fr ? 'Ajouté au document ✓' : 'Added to document ✓', 'file-check', 'blue');
+                            }).catch((e) => console.error('[addDoc]', e));
+                          }
+                          onAddToDoc?.(m.content);
+                        } : undefined}
+                      />
+                      {!isStreamingThis && m.content && m.turn_id && m.concept_id && (
+                        <GuidedActionCard
+                          turnId={m.turn_id}
+                          conceptId={m.concept_id}
+                          onInsertPrompt={insertPrompt}
+                          disabled={disabled || streaming}
+                        />
+                      )}
+                    </>
                   )}
                 </div>
               </div>
