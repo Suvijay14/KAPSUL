@@ -72,7 +72,6 @@ export function LearningStateProvider({ children }) {
   useEffect(() => {
     if (authLoading || demoMode || !user?.id) return undefined;
     let cancelled = false;
-    let sawConnected = false;
     const ac = new AbortController();
 
     const run = () => {
@@ -82,9 +81,7 @@ export function LearningStateProvider({ children }) {
           if (!cancelled) notifyLearningUpdated();
         },
         onConnected: () => {
-          if (cancelled) return;
-          if (sawConnected) notifyLearningUpdated();
-          sawConnected = true;
+          /* reconnect alone must not invalidate — onHint covers real changes */
         },
       }).catch(() => {
         /* closed / aborted */

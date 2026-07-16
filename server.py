@@ -4474,11 +4474,18 @@ def get_course_knowledge_graph(
     confirmed_only: bool = Query(False),
 ):
     """P2 — Shared canonical graph for a course (read-only, no auth)."""
+    import traceback
+
     db = get_db()
     if not db:
         raise HTTPException(status_code=503, detail="Database unavailable")
-    graph = get_course_graph(db, course_id, confirmed_only=confirmed_only)
-    payload = graph.model_dump(by_alias=True, mode="json")
+    try:
+        graph = get_course_graph(db, course_id, confirmed_only=confirmed_only)
+        payload = graph.model_dump(by_alias=True, mode="json")
+    except Exception as exc:
+        traceback.print_exc()
+        logging.exception("[knowledge_graph] get_course_knowledge_graph failed course_id=%s", course_id)
+        raise HTTPException(status_code=500, detail=f"Knowledge graph error: {exc}") from exc
     payload["concepts"] = [
         {
             "id": n["id"],

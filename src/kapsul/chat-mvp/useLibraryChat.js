@@ -4,6 +4,7 @@ import {
   normalizeEnabledSources, getLibrarySession,
 } from './api.js';
 import { normalizeLibraryMessages } from './libraryMessages.js';
+import { consumeLibrarySessionPayload } from './sessionPayloadBridge.js';
 
 function newMsgId() {
   return typeof crypto !== 'undefined' && crypto.randomUUID
@@ -74,15 +75,18 @@ export function useLibraryChat(sessionId, isActive = true, hooks = {}) {
   const loadGenRef = useRef(0);
   activeRef.current = isActive;
 
+  const abortStream = useCallback(() => {
+    streamAbortRef.current?.();
+    streamAbortRef.current = null;
+  }, []);
+
   // On sessionId change: abort stream, clear local state, then optionally hydrate.
   // Parent must not race setMessages for restore — hook owns that path.
   useEffect(() => {
-    streamAbortRef.current?.();
-    streamAbortRef.current = null;
+    abortStream();
     loadGenRef.current += 1;
     const gen = loadGenRef.current;
 
-    setMessages([]);
     setSocraticHistory([]);
     setStreaming(false);
     setLoadingChat(false);
@@ -92,30 +96,38 @@ export function useLibraryChat(sessionId, isActive = true, hooks = {}) {
     errorCountRef.current = 0;
     retryCountRef.current = 0;
 
-    if (!sessionId || !hydrate) return undefined;
+    if (!sessionId || !hydrate) {
+      setMessages([]);
+      return undefined;
+    }
 
+    const boot = consumeLibrarySessionPayload(sessionId);
+    if (boot) {
+      setMessages(normalizeLibraryMessages(boot?.messages));
+      return undefined;
+    }
+
+    setMessages([]);
     let cancelled = false;
     getLibrarySession(sessionId)
       .then((data) => {
         if (cancelled || gen !== loadGenRef.current) return;
-        const normalized = normalizeLibraryMessages(data?.messages);
-        setMessages(normalized);
+        setMessages(normalizeLibraryMessages(data?.messages));
       })
       .catch(() => {
         // Parent restore handles missing-session cleanup of sessionStorage.
       });
 
     return () => { cancelled = true; };
-  }, [sessionId, hydrate]);
+  }, [sessionId, hydrate, abortStream]);
 
   useEffect(() => () => {
-    streamAbortRef.current?.();
-    streamAbortRef.current = null;
-  }, []);
+    abortStream();
+  }, [abortStream]);
 
   useEffect(() => {
-    if (!isActive) streamAbortRef.current?.();
-  }, [isActive]);
+    if (!isActive) abortStream();
+  }, [isActive, abortStream]);
 
   const handleSocraticAnswer = useCallback(async (answer, currentQuestionNumber) => {
     if (!sessionId || socraticLoading) return;
@@ -263,8 +275,7 @@ export function useLibraryChat(sessionId, isActive = true, hooks = {}) {
     let tokenFlushScheduled = false;
     let cancelled = false;
 
-    streamAbortRef.current?.();
-    streamAbortRef.current = () => { cancelled = true; };
+    abortStream();
 
     const v2Signals = {
       session_duration_s: Math.round((Date.now() - sessionStartTimeRef.current) / 1000),
@@ -279,7 +290,7 @@ export function useLibraryChat(sessionId, isActive = true, hooks = {}) {
       v2Signals.retry_count = retryCountRef.current;
     }
 
-    streamLibraryChat(activeSessionId, text, history, {
+    const streamHandle = streamLibraryChat(activeSessionId, text, history, {
       onToken: (token) => {
         if (cancelled || !activeRef.current) return;
         assistantText += token;
@@ -334,7 +345,12 @@ export function useLibraryChat(sessionId, isActive = true, hooks = {}) {
         setMessages((m) => dropEmptyAssistantTail(m));
       },
     }, sources, activeMode, v2Signals);
-  }, [sessionId, messages, streaming, socraticHistory, socraticLoading]);
+
+    streamAbortRef.current = () => {
+      cancelled = true;
+      streamHandle?.abort();
+    };
+  }, [sessionId, messages, streaming, socraticHistory, socraticLoading, abortStream]);
 
   return {
     messages,
@@ -344,5 +360,6 @@ export function useLibraryChat(sessionId, isActive = true, hooks = {}) {
     sendMessage,
     handleSocraticAnswer,
     socraticLoading,
+    abortStream,
   };
 }

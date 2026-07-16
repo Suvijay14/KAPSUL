@@ -10,6 +10,7 @@ import {
   LIBRARY_SESSION_SELECT, LIBRARY_SESSION_NEW, notifyLibrarySessionsChanged,
 } from './api.js';
 import { useLibraryChat } from './useLibraryChat.js';
+import { stashLibrarySessionPayload, clearLibrarySessionPayload } from './sessionPayloadBridge.js';
 import { StudentChatHeader } from './StudentChatHeader.jsx';
 import { StudentChatPanel } from './StudentChatPanel.jsx';
 import { EditorPanel } from './EditorPanel.jsx';
@@ -252,7 +253,7 @@ export function StudentLibrary() {
 
   const {
     messages, setMessages, streaming, loadingChat, sendMessage,
-    handleSocraticAnswer, socraticLoading,
+    handleSocraticAnswer, socraticLoading, abortStream,
   } = useLibraryChat(sessionId, true, {
     onSocraticAnswer: emitSocratic,
     hydrate: hydrateChat,
@@ -329,7 +330,7 @@ export function StudentLibrary() {
     const sessionIdRes = data?.session_id ?? null;
     const md = data?.master_md ?? '';
     if (!sessionIdRes) throw new Error('Session not found');
-    // Hook owns message hydrate: clear → fetch → setMessages.
+    stashLibrarySessionPayload({ sessionId: sessionIdRes, data });
     setHydrateChat(true);
     setSessionId(sessionIdRes);
     setMasterMD(md);
@@ -341,6 +342,9 @@ export function StudentLibrary() {
     if (data?.document_ids?.length) setSelected(data.document_ids);
     const msgCount = Array.isArray(data?.messages) ? data.messages.length : 0;
     if (msgCount) setHasDemo(false);
+    setKnowledgeMap(null);
+    setCourseId(null);
+    graphLoadKeyRef.current = '';
     setChatActive(true);
     chatPersist.chatActive = true;
     if (msgCount === 0) {
@@ -350,14 +354,16 @@ export function StudentLibrary() {
           : 'This thread has no messages — send something, or start a new chat.',
       );
     }
-    notifyLearningUpdated();
     const docIds = data?.document_ids?.length ? data.document_ids : selected;
-    const loaded = await loadCourseGraph(docIds, sessionIdRes);
-    if (!loaded) {
-      const map = await getKnowledgeMap(sessionIdRes);
-      if (map?.concepts?.length) setKnowledgeMap(map);
-      else triggerMapGeneration(sessionIdRes);
-    }
+    void (async () => {
+      notifyLearningUpdated('thread_open');
+      const loaded = await loadCourseGraph(docIds, sessionIdRes);
+      if (!loaded) {
+        const map = await getKnowledgeMap(sessionIdRes);
+        if (map?.concepts?.length) setKnowledgeMap(map);
+        else triggerMapGeneration(sessionIdRes);
+      }
+    })();
   }, [selected, loadCourseGraph, triggerMapGeneration, fr]);
 
   useEffect(() => {
@@ -389,6 +395,8 @@ export function StudentLibrary() {
       });
     };
     const onNew = () => {
+      abortStream();
+      clearLibrarySessionPayload();
       clearLibrarySessionId();
       setHydrateChat(false);
       setSessionId(null);
@@ -410,7 +418,7 @@ export function StudentLibrary() {
       window.removeEventListener(LIBRARY_SESSION_SELECT, onSelect);
       window.removeEventListener(LIBRARY_SESSION_NEW, onNew);
     };
-  }, [openExistingSession, setMessages, fr]);
+  }, [openExistingSession, setMessages, fr, abortStream]);
 
   /**
    * Open chat UI for docs WITHOUT creating a student_sessions row.

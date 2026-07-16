@@ -127,6 +127,8 @@ async function apiFetch(url, options = {}) {
     });
   } catch (err) {
     if (err?.name === 'AbortError') {
+      // Caller-owned signal (e.g. streamLibraryChat) — preserve AbortError.
+      if (fetchOptions.signal) throw err;
       throw new Error(
         'Le serveur met trop de temps à répondre (démarrage en cours). Réessayez dans quelques secondes.',
       );
@@ -650,7 +652,17 @@ export async function startLibrarySession(documentIds) {
   return res.json();
 }
 
+/** Dev/test: count GET /api/library/session/* in this page load. */
+let librarySessionFetchCount = 0;
+export function resetLibrarySessionFetchCount() {
+  librarySessionFetchCount = 0;
+}
+export function getLibrarySessionFetchCount() {
+  return librarySessionFetchCount;
+}
+
 export async function getLibrarySession(sessionId) {
+  librarySessionFetchCount += 1;
   const res = await apiFetch(`/api/library/session/${sessionId}`);
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
@@ -720,6 +732,8 @@ export function streamLibraryChat(sessionId, message, history,
                                    { onToken, onDone, onError, onSources, onLearningEvent },
                                    enabledSources = [], mode = 'explication', v2Signals = {}) {
   let streamFinished = false;
+  let userAborted = false;
+  let notifiedLearningThisStream = false;
   const finish = () => {
     if (streamFinished) return;
     streamFinished = true;
@@ -728,6 +742,12 @@ export function streamLibraryChat(sessionId, message, history,
 
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), 180000);
+
+  const abort = () => {
+    userAborted = true;
+    clearTimeout(timeoutId);
+    controller.abort();
+  };
 
   const selectedSources = normalizeEnabledSources(enabledSources);
   const chatUrl = chatPathWithDataSources(`/api/library/chat/${sessionId}`, selectedSources);
@@ -785,9 +805,10 @@ export function streamLibraryChat(sessionId, message, history,
               if (parsed.sources) onSources?.(parsed.sources);
               if (parsed.learning_event) {
                 onLearningEvent?.(parsed.learning_event);
-                // Invalidate TTL cache then notify Hub/sidebar — a bare CustomEvent
-                // left stale learning-state cached for up to 120s.
-                notifyLearningUpdated();
+                if (!notifiedLearningThisStream) {
+                  notifiedLearningThisStream = true;
+                  notifyLearningUpdated('chat_sse_learning_event');
+                }
               }
               if (parsed.turn) {
                 onLearningEvent?.(parsed.turn);
@@ -813,11 +834,14 @@ export function streamLibraryChat(sessionId, message, history,
     .catch((e) => {
       clearTimeout(timeoutId);
       if (e.name === 'AbortError') {
+        if (userAborted) return;
         onError?.(new Error('Request timed out. The server may still be processing — try again.'));
         return;
       }
       onError?.(e);
     });
+
+  return { abort, signal: controller.signal };
 }
 
 /**
