@@ -313,6 +313,185 @@ def seconds_since_last_concept_touch(db, user_id: str, concept_id: str) -> Optio
         return None
 
 
+GRADEABLE_CLASSIFICATIONS = frozenset({
+    "correct", "partially_correct", "incorrect", "confused",
+})
+
+
+def classify_practice_submission(
+    mistral_client,
+    student_attempt: str,
+    *,
+    exercise_context: str,
+    questions: list[str],
+    expected_correction: list[str],
+    concepts: list[dict],
+    concept_ids: list[str],
+) -> dict[str, Any]:
+    """
+    Grade a submitted practice attempt against the exercise rubric (LLM).
+    Must return a gradeable classification — not_applicable means grading failed.
+    """
+    rubric_lines = []
+    for i, q in enumerate(questions):
+        exp = expected_correction[i] if i < len(expected_correction) else ""
+        rubric_lines.append(f"Question {i + 1}: {q}\nExpected: {exp}")
+    rubric = "\n\n".join(rubric_lines)
+
+    matched = [c for c in concepts if c.get("id") in concept_ids]
+    concept_block = "\n".join(
+        f'- {c["label"]}: {(c.get("definition") or "no definition")[:200]}'
+        for c in matched
+    ) or "(no concept matched)"
+
+    prompt = f"""Grade this practice exercise submission.
+
+TUTOR MODE: entrainement
+MODE RULES: {MODE_EVAL_RULES["entrainement"]}
+
+EXERCISE CONTEXT:
+{(exercise_context or "")[:1200]}
+
+RUBRIC (questions and expected worked answers):
+{rubric[:4000]}
+
+STUDENT SUBMISSION:
+{student_attempt[:3000]}
+
+Return ONLY JSON:
+{{
+  "classification": "correct"|"partially_correct"|"incorrect"|"confused",
+  "student_expressed_confidence": "high"|"medium"|"low"|null,
+  "reason": "one short sentence comparing submission to expected answers"
+}}
+
+Rules:
+- Compare numeric results, formulas, and reasoning to the expected answers.
+- correct: core results and method are substantially right
+- partially_correct: right direction but missing key steps or errors
+- incorrect: wrong results or invalid method
+- confused: incoherent, off-topic, or no real attempt
+- Do NOT return not_applicable — this is a submitted exercise."""
+
+    default = {
+        "classification": "confused",
+        "student_expressed_confidence": None,
+        "reason": "grading fallback",
+    }
+    if not mistral_client:
+        return default
+
+    try:
+        resp = mistral_client.chat.complete(
+            model="mistral-small-latest",
+            messages=[
+                {
+                    "role": "system",
+                    "content": (
+                        "You grade student practice exercises against a rubric. "
+                        "JSON only. Never return not_applicable."
+                    ),
+                },
+                {"role": "user", "content": prompt},
+            ],
+            max_tokens=250,
+            temperature=0.1,
+        )
+        parsed = _parse_json_object(resp.choices[0].message.content)
+        classification = parsed.get("classification") or "confused"
+        if classification not in GRADEABLE_CLASSIFICATIONS:
+            classification = "confused"
+        conf = parsed.get("student_expressed_confidence")
+        if conf not in ("high", "medium", "low", None):
+            conf = None
+        return {
+            "classification": classification,
+            "student_expressed_confidence": conf,
+            "reason": parsed.get("reason") or "",
+        }
+    except Exception as e:
+        print(f"[interpret] practice grade failed: {e}")
+        return default
+
+
+def grade_practice_attempt(
+    mistral_client,
+    db,
+    *,
+    user_id: str,
+    session_id: str,
+    student_attempt: str,
+    exercise: dict,
+    course_id: Optional[str] = None,
+    document_ids: Optional[list[str]] = None,
+) -> dict[str, Any]:
+    """
+    Grade a TemplatePractice submission and return an interpretation payload
+    suitable for record_interpreted_learning_event.
+    """
+    attempt = (student_attempt or "").strip()
+    questions = list(exercise.get("questions") or [])
+    correction = list(exercise.get("correction") or [])
+    if not attempt:
+        return {"ok": False, "error": "empty_attempt"}
+    if not questions or not correction:
+        return {"ok": False, "error": "missing_rubric"}
+
+    if not course_id and document_ids:
+        course_id = resolve_course_id_from_documents(db, document_ids)
+
+    concepts, graph_source = load_graph_context(db, session_id, course_id)
+    match_text = "\n".join([
+        exercise.get("context") or "",
+        *questions,
+        attempt,
+    ])
+    concept_ids, match_confidence = match_concepts(
+        mistral_client, match_text, concepts, None,
+    )
+    primary_id = concept_ids[0] if concept_ids else None
+    primary_label = ""
+    if primary_id:
+        for c in concepts:
+            if c.get("id") == primary_id:
+                primary_label = c.get("label") or ""
+                break
+
+    clf = classify_practice_submission(
+        mistral_client,
+        attempt,
+        exercise_context=exercise.get("context") or "",
+        questions=questions,
+        expected_correction=correction,
+        concepts=concepts,
+        concept_ids=concept_ids,
+    )
+    classification = clf["classification"]
+    if classification not in GRADEABLE_CLASSIFICATIONS:
+        return {"ok": False, "error": "ungradeable", "classification": classification}
+
+    sec_since = (
+        seconds_since_last_concept_touch(db, user_id, primary_id)
+        if primary_id else None
+    )
+
+    return {
+        "ok": True,
+        "concept_id": primary_id,
+        "concept_name": primary_label or None,
+        "concept_ids": concept_ids,
+        "classification": classification,
+        "graph_source": graph_source,
+        "course_id": course_id,
+        "tutor_mode": "entrainement",
+        "activity_type": "entrainement",
+        "student_expressed_confidence": clf.get("student_expressed_confidence"),
+        "seconds_since_last_touch": sec_since,
+        "match_confidence": match_confidence,
+        "reason": clf.get("reason") or "",
+    }
+
+
 def interpret_chat_turn(
     mistral_client,
     db,

@@ -559,8 +559,13 @@ const TemplateSocraticDemo = ({ modeObj }) => {
 // ════════════════════════════════════════════════════════════════════════════
 // LIVE — ENTRAÎNEMENT (API-driven)
 // ════════════════════════════════════════════════════════════════════════════
-export const TemplatePractice = ({ data, onAddDoc }) => {
+export const TemplatePractice = ({ data, onAddDoc, onSubmit }) => {
   const { t } = useKapsul();
+  const [attempt, setAttempt] = useState('');
+  const [submitted, setSubmitted] = useState(false);
+  const [grading, setGrading] = useState(false);
+  const [gradeError, setGradeError] = useState('');
+  const [gradeResult, setGradeResult] = useState(null);
   const [showCorrection, setShowCorrection] = useState(false);
   const [showHint, setShowHint] = useState(false);
   const difficulty = data.difficulty || 'facile';
@@ -578,6 +583,40 @@ export const TemplatePractice = ({ data, onAddDoc }) => {
   };
 
   const contextHtml = (data.context || '').replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
+
+  const handleSubmit = async () => {
+    const trimmed = attempt.trim();
+    if (!trimmed || submitted || grading || !onSubmit) return;
+    setGrading(true);
+    setGradeError('');
+    try {
+      const result = await onSubmit({
+        attempt: trimmed,
+        exercise: {
+          context: data.context,
+          questions: data.questions,
+          correction: data.correction,
+          difficulty: data.difficulty,
+        },
+      });
+      setSubmitted(true);
+      setGradeResult(result || null);
+    } catch (e) {
+      setGradeError(e.message || 'Échec de la soumission');
+    } finally {
+      setGrading(false);
+    }
+  };
+
+  const gradeLabels = {
+    correct: { label: 'Correct', color: '#16A34A', bg: '#F0FDF4', border: '#BBF7D0' },
+    partially_correct: { label: 'Partiellement correct', color: '#D97706', bg: '#FFFBEB', border: '#FDE68A' },
+    incorrect: { label: 'Incorrect', color: '#E11D48', bg: '#FFF1F2', border: '#FECDD3' },
+    confused: { label: 'À clarifier', color: '#E11D48', bg: '#FFF1F2', border: '#FECDD3' },
+  };
+  const gradeStyle = gradeResult?.classification
+    ? gradeLabels[gradeResult.classification] || gradeLabels.confused
+    : null;
 
   return (
     <div style={{ background:'#fff', border:'1px solid #E5E7EB', borderRadius:20,
@@ -622,6 +661,41 @@ export const TemplatePractice = ({ data, onAddDoc }) => {
           ))}
         </div>
       </div>
+      <div style={{ padding:'0 18px 14px' }}>
+        <div style={{ fontWeight:700, fontSize:13, color:'#111827', marginBottom:8 }}>
+          Ta réponse
+        </div>
+        <textarea
+          value={attempt}
+          onChange={(e) => setAttempt(e.target.value)}
+          disabled={submitted || grading}
+          placeholder="Écris ta démarche et ta réponse ici…"
+          rows={4}
+          style={{
+            width:'100%', boxSizing:'border-box', padding:'12px 14px', borderRadius:12,
+            border:'1px solid #E5E7EB', fontSize:14, fontFamily:'inherit', lineHeight:1.55,
+            resize:'vertical', background: submitted ? '#F9FAFB' : '#fff', color:'#374151',
+          }}
+        />
+      </div>
+      {submitted && gradeStyle && (
+        <div style={{ margin:'0 18px 12px', padding:'12px 14px', borderRadius:12,
+          background: gradeStyle.bg, border:`1px solid ${gradeStyle.border}` }}>
+          <span style={{ fontSize:14, fontWeight:700, color: gradeStyle.color }}>
+            {gradeStyle.label}
+            {gradeResult?.new_mastery_pct != null ? ` · Maîtrise ${gradeResult.new_mastery_pct}%` : ''}
+          </span>
+          {gradeResult?.reason && (
+            <div style={{ marginTop:6, fontSize:13, color:'#374151' }}>{gradeResult.reason}</div>
+          )}
+        </div>
+      )}
+      {gradeError && (
+        <div style={{ margin:'0 18px 12px', padding:'10px 14px', borderRadius:12,
+          background:'#FFF1F2', border:'1px solid #FECDD3', color:'#E11D48', fontSize:13 }}>
+          {gradeError}
+        </div>
+      )}
       {showCorrection && data.correction && (
         <div style={{ borderTop:'1px solid #FEE2E2', background:'#FFF7ED', padding:'14px 18px' }}>
           <div style={{ fontSize:11, fontWeight:700, color:'#F97316',
@@ -645,22 +719,36 @@ export const TemplatePractice = ({ data, onAddDoc }) => {
           <span style={{ fontSize:13, color:'#92400E' }}>{data.hint}</span>
         </div>
       )}
-      <div style={{ display:'flex', gap:10, padding:'0 18px 16px' }}>
-        <button type="button" onClick={() => setShowCorrection((p) => !p)} style={{
-          flex:1, display:'flex', alignItems:'center', justifyContent:'center', gap:8,
-          background:'#F97316', color:'#fff', border:'none', borderRadius:12,
-          padding:'10px 0', fontSize:13, fontWeight:700, fontFamily:'inherit', cursor:'pointer',
-        }}>
-          <span>👁</span>
-          {showCorrection ? t.hideStepCorrection : t.showStepCorrection}
-        </button>
-        <button type="button" onClick={() => setShowHint((p) => !p)} style={{
-          display:'flex', alignItems:'center', gap:6, padding:'10px 16px',
-          background:'#FFFBEB', border:'1px solid #FDE68A', borderRadius:12,
-          fontSize:13, fontWeight:600, color:'#D97706', fontFamily:'inherit', cursor:'pointer',
-        }}>
-          💡 {t.hintLabel}
-        </button>
+      <div style={{ display:'flex', gap:10, padding:'0 18px 16px', flexWrap:'wrap' }}>
+        {!submitted ? (
+          <button type="button" onClick={handleSubmit} disabled={!attempt.trim() || grading || !onSubmit} style={{
+            flex:1, minWidth:180, display:'flex', alignItems:'center', justifyContent:'center', gap:8,
+            background: attempt.trim() && onSubmit ? '#22C55E' : '#E5E7EB',
+            color: attempt.trim() && onSubmit ? '#fff' : '#9CA3AF',
+            border:'none', borderRadius:12, padding:'10px 0', fontSize:13, fontWeight:700,
+            fontFamily:'inherit', cursor: attempt.trim() && onSubmit && !grading ? 'pointer' : 'default',
+          }}>
+            {grading ? 'Évaluation…' : '✓ Soumettre ma réponse'}
+          </button>
+        ) : (
+          <button type="button" onClick={() => setShowCorrection((p) => !p)} style={{
+            flex:1, minWidth:180, display:'flex', alignItems:'center', justifyContent:'center', gap:8,
+            background:'#F97316', color:'#fff', border:'none', borderRadius:12,
+            padding:'10px 0', fontSize:13, fontWeight:700, fontFamily:'inherit', cursor:'pointer',
+          }}>
+            <span>👁</span>
+            {showCorrection ? t.hideStepCorrection : t.showStepCorrection}
+          </button>
+        )}
+        {!submitted && (
+          <button type="button" onClick={() => setShowHint((p) => !p)} style={{
+            display:'flex', alignItems:'center', gap:6, padding:'10px 16px',
+            background:'#FFFBEB', border:'1px solid #FDE68A', borderRadius:12,
+            fontSize:13, fontWeight:600, color:'#D97706', fontFamily:'inherit', cursor:'pointer',
+          }}>
+            💡 {t.hintLabel}
+          </button>
+        )}
       </div>
       {onAddDoc && (
         <div style={{ display:'flex', gap:8, padding:'0 18px 16px', borderTop:'1px solid #F1F5F9', paddingTop:12 }}>

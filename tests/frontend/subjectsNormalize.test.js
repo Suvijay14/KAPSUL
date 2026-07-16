@@ -1,9 +1,13 @@
-import { describe, expect, it } from 'vitest';
-import { deriveConceptState, isHubGap } from '../../src/kapsul/student/conceptState.js';
+import { describe, expect, it, beforeAll } from 'vitest';
+import { deriveConceptState, isHubGap, DISPLAY_MIN_MASTERY_EVENTS } from '../../src/kapsul/student/conceptState.js';
 import { normalizeSubject, buildConceptRows } from '../../src/kapsul/student/normalizeSubject.js';
 import { assignSubjectPalette } from '../../src/kapsul/student/subjectPalette.js';
-import { formatUpcomingReview, formatLastSeen } from '../../src/kapsul/student/relativeDateLabels.js';
-import { KAPSUL_I18N } from '../../src/kapsul/i18n.js';
+import { formatUpcomingReview, formatLastSeen } from '../../src/kapsul/i18n/relativeDates.js';
+import { initI18n, i18n } from '../../src/kapsul/i18n/index.js';
+
+beforeAll(async () => {
+  await initI18n('fr');
+});
 
 describe('deriveConceptState', () => {
   it('marks zero-event concepts as nonvu even at 0% score', () => {
@@ -11,21 +15,23 @@ describe('deriveConceptState', () => {
     expect(deriveConceptState(0.1, 0)).toBe('nonvu');
   });
 
-  it('marks low mastery with events as confus', () => {
-    expect(deriveConceptState(0.3, 2)).toBe('confus');
-    expect(deriveConceptState(0.59, 1)).toBe('confus');
+  it('marks sub-threshold event counts as nonvu even with a score', () => {
+    expect(deriveConceptState(0.3, 2)).toBe('nonvu');
+    expect(deriveConceptState(0.59, 1)).toBe('nonvu');
+    expect(deriveConceptState(0.75, DISPLAY_MIN_MASTERY_EVENTS - 1)).toBe('nonvu');
   });
 
-  it('marks mid band as fragile and high as maitrise', () => {
-    expect(deriveConceptState(0.6, 1)).toBe('fragile');
-    expect(deriveConceptState(0.74, 3)).toBe('fragile');
-    expect(deriveConceptState(0.75, 1)).toBe('maitrise');
+  it('marks bands once display gate is met', () => {
+    expect(deriveConceptState(0.3, DISPLAY_MIN_MASTERY_EVENTS)).toBe('confus');
+    expect(deriveConceptState(0.6, DISPLAY_MIN_MASTERY_EVENTS)).toBe('fragile');
+    expect(deriveConceptState(0.74, DISPLAY_MIN_MASTERY_EVENTS + 2)).toBe('fragile');
+    expect(deriveConceptState(0.75, DISPLAY_MIN_MASTERY_EVENTS)).toBe('maitrise');
   });
 
-  it('aligns hub gap helper with score < 0.60 and events', () => {
-    expect(isHubGap(0.4, 2)).toBe(true);
-    expect(isHubGap(0.4, 0)).toBe(false);
-    expect(isHubGap(0.7, 2)).toBe(false);
+  it('aligns hub gap helper with score < 0.60 and displayable events', () => {
+    expect(isHubGap(0.4, DISPLAY_MIN_MASTERY_EVENTS)).toBe(true);
+    expect(isHubGap(0.4, 2)).toBe(false);
+    expect(isHubGap(0.7, DISPLAY_MIN_MASTERY_EVENTS)).toBe(false);
   });
 });
 
@@ -51,7 +57,7 @@ describe('relative dates', () => {
   });
 
   it('formats lastSeen never as em dash', () => {
-    expect(formatLastSeen(null, true)).toEqual({ label: '—', never: true });
+    expect(formatLastSeen(null, true)).toEqual({ label: '—', never: true, isToday: false });
   });
 });
 
@@ -77,7 +83,7 @@ describe('normalizeSubject', () => {
     ];
     const out = normalizeSubject(card, { masteryRows, reviews, fr: true });
     expect(out.pct).toBe(56);
-    expect(out.topWeak[0].notion).toBe('New'); // 0% nonvu first
+    expect(out.topWeak[0].notion).toBe('New');
     expect(out.topWeak[1].notion).toBe('PPP');
     expect(out.revisions).toHaveLength(1);
     expect(out.revisions[0].notion).toBe('PPP');
@@ -88,55 +94,38 @@ describe('normalizeSubject', () => {
 
   it('builds nonvu from graph concepts with no mastery events', () => {
     const rows = buildConceptRows(
-      [{ concept_id: 'seen', concept: 'Seen', mastery_score: 0.2, event_count: 2 }],
+      [{ concept_id: 'seen', concept: 'Seen', mastery_score: 0.2, event_count: DISPLAY_MIN_MASTERY_EVENTS }],
       [{ id: 'unseen', name: 'Unseen Notion' }],
       true,
     );
     const unseen = rows.find((c) => c.id === 'unseen');
     expect(unseen.state).toBe('nonvu');
-    expect(unseen.pct).toBe(0);
+    expect(unseen.pct).toBeNull();
     const seen = rows.find((c) => c.id === 'seen');
     expect(seen.state).toBe('confus');
+    expect(seen.pct).toBe(20);
   });
 });
 
-describe('subjects i18n plurals', () => {
-  function active(n, lang) {
-    const t = KAPSUL_I18N[lang];
-    const word = n === 1 ? t.subjectsActiveOne : t.subjectsActiveOther;
-    return t.subjectsActiveCount.replace('{n}', String(n)).replace('{word}', word);
-  }
-  function gaps(n, lang) {
-    const t = KAPSUL_I18N[lang];
-    const word = n === 1 ? t.subjectsGapNotionOne : t.subjectsGapNotionOther;
-    return t.subjectsGapsNotions.replace('{n}', String(n)).replace('{word}', word);
-  }
-  function notions(n, lang) {
-    const t = KAPSUL_I18N[lang];
-    const word = n === 1 ? t.subjectsNotionOne : t.subjectsNotionOther;
-    return t.subjectsSyllabusCount.replace('{n}', String(n)).replace('{word}', word);
-  }
-
-  it('FR plurals at 0, 1, 2', () => {
-    expect(active(0, 'fr')).toBe('0 matières actives');
-    expect(active(1, 'fr')).toBe('1 matière active');
-    expect(active(2, 'fr')).toBe('2 matières actives');
-    expect(gaps(0, 'fr')).toBe('0 notions');
-    expect(gaps(1, 'fr')).toBe('1 notion');
-    expect(gaps(2, 'fr')).toBe('2 notions');
-    expect(notions(0, 'fr')).toBe('0 notions au programme');
-    expect(notions(1, 'fr')).toBe('1 notion au programme');
-    expect(notions(2, 'fr')).toBe('2 notions au programme');
+describe('ICU plurals (hub)', () => {
+  it('FR activeCourses at 0, 1, 2 — CLDR one={0,1}', () => {
+    i18n.changeLanguage('fr');
+    expect(i18n.t('hub:activeCourses', { count: 0 })).toBe('0 cours actif');
+    expect(i18n.t('hub:activeCourses', { count: 1 })).toBe('1 cours actif');
+    expect(i18n.t('hub:activeCourses', { count: 2 })).toBe('2 cours actifs');
   });
 
-  it('EN plurals at 0, 1, 2', () => {
-    expect(active(0, 'en')).toBe('0 active subjects');
-    expect(active(1, 'en')).toBe('1 active subject');
-    expect(active(2, 'en')).toBe('2 active subjects');
-    expect(gaps(0, 'en')).toBe('0 notions');
-    expect(gaps(1, 'en')).toBe('1 notion');
-    expect(gaps(2, 'en')).toBe('2 notions');
-    expect(notions(1, 'en')).toBe('1 notion on syllabus');
-    expect(notions(2, 'en')).toBe('2 notions on syllabus');
+  it('EN activeCourses at 0, 1, 2 — CLDR one={1}', () => {
+    i18n.changeLanguage('en');
+    expect(i18n.t('hub:activeCourses', { count: 0 })).toBe('0 active courses');
+    expect(i18n.t('hub:activeCourses', { count: 1 })).toBe('1 active course');
+    expect(i18n.t('hub:activeCourses', { count: 2 })).toBe('2 active courses');
+  });
+
+  it('FR priorityConcepts — noun + adjective agreement', () => {
+    i18n.changeLanguage('fr');
+    expect(i18n.t('hub:priorityConcepts', { count: 0 })).toBe('0 notion prioritaire');
+    expect(i18n.t('hub:priorityConcepts', { count: 1 })).toBe('1 notion prioritaire');
+    expect(i18n.t('hub:priorityConcepts', { count: 2 })).toBe('2 notions prioritaires');
   });
 });

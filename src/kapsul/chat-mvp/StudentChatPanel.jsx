@@ -319,6 +319,7 @@ export function StudentChatPanel({
   onToggleMap,
   onSocraticAnswer,
   onVerifySubmit,
+  onPracticeSubmit,
   onFlashcardReview,
   enabledSources = [],
   onSourceToggle,
@@ -580,6 +581,7 @@ export function StudentChatPanel({
                 <div key={rowKey} style={{ width: '100%' }}>
                   <TemplatePractice
                     data={data}
+                    onSubmit={onPracticeSubmit}
                     onAddDoc={() => {
                       if (!sessionId) return;
                       addDocumentBlock(sessionId, 'exercise', {

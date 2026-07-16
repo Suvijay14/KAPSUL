@@ -31,7 +31,7 @@ import {
   countDefinitionCompleteness,
 } from './courseGraphAdapter.js';
 import { MODE_TO_API, getModeById } from './studentChatModes.js';
-import { classifyModeIntent, warmModeIntentClassifier } from './api.js';
+import { classifyModeIntent, warmModeIntentClassifier, gradeLibraryPracticeAttempt } from './api.js';
 import { MODE_PIN_TURNS, resolveModeFromIntent } from './modeIntentPin.js';
 import { Toast } from './ChatTemplates.jsx';
 import { StudentChatIcon } from './StudentChatIcon.jsx';
@@ -617,6 +617,16 @@ export function StudentLibrary() {
     }
   }, [onQuizAnswer, sessionId, selected, loadCourseGraph]);
 
+  const handlePracticeSubmit = useCallback(async ({ attempt, exercise }) => {
+    if (!sessionId) throw new Error('Session required');
+    const result = await gradeLibraryPracticeAttempt(sessionId, { attempt, exercise });
+    notifyLearningUpdated();
+    if (selected.length) {
+      await loadCourseGraph(selected, sessionId);
+    }
+    return result;
+  }, [sessionId, selected, loadCourseGraph]);
+
   const handleFlashcardReview = useCallback(async (cardText, knewIt) => {
     await onFlashcardReview(cardText, knewIt);
     notifyLearningUpdated();
@@ -850,6 +860,7 @@ export function StudentLibrary() {
             onOpenSource={handleOpenSource}
             onSocraticAnswer={handleSocraticAnswer}
             onVerifySubmit={handleVerifySubmit}
+            onPracticeSubmit={handlePracticeSubmit}
             onFlashcardReview={handleFlashcardReview}
             sourceCount={selected.length}
             onOpenSources={handleChangeSources}

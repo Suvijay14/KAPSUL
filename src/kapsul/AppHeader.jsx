@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { KapsulIcons as Icons } from './icons.jsx';
 import { useKapsul, KAPSUL_THEME, MobileMenuButton } from './shell.jsx';
 import { AuthControls } from './auth/AuthControls.jsx';
@@ -7,15 +8,16 @@ import { searchStudentCatalog } from './chat-mvp/api.js';
 import { chatPersist } from './chat-mvp/chatPersist.js';
 import { useAuth } from './auth/AuthContext.jsx';
 
-function typeLabel(type, fr) {
-  if (type === 'course') return fr ? 'Cours' : 'Course';
-  if (type === 'document') return fr ? 'Document' : 'Document';
-  if (type === 'concept') return fr ? 'Notion' : 'Concept';
+function typeLabel(type, tn) {
+  if (type === 'course') return tn('typeCourse');
+  if (type === 'document') return tn('typeDocument');
+  if (type === 'concept') return tn('typeConcept');
   return type;
 }
 
 export function AppHeader({ title, subtitle, right, showSearch = true, k: kProp, isV2: isV2Prop }) {
   const { version, lang, setScreen } = useKapsul();
+  const { t: tn } = useTranslation('nav');
   const { user } = useAuth();
   const k = kProp || KAPSUL_THEME[version];
   const isV2 = isV2Prop ?? version === 'v2';
@@ -72,9 +74,7 @@ export function AppHeader({ title, subtitle, right, showSearch = true, k: kProp,
     if (item.type === 'concept') {
       chatPersist.pendingLaunch = {
         mode: 'explain',
-        draftPrompt: fr
-          ? `Explique-moi ${item.label}.`
-          : `Explain ${item.label}.`,
+        draftPrompt: tn('explainConceptPrompt', { label: item.label }),
         conceptLabel: item.label,
         conceptId: item.concept_id || item.id,
       };
@@ -133,7 +133,7 @@ export function AppHeader({ title, subtitle, right, showSearch = true, k: kProp,
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               onFocus={() => { if (results.length) setOpen(true); }}
-              placeholder={fr ? 'Rechercher cours, notions…' : 'Search courses, concepts…'}
+              placeholder={tn('searchPlaceholder')}
               style={{
                 flex: 1, border: 'none', outline: 'none', background: 'transparent',
                 fontSize: 12, fontFamily: 'inherit', color: k.text, minWidth: 0,
@@ -157,7 +157,7 @@ export function AppHeader({ title, subtitle, right, showSearch = true, k: kProp,
             >
               {results.length === 0 ? (
                 <div style={{ padding: '10px 12px', fontSize: 12, color: k.textMuted }}>
-                  {fr ? 'Aucun résultat' : 'No results'}
+                  {tn('noResults')}
                 </div>
               ) : (
                 results.map((item) => (
@@ -173,7 +173,7 @@ export function AppHeader({ title, subtitle, right, showSearch = true, k: kProp,
                   >
                     <div style={{ fontSize: 12, fontWeight: 700, color: k.text }}>{item.label}</div>
                     <div style={{ fontSize: 10, color: k.textMuted, marginTop: 2 }}>
-                      {typeLabel(item.type, fr)}
+                      {typeLabel(item.type, tn)}
                       {item.subtitle ? ` · ${item.subtitle}` : ''}
                     </div>
                   </button>

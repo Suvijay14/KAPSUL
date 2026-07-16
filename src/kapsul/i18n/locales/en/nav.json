@@ -1,0 +1,10 @@
+{
+  "searchPlaceholder": "Search courses, concepts…",
+  "noResults": "No results",
+  "typeCourse": "Course",
+  "typeDocument": "Document",
+  "typeConcept": "Concept",
+  "openMenu": "Open menu",
+  "closeMenu": "Close menu",
+  "explainConceptPrompt": "Explain {label}."
+}

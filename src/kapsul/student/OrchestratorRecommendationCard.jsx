@@ -1,13 +1,14 @@
+import { useTranslation } from 'react-i18next';
 import { KapsulIcons as Icons } from '../icons.jsx';
 import { Card, Pill, SectionHeader } from '../primitives.jsx';
 
-function resolveConceptLabel(conceptId, conceptLabel, priorities, fr) {
+function resolveConceptLabel(conceptId, conceptLabel, priorities, fallback) {
   if (conceptLabel) return conceptLabel;
-  if (!conceptId) return fr ? 'cette notion' : 'this concept';
+  if (!conceptId) return fallback;
   const match = (priorities || []).find(
     (p) => p.concept_id === conceptId || p.notion === conceptId,
   );
-  return match?.notion || (fr ? 'cette notion' : 'this concept');
+  return match?.notion || fallback;
 }
 
 /**
@@ -24,17 +25,18 @@ export function OrchestratorRecommendationCard({
   isV2,
   fr,
 }) {
+  const { t } = useTranslation('hub');
   if (loading) {
     return (
       <Card k={k} isV2={isV2} data-testid="orchestrator-card-loading">
         <SectionHeader
           icon={Icons.Sparkle}
-          title={fr ? 'Prochaine action recommandée' : 'Recommended next action'}
+          title={t('orchestratorTitle')}
           k={k}
           isV2={isV2}
         />
         <div style={{ fontSize: 12, color: k.textMuted, fontStyle: 'italic' }}>
-          {fr ? 'Chargement…' : 'Loading…'}
+          {t('orchestratorLoading')}
         </div>
       </Card>
     );
@@ -48,12 +50,12 @@ export function OrchestratorRecommendationCard({
       <Card k={k} isV2={isV2} data-testid="orchestrator-card-empty">
         <SectionHeader
           icon={Icons.Sparkle}
-          title={fr ? 'Prochaine action recommandée' : 'Recommended next action'}
+          title={t('orchestratorTitle')}
           k={k}
           isV2={isV2}
         />
         <div style={{ fontSize: 13, color: k.textMuted, lineHeight: 1.5 }}>
-          {fr ? 'Pas encore de recommandation' : 'No recommendation yet'}
+          {t('orchestratorEmpty')}
         </div>
       </Card>
     );
@@ -63,7 +65,7 @@ export function OrchestratorRecommendationCard({
     recommendation.concept_id,
     conceptLabel || recommendation.concept_label,
     priorities,
-    fr,
+    t('orchestratorThisConcept'),
   );
 
   let message = '';
@@ -77,7 +79,7 @@ export function OrchestratorRecommendationCard({
       : `${label} seems difficult — try Socratic mode`;
     chip = (
       <Pill tone="purple" k={k} isV2={isV2}>
-        {fr ? 'Mode Socratique suggéré' : 'Socratic mode suggested'}
+        {t('orchestratorSocraticChip')}
       </Pill>
     );
     launchMode = 'socratic';
@@ -98,7 +100,7 @@ export function OrchestratorRecommendationCard({
         || `Start with an explanation of “${label}”, then a short exercise, then decide if this needs a spaced-repetition slot.`);
     chip = (
       <Pill tone="blue" k={k} isV2={isV2}>
-        {fr ? 'Plan suggéré' : 'Suggested plan'}
+        {t('orchestratorPlanChip')}
       </Pill>
     );
     launchMode = 'explain';

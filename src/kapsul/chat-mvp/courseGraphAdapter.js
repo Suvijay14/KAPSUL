@@ -1,5 +1,7 @@
 /** Transform P2 canonical graph API payload → KnowledgeMap UI shape. */
 
+import { hasDisplayableMasteryScore } from '../student/masteryDisplayPolicy.js';
+
 const CONCEPT_TYPE_MAP = {
   concept: 'core',
   notion: 'supporting',
@@ -170,6 +172,7 @@ export function enrichMapWithConceptMastery(mapData, masteryRows) {
   const byId = new Map();
   const byName = new Map();
   for (const row of masteryRows) {
+    if (!hasDisplayableMasteryScore(row.mastery_score, row.event_count)) continue;
     const score = Number(row.mastery_score);
     if (Number.isNaN(score)) continue;
     const status = score >= 0.7 ? 'mastered' : 'fading';

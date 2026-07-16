@@ -16,13 +16,11 @@ from weakness_engine import (
     update_concept_weakness_evidence,
 )
 
-# Research-based defaults when insufficient session data exists
+# Research-based defaults when insufficient session data exists (non-mastery signals only).
 DEFAULTS = {
-    "overall_mastery": 0.71,
     "cognitive_load": "moderate",
     "zpd_state": "optimal",
     "recall_rate": 0.74,
-    "mastered_concepts": 28,
     "next_deadline_days": 2,
 }
 
@@ -42,6 +40,10 @@ CLASSIFICATION_TARGETS = {
 UNCERTAINTY_FLOOR = 0.15
 UNCERTAINTY_DECAY = 0.92
 EMA_ALPHA_BASE = 0.22
+
+# UI display gate — EMA keeps 0.5 prior internally; do not show % until enough events.
+# At alpha=0.22 prior weight (1-alpha)^n drops below 10% at n=11 (0.78^10≈0.107, 0.78^11≈0.084).
+DISPLAY_MIN_MASTERY_EVENTS = 11
 
 
 def _today() -> date:
@@ -80,6 +82,21 @@ def _concept_score(row: dict) -> float:
     if nums:
         return sum(nums) / len(nums)
     return 0.5
+
+
+def _concept_event_count(row: dict) -> int:
+    return int(row.get("event_count") or 0)
+
+
+def _concept_has_displayable_mastery(row: dict) -> bool:
+    return _concept_event_count(row) >= DISPLAY_MIN_MASTERY_EVENTS
+
+
+def _display_concept_score(row: dict) -> Optional[float]:
+    """Client-facing mastery — None until enough events to outgrow the EMA prior."""
+    if not _concept_has_displayable_mastery(row):
+        return None
+    return _concept_score(row)
 
 
 def _fetch_concepts(db, user_id: str, session_ids: list[str]) -> list[dict]:
@@ -165,7 +182,10 @@ def _compute_recall_rate(concepts: list[dict], events: list[dict]) -> tuple[floa
         correct = sum(1 for e in quiz_events if e.get("correct"))
         return round(correct / len(quiz_events), 2), "computed"
     if concepts:
-        mastered = sum(1 for c in concepts if _concept_score(c) >= 0.75)
+        mastered = sum(
+            1 for c in concepts
+            if (s := _display_concept_score(c)) is not None and s >= 0.75
+        )
         rate = round(mastered / max(1, len(concepts)), 2)
         return rate, "computed"
     return DEFAULTS["recall_rate"], "default"
@@ -212,9 +232,13 @@ def _group_subjects(concepts: list[dict], events: Optional[list[dict]] = None) -
             course_ids[course] = cid
     subjects = []
     for idx, (name, items) in enumerate(sorted(courses.items())):
-        scores = [_concept_score(x) for x in items]
-        avg = sum(scores) / len(scores) if scores else DEFAULTS["overall_mastery"]
-        gaps = sum(1 for s in scores if s < 0.60)
+        scores = [_display_concept_score(x) for x in items]
+        displayable = [s for s in scores if s is not None]
+        avg = round(sum(displayable) / len(displayable), 2) if displayable else None
+        gaps = sum(
+            1 for x in items
+            if _concept_has_displayable_mastery(x) and _concept_score(x) < 0.60
+        )
         next_review = None
         for item in items:
             lr = item.get("last_reviewed") or item.get("updated_at")
@@ -226,7 +250,7 @@ def _group_subjects(concepts: list[dict], events: Optional[list[dict]] = None) -
             "id": f"subject_{idx}",
             "name": name,
             "course_id": course_ids.get(name),
-            "mastery": round(avg, 2),
+            "mastery": avg,
             # Only real free-recall attempts — never a mastery-fraction proxy.
             "recall_rate": recall_rate,
             "gaps": gaps,
@@ -282,13 +306,10 @@ def _mastery_event_total(concepts: list[dict]) -> int:
 
 
 def _has_confident_course_mastery(concepts: list[dict]) -> bool:
-    """Require at least one interpreted event before showing course mastery %."""
+    """Require enough events on at least one concept before showing course mastery %."""
     if not concepts:
         return False
-    total_events = _mastery_event_total(concepts)
-    if total_events >= 1:
-        return True
-    return any(_concept_score(c) != 0.5 for c in concepts)
+    return any(_concept_has_displayable_mastery(c) for c in concepts)
 
 
 def _weakest_concepts(concepts: list[dict], limit: int = 5) -> list[dict]:
@@ -297,10 +318,11 @@ def _weakest_concepts(concepts: list[dict], limit: int = 5) -> list[dict]:
             {
                 "concept_id": c.get("concept_id") or c.get("concept") or "",
                 "name": c.get("concept") or c.get("concept_name") or "Notion",
-                "score": round(_concept_score(c), 2),
-                "event_count": int(c.get("event_count") or 0),
+                "score": round(display, 2),
+                "event_count": _concept_event_count(c),
             }
             for c in concepts
+            if (display := _display_concept_score(c)) is not None
         ),
         key=lambda x: x["score"],
     )
@@ -330,8 +352,10 @@ def compute_course_scoped_state(
         mastery_source = "no_data_yet"
         weak_concepts: list[dict] = []
     else:
-        overall = round(sum(_concept_score(c) for c in concepts) / len(concepts), 2)
-        mastery_source = "computed"
+        display_scores = [_display_concept_score(c) for c in concepts]
+        displayable = [s for s in display_scores if s is not None]
+        overall = round(sum(displayable) / len(displayable), 2) if displayable else None
+        mastery_source = "computed" if displayable else "no_data_yet"
         weak_concepts = _weakest_concepts(concepts)
 
     cognitive_load = None
@@ -380,6 +404,7 @@ def compute_course_scoped_state(
         "weak_concepts": weak_concepts,
         "concept_count": len(concepts),
         "event_count": _mastery_event_total(concepts),
+        "display_min_mastery_events": DISPLAY_MIN_MASTERY_EVENTS,
         "defaults_used": {
             "overall_mastery": mastery_source == "no_data_yet",
             "cognitive_load": load_source != "computed",
@@ -499,8 +524,9 @@ def _serialize_concept_mastery_row(row: dict) -> dict:
         "id": row.get("id"),
         "concept_id": row.get("concept_id") or row.get("concept"),
         "concept": row.get("concept") or row.get("concept_name") or row.get("concept_id"),
-        "mastery_score": _concept_score(row),
-        "event_count": int(row.get("event_count") or 0),
+        "mastery_score": _display_concept_score(row),
+        "mastery_score_internal": _concept_score(row),
+        "event_count": _concept_event_count(row),
         "course_id": row.get("course_id"),
         "course": row.get("course"),
         "session_id": row.get("session_id"),
@@ -539,9 +565,11 @@ def compute_learning_state(db, user_id: str) -> dict:
     signals_computed = 0
     signals_total = 4
 
-    # Overall mastery
-    if concepts:
-        overall = round(sum(_concept_score(c) for c in concepts) / len(concepts), 2)
+    # Overall mastery (display-gated — EMA may exist internally below threshold)
+    display_scores = [_display_concept_score(c) for c in concepts] if concepts else []
+    displayable = [s for s in display_scores if s is not None]
+    if displayable:
+        overall = round(sum(displayable) / len(displayable), 2)
         mastery_source = "computed"
         signals_computed += 1
     else:
@@ -628,7 +656,10 @@ def compute_learning_state(db, user_id: str) -> dict:
     if recall_source == "computed":
         signals_computed += 1
 
-    mastered = sum(1 for c in concepts if _concept_score(c) >= 0.75) if concepts else 0
+    mastered = sum(
+        1 for c in concepts
+        if (s := _display_concept_score(c)) is not None and s >= 0.75
+    ) if concepts else 0
 
     next_deadline = DEFAULTS["next_deadline_days"]
     try:
@@ -684,6 +715,7 @@ def compute_learning_state(db, user_id: str) -> dict:
         # Hydration payload — client must render these from DB, never invent empty mastery.
         "concept_mastery": [_serialize_concept_mastery_row(c) for c in concepts],
         "learning_events_count": len(events),
+        "display_min_mastery_events": DISPLAY_MIN_MASTERY_EVENTS,
         "defaults_used": {
             "overall_mastery": mastery_source == "no_data_yet",
             "cognitive_load": cognitive_load_default,

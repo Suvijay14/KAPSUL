@@ -1,0 +1,10 @@
+{
+  "searchPlaceholder": "Rechercher cours, notions…",
+  "noResults": "Aucun résultat",
+  "typeCourse": "Cours",
+  "typeDocument": "Document",
+  "typeConcept": "Notion",
+  "openMenu": "Ouvrir le menu",
+  "closeMenu": "Fermer le menu",
+  "explainConceptPrompt": "Explique-moi {label}."
+}

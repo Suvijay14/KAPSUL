@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useMemo, createContext, useContext } from 'react';
+import { useTranslation } from 'react-i18next';
 import { KapsulIcons as Icons } from './icons.jsx';
-import { KAPSUL_I18N as T } from './i18n.js';
+import { i18n, createLegacyT } from './i18n/index.js';
 import { StudentDashboard } from './student/StudentDashboard.jsx';
 import { Pill } from './primitives.jsx';
 import { AuthControls, userInitials } from './auth/AuthControls.jsx';
@@ -39,10 +40,14 @@ export function KapsulProvider({ children, initial }) {
     setMobileNavOpen(false);
   }, [screen]);
 
-  const t = T[lang];
+  useEffect(() => {
+    if (i18n.language !== lang) i18n.changeLanguage(lang);
+  }, [lang]);
+
+  const t = createLegacyT(i18n);
   const value = {
     version, setVersion, role, setRole, lang, setLang, screen, setScreen, t,
-    mobileNavOpen, setMobileNavOpen,
+    mobileNavOpen, setMobileNavOpen, i18n,
   };
   return <KapsulCtx.Provider value={value}>{children}</KapsulCtx.Provider>;
 };
@@ -50,7 +55,8 @@ export function KapsulProvider({ children, initial }) {
 /** Hamburger for mobile off-canvas sidebar — hidden at ≥769px via CSS. */
 export function MobileMenuButton({ k, label }) {
   const { mobileNavOpen, setMobileNavOpen, t } = useKapsul();
-  const aria = label || (mobileNavOpen ? (t?.closeMenu || 'Close menu') : (t?.openMenu || 'Open menu'));
+  const { t: tn } = useTranslation('nav');
+  const aria = label || (mobileNavOpen ? (t?.closeMenu || tn('closeMenu')) : (t?.openMenu || tn('openMenu')));
   return (
     <button
       type="button"
@@ -219,6 +225,7 @@ function NavItem({ item, active, onClick, k, isV2, t, hover, professorNav = fals
 
 function MasteryStrip({ k, isV2 }) {
   const { lang, t } = useKapsul();
+  const { t: th } = useTranslation('hub');
   const fr = lang === 'fr';
   const {
     activeCourse,
@@ -282,7 +289,7 @@ function MasteryStrip({ k, isV2 }) {
                 fontFamily: 'inherit', fontSize: 12, color: k.text,
               }}
             >
-              <option value="">{fr ? '— Choisir une matière —' : '— Pick a subject —'}</option>
+              <option value="">{th('pickSubjectPlaceholder')}</option>
               {pickerOptions.map((opt) => (
                 <option key={`${opt.courseId}::${opt.subjectLabel}`} value={`${opt.courseId}::${opt.subjectLabel}`}>
                   {opt.subjectLabel}

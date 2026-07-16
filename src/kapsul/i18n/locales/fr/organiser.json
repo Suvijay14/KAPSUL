@@ -1,0 +1,8 @@
+{
+  "collabSpaces": "Espaces collaboratifs",
+  "membersCount": "{count, plural, one {# membre} other {# membres}}",
+  "docsCount": "{count, plural, one {# document} other {# documents}}",
+  "activityToday": "Aujourd'hui",
+  "activityYesterday": "Hier",
+  "activityHoursAgo": "Il y a {count}h"
+}

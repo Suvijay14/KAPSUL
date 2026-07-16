@@ -6,6 +6,7 @@ import {
   formatRevisionDate,
 } from './relativeDateLabels.js';
 import { slugCourse } from './subjectCourses.js';
+import { hasDisplayableMasteryScore } from './masteryDisplayPolicy.js';
 
 /** Map scheduled_reviews.review_type → Subjects TYPE_META keys. */
 const REVIEW_TYPE_MAP = {
@@ -88,7 +89,7 @@ export function buildConceptRows(masteryRows, graphConcepts, fr) {
       id: c.id,
       notion: c.notion,
       state,
-      pct: pct ?? 0,
+      pct,
       lastSeen: seen.label,
       lastSeenNever: seen.never,
       eventCount: c.event_count,
@@ -169,8 +170,12 @@ export function normalizeSubject(card, {
   // pct: same aggregation as Hub — mean of concept_mastery EMA for the course.
   let pct = card.masteryPct;
   if (pct == null && courseMastery.length) {
-    const scores = courseMastery.map((r) => Number(r.mastery_score) || 0);
-    pct = Math.round((scores.reduce((a, b) => a + b, 0) / scores.length) * 100);
+    const scores = courseMastery
+      .filter((r) => hasDisplayableMasteryScore(r.mastery_score, r.event_count))
+      .map((r) => Number(r.mastery_score));
+    pct = scores.length
+      ? Math.round((scores.reduce((a, b) => a + b, 0) / scores.length) * 100)
+      : null;
   }
 
   // gaps: Hub definition (score < 0.60) when provided; else confus count among seen concepts.

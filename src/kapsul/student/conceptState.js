@@ -7,8 +7,12 @@
  *   mastered_concepts: score >= 0.75
  *   gaps / to_review:  score < 0.60
  *
- * 'nonvu' is NOT a low score — it means zero learning_events (event_count === 0).
+ * 'nonvu' means no displayable mastery yet (zero events OR below display gate).
  */
+
+import { DISPLAY_MIN_MASTERY_EVENTS, hasDisplayableMasteryScore } from './masteryDisplayPolicy.js';
+
+export { DISPLAY_MIN_MASTERY_EVENTS } from './masteryDisplayPolicy.js';
 
 export const MASTERED_THRESHOLD = 0.75;
 export const GAP_THRESHOLD = 0.60;
@@ -28,16 +32,15 @@ export const CONCEPT_STATE_ORDER = ['maitrise', 'fragile', 'confus', 'nonvu'];
  * @returns {'maitrise'|'fragile'|'confus'|'nonvu'}
  */
 export function deriveConceptState(masteryScore, eventCount = 0) {
-  const events = Number(eventCount) || 0;
-  if (events <= 0) return 'nonvu';
-  const score = masteryScore == null ? 0 : Number(masteryScore);
+  if (!hasDisplayableMasteryScore(masteryScore, eventCount)) return 'nonvu';
+  const score = Number(masteryScore);
   if (score >= MASTERED_THRESHOLD) return 'maitrise';
   if (score >= GAP_THRESHOLD) return 'fragile';
   return 'confus';
 }
 
-/** Hub-aligned gap: score < 0.60 among rows with events. */
+/** Hub-aligned gap: score < 0.60 among rows with displayable mastery. */
 export function isHubGap(masteryScore, eventCount = 0) {
-  if ((Number(eventCount) || 0) <= 0) return false;
+  if (!hasDisplayableMasteryScore(masteryScore, eventCount)) return false;
   return (Number(masteryScore) || 0) < GAP_THRESHOLD;
 }

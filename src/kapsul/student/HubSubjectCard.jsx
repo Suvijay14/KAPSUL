@@ -1,12 +1,14 @@
+import { useTranslation } from 'react-i18next';
 import { KapsulIcons as Icons } from '../icons.jsx';
 import { ProgressBar, Pill, masteryTheme } from '../primitives.jsx';
-import { formatNextReview } from './formatNextReview.js';
+import { formatNextReviewInfo } from '../i18n/relativeDates.js';
 
 /**
  * Prototype-shaped course card for the Hub 2-column grid.
  * Uses merged library + learning-state fields only — no per-card API calls.
  */
 export function HubSubjectCard({ subject, k, isV2, fr, onStartChat }) {
+  const { t } = useTranslation('hub');
   const pct = subject.masteryPct;
   const mt = pct != null ? masteryTheme(pct) : null;
   const recallPct = subject.recallRate != null
@@ -14,6 +16,9 @@ export function HubSubjectCard({ subject, k, isV2, fr, onStartChat }) {
     : null;
   const gaps = subject.gaps;
   const surface = isV2 ? k.surfaceAlt : '#fafafa';
+  const reviewInfo = subject.nextReview
+    ? formatNextReviewInfo(subject.nextReview, fr ? 'fr' : 'en')
+    : null;
 
   return (
     <div
@@ -49,7 +54,7 @@ export function HubSubjectCard({ subject, k, isV2, fr, onStartChat }) {
           )}
           {!mt && (
             <span style={{ fontSize: 10, color: k.textFaint, fontStyle: 'italic' }}>
-              {fr ? 'Pas encore de données' : 'No data yet'}
+              {t('noDataYet')}
             </span>
           )}
         </div>
@@ -77,7 +82,7 @@ export function HubSubjectCard({ subject, k, isV2, fr, onStartChat }) {
           borderRadius: 8, border: `1px solid ${k.border}`,
         }}>
           <div style={{ fontSize: 9, fontWeight: 600, color: k.textFaint, marginBottom: 1 }}>
-            {fr ? 'Rappel libre' : 'Free recall'}
+            {t('freeRecall')}
           </div>
           <div style={{
             fontSize: 14, fontWeight: 800,
@@ -92,7 +97,7 @@ export function HubSubjectCard({ subject, k, isV2, fr, onStartChat }) {
           borderRadius: 8, border: `1px solid ${k.border}`,
         }}>
           <div style={{ fontSize: 9, fontWeight: 600, color: k.textFaint, marginBottom: 1 }}>
-            {fr ? 'Lacunes' : 'Gaps'}
+            {t('gaps')}
           </div>
           <div style={{
             fontSize: 14, fontWeight: 800,
@@ -103,25 +108,24 @@ export function HubSubjectCard({ subject, k, isV2, fr, onStartChat }) {
         </div>
       </div>
 
-      {subject.nextReview && (
+      {reviewInfo && (
         <div style={{
           display: 'flex', alignItems: 'center', gap: 5,
           fontSize: 10, color: k.textMuted,
         }}>
           <Icons.Clock size={10} style={{ color: k.textFaint }} />
-          {fr ? 'Prochaine révision : ' : 'Next review: '}
+          {t('nextReviewPrefix')}
           <strong style={{
-            color: formatNextReview(subject.nextReview, fr) === (fr ? "Aujourd'hui" : 'Today')
-              ? '#dc2626' : k.text,
+            color: reviewInfo.isToday ? '#dc2626' : k.text,
           }}>
-            {formatNextReview(subject.nextReview, fr)}
+            {reviewInfo.label}
           </strong>
         </div>
       )}
 
       {subject.docCount != null && (
         <div style={{ marginTop: 6, fontSize: 10, color: k.textFaint }}>
-          {subject.docCount} {fr ? 'document(s)' : 'document(s)'}
+          {t('documentsCount', { count: subject.docCount })}
         </div>
       )}
     </div>

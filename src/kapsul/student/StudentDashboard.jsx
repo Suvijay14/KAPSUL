@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
 import { KapsulIcons as Icons } from '../icons.jsx';
 import {
   Card, Button, ScoreRing, Pill,
@@ -21,11 +22,12 @@ import { OrchestratorRecommendationCard } from './OrchestratorRecommendationCard
 import { useWeaknessEvidence } from './useWeaknessEvidence.jsx';
 import { WeaknessConceptsPanel } from './WeaknessConceptsPanel.jsx';
 import { MemoryTimelineGrid } from './MemoryTimelineGrid.jsx';
+import { formatDate } from '../i18n/formatters.js';
 
-const PRIORITY_THEME = {
-  high: { bg: '#fef2f2', bd: '#fca5a5', fg: '#dc2626', label: 'Priorité élevée' },
-  medium: { bg: '#fff7ed', bd: '#fdba74', fg: '#ea580c', label: 'Priorité moyenne' },
-  low: { bg: '#f0fdf4', bd: '#86efac', fg: '#16a34a', label: 'Priorité faible' },
+const PRIORITY_THEME_KEYS = {
+  high: { bg: '#fef2f2', bd: '#fca5a5', fg: '#dc2626', labelKey: 'priorityHigh' },
+  medium: { bg: '#fff7ed', bd: '#fdba74', fg: '#ea580c', labelKey: 'priorityMedium' },
+  low: { bg: '#f0fdf4', bd: '#86efac', fg: '#16a34a', labelKey: 'priorityLow' },
 };
 
 const BASE = import.meta.env.VITE_API_BASE ?? '';
@@ -40,6 +42,7 @@ async function fetchBriefing(sessionId) {
 
 export function StudentDashboard({ sessionId, onStartChat, onOpenCalendar, k, isV2 }) {
   const { lang, t } = useKapsul();
+  const { t: th } = useTranslation('hub');
   const { user } = useAuth();
   const { demoMode } = useDemoMode();
   const {
@@ -154,8 +157,8 @@ export function StudentDashboard({ sessionId, onStartChat, onOpenCalendar, k, is
         ? t.learningSourceNoData
         : t.learningSourceNoData;
 
-  const locale = fr ? 'fr-FR' : 'en-US';
-  const studentName = user?.full_name?.split(' ')[0] || (fr ? 'Étudiant' : 'Student');
+  const locale = lang === 'fr' ? 'fr' : 'en';
+  const studentName = user?.full_name?.split(' ')[0] || th('helloFallbackName');
 
   if (loading || learningLoading) {
     return (
@@ -215,7 +218,7 @@ export function StudentDashboard({ sessionId, onStartChat, onOpenCalendar, k, is
             </div>
             <div style={{ flex: 1, minWidth: 260 }}>
               <div className="kp-eyebrow" style={{ marginBottom: 6, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                <span>{new Date().toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</span>
+                <span>{formatDate(new Date(), locale, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</span>
                 <Pill
                   tone={state.source === 'computed' ? 'green' : (isFetchFailed ? 'amber' : 'slate')}
                   k={k}
@@ -225,8 +228,7 @@ export function StudentDashboard({ sessionId, onStartChat, onOpenCalendar, k, is
                 </Pill>
               </div>
               <h1 style={{ margin: '0 0 6px', fontWeight: 800, fontSize: 28, letterSpacing: '-0.02em' }}>
-                {fr ? 'Bonjour, ' : 'Hello, '}
-                <span className="kp-text-gradient">{studentName}</span>
+                {th('helloName', { name: studentName })}
               </h1>
               <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', marginBottom: 14 }}>
                 {showCognitiveLoad ? (
@@ -237,14 +239,14 @@ export function StudentDashboard({ sessionId, onStartChat, onOpenCalendar, k, is
                   </div>
                 ) : (
                   <div style={{ fontSize: 11, color: k.textFaint, fontStyle: 'italic' }}>
-                    {fr ? 'Charge cognitive : ' : 'Cognitive load: '}{t.learningNoActivityYet.toLowerCase()}
+                    {th('cognitiveLoadLabel', { status: t.learningNoActivityYet.toLowerCase() })}
                   </div>
                 )}
                 {showZpd ? (
                   <ZPDStatus state={state.zpd_state} k={k} fr={fr} />
                 ) : isFetchFailed && !isStale ? null : (
                   <div style={{ fontSize: 11, color: k.textFaint, fontStyle: 'italic' }}>
-                    {fr ? 'ZPD : ' : 'ZPD: '}{t.learningNoActivityYet.toLowerCase()}
+                    {th('zpdLabel', { status: t.learningNoActivityYet.toLowerCase() })}
                   </div>
                 )}
               </div>
@@ -262,26 +264,24 @@ export function StudentDashboard({ sessionId, onStartChat, onOpenCalendar, k, is
                 </div>
               ) : (
                 <p style={{ margin: '0 0 14px', fontSize: 13, color: k.textMuted, lineHeight: 1.55, fontStyle: 'italic' }}>
-                  {fr
-                    ? 'Lance une session de chat pour commencer à construire ton profil d\'apprentissage.'
-                    : 'Start a chat session to begin building your learning profile.'}
+                  {th('briefingEmpty')}
                 </p>
               )}
               <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
                 <span data-tour="revision-cta" style={{ display: 'inline-flex' }}>
                   <Button variant="dark" icon={Icons.Play} onClick={onStartChat} k={k} isV2={isV2}>
-                    {fr ? 'Lancer ma session de révision' : 'Start revision session'}
+                    {th('startRevisionSession')}
                   </Button>
                 </span>
               </div>
             </div>
             <div className="kp-hub-kpis" style={{ display: 'flex', gap: 12, flexShrink: 0 }}>
               {[
-                { v: String(kpis.quizzes_done ?? 0), l: fr ? 'Quiz réalisés' : 'Quizzes done', ic: Icons.Check, c: '#2563eb', bg: '#eff6ff' },
-                { v: String(kpis.mastered_concepts ?? 0), l: fr ? 'Notions maîtrisées' : 'Concepts mastered', ic: Icons.Check, c: '#059669', bg: '#ecfdf5' },
-                { v: String(kpis.to_review ?? 0), l: fr ? 'À revoir' : 'To review', ic: Icons.Bell, c: '#ea580c', bg: '#fff7ed' },
+                { v: String(kpis.quizzes_done ?? 0), l: th('kpiQuizzesDone'), ic: Icons.Check, c: '#2563eb', bg: '#eff6ff' },
+                { v: String(kpis.mastered_concepts ?? 0), l: th('kpiConceptsMastered'), ic: Icons.Check, c: '#059669', bg: '#ecfdf5' },
+                { v: String(kpis.to_review ?? 0), l: th('kpiToReview'), ic: Icons.Bell, c: '#ea580c', bg: '#fff7ed' },
                 kpis.next_deadline_days != null
-                  ? { v: String(kpis.next_deadline_days), l: fr ? 'Jours avant échéance' : 'Days to deadline', ic: Icons.Clock, c: '#9333ea', bg: '#faf5ff' }
+                  ? { v: String(kpis.next_deadline_days), l: th('kpiDaysToDeadline'), ic: Icons.Clock, c: '#9333ea', bg: '#faf5ff' }
                   : null,
               ].filter(Boolean).map((item) => (
                 <div key={item.l} className="kp-hub-kpi-item" style={{
@@ -301,15 +301,13 @@ export function StudentDashboard({ sessionId, onStartChat, onOpenCalendar, k, is
         {/* Blocks B — courses only (weekly goals hidden: no goal backend) */}
         <div className="kp-hub-grid-2-1" style={{ display: 'grid', gridTemplateColumns: '1fr', gap: 20 }}>
           <Card k={k} isV2={isV2}>
-            <SectionHeader icon={Icons.Pulse} title={fr ? 'Mes cours' : 'My courses'}
-              badge={realSubjects.length ? `${realSubjects.length} ${fr ? 'cours actifs' : 'active'}` : undefined}
+            <SectionHeader icon={Icons.Pulse} title={th('myCourses')}
+              badge={realSubjects.length ? th('activeCourses', { count: realSubjects.length }) : undefined}
               k={k} isV2={isV2}
             />
             {!realSubjects.length ? (
               <div style={{ fontSize: 13, color: k.textMuted, padding: '12px 0', lineHeight: 1.5 }}>
-                {fr
-                  ? 'Aucun cours pour l\'instant. Sélectionne des documents dans Chat IA pour commencer.'
-                  : 'No courses yet. Select library documents in AI Chat to get started.'}
+                {th('noCoursesYet')}
               </div>
             ) : (
               <div style={{
@@ -340,7 +338,7 @@ export function StudentDashboard({ sessionId, onStartChat, onOpenCalendar, k, is
             k={k}
             isV2={isV2}
             fr={fr}
-            title={fr ? 'Écarts à travailler' : 'Gaps to work on'}
+            title={th('gapsToWorkOn')}
           />
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
@@ -356,7 +354,7 @@ export function StudentDashboard({ sessionId, onStartChat, onOpenCalendar, k, is
 
             {interleaved?.label && (
               <Card k={k} isV2={isV2}>
-                <SectionHeader icon={Icons.Pulse} title={fr ? 'Session entrelacée recommandée' : 'Recommended interleaved session'} k={k} isV2={isV2} />
+                <SectionHeader icon={Icons.Pulse} title={th('interleavedSession')} k={k} isV2={isV2} />
                 <div style={{
                   padding: '12px 14px', borderRadius: 12,
                   background: isV2 ? k.surfaceAlt : '#F5F3FF',
@@ -364,11 +362,11 @@ export function StudentDashboard({ sessionId, onStartChat, onOpenCalendar, k, is
                 }}>
                   <div style={{ fontSize: 14, fontWeight: 700, marginBottom: 4 }}>{interleaved.label}</div>
                   <div style={{ fontSize: 12, color: k.textMuted, marginBottom: 10 }}>
-                    {fr ? 'Lien faible détecté — entraîne la connexion entre ces deux idées.' : 'Weak link detected — practice connecting these two ideas.'}
-                    {interleaved.mastery != null && ` · ${Math.round(interleaved.mastery * 100)}%`}
+                    {th('weakLinkHint')}
+                    {interleaved.mastery != null && th('interleavedMasterySuffix', { pct: Math.round(interleaved.mastery * 100) })}
                   </div>
                   <Button variant="primary" size="sm" icon={Icons.Play} onClick={onStartChat} k={k} isV2={isV2}>
-                    {fr ? 'Lancer la session' : 'Start session'}
+                    {th('startSession')}
                   </Button>
                 </div>
               </Card>
@@ -377,7 +375,7 @@ export function StudentDashboard({ sessionId, onStartChat, onOpenCalendar, k, is
             <Card k={k} isV2={isV2}>
               <SectionHeader
                 icon={Icons.Clock}
-                title={fr ? 'Rappels programmés' : 'Scheduled reviews'}
+                title={th('scheduledReviews')}
                 k={k}
                 isV2={isV2}
                 right={reviews.length > 0 ? (
@@ -390,7 +388,7 @@ export function StudentDashboard({ sessionId, onStartChat, onOpenCalendar, k, is
                       fontFamily: 'inherit', display: 'flex', alignItems: 'center', gap: 4,
                     }}
                   >
-                    {fr ? 'Voir tout' : 'View all'}
+                    {th('viewAll')}
                     <Icons.Arrow size={11} />
                   </button>
                 ) : null}
@@ -406,13 +404,13 @@ export function StudentDashboard({ sessionId, onStartChat, onOpenCalendar, k, is
             </Card>
 
             <Card k={k} isV2={isV2}>
-              <SectionHeader icon={Icons.Sparkle} title={fr ? 'Priorités du jour' : 'Today\'s priorities'} k={k} isV2={isV2} />
+              <SectionHeader icon={Icons.Sparkle} title={th('todayPriorities')} k={k} isV2={isV2} />
               {!displayPriorities.length ? (
                 <div style={{ fontSize: 13, color: k.textMuted, padding: '8px 0' }}>
-                  {fr ? 'Aucune priorité calculée pour l\'instant.' : 'No computed priorities yet.'}
+                  {th('noPrioritiesYet')}
                 </div>
               ) : displayPriorities.slice(0, 3).map((p, i) => {
-                const pt = PRIORITY_THEME[p.priority] || PRIORITY_THEME.medium;
+                const pt = PRIORITY_THEME_KEYS[p.priority] || PRIORITY_THEME_KEYS.medium;
                 return (
                   <div key={p.notion} style={{
                     display: 'flex', gap: 12, padding: '11px 12px', borderRadius: 12,
@@ -426,7 +424,7 @@ export function StudentDashboard({ sessionId, onStartChat, onOpenCalendar, k, is
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 3 }}>{p.notion}</div>
                       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-                        <span style={{ fontSize: 10, fontWeight: 600, color: pt.fg, background: pt.bg, padding: '2px 6px', borderRadius: 5, border: `1px solid ${pt.bd}` }}>{pt.label}</span>
+                        <span style={{ fontSize: 10, fontWeight: 600, color: pt.fg, background: pt.bg, padding: '2px 6px', borderRadius: 5, border: `1px solid ${pt.bd}` }}>{th(pt.labelKey)}</span>
                         <span style={{ fontSize: 11, color: k.textFaint, display: 'flex', alignItems: 'center', gap: 3 }}>
                           <Icons.Clock size={11} />{p.time} min
                         </span>
@@ -448,15 +446,15 @@ export function StudentDashboard({ sessionId, onStartChat, onOpenCalendar, k, is
         {/* Row 4: Notions only — chat history hidden (no hub history API) */}
         <div className="kp-hub-grid-1-1" style={{ display: 'grid', gridTemplateColumns: '1fr', gap: 20 }}>
           <Card k={k} isV2={isV2}>
-            <SectionHeader icon={Icons.Sheet} title={fr ? 'Notions prioritaires' : 'Priority concepts'}
-              badge={displayPriorities.length ? `${displayPriorities.length} ${fr ? 'notions' : 'concepts'}` : undefined}
+            <SectionHeader icon={Icons.Sheet} title={th('priorityConceptsTitle')}
+              badge={displayPriorities.length ? th('priorityConcepts', { count: displayPriorities.length }) : undefined}
               k={k} isV2={isV2} />
             {!displayPriorities.length ? (
               <div style={{ fontSize: 13, color: k.textMuted, padding: '8px 0' }}>
-                {fr ? 'Aucune notion prioritaire pour l\'instant.' : 'No priority concepts yet.'}
+                {th('noPriorityConceptsYet')}
               </div>
             ) : displayPriorities.map((p, i) => {
-              const pt = PRIORITY_THEME[p.priority] || PRIORITY_THEME.medium;
+              const pt = PRIORITY_THEME_KEYS[p.priority] || PRIORITY_THEME_KEYS.medium;
               return (
                 <div key={p.notion} style={{
                   display: 'flex', alignItems: 'center', gap: 14, padding: '11px 0',
@@ -468,7 +466,7 @@ export function StudentDashboard({ sessionId, onStartChat, onOpenCalendar, k, is
                   }}>{i + 1}</span>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ fontSize: 13, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.notion}</div>
-                    <div style={{ fontSize: 11, color: k.textMuted }}>{p.course} · {p.errors} {fr ? 'erreur(s)' : 'error(s)'}</div>
+                    <div style={{ fontSize: 11, color: k.textMuted }}>{p.course} · {th('errorsCount', { count: p.errors })}</div>
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                     <span style={{ fontSize: 11, color: k.textMuted, display: 'flex', alignItems: 'center', gap: 4 }}>
@@ -477,7 +475,7 @@ export function StudentDashboard({ sessionId, onStartChat, onOpenCalendar, k, is
                     <button type="button" onClick={onStartChat} style={{
                       fontSize: 11, fontWeight: 600, color: k.primary, background: k.primarySoft,
                       border: `1px solid ${k.border}`, padding: '4px 9px', borderRadius: 7, cursor: 'pointer', fontFamily: 'inherit',
-                    }}>{fr ? 'Réviser' : 'Review'}</button>
+                    }}>{th('reviewCta')}</button>
                   </div>
                 </div>
               );

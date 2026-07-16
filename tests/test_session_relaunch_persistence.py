@@ -152,11 +152,10 @@ def test_relaunch_preserves_learning_events_and_mastery():
     assert first.get("new_mastery_pct") is not None
 
     state_before = compute_learning_state(db, USER)
-    assert state_before["source"] == "computed"
-    assert state_before["overall_mastery"] is not None
-    mastery_before = state_before["overall_mastery"]
+    assert state_before["overall_mastery"] is None
     events_before = list(db.tables["learning_events"])
     mastery_rows_before = [dict(r) for r in db.tables["concept_mastery"]]
+    internal_before = float(mastery_rows_before[0]["mastery_score"])
 
     # --- relaunch boundary: client state gone; only DB remains ---
     del state_before
@@ -171,32 +170,34 @@ def test_relaunch_preserves_learning_events_and_mastery():
     assert events_after[0]["concept_id"] == CONCEPT
     assert events_after[0]["user_id"] == USER
 
-    assert state_after["source"] == "computed"
-    assert state_after["overall_mastery"] == pytest.approx(mastery_before)
+    assert state_after["overall_mastery"] is None
     assert state_after["learning_events_count"] == 1
     assert len(mastery_after) == len(mastery_rows_before) == 1
     assert mastery_after[0]["concept_id"] == CONCEPT
-    assert mastery_after[0]["mastery_score"] == pytest.approx(
-        float(mastery_rows_before[0]["mastery_score"])
-    )
+    assert mastery_after[0]["mastery_score"] is None
+    assert mastery_after[0]["mastery_score_internal"] == pytest.approx(internal_before)
+    assert float(mastery_rows_before[0]["mastery_score"]) == pytest.approx(internal_before)
 
 
 def test_relaunch_does_not_reset_to_empty_client_default():
-    """After evidence exists, hydrate must not look like FALLBACK / no_data_yet."""
+    """After enough events, hydrate shows computed mastery (display gate passed)."""
+    from learning_engine import DISPLAY_MIN_MASTERY_EVENTS
+
     db = FakeLearningDB()
     db.tables["student_sessions"].append({"id": SESSION, "user_id": USER})
-    _record_progress(db, classification="correct")
-    _record_progress(db, classification="correct")
+    for _ in range(DISPLAY_MIN_MASTERY_EVENTS):
+        _record_progress(db, classification="correct")
 
     # Second process / relaunch
     again = hydrate_learning_progress(db, USER)
     state = again["learning_state"]
 
-    assert state["source"] != "no_data_yet"
+    assert state["source"] == "computed"
     assert state["overall_mastery"] is not None
     assert state["overall_mastery"] > 0.5
-    assert again["learning_events_count"] >= 2
+    assert again["learning_events_count"] >= DISPLAY_MIN_MASTERY_EVENTS
     assert len(again["concept_mastery"]) >= 1
+    assert again["concept_mastery"][0]["mastery_score"] is not None
 
 
 def test_empty_db_hydrate_is_honest_no_data():

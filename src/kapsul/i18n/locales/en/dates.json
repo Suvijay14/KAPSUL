@@ -1,0 +1,17 @@
+{
+  "today": "Today",
+  "tomorrow": "Tomorrow",
+  "yesterday": "Yesterday",
+  "todayShort": "Today",
+  "yesterdayShort": "Yest.",
+  "inDays": "In {count}d",
+  "inDaysLong": "In {count, plural, one {# day} other {# days}}",
+  "daysAhead": "D+{count}",
+  "daysAgo": "D-{count}",
+  "overdueOne": "Overdue (1d)",
+  "overdueOther": "Overdue ({count}d)",
+  "neverScheduled": "Not scheduled",
+  "unknownDate": "Unknown date",
+  "minutesAgo": "{count} min ago",
+  "minutesShort": "{count} min"
+}

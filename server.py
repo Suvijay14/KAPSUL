@@ -93,7 +93,11 @@ from learning_engine import (
     fetch_student_flashcards,
     relation_state,
 )
-from interpretation_layer import interpret_chat_turn, resolve_course_id_from_documents
+from interpretation_layer import (
+    interpret_chat_turn,
+    grade_practice_attempt,
+    resolve_course_id_from_documents,
+)
 from weakness_signal_classifier import classify_weakness_turn_signals
 from mode_intent_classifier import classify_mode_intent
 from schedule_intent import (
@@ -2191,6 +2195,74 @@ def _parse_mistral_json(raw: str) -> dict:
         if raw.startswith("json"):
             raw = raw[4:]
     return json.loads(raw.strip())
+
+
+@app.post("/api/library/practice/{session_id}/grade")
+def grade_library_practice_attempt(
+    session_id: str,
+    body: dict = Body(...),
+    authorization: str = Header(default=""),
+):
+    """
+    Grade a TemplatePractice submission via interpretation layer (entrainement).
+    Writes one learning_events row + EMA when rubric + LLM produce a gradeable class.
+    """
+    token = authorization.replace("Bearer ", "").strip()
+    user = verify_token(token) if token else None
+    if not user or not user.get("id"):
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    user_id = str(user["id"])
+
+    db_session = lib_get_student_session(session_id)
+    if not db_session:
+        raise HTTPException(status_code=404, detail="Session not found")
+    if str(db_session.get("user_id") or "") != user_id:
+        raise HTTPException(status_code=403, detail="Forbidden")
+
+    attempt = (body.get("attempt") or body.get("student_attempt") or "").strip()
+    exercise = body.get("exercise") or {}
+    if not attempt:
+        raise HTTPException(status_code=400, detail="attempt required")
+    if not exercise.get("questions") or not exercise.get("correction"):
+        raise HTTPException(status_code=400, detail="exercise rubric required")
+
+    db = get_db()
+    if not db:
+        raise HTTPException(status_code=503, detail="Database unavailable")
+    if not client:
+        raise HTTPException(status_code=503, detail="MISTRAL_API_KEY not configured")
+
+    document_ids = db_session.get("document_ids") or []
+    course_id = resolve_course_id_from_documents(db, document_ids)
+
+    graded = grade_practice_attempt(
+        client,
+        db,
+        user_id=user_id,
+        session_id=session_id,
+        student_attempt=attempt,
+        exercise=exercise,
+        course_id=course_id,
+        document_ids=document_ids,
+    )
+    if not graded.get("ok"):
+        err = graded.get("error") or "grade_failed"
+        raise HTTPException(status_code=422, detail=err)
+
+    turn_id = body.get("turn_id") or str(uuid.uuid4())
+    result = record_interpreted_learning_event(db, {
+        "user_id": user_id,
+        "session_id": session_id,
+        "turn_id": turn_id,
+        **{k: graded[k] for k in (
+            "concept_id", "concept_name", "classification", "graph_source",
+            "course_id", "tutor_mode", "activity_type",
+            "student_expressed_confidence", "seconds_since_last_touch",
+        ) if k in graded},
+    })
+    if graded.get("reason"):
+        result["reason"] = graded["reason"]
+    return result
 
 
 @app.post("/api/practice/{session_id}")

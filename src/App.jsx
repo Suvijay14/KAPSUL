@@ -289,7 +289,7 @@ function AppShell() {
           Object.keys(studentScreens).includes(activeScreen) ? (
             <StudentOnboardingGate tourReplayToken={tourReplayToken}>
               <div className="kapsul-screen" style={screenShellStyle}>
-                <ScreenErrorBoundary key={`${version}-student-${activeScreen}-${lang}`} active>
+                <ScreenErrorBoundary key={`${version}-student-${activeScreen}`} active>
                   {isStudentScreenAllowed(activeScreen, { demoMode }) ? (
                     <StudentScreen />
                   ) : (
@@ -299,14 +299,14 @@ function AppShell() {
               </div>
             </StudentOnboardingGate>
           ) : (
-            <ScreenErrorBoundary key={`${version}-${role}-${activeScreen}-${lang}`} active>
+            <ScreenErrorBoundary key={`${version}-${role}-${activeScreen}`} active>
               <div className="kapsul-screen" style={screenShellStyle}>
                 <PlaceholderScreen label={activeScreen} />
               </div>
             </ScreenErrorBoundary>
           )
         ) : (
-          <ScreenErrorBoundary key={`${version}-${role}-${activeScreen}-${lang}`} active>
+          <ScreenErrorBoundary key={`${version}-${role}-${activeScreen}`} active>
             <div className="kapsul-screen" style={screenShellStyle}>
               <Screen />
             </div>
