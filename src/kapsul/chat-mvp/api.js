@@ -533,6 +533,22 @@ export async function getStudentLibrary() {
   });
 }
 
+/** Course content drill-down: ingested chunks (no embeddings). */
+export async function getLibraryChunks(documentIds, { limit = 300 } = {}) {
+  const ids = (documentIds || []).filter(Boolean);
+  if (!ids.length) return { chunks: [], count: 0, document_ids: [] };
+  const qs = new URLSearchParams({
+    document_ids: ids.join(','),
+    limit: String(limit),
+  });
+  const res = await apiFetch(`/api/library/chunks?${qs}`, { timeoutMs: LIBRARY_TIMEOUT_MS });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(formatApiError(err, `Could not load chunks (${res.status})`, res.status));
+  }
+  return res.json();
+}
+
 export async function startLibrarySession(documentIds) {
   const res = await apiFetch('/api/library/session', {
     method: 'POST',
@@ -951,6 +967,92 @@ export async function postLearningEventLegacy(payload) {
 export async function fetchScheduledReviews() {
   const res = await apiFetch('/api/v1/scheduled-reviews', { headers: getAuthHeaders() });
   if (!res.ok) return { reviews: [] };
+  return res.json();
+}
+
+export async function createScheduledReview({
+  conceptId,
+  conceptName,
+  scheduledFor,
+  reviewType = 'recall',
+  sessionId,
+} = {}) {
+  const res = await apiFetch('/api/v1/scheduled-reviews', {
+    method: 'POST',
+    headers: { ...getAuthHeaders(), 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      concept_id: conceptId || conceptName,
+      concept_name: conceptName || conceptId,
+      scheduled_for: scheduledFor,
+      review_type: reviewType,
+      session_id: sessionId || undefined,
+    }),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.detail || 'Failed to create scheduled review');
+  }
+  return res.json();
+}
+
+export async function updateScheduledReview(reviewId, { scheduledFor, reviewType, conceptId, conceptName } = {}) {
+  const res = await apiFetch(`/api/v1/scheduled-reviews/${reviewId}`, {
+    method: 'PATCH',
+    headers: { ...getAuthHeaders(), 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      scheduled_for: scheduledFor,
+      review_type: reviewType,
+      concept_id: conceptId,
+      concept_name: conceptName,
+    }),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.detail || 'Failed to update scheduled review');
+  }
+  return res.json();
+}
+
+export async function deleteScheduledReview(reviewId) {
+  const res = await apiFetch(`/api/v1/scheduled-reviews/${reviewId}`, {
+    method: 'DELETE',
+    headers: getAuthHeaders(),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.detail || 'Failed to delete scheduled review');
+  }
+  return res.json();
+}
+
+/** Chat → calendar: detect schedule intent; optionally create the review. */
+export async function detectScheduleIntent(message, { lang = 'fr', create = true, sessionId } = {}) {
+  const res = await apiFetch('/api/v1/schedule-intent', {
+    method: 'POST',
+    headers: { ...getAuthHeaders(), 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      message,
+      lang,
+      create,
+      session_id: sessionId || undefined,
+    }),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.detail || 'Schedule intent failed');
+  }
+  return res.json();
+}
+
+/** Header search — courses/documents + concepts from existing library/mastery data. */
+export async function searchStudentCatalog(query) {
+  const q = (query || '').trim();
+  if (!q) return { results: [], query: '' };
+  const params = new URLSearchParams({ q });
+  const res = await apiFetch(`/api/v1/student/search?${params}`, {
+    headers: getAuthHeaders(),
+  });
+  if (!res.ok) return { results: [], query: q };
   return res.json();
 }
 

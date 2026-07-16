@@ -225,18 +225,82 @@ def lib_get_chunks_for_documents(document_ids: list[str]) -> list[dict]:
                 import json
                 emb = json.loads(emb)
             chunks.append({
-                "chunk_id":    f"{c['document_id']}__{c['chunk_index']}",
-                "session_id":  c["document_id"],
-                "doc_name":    c["doc_name"],
-                "chunk_index": c["chunk_index"],
-                "content":     c["content"],
-                "word_start":  c.get("word_start", 0),
-                "word_end":    c.get("word_end", 0),
-                "embedding":   emb,
+                "chunk_id":     f"{c['document_id']}__{c['chunk_index']}",
+                "session_id":   c["document_id"],
+                "document_id":  c["document_id"],
+                "doc_name":     c["doc_name"],
+                "chunk_index":  c["chunk_index"],
+                "content":      c["content"],
+                "word_start":   c.get("word_start", 0),
+                "word_end":     c.get("word_end", 0),
+                "embedding":    emb,
             })
         return chunks
     except Exception as e:
         print(f"[lib_db] get_chunks_for_documents failed: {e}")
+        return []
+
+
+def lib_get_document_titles(document_ids: list[str]) -> dict[str, str]:
+    """
+    Map library document IDs → human-readable titles.
+    Prefers display_name, falls back to filename.
+    """
+    db = get_db()
+    if not db or not document_ids:
+        return {}
+    try:
+        res = db.table("library_documents")\
+                .select("id,display_name,filename")\
+                .in_("id", list(document_ids))\
+                .execute()
+        out: dict[str, str] = {}
+        for row in (res.data or []):
+            doc_id = row.get("id")
+            if not doc_id:
+                continue
+            title = (row.get("display_name") or row.get("filename") or "").strip()
+            if title:
+                out[doc_id] = title
+        return out
+    except Exception as e:
+        print(f"[lib_db] get_document_titles failed: {e}")
+        return {}
+
+
+def lib_get_chunks_preview_for_documents(document_ids: list[str], limit: int = 300) -> list[dict]:
+    """
+    Course-content browser: return chunk text without embeddings.
+    Ordered by document then chunk_index.
+    """
+    db = get_db()
+    if not db or not document_ids:
+        return []
+    try:
+        res = (
+            db.table("library_chunks")
+            .select("document_id,doc_name,chunk_index,content,word_start,word_end")
+            .in_("document_id", document_ids)
+            .order("chunk_index")
+            .limit(max(1, min(int(limit or 300), 500)))
+            .execute()
+        )
+        rows = list(res.data or [])
+        rows.sort(key=lambda c: (c.get("doc_name") or "", c.get("chunk_index") or 0))
+        return [
+            {
+                "chunk_id": f"{c['document_id']}__{c['chunk_index']}",
+                "document_id": c["document_id"],
+                "doc_name": c.get("doc_name") or "",
+                "chunk_index": c.get("chunk_index", 0),
+                "content": c.get("content") or "",
+                "word_start": c.get("word_start", 0),
+                "word_end": c.get("word_end", 0),
+            }
+            for c in rows
+        ]
+    except Exception as e:
+        print(f"[lib_db] get_chunks_preview_for_documents failed: {e}")
         return []
 
 

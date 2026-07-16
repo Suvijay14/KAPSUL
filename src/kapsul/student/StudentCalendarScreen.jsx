@@ -1,11 +1,16 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { KapsulIcons as Icons } from '../icons.jsx';
 import { Card, SectionHeader } from '../primitives.jsx';
 import { useKapsul, KAPSUL_THEME } from '../shell.jsx';
 import { useDemoMode } from '../../demo/demoMode.jsx';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { useLearningState } from './useLearningState.jsx';
-import { fetchScheduledReviews } from '../chat-mvp/api.js';
+import {
+  fetchScheduledReviews,
+  createScheduledReview,
+  updateScheduledReview,
+} from '../chat-mvp/api.js';
+import { notifyLearningUpdated } from '../learningNotify.js';
 import { seed } from '../../demo/seedData.js';
 
 function buildMonthDays(year, month) {
@@ -22,12 +27,17 @@ function reviewsByDay(reviews, year, month) {
   const map = {};
   for (const r of reviews) {
     const d = new Date(r.scheduled_for);
+    if (Number.isNaN(d.getTime())) continue;
     if (d.getFullYear() !== year || d.getMonth() !== month) continue;
     const day = d.getDate();
     if (!map[day]) map[day] = [];
     map[day].push(r);
   }
   return map;
+}
+
+function toIsoDate(year, month, day) {
+  return `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 }
 
 const REVIEW_TYPE_META = {
@@ -65,11 +75,168 @@ function NavButton({ onClick, children, k, isV2, title }) {
   );
 }
 
+function AddSessionModal({
+  open, onClose, onSubmit, defaultDate, concepts, k, isV2, fr, saving, error,
+}) {
+  const [conceptId, setConceptId] = useState('');
+  const [conceptName, setConceptName] = useState('');
+  const [scheduledFor, setScheduledFor] = useState(defaultDate);
+  const [reviewType, setReviewType] = useState('recall');
+
+  useEffect(() => {
+    if (!open) return;
+    setScheduledFor(defaultDate);
+    setReviewType('recall');
+    if (concepts?.length) {
+      setConceptId(concepts[0].concept_id || concepts[0].notion || '');
+      setConceptName(concepts[0].notion || concepts[0].concept_id || '');
+    } else {
+      setConceptId('');
+      setConceptName('');
+    }
+  }, [open, defaultDate, concepts]);
+
+  if (!open) return null;
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      data-testid="add-session-modal"
+      style={{
+        position: 'fixed', inset: 0, zIndex: 80,
+        background: 'rgba(15,23,42,0.35)',
+        display: 'flex', alignItems: 'center', justifyContent: 'center',
+        padding: 16,
+      }}
+      onClick={onClose}
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        style={{
+          width: '100%', maxWidth: 420, borderRadius: 14,
+          background: isV2 ? k.surface : '#fff',
+          border: `1px solid ${k.border}`,
+          boxShadow: '0 18px 50px rgba(15,23,42,0.18)',
+          padding: 18, fontFamily: 'inherit', color: k.text,
+        }}
+      >
+        <div style={{ fontSize: 16, fontWeight: 800, marginBottom: 12 }}>
+          {fr ? 'Ajouter une session' : 'Add session'}
+        </div>
+        <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: k.textMuted, marginBottom: 4 }}>
+          {fr ? 'Notion / cours' : 'Concept / course'}
+        </label>
+        {concepts?.length ? (
+          <select
+            value={conceptId}
+            onChange={(e) => {
+              const id = e.target.value;
+              const match = concepts.find((c) => (c.concept_id || c.notion) === id);
+              setConceptId(id);
+              setConceptName(match?.notion || match?.concept_id || id);
+            }}
+            style={{
+              width: '100%', marginBottom: 10, padding: '8px 10px', borderRadius: 8,
+              border: `1px solid ${k.border}`, fontFamily: 'inherit', fontSize: 13,
+              background: isV2 ? k.surfaceAlt : '#F8FAFC',
+            }}
+          >
+            {concepts.map((c) => {
+              const id = c.concept_id || c.notion;
+              return (
+                <option key={id} value={id}>
+                  {c.notion || id}{c.course ? ` · ${c.course}` : ''}
+                </option>
+              );
+            })}
+          </select>
+        ) : (
+          <input
+            value={conceptName}
+            onChange={(e) => {
+              setConceptName(e.target.value);
+              setConceptId(e.target.value);
+            }}
+            placeholder={fr ? 'Ex. Risque de change' : 'e.g. Exchange risk'}
+            style={{
+              width: '100%', marginBottom: 10, padding: '8px 10px', borderRadius: 8,
+              border: `1px solid ${k.border}`, fontFamily: 'inherit', fontSize: 13,
+              boxSizing: 'border-box',
+            }}
+          />
+        )}
+        <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: k.textMuted, marginBottom: 4 }}>
+          {fr ? 'Date' : 'Date'}
+        </label>
+        <input
+          type="date"
+          value={scheduledFor}
+          onChange={(e) => setScheduledFor(e.target.value)}
+          style={{
+            width: '100%', marginBottom: 10, padding: '8px 10px', borderRadius: 8,
+            border: `1px solid ${k.border}`, fontFamily: 'inherit', fontSize: 13,
+            boxSizing: 'border-box',
+          }}
+        />
+        <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: k.textMuted, marginBottom: 4 }}>
+          {fr ? 'Type' : 'Type'}
+        </label>
+        <select
+          value={reviewType}
+          onChange={(e) => setReviewType(e.target.value)}
+          style={{
+            width: '100%', marginBottom: 14, padding: '8px 10px', borderRadius: 8,
+            border: `1px solid ${k.border}`, fontFamily: 'inherit', fontSize: 13,
+            background: isV2 ? k.surfaceAlt : '#F8FAFC',
+          }}
+        >
+          <option value="recall">{fr ? 'Rappel libre' : 'Free recall'}</option>
+          <option value="flashcard">Flashcard</option>
+        </select>
+        {error && (
+          <div style={{ fontSize: 12, color: '#DC2626', marginBottom: 10 }}>{error}</div>
+        )}
+        <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+          <button
+            type="button"
+            onClick={onClose}
+            style={{
+              padding: '8px 12px', borderRadius: 8, border: `1px solid ${k.border}`,
+              background: 'transparent', cursor: 'pointer', fontFamily: 'inherit', fontSize: 13,
+            }}
+          >
+            {fr ? 'Annuler' : 'Cancel'}
+          </button>
+          <button
+            type="button"
+            disabled={saving || !(conceptName || conceptId) || !scheduledFor}
+            onClick={() => onSubmit({
+              conceptId: conceptId || conceptName,
+              conceptName: conceptName || conceptId,
+              scheduledFor,
+              reviewType,
+            })}
+            style={{
+              padding: '8px 14px', borderRadius: 8, border: 'none',
+              background: k.primary, color: '#fff', fontWeight: 700,
+              cursor: saving ? 'wait' : 'pointer', fontFamily: 'inherit', fontSize: 13,
+              opacity: saving ? 0.7 : 1,
+            }}
+          >
+            {saving ? (fr ? 'Enregistrement…' : 'Saving…') : (fr ? 'Ajouter' : 'Add')}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function StudentCalendarScreen() {
   const { version, lang, setScreen } = useKapsul();
   const { demoMode } = useDemoMode();
   const { user } = useAuth();
-  const { reviews: ctxReviews, reload } = useLearningState();
+  const { reviews: ctxReviews, state: learningState, reload } = useLearningState();
   const k = KAPSUL_THEME[version];
   const isV2 = version === 'v2';
   const fr = lang === 'fr';
@@ -85,6 +252,17 @@ export function StudentCalendarScreen() {
   const [selectedDay, setSelectedDay] = useState(todayD);
   const [typeFilter, setTypeFilter] = useState('all');
   const [liveReviews, setLiveReviews] = useState([]);
+  const [dragOverDay, setDragOverDay] = useState(null);
+  const [modalOpen, setModalOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [modalError, setModalError] = useState('');
+  const [moveError, setMoveError] = useState('');
+
+  const conceptOptions = useMemo(() => {
+    const priorities = learningState?.daily_priorities || [];
+    if (priorities.length) return priorities;
+    return [];
+  }, [learningState]);
 
   useEffect(() => {
     if (demoMode || !user?.id) {
@@ -149,6 +327,59 @@ export function StudentCalendarScreen() {
     setSelectedDay(todayD);
   };
 
+  const handleDropOnDay = useCallback(async (day, reviewId) => {
+    if (!reviewId || day == null) return;
+    const nextDate = toIsoDate(viewYear, viewMonth, day);
+    const prev = liveReviews;
+    const target = prev.find((r) => r.id === reviewId);
+    if (!target || target.scheduled_for === nextDate) return;
+
+    // Optimistic UI
+    setLiveReviews((list) => list.map((r) => (
+      r.id === reviewId ? { ...r, scheduled_for: nextDate } : r
+    )));
+    setSelectedDay(day);
+    setMoveError('');
+    try {
+      await updateScheduledReview(reviewId, { scheduledFor: nextDate });
+      notifyLearningUpdated();
+      reload?.();
+    } catch (e) {
+      setLiveReviews(prev);
+      setMoveError(e.message || (fr ? 'Déplacement impossible' : 'Could not move session'));
+    }
+  }, [viewYear, viewMonth, liveReviews, reload, fr]);
+
+  const handleCreate = useCallback(async ({ conceptId, conceptName, scheduledFor, reviewType }) => {
+    setSaving(true);
+    setModalError('');
+    try {
+      const res = await createScheduledReview({
+        conceptId,
+        conceptName,
+        scheduledFor,
+        reviewType,
+      });
+      const created = res?.review;
+      if (created) {
+        setLiveReviews((list) => [...list, created]);
+        const d = new Date(created.scheduled_for);
+        if (!Number.isNaN(d.getTime())) {
+          setViewYear(d.getFullYear());
+          setViewMonth(d.getMonth());
+          setSelectedDay(d.getDate());
+        }
+      }
+      setModalOpen(false);
+      notifyLearningUpdated();
+      reload?.();
+    } catch (e) {
+      setModalError(e.message || (fr ? 'Création impossible' : 'Could not create session'));
+    } finally {
+      setSaving(false);
+    }
+  }, [reload, fr]);
+
   const weekDays = fr
     ? ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim']
     : ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -175,6 +406,8 @@ export function StudentCalendarScreen() {
       </div>
     );
   }
+
+  const selectedIso = toIsoDate(viewYear, viewMonth, selectedDay);
 
   return (
     <div data-screen-label="Calendrier · live" style={{
@@ -211,6 +444,20 @@ export function StudentCalendarScreen() {
             >
               {fr ? "Aujourd'hui" : 'Today'}
             </button>
+            {user?.id && (
+              <button
+                type="button"
+                data-testid="add-session-btn"
+                onClick={() => setModalOpen(true)}
+                style={{
+                  padding: '5px 12px', borderRadius: 7,
+                  background: k.primary, color: '#fff', border: 'none',
+                  fontSize: 11, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit',
+                }}
+              >
+                {fr ? '+ Session' : '+ Session'}
+              </button>
+            )}
           </div>
 
           <div style={{ flex: 1 }} />
@@ -242,6 +489,10 @@ export function StudentCalendarScreen() {
           )}
         </div>
 
+        {moveError && (
+          <div style={{ fontSize: 12, color: '#DC2626', marginBottom: 8 }}>{moveError}</div>
+        )}
+
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginBottom: 6 }}>
           {Object.entries(REVIEW_TYPE_META).map(([id, meta]) => (
             <button
@@ -266,7 +517,7 @@ export function StudentCalendarScreen() {
             fontSize: 10, fontWeight: 700, color: k.textFaint,
             textTransform: 'uppercase', letterSpacing: '0.07em',
           }}>
-            {fr ? 'Type' : 'Type'}
+            {fr ? 'Glisser une session pour la déplacer' : 'Drag a session to reschedule'}
           </span>
           {['recall', 'flashcard'].map((id) => {
             const meta = REVIEW_TYPE_META[id];
@@ -307,15 +558,30 @@ export function StudentCalendarScreen() {
                   const chips = dayMap[day] || [];
                   const isToday = viewYear === todayY && viewMonth === todayM && day === todayD;
                   const isSelected = day === selectedDay;
+                  const isDropTarget = dragOverDay === day;
                   return (
-                    <button
+                    <div
                       key={day}
-                      type="button"
+                      data-testid={`cal-day-${day}`}
                       onClick={() => setSelectedDay(day)}
+                      onDragOver={(e) => {
+                        e.preventDefault();
+                        setDragOverDay(day);
+                      }}
+                      onDragLeave={() => setDragOverDay((d) => (d === day ? null : d))}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        setDragOverDay(null);
+                        const reviewId = e.dataTransfer.getData('text/review-id')
+                          || e.dataTransfer.getData('text/plain');
+                        handleDropOnDay(day, reviewId);
+                      }}
                       style={{
                         minHeight: 72, padding: 4, borderRadius: 8, textAlign: 'left', cursor: 'pointer',
-                        border: `1px solid ${isSelected ? k.primary : isToday ? '#93C5FD' : k.border}`,
-                        background: isSelected ? k.primarySoft : (isV2 ? k.surfaceAlt : '#fff'),
+                        border: `1px solid ${isDropTarget ? '#059669' : isSelected ? k.primary : isToday ? '#93C5FD' : k.border}`,
+                        background: isDropTarget
+                          ? '#ECFDF5'
+                          : isSelected ? k.primarySoft : (isV2 ? k.surfaceAlt : '#fff'),
                         fontFamily: 'inherit',
                       }}
                     >
@@ -325,9 +591,19 @@ export function StudentCalendarScreen() {
                         return (
                           <div
                             key={r.id || `${r.concept_id}-${r.scheduled_for}`}
+                            draggable={!!r.id}
+                            data-testid={`cal-chip-${r.id || r.concept_id}`}
+                            onDragStart={(e) => {
+                              if (!r.id) return;
+                              e.dataTransfer.setData('text/review-id', r.id);
+                              e.dataTransfer.setData('text/plain', r.id);
+                              e.dataTransfer.effectAllowed = 'move';
+                            }}
+                            onClick={(e) => e.stopPropagation()}
                             style={{
                               fontSize: 8, padding: '2px 4px', borderRadius: 4, marginBottom: 2,
                               overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+                              cursor: r.id ? 'grab' : 'default',
                               ...cs,
                             }}
                             title={r.concept_name}
@@ -339,7 +615,7 @@ export function StudentCalendarScreen() {
                       {chips.length > 2 && (
                         <div style={{ fontSize: 9, color: k.textMuted }}>+{chips.length - 2}</div>
                       )}
-                    </button>
+                    </div>
                   );
                 })}
               </div>
@@ -347,8 +623,8 @@ export function StudentCalendarScreen() {
               {liveReviews.length === 0 && (
                 <p style={{ marginTop: 16, color: k.textMuted, fontSize: 13, lineHeight: 1.5 }}>
                   {fr
-                    ? 'Aucun rappel — répondez à un quiz dans le chat pour en créer un.'
-                    : 'No reviews yet — answer a quiz in chat to schedule one.'}
+                    ? 'Aucun rappel — ajoute une session ou réponds à un quiz dans le chat.'
+                    : 'No reviews yet — add a session or answer a quiz in chat.'}
                 </p>
               )}
             </div>
@@ -382,7 +658,17 @@ export function StudentCalendarScreen() {
                     return (
                       <div
                         key={r.id || `${r.concept_id}-${r.scheduled_for}`}
-                        style={{ padding: '10px 0', borderBottom: `1px solid ${k.border}` }}
+                        draggable={!!r.id}
+                        onDragStart={(e) => {
+                          if (!r.id) return;
+                          e.dataTransfer.setData('text/review-id', r.id);
+                          e.dataTransfer.setData('text/plain', r.id);
+                          e.dataTransfer.effectAllowed = 'move';
+                        }}
+                        style={{
+                          padding: '10px 0', borderBottom: `1px solid ${k.border}`,
+                          cursor: r.id ? 'grab' : 'default',
+                        }}
                       >
                         <div style={{ fontWeight: 600, fontSize: 13 }}>{r.concept_name || r.concept_id}</div>
                         <div style={{ fontSize: 11, color: typeMeta.color, marginTop: 4, fontWeight: 600 }}>
@@ -394,8 +680,21 @@ export function StudentCalendarScreen() {
                 )}
               </div>
 
-              {selectedReviews.length > 0 && (
-                <div style={{ padding: '12px 16px', borderTop: `1px solid ${k.border}`, flexShrink: 0 }}>
+              <div style={{ padding: '12px 16px', borderTop: `1px solid ${k.border}`, flexShrink: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <button
+                  type="button"
+                  onClick={() => setModalOpen(true)}
+                  style={{
+                    width: '100%', padding: '10px', borderRadius: 8,
+                    border: `1px solid ${k.border}`,
+                    background: isV2 ? k.surfaceAlt : '#F8FAFC',
+                    color: k.text, fontWeight: 600, cursor: 'pointer',
+                    fontFamily: 'inherit', fontSize: 13,
+                  }}
+                >
+                  {fr ? `+ Session le ${selectedDay}` : `+ Session on ${selectedDay}`}
+                </button>
+                {selectedReviews.length > 0 && (
                   <button
                     type="button"
                     onClick={() => { reload(); setScreen('chat'); }}
@@ -407,12 +706,25 @@ export function StudentCalendarScreen() {
                   >
                     {fr ? 'Réviser maintenant →' : 'Review now →'}
                   </button>
-                </div>
-              )}
+                )}
+              </div>
             </div>
           </>
         )}
       </div>
+
+      <AddSessionModal
+        open={modalOpen}
+        onClose={() => { setModalOpen(false); setModalError(''); }}
+        onSubmit={handleCreate}
+        defaultDate={selectedIso}
+        concepts={conceptOptions}
+        k={k}
+        isV2={isV2}
+        fr={fr}
+        saving={saving}
+        error={modalError}
+      />
     </div>
   );
 }

@@ -1,6 +1,28 @@
 import { ProgressBar, Pill, masteryTheme } from '../primitives.jsx';
 import { formatNextReview } from './formatNextReview.js';
 
+function formatRelativeActivity(iso, fr) {
+  if (!iso) return null;
+  const then = new Date(iso).getTime();
+  if (Number.isNaN(then)) return null;
+  const days = Math.floor((Date.now() - then) / 86400000);
+  if (days <= 0) return fr ? "Aujourd'hui" : 'Today';
+  if (days === 1) return fr ? 'Hier' : 'Yesterday';
+  if (days < 7) return fr ? `Il y a ${days} j` : `${days}d ago`;
+  if (days < 30) {
+    const w = Math.floor(days / 7);
+    return fr ? `Il y a ${w} sem.` : `${w}w ago`;
+  }
+  const mo = Math.floor(days / 30);
+  return fr ? `Il y a ${mo} mois` : `${mo}mo ago`;
+}
+
+function formatWordCount(n) {
+  if (n == null) return null;
+  if (n >= 1000) return `${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}k`;
+  return String(n);
+}
+
 /**
  * Compact selectable subject card for master/detail Matières layout.
  */
@@ -18,6 +40,13 @@ export function SubjectSummaryCard({
     ? Math.round(subject.recallRate * (subject.recallRate <= 1 ? 100 : 1))
     : null;
   const accent = mt?.fg || k.primary;
+  const activity = formatRelativeActivity(subject.lastActivity, fr);
+
+  const metaBits = [
+    subject.docCount != null ? `${subject.docCount} ${fr ? 'doc(s)' : 'doc(s)'}` : null,
+    subject.chunkCount != null ? `${subject.chunkCount} ${fr ? 'sections' : 'chunks'}` : null,
+    subject.wordCount != null ? `${formatWordCount(subject.wordCount)} ${fr ? 'mots' : 'words'}` : null,
+  ].filter(Boolean);
 
   return (
     <div
@@ -46,9 +75,14 @@ export function SubjectSummaryCard({
               {subject.name}
             </span>
           </div>
-          {subject.docCount != null && (
-            <div style={{ fontSize: 10, color: k.textMuted }}>
-              {subject.docCount} {fr ? 'document(s)' : 'document(s)'}
+          {metaBits.length > 0 && (
+            <div style={{ fontSize: 10, color: k.textMuted, lineHeight: 1.4 }}>
+              {metaBits.join(' · ')}
+            </div>
+          )}
+          {activity && (
+            <div style={{ fontSize: 10, color: k.textFaint, marginTop: 3 }}>
+              {fr ? 'Dernière activité' : 'Last activity'}: {activity}
             </div>
           )}
         </div>
@@ -86,6 +120,14 @@ export function SubjectSummaryCard({
             <div style={{ fontSize: 12, fontWeight: 700, color: st.color }}>{st.value}</div>
           </div>
         ))}
+      </div>
+
+      <div style={{
+        fontSize: 11, fontWeight: 600, color: accent,
+        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+      }}>
+        <span>{fr ? 'Voir le contenu' : 'View content'}</span>
+        <span aria-hidden>→</span>
       </div>
     </div>
   );

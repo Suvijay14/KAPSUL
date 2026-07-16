@@ -22,6 +22,39 @@ function indexSubjects(subjects) {
   return { byCourseId, byName };
 }
 
+function folderMetaFrom(folder) {
+  if (!folder) {
+    return {
+      docCount: null,
+      chunkCount: null,
+      wordCount: null,
+      lastActivity: null,
+      documents: [],
+    };
+  }
+  const docs = folder.documents || [];
+  let lastActivity = null;
+  for (const d of docs) {
+    const ts = d.created_at || d.updated_at;
+    if (ts && (!lastActivity || ts > lastActivity)) lastActivity = ts;
+  }
+  return {
+    docCount: folder.docCount ?? docs.length,
+    chunkCount: folder.chunkCount ?? docs.reduce((n, d) => n + (d.chunk_count || 0), 0),
+    wordCount: folder.wordCount ?? docs.reduce((n, d) => n + (d.word_count || 0), 0),
+    lastActivity,
+    documents: docs.map((d) => ({
+      id: d.id,
+      display_name: d.display_name || d.filename,
+      filename: d.filename,
+      chunk_count: d.chunk_count ?? 0,
+      word_count: d.word_count ?? 0,
+      created_at: d.created_at || null,
+      course_id: d.course_id || null,
+    })),
+  };
+}
+
 function resolveSubjectRecord(folder, libraryDocs, byCourseId, byName) {
   const docIds = (folder.documents || []).map((d) => d.id);
   const resolvedCid = resolveCourseId(docIds, libraryDocs);
@@ -39,11 +72,12 @@ function resolveSubjectRecord(folder, libraryDocs, byCourseId, byName) {
   return { record, courseId, name };
 }
 
-function toSubjectCard(name, courseId, record, docCount) {
+function toSubjectCard(name, courseId, record, folderMeta) {
   const mastery = record?.mastery ?? null;
   const masteryPct = mastery != null
     ? Math.round(mastery * (mastery <= 1 ? 100 : 1))
     : null;
+  const meta = folderMeta || folderMetaFrom(null);
   return {
     courseId: courseId || slugCourse(name),
     name,
@@ -51,7 +85,11 @@ function toSubjectCard(name, courseId, record, docCount) {
     gaps: record?.gaps ?? null,
     recallRate: record?.recall_rate ?? null,
     nextReview: record?.next_review ?? null,
-    docCount: docCount ?? null,
+    docCount: meta.docCount,
+    chunkCount: meta.chunkCount,
+    wordCount: meta.wordCount,
+    lastActivity: meta.lastActivity,
+    documents: meta.documents,
   };
 }
 
@@ -65,7 +103,7 @@ export function buildRealSubjectCards(libraryDocs, subjects) {
   if (folders.length) {
     return folders.map((f) => {
       const { record, courseId, name } = resolveSubjectRecord(f, libraryDocs, byCourseId, byName);
-      return toSubjectCard(name || f.key, courseId, record, f.docCount);
+      return toSubjectCard(name || f.key, courseId, record, folderMetaFrom(f));
     });
   }
 
@@ -90,5 +128,6 @@ export function buildRealCourses(libraryDocs, subjects) {
     trend: null,
     spark: null,
     docCount: s.docCount,
+    chunkCount: s.chunkCount,
   }));
 }

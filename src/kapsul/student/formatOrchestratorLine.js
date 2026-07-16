@@ -19,11 +19,11 @@ export function formatOrchestratorLine(recommendation, {
   if (!recommendation || recommendation.source === 'no_data_yet') return null;
 
   const rec = recommendation.recommendation;
-  if (!rec || rec === 'continue' || rec === 'no_recommendation') return null;
+  if (!rec || rec === 'no_recommendation') return null;
 
   const label = resolveConceptLabel(
     recommendation.concept_id,
-    conceptLabel,
+    conceptLabel || recommendation.concept_label,
     priorities,
     fr,
   );
@@ -36,6 +36,12 @@ export function formatOrchestratorLine(recommendation, {
 
   if (rec === 'review_concept') {
     return fr ? `Prochaine action : ${label}` : `Next action: ${label}`;
+  }
+
+  if (rec === 'suggested_session_plan' || rec === 'continue') {
+    return fr
+      ? `Plan suggéré : expliquer ${label}, puis un exercice`
+      : `Suggested plan: explain ${label}, then an exercise`;
   }
 
   return null;

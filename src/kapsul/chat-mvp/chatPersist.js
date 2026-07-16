@@ -12,4 +12,6 @@ export const chatPersist = {
   documentsLoaded: false,
   courseId: null,
   subjectLabel: null,
+  /** One-shot launch from dashboard / search: { mode, draftPrompt, conceptLabel } */
+  pendingLaunch: null,
 };

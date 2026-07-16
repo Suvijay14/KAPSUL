@@ -11,8 +11,8 @@ function resolveConceptLabel(conceptId, conceptLabel, priorities, fr) {
 }
 
 /**
- * Read-only orchestrator surface — renders endpoint JSON only (no client-side re-derivation).
- * Does not auto-switch chat mode; Socratic chip is informational.
+ * Orchestrator surface — renders endpoint JSON (mastery / confusion / next-concept plan).
+ * CTA routes into chat with the suggested mode + draft prompt.
  */
 export function OrchestratorRecommendationCard({
   recommendation,
@@ -43,8 +43,6 @@ export function OrchestratorRecommendationCard({
   const rec = recommendation?.recommendation;
   const source = recommendation?.source;
 
-  if (rec === 'continue') return null;
-
   if (!recommendation || source === 'no_data_yet' || rec === 'no_recommendation') {
     return (
       <Card k={k} isV2={isV2} data-testid="orchestrator-card-empty">
@@ -63,13 +61,15 @@ export function OrchestratorRecommendationCard({
 
   const label = resolveConceptLabel(
     recommendation.concept_id,
-    conceptLabel,
+    conceptLabel || recommendation.concept_label,
     priorities,
     fr,
   );
 
   let message = '';
   let chip = null;
+  let launchMode = 'explain';
+  let draftPrompt = '';
 
   if (rec === 'suggest_socratic_mode') {
     message = fr
@@ -80,11 +80,44 @@ export function OrchestratorRecommendationCard({
         {fr ? 'Mode Socratique suggéré' : 'Socratic mode suggested'}
       </Pill>
     );
+    launchMode = 'socratic';
+    draftPrompt = fr
+      ? `Aide-moi à réfléchir sur ${label} sans me donner la réponse directement.`
+      : `Help me think through ${label} without giving the answer directly.`;
   } else if (rec === 'review_concept') {
     message = fr ? `À revoir : ${label}` : `Review: ${label}`;
+    launchMode = 'recall';
+    draftPrompt = fr
+      ? `Lance une session de révision sur ${label}.`
+      : `Start a revision session on ${label}.`;
+  } else if (rec === 'suggested_session_plan' || rec === 'continue') {
+    message = fr
+      ? (recommendation.plan_text_fr
+        || `Commence par une explication de « ${label} », puis un court exercice, puis décide si ça mérite un créneau de répétition espacée.`)
+      : (recommendation.plan_text_en
+        || `Start with an explanation of “${label}”, then a short exercise, then decide if this needs a spaced-repetition slot.`);
+    chip = (
+      <Pill tone="blue" k={k} isV2={isV2}>
+        {fr ? 'Plan suggéré' : 'Suggested plan'}
+      </Pill>
+    );
+    launchMode = 'explain';
+    draftPrompt = fr
+      ? `Explique-moi ${label}, puis propose-moi un court exercice.`
+      : `Explain ${label}, then give me a short exercise.`;
   } else {
     return null;
   }
+
+  const handleClick = () => {
+    onStartChat?.({
+      mode: launchMode,
+      draftPrompt,
+      conceptLabel: label,
+      conceptId: recommendation.concept_id,
+      recommendation: rec,
+    });
+  };
 
   return (
     <Card k={k} isV2={isV2} data-testid="orchestrator-card">
@@ -108,7 +141,8 @@ export function OrchestratorRecommendationCard({
         {onStartChat && (
           <button
             type="button"
-            onClick={onStartChat}
+            data-testid="orchestrator-cta"
+            onClick={handleClick}
             style={{
               alignSelf: 'flex-start',
               fontSize: 12,
@@ -122,7 +156,7 @@ export function OrchestratorRecommendationCard({
               fontFamily: 'inherit',
             }}
           >
-            {fr ? 'Ouvrir le chat' : 'Open chat'}
+            {fr ? 'Lancer ce plan →' : 'Start this plan →'}
           </button>
         )}
       </div>

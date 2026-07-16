@@ -271,7 +271,7 @@ function RealSubjectsView({ k, isV2, fr }) {
         />
       </div>
 
-      <div style={{ flex: 1, display: 'flex', minHeight: 0 }}>
+      <div className="kapsul-subjects-layout" style={{ flex: 1, display: 'flex', minHeight: 0 }}>
         <div style={{ flex: 1, overflowY: 'auto', padding: '16px 20px' }}>
           <div style={{
             display: 'grid',

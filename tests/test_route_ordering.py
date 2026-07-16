@@ -121,6 +121,45 @@ def test_library_classify_mode_intent_not_shadowed_by_library_chat(api_client):
     assert "detected_mode" in data or "reason" in data
 
 
+def test_library_chunks_not_shadowed_by_library_chat(api_client):
+    """GET /api/library/chunks must not be captured by /api/library/chat/{session_id}."""
+    res = api_client.get(
+        "/api/library/chunks",
+        params={"document_ids": "00000000-0000-0000-0000-000000000001"},
+    )
+    assert res.status_code == 200, res.text
+    data = res.json()
+    assert "chunks" in data
+    assert "count" in data
+
+
+def test_scheduled_reviews_post_not_shadowed(api_client):
+    """POST /api/v1/scheduled-reviews must hit auth handler (401), not 405."""
+    res = api_client.post(
+        "/api/v1/scheduled-reviews",
+        json={
+            "concept_id": "test-concept",
+            "concept_name": "Test Concept",
+            "scheduled_for": "2026-07-20",
+            "review_type": "recall",
+        },
+    )
+    assert res.status_code == 401, res.text
+
+
+def test_schedule_intent_route_exists(api_client):
+    res = api_client.post(
+        "/api/v1/schedule-intent",
+        json={"message": "Add a session on PPP tomorrow", "lang": "en", "create": False},
+    )
+    assert res.status_code == 401, res.text
+
+
+def test_student_search_route_exists(api_client):
+    res = api_client.get("/api/v1/student/search", params={"q": "finance"})
+    assert res.status_code == 401, res.text
+
+
 def test_v1_auth_login_get_not_shadowed_by_student_path(api_client):
     """GET /api/v1/auth/login wake endpoint must not match /api/v1/students/{user_id}/..."""
     res = api_client.get("/api/v1/auth/login")

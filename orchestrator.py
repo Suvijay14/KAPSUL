@@ -267,19 +267,48 @@ def get_orchestrator_recommendation(
             "suggested_mode": None,
         }
 
-    # Fallback — continue
+    # Fallback — proactive session plan from next priority concept
     next_cid = _pick_next_concept(course_concept_ids, mastery_by_id)
+    label = None
+    if next_cid:
+        row = mastery_by_id.get(next_cid) or {}
+        label = row.get("concept") or row.get("concept_name") or next_cid
+        # Prefer graph node label when available
+        for n in (course_graph.concepts or []):
+            if n.id == next_cid:
+                label = getattr(n, "label", None) or getattr(n, "name", None) or label
+                break
     return {
         "source": "computed",
-        "recommendation": "continue",
+        "recommendation": "suggested_session_plan",
         "concept_id": next_cid,
-        "reason": "on_track",
+        "concept_label": label,
+        "reason": "no_plan_for_today",
         "signals": {
             "course_concept_count": len(course_concept_ids),
             "mastery_row_count": len(course_concepts),
             "recent_event_count": len(events),
+            "plan_steps": [
+                "explication",
+                "entrainement",
+                "decide_spaced_review",
+            ],
         },
-        "suggested_mode": None,
+        "suggested_mode": "explication",
+        "plan_text_fr": (
+            f"Commence par une explication de « {label or 'cette notion'} », "
+            "puis un court exercice, puis décide si ça mérite un créneau de répétition espacée."
+            if label else
+            "Commence par une explication, puis un court exercice, "
+            "puis décide si ça mérite un créneau de répétition espacée."
+        ),
+        "plan_text_en": (
+            f"Start with an explanation of “{label or 'this concept'}”, "
+            "then a short exercise, then decide if this needs a spaced-repetition slot."
+            if label else
+            "Start with an explanation, then a short exercise, "
+            "then decide if this needs a spaced-repetition slot."
+        ),
     }
 
 

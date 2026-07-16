@@ -1,44 +1,186 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { KapsulIcons as Icons } from './icons.jsx';
-import { useKapsul, KAPSUL_THEME } from './shell.jsx';
+import { useKapsul, KAPSUL_THEME, MobileMenuButton } from './shell.jsx';
 import { AuthControls } from './auth/AuthControls.jsx';
 import { DemoModeToggle } from '../demo/DemoModeToggle.jsx';
+import { searchStudentCatalog } from './chat-mvp/api.js';
+import { chatPersist } from './chat-mvp/chatPersist.js';
+import { useAuth } from './auth/AuthContext.jsx';
+
+function typeLabel(type, fr) {
+  if (type === 'course') return fr ? 'Cours' : 'Course';
+  if (type === 'document') return fr ? 'Document' : 'Document';
+  if (type === 'concept') return fr ? 'Notion' : 'Concept';
+  return type;
+}
 
 export function AppHeader({ title, subtitle, right, showSearch = true, k: kProp, isV2: isV2Prop }) {
-  const { version } = useKapsul();
+  const { version, lang, setScreen } = useKapsul();
+  const { user } = useAuth();
   const k = kProp || KAPSUL_THEME[version];
   const isV2 = isV2Prop ?? version === 'v2';
+  const fr = lang === 'fr';
+
+  const [query, setQuery] = useState('');
+  const [results, setResults] = useState([]);
+  const [open, setOpen] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const debounceRef = useRef(null);
+  const wrapRef = useRef(null);
+
+  const runSearch = useCallback(async (q) => {
+    if (!user?.id || !q.trim()) {
+      setResults([]);
+      setOpen(false);
+      return;
+    }
+    setLoading(true);
+    try {
+      const data = await searchStudentCatalog(q);
+      setResults(data?.results || []);
+      setOpen(true);
+    } catch {
+      setResults([]);
+    } finally {
+      setLoading(false);
+    }
+  }, [user?.id]);
+
+  useEffect(() => {
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    const q = query.trim();
+    if (!q) {
+      setResults([]);
+      setOpen(false);
+      return undefined;
+    }
+    debounceRef.current = setTimeout(() => runSearch(q), 220);
+    return () => clearTimeout(debounceRef.current);
+  }, [query, runSearch]);
+
+  useEffect(() => {
+    const onDoc = (e) => {
+      if (!wrapRef.current?.contains(e.target)) setOpen(false);
+    };
+    document.addEventListener('mousedown', onDoc);
+    return () => document.removeEventListener('mousedown', onDoc);
+  }, []);
+
+  const onPick = (item) => {
+    setOpen(false);
+    setQuery('');
+    if (item.type === 'concept') {
+      chatPersist.pendingLaunch = {
+        mode: 'explain',
+        draftPrompt: fr
+          ? `Explique-moi ${item.label}.`
+          : `Explain ${item.label}.`,
+        conceptLabel: item.label,
+        conceptId: item.concept_id || item.id,
+      };
+      setScreen('chat');
+      return;
+    }
+    // Courses / documents → subjects screen
+    setScreen('matieres');
+  };
 
   return (
-    <header style={{
-      height: k.headerHeight || 52,
-      borderBottom: `1px solid ${k.border}`,
-      background: k.surface,
-      padding: '0 24px',
-      display: 'flex', alignItems: 'center', gap: 16,
-      flexShrink: 0, fontFamily: k.fontUI, color: k.text,
-      position: 'sticky', top: 0, zIndex: 4,
-    }}>
+    <header
+      className="kapsul-app-header"
+      style={{
+        height: k.headerHeight || 36,
+        minHeight: 36,
+        borderBottom: `1px solid ${k.border}`,
+        background: k.surface,
+        padding: '0 12px 0 4px',
+        display: 'flex', alignItems: 'center', gap: 10,
+        flexShrink: 0, fontFamily: k.fontUI, color: k.text,
+        position: 'sticky', top: 0, zIndex: 4,
+      }}
+    >
+      <MobileMenuButton k={k} />
       {title ? (
         <div style={{ minWidth: 0 }}>
           <div style={{
-            fontSize: isV2 ? 18 : 16, fontWeight: 700, lineHeight: 1.2,
+            fontSize: isV2 ? 15 : 14, fontWeight: 700, lineHeight: 1.2,
             fontFamily: isV2 ? k.fontDisplay : k.fontUI,
             fontStyle: isV2 ? 'italic' : 'normal',
+            whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
           }}>{title}</div>
-          {subtitle && <div style={{ fontSize: 12, color: k.textMuted, marginTop: 2 }}>{subtitle}</div>}
+          {subtitle && <div style={{ fontSize: 11, color: k.textMuted, marginTop: 1 }}>{subtitle}</div>}
         </div>
       ) : null}
 
       {showSearch && (
-        <div style={{
-          flex: 1, maxWidth: 360, marginLeft: title ? 8 : 0,
-          display: 'flex', alignItems: 'center', gap: 8,
-          background: isV2 ? k.surfaceAlt : '#f1f5f9',
-          border: `1px solid ${k.border}`, borderRadius: isV2 ? 4 : 10,
-          padding: '8px 12px',
-        }}>
-          <Icons.Globe size={16} style={{ color: k.textFaint, opacity: 0.5 }} />
-          <span style={{ fontSize: 13, color: k.textFaint }}>Rechercher…</span>
+        <div
+          ref={wrapRef}
+          className="kapsul-header-search"
+          style={{
+            flex: 1, maxWidth: 360, marginLeft: title ? 4 : 0,
+            position: 'relative',
+          }}
+        >
+          <div style={{
+            display: 'flex', alignItems: 'center', gap: 8,
+            background: isV2 ? k.surfaceAlt : '#f1f5f9',
+            border: `1px solid ${k.border}`, borderRadius: isV2 ? 4 : 8,
+            padding: '5px 10px',
+          }}>
+            <Icons.Globe size={14} style={{ color: k.textFaint, opacity: 0.5 }} />
+            <input
+              data-testid="header-search-input"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onFocus={() => { if (results.length) setOpen(true); }}
+              placeholder={fr ? 'Rechercher cours, notions…' : 'Search courses, concepts…'}
+              style={{
+                flex: 1, border: 'none', outline: 'none', background: 'transparent',
+                fontSize: 12, fontFamily: 'inherit', color: k.text, minWidth: 0,
+              }}
+            />
+            {loading && (
+              <span style={{ fontSize: 10, color: k.textFaint }}>{fr ? '…' : '…'}</span>
+            )}
+          </div>
+          {open && (
+            <div
+              data-testid="header-search-results"
+              style={{
+                position: 'absolute', top: 'calc(100% + 4px)', left: 0, right: 0,
+                background: isV2 ? k.surface : '#fff',
+                border: `1px solid ${k.border}`,
+                borderRadius: 10,
+                boxShadow: '0 12px 32px rgba(15,23,42,0.12)',
+                maxHeight: 280, overflowY: 'auto', zIndex: 30,
+              }}
+            >
+              {results.length === 0 ? (
+                <div style={{ padding: '10px 12px', fontSize: 12, color: k.textMuted }}>
+                  {fr ? 'Aucun résultat' : 'No results'}
+                </div>
+              ) : (
+                results.map((item) => (
+                  <button
+                    key={`${item.type}-${item.id}-${item.label}`}
+                    type="button"
+                    onClick={() => onPick(item)}
+                    style={{
+                      display: 'block', width: '100%', textAlign: 'left',
+                      padding: '9px 12px', border: 'none', borderBottom: `1px solid ${k.border}`,
+                      background: 'transparent', cursor: 'pointer', fontFamily: 'inherit',
+                    }}
+                  >
+                    <div style={{ fontSize: 12, fontWeight: 700, color: k.text }}>{item.label}</div>
+                    <div style={{ fontSize: 10, color: k.textMuted, marginTop: 2 }}>
+                      {typeLabel(item.type, fr)}
+                      {item.subtitle ? ` · ${item.subtitle}` : ''}
+                    </div>
+                  </button>
+                ))
+              )}
+            </div>
+          )}
         </div>
       )}
 
@@ -46,11 +188,12 @@ export function AppHeader({ title, subtitle, right, showSearch = true, k: kProp,
       {right}
       <DemoModeToggle k={k} isV2={isV2} />
       <button type="button" style={{
-        width: 36, height: 36, borderRadius: isV2 ? 4 : 8,
+        width: 32, height: 32, minWidth: 32, minHeight: 32,
+        borderRadius: isV2 ? 4 : 8,
         border: `1px solid ${k.border}`, background: isV2 ? k.surfaceAlt : '#fff',
         cursor: 'pointer', color: k.text,
         display: 'flex', alignItems: 'center', justifyContent: 'center',
-      }}><Icons.Bell size={17} sw={1.7} /></button>
+      }}><Icons.Bell size={15} sw={1.7} /></button>
 
       <AuthControls k={k} isV2={isV2} />
     </header>

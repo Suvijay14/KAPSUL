@@ -4,6 +4,7 @@ import { formatSelectedCourses } from '../i18n.js';
 import {
   getStudentLibrary, startLibrarySession, getLibrarySession, LIBRARY_SESSION_KEY,
   normalizeEnabledSources, fetchRelationMastery, fetchLearningState,
+  detectScheduleIntent,
 } from './api.js';
 import { useLibraryChat } from './useLibraryChat.js';
 import { StudentChatHeader } from './StudentChatHeader.jsx';
@@ -247,6 +248,22 @@ export function StudentLibrary() {
     onSocraticAnswer: emitSocratic,
   });
 
+  const [seedPrompt, setSeedPrompt] = useState('');
+
+  // Dashboard / search one-shot launch into chat mode + draft prompt
+  useEffect(() => {
+    const applyLaunch = () => {
+      const launch = chatPersist.pendingLaunch;
+      if (!launch) return;
+      chatPersist.pendingLaunch = null;
+      if (launch.mode) setMode(launch.mode);
+      if (launch.draftPrompt) setSeedPrompt(`${launch.draftPrompt}`);
+    };
+    applyLaunch();
+    window.addEventListener('kapsul:pending-launch', applyLaunch);
+    return () => window.removeEventListener('kapsul:pending-launch', applyLaunch);
+  }, []);
+
   useEffect(() => {
     if (demoMode) {
       setKnowledgeMap(seedGraphToMapData());
@@ -408,6 +425,49 @@ export function StudentLibrary() {
       if (!sessionId) await startSession(selected);
       setHasDemo(false);
 
+      // Chat → calendar: schedule intent before tutor turn
+      try {
+        const schedule = await detectScheduleIntent(text, {
+          lang: fr ? 'fr' : 'en',
+          create: true,
+          sessionId,
+        });
+        if (schedule?.is_schedule_intent) {
+          const userMsg = {
+            id: `u-${Date.now()}`,
+            role: 'user',
+            content: text,
+          };
+          if (schedule.needs_clarification && schedule.clarifying_question) {
+            setMessages((prev) => [
+              ...prev,
+              userMsg,
+              {
+                id: `a-${Date.now()}`,
+                role: 'assistant',
+                content: schedule.clarifying_question,
+              },
+            ]);
+            return;
+          }
+          if (schedule.created && schedule.confirmation) {
+            setMessages((prev) => [
+              ...prev,
+              userMsg,
+              {
+                id: `a-${Date.now()}`,
+                role: 'assistant',
+                content: schedule.confirmation,
+              },
+            ]);
+            notifyLearningUpdated();
+            return;
+          }
+        }
+      } catch {
+        // Fail open — continue with normal chat if schedule intent errors
+      }
+
       const currentApiMode = MODE_TO_API[modeId] || 'explication';
       const intent = await classifyModeIntent(text, currentApiMode);
       const resolved = resolveModeFromIntent({
@@ -433,7 +493,7 @@ export function StudentLibrary() {
     } catch (e) {
       alert(e.message || 'Failed to start session');
     }
-  }, [sessionId, selected, startSession, sendMessage, onChatTurn, fr]);
+  }, [sessionId, selected, startSession, sendMessage, onChatTurn, fr, setMessages]);
 
   const handleExplainFromGraph = useCallback((question) => {
     setMode('explain');
@@ -463,6 +523,24 @@ export function StudentLibrary() {
     if (!editorOpen) setEditorOpen(true);
     setTimeout(() => setEditorHighlight(false), 1200);
   }, [editorOpen]);
+
+  /** Open the existing Doc / EditorPanel for a RAG citation click-through. */
+  const handleOpenSource = useCallback((source) => {
+    setMapOpen(false);
+    setEditorOpen(true);
+    setEditorHighlight(true);
+    setTimeout(() => setEditorHighlight(false), 1200);
+    // Prefer document title in panel header when we can resolve it from library list.
+    if (source?.document_id) {
+      const match = documents.find((d) => d?.id === source.document_id);
+      if (match) {
+        // Ensure the cited doc is among selected session docs (already should be).
+        setSelected((prev) => (
+          prev.includes(match.id) ? prev : [...prev, match.id]
+        ));
+      }
+    }
+  }, [documents]);
 
   const toggleSelect = (docId) => {
     setSelected((prev) => (
@@ -623,6 +701,7 @@ export function StudentLibrary() {
             hasDemo={false}
             sessionId={sessionId}
             onAddToDoc={handleAddToDoc}
+            onOpenSource={handleOpenSource}
             onSocraticAnswer={handleSocraticAnswer}
             onVerifySubmit={handleVerifySubmit}
             onFlashcardReview={handleFlashcardReview}
@@ -641,6 +720,7 @@ export function StudentLibrary() {
               ));
             }}
             fr={fr}
+            seedPrompt={seedPrompt}
           />
 
           {mapOpen ? (

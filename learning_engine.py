@@ -705,26 +705,129 @@ def get_interleaved_recommendation(
     return rec
 
 
-def _schedule_review(db, user_id: str, concept_id: str, concept_name: str,
-                     session_id: Optional[str], success: bool) -> Optional[dict]:
+def create_scheduled_review(
+    db,
+    user_id: str,
+    *,
+    concept_id: str,
+    concept_name: Optional[str] = None,
+    scheduled_for: Optional[str] = None,
+    review_type: str = "recall",
+    session_id: Optional[str] = None,
+    interval_days: Optional[int] = None,
+) -> Optional[dict]:
+    """Insert a row into scheduled_reviews (manual or automated). Same schema for both."""
+    if not db or not user_id:
+        return None
+    cid = (concept_id or concept_name or "").strip()
+    if not cid:
+        return None
+    rtype = (review_type or "recall").strip().lower()
+    if rtype not in ("recall", "flashcard"):
+        rtype = "recall"
     try:
-        interval = 3 if success else 1
-        scheduled_for = _today() + timedelta(days=interval)
-        review_type = "flashcard" if success else "recall"
-        row = {
-            "user_id": user_id,
-            "session_id": session_id,
-            "concept_id": concept_id or concept_name,
-            "concept_name": concept_name or concept_id,
-            "review_type": review_type,
-            "scheduled_for": str(scheduled_for),
-            "interval_days": interval,
-        }
+        target = date.fromisoformat(str(scheduled_for)[:10]) if scheduled_for else (_today() + timedelta(days=1))
+    except Exception:
+        target = _today() + timedelta(days=1)
+    interval = interval_days if interval_days is not None else max(1, (target - _today()).days or 1)
+    row = {
+        "user_id": user_id,
+        "session_id": session_id,
+        "concept_id": cid,
+        "concept_name": (concept_name or concept_id or cid).strip(),
+        "review_type": rtype,
+        "scheduled_for": str(target),
+        "interval_days": int(interval),
+    }
+    try:
         res = db.table("scheduled_reviews").insert(row).execute()
         return res.data[0] if res.data else row
     except Exception as e:
-        print(f"[learning] schedule_review failed: {e}")
+        print(f"[learning] create_scheduled_review failed: {e}")
         return None
+
+
+def update_scheduled_review(
+    db,
+    user_id: str,
+    review_id: str,
+    *,
+    scheduled_for: Optional[str] = None,
+    review_type: Optional[str] = None,
+    concept_id: Optional[str] = None,
+    concept_name: Optional[str] = None,
+) -> Optional[dict]:
+    """Reschedule or edit an existing scheduled_reviews row owned by user_id."""
+    if not db or not user_id or not review_id:
+        return None
+    patch: dict[str, Any] = {}
+    if scheduled_for is not None:
+        try:
+            patch["scheduled_for"] = str(date.fromisoformat(str(scheduled_for)[:10]))
+            patch["interval_days"] = max(1, (date.fromisoformat(patch["scheduled_for"]) - _today()).days or 1)
+        except Exception:
+            return None
+    if review_type is not None:
+        rtype = str(review_type).strip().lower()
+        if rtype in ("recall", "flashcard"):
+            patch["review_type"] = rtype
+    if concept_id is not None and str(concept_id).strip():
+        patch["concept_id"] = str(concept_id).strip()
+    if concept_name is not None and str(concept_name).strip():
+        patch["concept_name"] = str(concept_name).strip()
+    if not patch:
+        return None
+    try:
+        res = (
+            db.table("scheduled_reviews")
+            .update(patch)
+            .eq("id", review_id)
+            .eq("user_id", user_id)
+            .execute()
+        )
+        if res.data:
+            return res.data[0]
+        # Some PostgREST configs omit returning rows — re-fetch
+        check = (
+            db.table("scheduled_reviews")
+            .select("*")
+            .eq("id", review_id)
+            .eq("user_id", user_id)
+            .limit(1)
+            .execute()
+        )
+        return (check.data or [None])[0]
+    except Exception as e:
+        print(f"[learning] update_scheduled_review failed: {e}")
+        return None
+
+
+def delete_scheduled_review(db, user_id: str, review_id: str) -> bool:
+    if not db or not user_id or not review_id:
+        return False
+    try:
+        db.table("scheduled_reviews").delete().eq("id", review_id).eq("user_id", user_id).execute()
+        return True
+    except Exception as e:
+        print(f"[learning] delete_scheduled_review failed: {e}")
+        return False
+
+
+def _schedule_review(db, user_id: str, concept_id: str, concept_name: str,
+                     session_id: Optional[str], success: bool) -> Optional[dict]:
+    interval = 3 if success else 1
+    scheduled_for = _today() + timedelta(days=interval)
+    review_type = "flashcard" if success else "recall"
+    return create_scheduled_review(
+        db,
+        user_id,
+        concept_id=concept_id or concept_name,
+        concept_name=concept_name or concept_id,
+        scheduled_for=str(scheduled_for),
+        review_type=review_type,
+        session_id=session_id,
+        interval_days=interval,
+    )
 
 
 def _classification_to_correct(classification: Optional[str]) -> Optional[bool]:
@@ -1118,7 +1221,7 @@ def record_learning_event(db, payload: dict) -> dict:
     })
 
 
-def fetch_scheduled_reviews(db, user_id: str, limit: int = 20) -> list[dict]:
+def fetch_scheduled_reviews(db, user_id: str, limit: int = 90) -> list[dict]:
     try:
         res = (
             db.table("scheduled_reviews")
@@ -1131,6 +1234,76 @@ def fetch_scheduled_reviews(db, user_id: str, limit: int = 20) -> list[dict]:
         return res.data or []
     except Exception:
         return []
+
+
+def search_student_catalog(db, user_id: str, query: str, limit: int = 20) -> dict:
+    """
+    Search courses (library subjects/docs) and concepts (concept_mastery).
+    Reuses existing tables — no separate search index.
+    """
+    q = (query or "").strip().lower()
+    results: list[dict] = []
+    if not q:
+        return {"results": [], "query": query or ""}
+
+    # Courses / documents from library
+    try:
+        from db_library import lib_get_indexed_documents
+        docs = lib_get_indexed_documents() or []
+    except Exception:
+        docs = []
+    seen_subjects: set[str] = set()
+    for doc in docs:
+        subject = (doc.get("subject") or "").strip()
+        title = (doc.get("display_name") or doc.get("filename") or "").strip()
+        hay = f"{subject} {title} {doc.get('description') or ''}".lower()
+        if q not in hay:
+            continue
+        if subject and subject.lower() not in seen_subjects and q in subject.lower():
+            seen_subjects.add(subject.lower())
+            results.append({
+                "type": "course",
+                "id": doc.get("course_id") or subject,
+                "label": subject,
+                "subtitle": title or None,
+                "course_id": doc.get("course_id"),
+            })
+        if title:
+            results.append({
+                "type": "document",
+                "id": doc.get("id"),
+                "label": title,
+                "subtitle": subject or None,
+                "course_id": doc.get("course_id"),
+                "document_id": doc.get("id"),
+            })
+        if len(results) >= limit:
+            break
+
+    # Concepts from mastery graph
+    if len(results) < limit and db and user_id:
+        session_ids = _user_session_ids(db, user_id)
+        concepts = _fetch_concepts(db, user_id, session_ids)
+        for c in concepts:
+            name = (c.get("concept") or c.get("concept_name") or c.get("concept_id") or "").strip()
+            cid = (c.get("concept_id") or name).strip()
+            if not name:
+                continue
+            if q not in name.lower() and q not in cid.lower():
+                continue
+            results.append({
+                "type": "concept",
+                "id": cid,
+                "label": name,
+                "subtitle": c.get("course") or c.get("course_id"),
+                "concept_id": cid,
+                "mastery": _concept_score(c),
+                "course_id": c.get("course_id"),
+            })
+            if len(results) >= limit:
+                break
+
+    return {"results": results[:limit], "query": query or ""}
 
 
 def fetch_relation_mastery(db, user_id: str, session_id: Optional[str] = None) -> list[dict]:

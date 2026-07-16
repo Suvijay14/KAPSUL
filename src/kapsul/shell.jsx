@@ -13,6 +13,7 @@ import { WeaknessConceptsPanel } from './student/WeaknessConceptsPanel.jsx';
 import { CognitiveLoadMeter } from './primitives.jsx';
 import { useOrchestratorRecommendation } from './student/useOrchestratorRecommendation.jsx';
 import { formatOrchestratorLine } from './student/formatOrchestratorLine.js';
+import { chatPersist } from './chat-mvp/chatPersist.js';
 
 const KapsulCtx = createContext(null);
 export function useKapsul() {
@@ -24,6 +25,7 @@ export function KapsulProvider({ children, initial }) {
   const [role, setRole] = useState(initial?.role || 'student');
   const [lang, setLang] = useState(initial?.lang || 'fr');
   const [screen, setScreen] = useState(initial?.screen || 'auth');
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
   // Update URL hash so refresh keeps state
   useEffect(() => {
@@ -31,10 +33,42 @@ export function KapsulProvider({ children, initial }) {
     if (location.hash !== h) location.hash = h;
   }, [version, role, screen, lang]);
 
+  // Close drawer on route change so content stays usable after nav
+  useEffect(() => {
+    setMobileNavOpen(false);
+  }, [screen]);
+
   const t = T[lang];
-  const value = { version, setVersion, role, setRole, lang, setLang, screen, setScreen, t };
+  const value = {
+    version, setVersion, role, setRole, lang, setLang, screen, setScreen, t,
+    mobileNavOpen, setMobileNavOpen,
+  };
   return <KapsulCtx.Provider value={value}>{children}</KapsulCtx.Provider>;
 };
+
+/** Hamburger for mobile off-canvas sidebar — hidden at ≥769px via CSS. */
+export function MobileMenuButton({ k, label }) {
+  const { mobileNavOpen, setMobileNavOpen, t } = useKapsul();
+  const aria = label || (mobileNavOpen ? (t?.closeMenu || 'Close menu') : (t?.openMenu || 'Open menu'));
+  return (
+    <button
+      type="button"
+      className="kapsul-mobile-menu-btn"
+      aria-label={aria}
+      aria-expanded={mobileNavOpen}
+      onClick={() => setMobileNavOpen((v) => !v)}
+      style={{
+        width: 44, height: 44, minWidth: 44, minHeight: 44,
+        display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+        background: 'transparent', border: 'none', borderRadius: 8,
+        cursor: 'pointer', color: k?.text || 'currentColor', flexShrink: 0,
+        padding: 0, fontFamily: 'inherit',
+      }}
+    >
+      {mobileNavOpen ? <Icons.X size={20} sw={1.8} /> : <Icons.Menu size={20} sw={1.8} />}
+    </button>
+  );
+}
 
 // ─────────────── Theme tokens ───────────────
 export const KAPSUL_THEME = {
@@ -47,7 +81,7 @@ export const KAPSUL_THEME = {
     accent2: '#06B6D4',
     sidebarBg: '#F1F5F9', sidebarActive: '#E0F2FE',
     gradientEnergy: 'linear-gradient(90deg, #2563eb 0%, #06b6d4 50%, #f97316 100%)',
-    sidebarWidth: 232, headerHeight: 52,
+    sidebarWidth: 232, headerHeight: 36,
     radius: { card: 16, input: 8, modal: 12, badge: 999 },
     fontUI: '"Inter", system-ui, sans-serif',
     fontDisplay: '"Inter", system-ui, sans-serif',
@@ -62,7 +96,7 @@ export const KAPSUL_THEME = {
     accent2: '#06B6D4',
     sidebarBg: '#111118', sidebarActive: 'rgba(124,58,237,0.15)',
     gradientEnergy: 'linear-gradient(135deg, #7C3AED 0%, #06B6D4 100%)',
-    sidebarWidth: 232, headerHeight: 52,
+    sidebarWidth: 232, headerHeight: 36,
     radius: { card: 8, input: 4, modal: 8, badge: 4 },
     fontUI: '"Space Grotesk", system-ui, sans-serif',
     fontDisplay: '"Playfair Display", Georgia, serif',
@@ -361,7 +395,7 @@ function MasteryStrip({ k, isV2 }) {
 
 // ─────────────── V1 Sidebar (232px) ───────────────
 export function SidebarV1({ onReplayTour }) {
-  const { role, screen, setScreen, t } = useKapsul();
+  const { role, screen, setScreen, t, mobileNavOpen, setMobileNavOpen } = useKapsul();
   const { user } = useAuth();
   const { demoMode } = useDemoMode();
   const k = KAPSUL_THEME.v1;
@@ -379,8 +413,15 @@ export function SidebarV1({ onReplayTour }) {
     : role === 'professor' ? t.educationPlan : null;
   const accountInitial = userInitials(user, role === 'student' ? 'CD' : role === 'professor' ? 'JL' : 'A');
 
+  const navigate = (id) => {
+    setScreen(id);
+    setMobileNavOpen(false);
+  };
+
   return (
-    <aside style={{
+    <aside
+      className={`kapsul-sidebar${mobileNavOpen ? ' kapsul-sidebar--open' : ''}`}
+      style={{
       width: k.sidebarWidth, background: sidebarBg,
       borderRight: `1px solid ${isProfessor ? 'rgba(226,232,240,0.6)' : k.border}`,
       display: 'flex', flexDirection: 'column', flexShrink: 0,
@@ -407,7 +448,7 @@ export function SidebarV1({ onReplayTour }) {
             {section.items.map((item) => (
               <NavItem
                 key={item.id} item={item} active={screen === item.id}
-                onClick={setScreen} k={k} isV2={false} t={t} hover professorNav={isProfessor}
+                onClick={navigate} k={k} isV2={false} t={t} hover professorNav={isProfessor}
               />
             ))}
           </div>
@@ -437,7 +478,7 @@ export function SidebarV1({ onReplayTour }) {
             {t.systemStatus}
           </div>
         )}
-        <button type="button" onClick={() => setScreen('settings')}
+        <button type="button" onClick={() => navigate('settings')}
           style={{
             width: '100%', display: 'flex', alignItems: 'center', gap: 9,
             padding: '8px 10px', background: 'transparent', border: 'none',
@@ -478,7 +519,7 @@ export function SidebarV1({ onReplayTour }) {
 
 // ─────────────── V2 Sidebar (collapsible, 232 expanded) ───────────────
 export function SidebarV2({ onReplayTour }) {
-  const { role, screen, setScreen, t } = useKapsul();
+  const { role, screen, setScreen, t, mobileNavOpen, setMobileNavOpen } = useKapsul();
   const { user } = useAuth();
   const { demoMode } = useDemoMode();
   const k = KAPSUL_THEME.v2;
@@ -486,7 +527,7 @@ export function SidebarV2({ onReplayTour }) {
     ? filterStudentNavSections(KAPSUL_NAV[role], { demoMode })
     : KAPSUL_NAV[role];
   const [hover, setHover] = useState(false);
-  const expanded = hover;
+  const expanded = hover || mobileNavOpen;
   const isProfessor = role === 'professor';
   const isAdmin = role === 'admin';
 
@@ -495,8 +536,14 @@ export function SidebarV2({ onReplayTour }) {
     || (role === 'student' ? t.studentAccount
       : role === 'professor' ? t.professorAccount : t.adminAccount);
 
+  const navigate = (id) => {
+    setScreen(id);
+    setMobileNavOpen(false);
+  };
+
   return (
     <aside
+      className={`kapsul-sidebar kapsul-sidebar-v2${mobileNavOpen ? ' kapsul-sidebar--open' : ''}`}
       onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)}
       style={{
         width: expanded ? k.sidebarWidth : 64,
@@ -527,7 +574,7 @@ export function SidebarV2({ onReplayTour }) {
             {section.items.map((item) => (
               <NavItem
                 key={item.id} item={item} active={screen === item.id}
-                onClick={setScreen} k={k} isV2 hover={expanded} t={t}
+                onClick={navigate} k={k} isV2 hover={expanded} t={t}
               />
             ))}
           </div>
@@ -537,7 +584,7 @@ export function SidebarV2({ onReplayTour }) {
       {role === 'student' && expanded && <MasteryStrip k={k} isV2 />}
 
       <div style={{ padding: '8px 8px 14px', borderTop: `1px solid ${k.border}` }}>
-        <button type="button" onClick={() => setScreen('settings')}
+        <button type="button" onClick={() => navigate('settings')}
           style={{
             width: '100%', display: 'flex', alignItems: 'center', gap: 14,
             padding: '10px 12px', background: 'transparent', border: 'none',
@@ -618,10 +665,22 @@ export function StudentDashboardScreen() {
     sessionStorage.getItem('kapsul_chat_session') ||
     '';
 
+  const launchChat = (opts) => {
+    if (opts && typeof opts === 'object') {
+      chatPersist.pendingLaunch = {
+        mode: opts.mode || 'explain',
+        draftPrompt: opts.draftPrompt || '',
+        conceptLabel: opts.conceptLabel || '',
+        conceptId: opts.conceptId || null,
+      };
+    }
+    setScreen('chat');
+  };
+
   return (
     <StudentDashboard
       sessionId={sessionId}
-      onStartChat={() => setScreen('chat')}
+      onStartChat={launchChat}
       onOpenCalendar={() => setScreen('calendar')}
       k={k}
       isV2={isV2}

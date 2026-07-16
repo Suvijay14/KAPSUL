@@ -12,6 +12,13 @@ import {
 } from './ChatTemplates.jsx';
 import { StudentChatIcon } from './StudentChatIcon.jsx';
 import { GuidedActionCard } from './GuidedActionCard.jsx';
+import { CitationRef } from './CitationRef.jsx';
+import {
+  mapChildrenWithCitations,
+  parseCiteHref,
+  rewriteCitationTagsToLinks,
+  sourceDisplayTitle,
+} from './citationUtils.js';
 
 const DATA_SOURCES = [
   { id: 'entreprises', label: 'Entreprises FR', emoji: '🏢', group: 'french', color: '#003F7D' },
@@ -55,7 +62,67 @@ function SourceToggle({ source, active, onToggle }) {
   );
 }
 
-function AssistantAnswerCard({ content, streaming, sources, modeObj, onAddDoc, fr }) {
+function AssistantAnswerCard({ content, streaming, sources, modeObj, onAddDoc, onOpenSource, fr }) {
+  const [activeSourceIdx, setActiveSourceIdx] = useState(null);
+
+  const activateSource = useCallback((source, idx) => {
+    setActiveSourceIdx(idx);
+    if (source) onOpenSource?.(source);
+  }, [onOpenSource]);
+
+  const renderCite = useCallback((docName, chunkIndex, key) => (
+    <CitationRef
+      key={key}
+      docName={docName}
+      chunkIndex={chunkIndex}
+      sources={sources}
+      onActivate={activateSource}
+    />
+  ), [sources, activateSource]);
+
+  const withCites = useCallback((children) => (
+    mapChildrenWithCitations(children, renderCite)
+  ), [renderCite]);
+
+  const mdComponents = {
+    p:      ({ children }) => <p style={{ margin: '0 0 8px', lineHeight: 1.65 }}>{withCites(children)}</p>,
+    strong: ({ children }) => <strong style={{ fontWeight: 600, color: '#0F172A' }}>{withCites(children)}</strong>,
+    em:     ({ children }) => <em style={{ fontStyle: 'italic' }}>{withCites(children)}</em>,
+    ul:     ({ children }) => <ul style={{ paddingLeft: 20, margin: '6px 0 8px' }}>{children}</ul>,
+    ol:     ({ children }) => <ol style={{ paddingLeft: 20, margin: '6px 0 8px' }}>{children}</ol>,
+    li:     ({ children }) => <li style={{ marginBottom: 3, lineHeight: 1.55 }}>{withCites(children)}</li>,
+    h1:     ({ children }) => <h3 style={{ fontSize: 15, fontWeight: 700, margin: '12px 0 5px', color: '#111827' }}>{withCites(children)}</h3>,
+    h2:     ({ children }) => <h3 style={{ fontSize: 14, fontWeight: 700, margin: '10px 0 4px', color: '#111827' }}>{withCites(children)}</h3>,
+    h3:     ({ children }) => <h4 style={{ fontSize: 13, fontWeight: 600, margin: '8px 0 3px', color: '#111827' }}>{withCites(children)}</h4>,
+    pre:    ({ children }) => <pre style={{ background: '#F1F5F9', padding: '10px 12px', borderRadius: 8, overflowX: 'auto', fontSize: 12, margin: '8px 0' }}>{children}</pre>,
+    code:   ({ children, className }) => /language-/.test(className || '')
+      ? <code style={{ fontFamily: 'ui-monospace,monospace' }}>{children}</code>
+      : <code style={{ background: '#F1F5F9', padding: '1px 5px', borderRadius: 4, fontSize: '0.9em', fontFamily: 'ui-monospace,monospace', color: '#2563EB' }}>{withCites(children)}</code>,
+    blockquote: ({ children }) => <blockquote style={{ borderLeft: '3px solid #E2E8F0', paddingLeft: 10, margin: '6px 0', color: '#6B7280', fontStyle: 'italic' }}>{withCites(children)}</blockquote>,
+    a: ({ href, children }) => {
+      const cite = parseCiteHref(href);
+      if (cite) {
+        return (
+          <CitationRef
+            docName={cite.docName}
+            chunkIndex={cite.chunkIndex}
+            sources={sources}
+            onActivate={activateSource}
+          />
+        );
+      }
+      return (
+        <a href={href} target="_blank" rel="noopener noreferrer" style={{ color: '#2563EB' }}>
+          {children}
+        </a>
+      );
+    },
+  };
+
+  const displayContent = rewriteCitationTagsToLinks(content || '', sources);
+
+  const active = activeSourceIdx != null ? sources?.[activeSourceIdx] : null;
+
   return (
     <div style={{
       background: '#fff', border: '1px solid #E5E7EB', borderRadius: 20, overflow: 'hidden',
@@ -107,25 +174,8 @@ function AssistantAnswerCard({ content, streaming, sources, modeObj, onAddDoc, f
             ) : (
               /* Has content — render it. Cursor is INSIDE this div, never outside. */
               <span style={{ display: 'block' }}>
-                <ReactMarkdown
-                  components={{
-                    p:      ({ children }) => <p style={{ margin: '0 0 8px', lineHeight: 1.65 }}>{children}</p>,
-                    strong: ({ children }) => <strong style={{ fontWeight: 600, color: '#0F172A' }}>{children}</strong>,
-                    em:     ({ children }) => <em style={{ fontStyle: 'italic' }}>{children}</em>,
-                    ul:     ({ children }) => <ul style={{ paddingLeft: 20, margin: '6px 0 8px' }}>{children}</ul>,
-                    ol:     ({ children }) => <ol style={{ paddingLeft: 20, margin: '6px 0 8px' }}>{children}</ol>,
-                    li:     ({ children }) => <li style={{ marginBottom: 3, lineHeight: 1.55 }}>{children}</li>,
-                    h1:     ({ children }) => <h3 style={{ fontSize: 15, fontWeight: 700, margin: '12px 0 5px', color: '#111827' }}>{children}</h3>,
-                    h2:     ({ children }) => <h3 style={{ fontSize: 14, fontWeight: 700, margin: '10px 0 4px', color: '#111827' }}>{children}</h3>,
-                    h3:     ({ children }) => <h4 style={{ fontSize: 13, fontWeight: 600, margin: '8px 0 3px', color: '#111827' }}>{children}</h4>,
-                    pre:    ({ children }) => <pre style={{ background: '#F1F5F9', padding: '10px 12px', borderRadius: 8, overflowX: 'auto', fontSize: 12, margin: '8px 0' }}>{children}</pre>,
-                    code:   ({ children, className }) => /language-/.test(className || '')
-                      ? <code style={{ fontFamily: 'ui-monospace,monospace' }}>{children}</code>
-                      : <code style={{ background: '#F1F5F9', padding: '1px 5px', borderRadius: 4, fontSize: '0.9em', fontFamily: 'ui-monospace,monospace', color: '#2563EB' }}>{children}</code>,
-                    blockquote: ({ children }) => <blockquote style={{ borderLeft: '3px solid #E2E8F0', paddingLeft: 10, margin: '6px 0', color: '#6B7280', fontStyle: 'italic' }}>{children}</blockquote>,
-                  }}
-                >
-                  {content || ''}
+                <ReactMarkdown components={mdComponents}>
+                  {displayContent}
                 </ReactMarkdown>
                 {/* Cursor INLINE at the end of this same span, never a sibling of markdown output */}
                 {streaming && (
@@ -147,22 +197,67 @@ function AssistantAnswerCard({ content, streaming, sources, modeObj, onAddDoc, f
         </div>
         {sources?.length > 0 && (
           <div style={{ marginTop: 12, display: 'flex', flexDirection: 'column', gap: 5 }}>
-            {sources.slice(0, 5).map((s, i) => (
-              <div key={i} style={{
-                display: 'flex', alignItems: 'center', gap: 10, padding: '7px 10px',
-                borderRadius: 8, background: '#F8FAFC', border: '1px solid #F1F5F9', fontSize: 12,
+            <div style={{
+              fontSize: 10, fontWeight: 600, color: '#94A3B8',
+              textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 2,
+            }}>
+              {fr ? 'Sources' : 'Sources'}
+            </div>
+            {sources.slice(0, 5).map((s, i) => {
+              const isActive = activeSourceIdx === i;
+              const label = sourceDisplayTitle(s, i);
+              return (
+                <button
+                  key={`${s.document_id || s.doc}-${s.chunk}-${i}`}
+                  type="button"
+                  onClick={() => activateSource(s, i)}
+                  style={{
+                    display: 'flex', alignItems: 'center', gap: 10, padding: '7px 10px',
+                    borderRadius: 8,
+                    background: isActive ? '#ECFEFF' : '#F8FAFC',
+                    border: `1px solid ${isActive ? '#A5F3FC' : '#F1F5F9'}`,
+                    fontSize: 12,
+                    cursor: 'pointer',
+                    fontFamily: 'inherit',
+                    textAlign: 'left',
+                    width: '100%',
+                  }}
+                >
+                  <span style={{
+                    fontFamily: 'ui-monospace,monospace', color: '#0891B2', fontWeight: 700,
+                    background: '#ECFEFF', padding: '2px 6px', borderRadius: 4, fontSize: 10,
+                  }}>
+                    #{i + 1}
+                  </span>
+                  <span style={{ flex: 1, color: '#111827', fontWeight: 500, minWidth: 0 }}>
+                    <span style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {label}
+                    </span>
+                    {s.chunk != null && (
+                      <span style={{ fontSize: 10, color: '#94A3B8', fontWeight: 500 }}>
+                        chunk {s.chunk}
+                        {s.score != null ? ` · ${Math.round(s.score * 100)}%` : ''}
+                      </span>
+                    )}
+                  </span>
+                </button>
+              );
+            })}
+            {active?.text && (
+              <div style={{
+                marginTop: 4, padding: '10px 12px', borderRadius: 8,
+                background: '#F8FAFC', border: '1px solid #BFDBFE',
+                fontSize: 11, fontFamily: 'ui-monospace,monospace',
+                color: '#374151', lineHeight: 1.55, whiteSpace: 'pre-wrap',
+                wordBreak: 'break-word', maxHeight: 140, overflowY: 'auto',
               }}>
-                <span style={{
-                  fontFamily: 'ui-monospace,monospace', color: '#0891B2', fontWeight: 700,
-                  background: '#ECFEFF', padding: '2px 6px', borderRadius: 4, fontSize: 10,
-                }}>
-                  #{i + 1}
-                </span>
-                <span style={{ flex: 1, color: '#111827', fontWeight: 500 }}>
-                  {s.title || s.filename || s.source || `Source ${i + 1}`}
-                </span>
+                <div style={{ fontSize: 10, color: '#2563EB', fontWeight: 600, marginBottom: 6, fontFamily: 'inherit' }}>
+                  {sourceDisplayTitle(active, activeSourceIdx)} · chunk {active.chunk}
+                </div>
+                {active.text}
+                {active.text.length >= 300 && <span style={{ color: '#94A3B8' }}> […]</span>}
               </div>
-            ))}
+            )}
           </div>
         )}
         {content && !streaming && onAddDoc && (
@@ -204,7 +299,9 @@ export function StudentChatPanel({
   onFlashcardReview,
   enabledSources = [],
   onSourceToggle,
+  onOpenSource,
   fr = true,
+  seedPrompt = '',
 }) {
   const { t } = useKapsul();
   const [val, setVal] = useState('');
@@ -232,6 +329,10 @@ export function StudentChatPanel({
       }
     });
   }, []);
+
+  useEffect(() => {
+    if (seedPrompt) insertPrompt(seedPrompt);
+  }, [seedPrompt, insertPrompt]);
 
   const submit = useCallback((override) => {
     const text = (override ?? val).trim();
@@ -544,6 +645,7 @@ export function StudentChatPanel({
                         sources={m.sources}
                         modeObj={modeObj}
                         fr={fr}
+                        onOpenSource={onOpenSource}
                         onAddDoc={m.content ? () => {
                           if (sessionId) {
                             addDocumentBlock(sessionId, 'explanation', {

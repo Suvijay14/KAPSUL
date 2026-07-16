@@ -68,8 +68,10 @@ from db_library import (
     lib_create_document, lib_update_document_ready, lib_update_document_error,
     lib_get_all_documents, lib_get_indexed_documents, lib_delete_document,
     lib_save_chunks, lib_get_chunks_for_documents, lib_get_master_mds_for_documents,
+    lib_get_document_titles,
     lib_create_student_session, lib_get_student_session,
     lib_save_knowledge_map, lib_save_student_message, lib_get_student_messages,
+    lib_get_chunks_preview_for_documents,
 )
 from cognitive_engine import get_cognitive_decision
 from learning_engine import (
@@ -78,6 +80,10 @@ from learning_engine import (
     record_learning_event,
     record_interpreted_learning_event,
     fetch_scheduled_reviews,
+    create_scheduled_review,
+    update_scheduled_review,
+    delete_scheduled_review,
+    search_student_catalog,
     enrich_relationships,
     fetch_relation_mastery,
     dedupe_flashcards,
@@ -87,6 +93,10 @@ from learning_engine import (
 from interpretation_layer import interpret_chat_turn, resolve_course_id_from_documents
 from weakness_signal_classifier import classify_weakness_turn_signals
 from mode_intent_classifier import classify_mode_intent
+from schedule_intent import (
+    detect_schedule_intent,
+    confirmation_message as schedule_confirmation_message,
+)
 from weakness_engine import fetch_course_weakness_display, fetch_prior_concept_events
 from learning_event_models import LearningEventCreate, LearningEventResponse
 from learning_event_store import insert_learning_event, fetch_recent_learning_events
@@ -709,6 +719,43 @@ def build_evidence_pack(chunks: list[dict]) -> str:
         lines.append(f'Text: "{c["content"].strip()}"')
         lines.append("")
     return "\n".join(lines)
+
+
+def build_rag_sources(
+    relevant: list[dict],
+    title_by_doc_id: Optional[dict[str, str]] = None,
+) -> list[dict]:
+    """
+    SSE `sources` payload for chat clients.
+    LLM cite tags use [doc=FILENAME chunk=N] where FILENAME == doc_name.
+    `title` is the human-readable library display_name when available.
+    """
+    title_by_doc_id = title_by_doc_id or {}
+    sources: list[dict] = []
+    for c in relevant:
+        doc_name = c.get("doc_name") or "document"
+        document_id = c.get("document_id")
+        title = None
+        if document_id:
+            title = title_by_doc_id.get(document_id)
+        title = title or doc_name
+        entry = {
+            "doc": doc_name,
+            "title": title,
+            "filename": doc_name,
+            "chunk": c.get("chunk_index"),
+            "text": (c.get("content") or "")[:300],
+            "words": len((c.get("content") or "").split()),
+            "score": round(c.pop("_score", 0.0), 3),
+        }
+        if document_id:
+            entry["document_id"] = document_id
+        if c.get("word_start") is not None:
+            entry["word_start"] = c.get("word_start")
+        if c.get("word_end") is not None:
+            entry["word_end"] = c.get("word_end")
+        sources.append(entry)
+    return sources
 
 
 def build_system_content(mode_prompt: str, rag_context: str, external_data_text: str) -> str:
@@ -1917,16 +1964,7 @@ async def chat(session_id: str, body: ChatRequest, request: Request):
             system_content = build_system_content(mode_prompt, rag_context, external_data_text)
             system_content += cognitive_suffix
             print(f"[chat] Mode: {selected_mode} | RAG chunks: {len(relevant)}")
-            sources = [
-                {
-                    "doc":   c["doc_name"],
-                    "chunk": c["chunk_index"],
-                    "text":  c["content"][:300],
-                    "words": len(c["content"].split()),
-                    "score": round(c.pop("_score", 0.0), 3),
-                }
-                for c in relevant
-            ]
+            sources = build_rag_sources(relevant)
         except Exception as e:
             print(f"[chat] RAG failed ({e}) — using Master MD fallback")
             use_rag = False
@@ -2842,6 +2880,24 @@ def get_student_library():
     return {"documents": docs, "count": len(docs)}
 
 
+@app.get("/api/library/chunks")
+def get_library_chunks(
+    document_ids: str = Query(..., description="Comma-separated library document UUIDs"),
+    limit: int = Query(300, ge=1, le=500),
+):
+    """
+    Return ingested chunk text for course content drill-down (no embeddings).
+    Used by Matières subject detail — not the RAG retrieval path.
+    """
+    ids = [x.strip() for x in (document_ids or "").split(",") if x.strip()]
+    if not ids:
+        raise HTTPException(status_code=400, detail="document_ids required")
+    if len(ids) > 50:
+        raise HTTPException(status_code=400, detail="Too many document_ids (max 50)")
+    chunks = lib_get_chunks_preview_for_documents(ids, limit=limit)
+    return {"chunks": chunks, "count": len(chunks), "document_ids": ids}
+
+
 @app.post("/api/library/session")
 def create_library_session(
     body: StartStudentSessionRequest,
@@ -2917,24 +2973,47 @@ def _user_from_auth_header(authorization: str = "") -> Optional[dict]:
     return verify_token(token)
 
 
+def _library_turn_bundle(
+    *,
+    turn_id: Optional[str] = None,
+    concept_id: Optional[str] = None,
+    concept_name: Optional[str] = None,
+    learning_result: Optional[dict] = None,
+) -> dict:
+    """
+    Turn identity for GuidedActionCard — independent of mastery / learning_events.
+    concept_* come from interpretation (RAG/graph match), not from evidence rows.
+    """
+    return {
+        "turn_id": turn_id or str(uuid.uuid4()),
+        "concept_id": concept_id,
+        "concept_name": concept_name,
+        "learning_result": learning_result,
+    }
+
+
 def _record_library_turn_interpretation(
     request: Request,
     session_id: str,
     body: "LibraryChatRequest",
     db_session: Optional[dict],
-) -> Optional[dict]:
-    """Interpretation layer — runs before tutor response generation."""
+) -> dict:
+    """
+    Interpretation + optional learning_events write.
+    Always returns a turn bundle with turn_id so SSE can emit `turn` even when
+    no learning_events row is produced (auth miss, db miss, or interpret failure).
+    Emitting turn_id is not a mastery claim.
+    """
+    turn_id = str(uuid.uuid4())
     user = _user_from_auth_header(request.headers.get("authorization", ""))
     if not user:
-        return None
+        return _library_turn_bundle(turn_id=turn_id)
     db = get_db()
     if not db:
-        return None
+        return _library_turn_bundle(turn_id=turn_id)
 
     document_ids = (db_session or {}).get("document_ids") or []
     course_id = resolve_course_id_from_documents(db, document_ids)
-
-    turn_id = str(uuid.uuid4())
 
     try:
         interpretation = interpret_chat_turn(
@@ -2949,8 +3028,12 @@ def _record_library_turn_interpretation(
             document_ids=document_ids,
         )
 
-        weakness_turn_signals: list = []
+        # Concept for the card = interpretation match (what the student asked about).
+        # Do not wait for learning_result — explication is often not_applicable evidence.
         concept_id = interpretation.get("concept_id")
+        concept_name = interpretation.get("concept_name")
+
+        weakness_turn_signals: list = []
         if concept_id:
             prior_events = fetch_prior_concept_events(
                 db, user["id"], concept_id, course_id,
@@ -2960,7 +3043,7 @@ def _record_library_turn_interpretation(
                 message=body.message,
                 history=body.history,
                 concept_id=concept_id,
-                concept_label=interpretation.get("concept_name") or "",
+                concept_label=concept_name or "",
                 tutor_mode=body.mode if body.mode in STUDENT_MODE_PROMPTS else "explication",
                 prior_concept_events=prior_events,
             )
@@ -2975,14 +3058,19 @@ def _record_library_turn_interpretation(
         })
         print(
             f"[interpret] {interpretation.get('classification')} "
-            f"concept={interpretation.get('concept_id')} "
+            f"concept={concept_id} "
             f"src={interpretation.get('graph_source')} "
             f"mastery={result.get('new_mastery_pct')}",
         )
-        return result
+        return _library_turn_bundle(
+            turn_id=turn_id,
+            concept_id=concept_id,
+            concept_name=concept_name,
+            learning_result=result,
+        )
     except Exception as e:
         print(f"[interpret] library turn failed: {e}")
-        return None
+        return _library_turn_bundle(turn_id=turn_id)
 
 
 class ModeIntentRequest(BaseModel):
@@ -3030,9 +3118,15 @@ async def library_chat(session_id: str, body: LibraryChatRequest, request: Reque
         db_session = lib_get_student_session(session_id)
 
     # Interpretation runs BEFORE Mistral — concept match uses student message + history only.
-    learning_result = _record_library_turn_interpretation(
+    # Turn identity is always minted; learning_result may be None (no evidence row).
+    turn_bundle = _record_library_turn_interpretation(
         request, session_id, body, db_session,
     )
+    learning_result = turn_bundle.get("learning_result")
+    turn_id = turn_bundle["turn_id"]
+    # Guided card concept = interpretation/RAG match, not learning_events evidence.
+    guided_concept_id = turn_bundle.get("concept_id")
+    guided_concept_name = turn_bundle.get("concept_name")
 
     db_conn = get_db()
     library_user = _user_from_auth_header(request.headers.get("authorization", ""))
@@ -3042,13 +3136,7 @@ async def library_chat(session_id: str, body: LibraryChatRequest, request: Reque
 
     body_dict = body.model_dump()
 
-    current_concept = "general"
-    if learning_result:
-        current_concept = (
-            learning_result.get("concept_id")
-            or learning_result.get("concept")
-            or "general"
-        )
+    current_concept = guided_concept_id or "general"
 
     selected_mode = body.mode if body.mode in STUDENT_MODE_PROMPTS else "explication"
     session_scores, current_mastery = _fetch_cognitive_context(
@@ -3126,16 +3214,13 @@ async def library_chat(session_id: str, body: LibraryChatRequest, request: Reque
             system_content = build_system_content(mode_prompt, rag_context, external_data_text)
             system_content += cognitive_suffix
             print(f"[lib_chat] Mode: {selected_mode} | RAG chunks: {len(relevant)} | reduced={_is_high_cognitive_load(cognitive_result, has_telemetry=has_telemetry)}")
-            sources = [
-                {
-                    "doc":   c["doc_name"],
-                    "chunk": c["chunk_index"],
-                    "text":  c["content"][:300],
-                    "words": len(c["content"].split()),
-                    "score": round(c.pop("_score", 0.0), 3),
-                }
+            doc_ids_for_titles = {
+                c.get("document_id")
                 for c in relevant
-            ]
+                if c.get("document_id")
+            }
+            title_map = lib_get_document_titles(list(doc_ids_for_titles)) if doc_ids_for_titles else {}
+            sources = build_rag_sources(relevant, title_by_doc_id=title_map)
         except Exception as e:
             print(f"[lib_chat] RAG failed ({e}) — using master_md fallback")
             use_rag = False
@@ -3180,7 +3265,6 @@ async def library_chat(session_id: str, body: LibraryChatRequest, request: Reque
                     full_answer += delta
                     yield f"data: {json.dumps({'token': delta})}\n\n"
 
-            turn_id = (learning_result or {}).get("turn_id")
             lib_save_student_message(session_id, "user", body.message, turn_id=turn_id)
             lib_save_student_message(session_id, "assistant", full_answer, turn_id=turn_id)
             if "messages" not in session:
@@ -3201,16 +3285,19 @@ async def library_chat(session_id: str, body: LibraryChatRequest, request: Reque
                 current_concept=current_concept,
             )
 
+            # Evidence push only when a learning_events row was written.
             if learning_result:
                 yield f"data: {json.dumps({'learning_event': learning_result})}\n\n"
-                # Explicit turn meta for GuidedActionCard (turn_id + concept_id)
-                turn_meta = {
-                    "turn_id": learning_result.get("turn_id"),
-                    "concept_id": learning_result.get("concept_id"),
-                    "concept_name": learning_result.get("concept_name"),
-                }
-                if turn_meta.get("turn_id"):
-                    yield f"data: {json.dumps({'turn': turn_meta})}\n\n"
+
+            # GuidedActionCard identity — every assistant turn, independent of evidence.
+            # concept_id from interpretation match; null when no course concept applies.
+            turn_meta = {
+                "turn_id": turn_id,
+                "concept_id": guided_concept_id,
+                "concept_name": guided_concept_name,
+            }
+            if turn_meta.get("turn_id"):
+                yield f"data: {json.dumps({'turn': turn_meta})}\n\n"
 
             yield "data: [DONE]\n\n"
         except Exception as e:
@@ -4295,6 +4382,167 @@ def v1_scheduled_reviews(authorization: str = Header(default="")):
     db = get_db()
     reviews = fetch_scheduled_reviews(db, user["id"]) if db else []
     return {"reviews": reviews}
+
+
+@app.post("/api/v1/scheduled-reviews")
+def v1_create_scheduled_review(body: dict, authorization: str = Header(default="")):
+    """Manual / chat-created review block — same scheduled_reviews table as auto SM spacing."""
+    token = authorization.replace("Bearer ", "").strip()
+    user = verify_token(token)
+    if not user:
+        raise HTTPException(status_code=401, detail="Unauthorized")
+    db = get_db()
+    if not db:
+        raise HTTPException(status_code=503, detail="Database unavailable")
+    concept_id = (body.get("concept_id") or body.get("concept_name") or "").strip()
+    concept_name = (body.get("concept_name") or concept_id).strip()
+    if not concept_id:
+        raise HTTPException(status_code=400, detail="concept_id or concept_name required")
+    scheduled_for = body.get("scheduled_for")
+    if not scheduled_for:
+        raise HTTPException(status_code=400, detail="scheduled_for required (YYYY-MM-DD)")
+    review = create_scheduled_review(
+        db,
+        user["id"],
+        concept_id=concept_id,
+        concept_name=concept_name,
+        scheduled_for=str(scheduled_for),
+        review_type=body.get("review_type") or "recall",
+        session_id=body.get("session_id"),
+        interval_days=body.get("interval_days"),
+    )
+    if not review:
+        raise HTTPException(status_code=500, detail="Failed to create scheduled review")
+    return {"review": review, "ok": True}
+
+
+@app.patch("/api/v1/scheduled-reviews/{review_id}")
+def v1_patch_scheduled_review(
+    review_id: str,
+    body: dict,
+    authorization: str = Header(default=""),
+):
+    """Reschedule (drag-and-drop) or edit an existing review."""
+    token = authorization.replace("Bearer ", "").strip()
+    user = verify_token(token)
+    if not user:
+        raise HTTPException(status_code=401, detail="Unauthorized")
+    db = get_db()
+    if not db:
+        raise HTTPException(status_code=503, detail="Database unavailable")
+    review = update_scheduled_review(
+        db,
+        user["id"],
+        review_id,
+        scheduled_for=body.get("scheduled_for"),
+        review_type=body.get("review_type"),
+        concept_id=body.get("concept_id"),
+        concept_name=body.get("concept_name"),
+    )
+    if not review:
+        raise HTTPException(status_code=404, detail="Review not found or update failed")
+    return {"review": review, "ok": True}
+
+
+@app.delete("/api/v1/scheduled-reviews/{review_id}")
+def v1_delete_scheduled_review(review_id: str, authorization: str = Header(default="")):
+    token = authorization.replace("Bearer ", "").strip()
+    user = verify_token(token)
+    if not user:
+        raise HTTPException(status_code=401, detail="Unauthorized")
+    db = get_db()
+    if not db:
+        raise HTTPException(status_code=503, detail="Database unavailable")
+    ok = delete_scheduled_review(db, user["id"], review_id)
+    if not ok:
+        raise HTTPException(status_code=404, detail="Review not found")
+    return {"ok": True}
+
+
+class ScheduleIntentRequest(BaseModel):
+    message: str
+    lang: str = "fr"
+    create: bool = True
+    session_id: Optional[str] = None
+    history: list[dict[str, str]] = []
+
+
+@app.post("/api/v1/schedule-intent")
+def v1_schedule_intent(body: ScheduleIntentRequest, authorization: str = Header(default="")):
+    """
+    Detect chat → calendar schedule intent.
+    When confident, creates a scheduled_reviews row (same as POST /scheduled-reviews).
+    When ambiguous, returns clarifying_question and does not guess.
+    """
+    token = authorization.replace("Bearer ", "").strip()
+    user = verify_token(token)
+    if not user:
+        raise HTTPException(status_code=401, detail="Unauthorized")
+    db = get_db()
+    known: list[dict] = []
+    if db:
+        from learning_engine import _fetch_concepts, _user_session_ids
+        session_ids = _user_session_ids(db, user["id"])
+        known = _fetch_concepts(db, user["id"], session_ids)
+        # Also surface daily priorities as known concepts
+        state = compute_learning_state(db, user["id"])
+        for p in (state or {}).get("daily_priorities") or []:
+            known.append({
+                "concept_id": p.get("concept_id") or p.get("notion"),
+                "concept": p.get("notion"),
+                "concept_name": p.get("notion"),
+            })
+
+    detected = detect_schedule_intent(
+        body.message,
+        known_concepts=known,
+        mistral_client=client,
+        lang=body.lang or "fr",
+    )
+    if not detected.get("is_schedule_intent"):
+        return {**detected, "created": False, "review": None, "confirmation": None}
+
+    if detected.get("needs_clarification"):
+        return {**detected, "created": False, "review": None, "confirmation": None}
+
+    review = None
+    created = False
+    if body.create and db:
+        review = create_scheduled_review(
+            db,
+            user["id"],
+            concept_id=detected["concept_id"],
+            concept_name=detected["concept_name"],
+            scheduled_for=detected["scheduled_for"],
+            review_type="recall",
+            session_id=body.session_id,
+        )
+        created = review is not None
+        if not created:
+            raise HTTPException(status_code=500, detail="Failed to create scheduled review")
+
+    confirmation = schedule_confirmation_message(
+        concept_name=detected.get("concept_name") or detected.get("concept_id") or "",
+        scheduled_for=detected.get("scheduled_for") or "",
+        lang=body.lang or "fr",
+    )
+    return {
+        **detected,
+        "created": created,
+        "review": review,
+        "confirmation": confirmation,
+    }
+
+
+@app.get("/api/v1/student/search")
+def v1_student_search(q: str = "", authorization: str = Header(default="")):
+    """Search courses/documents (library) and concepts (mastery) — no separate index."""
+    token = authorization.replace("Bearer ", "").strip()
+    user = verify_token(token)
+    if not user:
+        raise HTTPException(status_code=401, detail="Unauthorized")
+    db = get_db()
+    return search_student_catalog(db, user["id"], q)
 
 
 @app.get("/api/v1/relation-mastery")

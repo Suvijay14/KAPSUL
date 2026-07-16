@@ -1,6 +1,6 @@
 import { Component, useEffect, useState } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
-import { KapsulProvider, useKapsul, SidebarV1, SidebarV2, KAPSUL_THEME, StudentDashboardScreen } from './kapsul/shell.jsx';
+import { KapsulProvider, useKapsul, SidebarV1, SidebarV2, KAPSUL_THEME, StudentDashboardScreen, MobileMenuButton } from './kapsul/shell.jsx';
 import { AppHeader } from './kapsul/AppHeader.jsx';
 import { AuthScreen } from './kapsul/screens-auth.jsx';
 import {
@@ -151,7 +151,7 @@ class ScreenErrorBoundary extends Component {
 }
 
 function AppShell() {
-  const { version, role, screen, setScreen, lang, t, setRole } = useKapsul();
+  const { version, role, screen, setScreen, lang, t, setRole, mobileNavOpen, setMobileNavOpen } = useKapsul();
   const { demoMode } = useDemoMode();
   const { user } = useAuth();
   const k = KAPSUL_THEME[version];
@@ -247,6 +247,8 @@ function AppShell() {
 
   const professorFullBleed = role === 'professor' && ['studio', 'radar', 'analytics'].includes(activeScreen);
   const showAppHeader = !isV2 && activeScreen !== 'chat' && activeScreen !== 'pulse' && !professorFullBleed;
+  // Chat has its own header with the hamburger; other header-less screens need a mobile bar
+  const showMobileMenuBar = !showAppHeader && activeScreen !== 'chat';
   const screenShellStyle = {
     flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0, minWidth: 0,
   };
@@ -259,11 +261,27 @@ function AppShell() {
       background: k.bg, color: k.text,
       fontFamily: k.fontUI,
     }}>
+      {mobileNavOpen && (
+        <button
+          type="button"
+          className="kapsul-sidebar-backdrop is-visible"
+          aria-label={t.closeMenu || 'Close menu'}
+          onClick={() => setMobileNavOpen(false)}
+        />
+      )}
       <Sidebar onReplayTour={isStudent ? handleReplayTour : undefined} />
       <main style={{
         flex: 1, display: 'flex', flexDirection: 'column',
         minWidth: 0, minHeight: 0, position: 'relative',
       }}>
+        {showMobileMenuBar && (
+          <div className="kapsul-mobile-menu-bar" style={{
+            height: 44, padding: '0 8px', display: 'none', alignItems: 'center',
+            borderBottom: `1px solid ${k.border}`, background: k.surface, flexShrink: 0,
+          }}>
+            <MobileMenuButton k={k} />
+          </div>
+        )}
         {showAppHeader && (
           <AppHeader title={headerTitleMap[activeScreen] || ''} k={k} isV2={isV2} />
         )}

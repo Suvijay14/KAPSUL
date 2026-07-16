@@ -4,6 +4,13 @@ import remarkGfm from 'remark-gfm';
 import {
   TemplateSocratic, SocraticThinking, TemplatePractice, TemplateVerify, TemplateRevision,
 } from './ChatTemplates.jsx';
+import { CitationRef } from './CitationRef.jsx';
+import {
+  mapChildrenWithCitations,
+  parseCiteHref,
+  rewriteCitationTagsToLinks,
+  sourceDisplayTitle,
+} from './citationUtils.js';
 
 const MODE_COLORS = {
   explication: '#2563EB',
@@ -136,15 +143,19 @@ function highestSourceScore(sources) {
   }, null);
 }
 
-function CitationBlock({ sources, isV2 }) {
+function CitationBlock({ sources, isV2, onOpenSource }) {
   const [expanded, setExpanded] = React.useState(null);
-  const toggle = (i) => setExpanded(expanded === i ? null : i);
+  const toggle = (i) => {
+    setExpanded(expanded === i ? null : i);
+    if (expanded !== i && sources[i]) onOpenSource?.(sources[i]);
+  };
 
   const pillBase = {
     display: 'inline-flex', alignItems: 'center', gap: 4,
     padding: '3px 10px', borderRadius: 999, fontSize: 11, fontWeight: 600,
     cursor: 'pointer', border: '1px solid transparent', transition: 'all 0.15s',
-    fontFamily: 'inherit', whiteSpace: 'nowrap',
+    fontFamily: 'inherit', whiteSpace: 'nowrap', maxWidth: 280,
+    overflow: 'hidden', textOverflow: 'ellipsis',
   };
 
   const getScore = (score) => {
@@ -162,11 +173,13 @@ function CitationBlock({ sources, isV2 }) {
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
         {sources.map((s, i) => {
           const isActive = expanded === i;
+          const label = sourceDisplayTitle(s, i);
           return (
             <button
               key={`${s.doc}-${s.chunk}-${i}`}
               type="button"
               onClick={() => toggle(i)}
+              title={`${label} · chunk ${s.chunk}`}
               style={{
                 ...pillBase,
                 background: isActive ? (isV2 ? 'rgba(124,58,237,0.25)' : '#DBEAFE') : (isV2 ? 'rgba(124,58,237,0.12)' : '#EFF6FF'),
@@ -175,7 +188,7 @@ function CitationBlock({ sources, isV2 }) {
               }}
             >
               <span style={{ fontSize: 12 }}>📄</span>
-              {s.doc} · chunk {s.chunk}
+              {label} · chunk {s.chunk}
               {s.score != null && (
                 <span style={{ fontSize: 9, padding: '1px 5px', borderRadius: 999, background: isV2 ? 'rgba(255,255,255,0.1)' : 'rgba(37,99,235,0.1)', marginLeft: 2 }}>
                   {Math.round(s.score * 100)}%
@@ -192,7 +205,7 @@ function CitationBlock({ sources, isV2 }) {
         >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
             <span style={{ fontSize: 10, color: isV2 ? '#A78BFA' : '#2563EB', fontWeight: 600 }}>
-              {sources[expanded].doc} · chunk {sources[expanded].chunk}
+              {sourceDisplayTitle(sources[expanded], expanded)} · chunk {sources[expanded].chunk}
               {sources[expanded].words ? ` · ${sources[expanded].words} words` : ''}
             </span>
             {sources[expanded].score != null && (() => {
@@ -398,7 +411,55 @@ function MiniCheckMCQ({ content, onMasteryCheck }) {
   );
 }
 
-function AssistantBody({ content, streaming, textColor, onConceptMastery }) {
+function buildMdComponentsWithCitations(sources, onOpenSource) {
+  const renderCite = (docName, chunkIndex, key) => (
+    <CitationRef
+      key={key}
+      docName={docName}
+      chunkIndex={chunkIndex}
+      sources={sources}
+      onActivate={(source) => onOpenSource?.(source)}
+    />
+  );
+  const withCites = (children) => mapChildrenWithCitations(children, renderCite);
+
+  return {
+    ...MD_COMPONENTS,
+    p: ({ children }) => <p style={{ margin: '0 0 8px', lineHeight: 1.65, color: '#334155' }}>{withCites(children)}</p>,
+    strong: ({ children }) => <strong style={{ fontWeight: 600, color: '#0F172A' }}>{withCites(children)}</strong>,
+    em: ({ children }) => <em style={{ fontStyle: 'italic', color: '#475569' }}>{withCites(children)}</em>,
+    li: ({ children }) => <li style={{ marginBottom: 4, lineHeight: 1.55, color: '#334155' }}>{withCites(children)}</li>,
+    h1: ({ children }) => <h3 style={{ fontSize: 16, fontWeight: 700, margin: '14px 0 6px', color: '#0F172A' }}>{withCites(children)}</h3>,
+    h2: ({ children }) => <h3 style={{ fontSize: 15, fontWeight: 700, margin: '12px 0 5px', color: '#0F172A' }}>{withCites(children)}</h3>,
+    h3: ({ children }) => <h4 style={{ fontSize: 14, fontWeight: 600, margin: '10px 0 4px', color: '#0F172A' }}>{withCites(children)}</h4>,
+    td: ({ children }) => (
+      <td style={{
+        padding: '8px 12px', color: '#334155',
+        borderRight: '1px solid #F1F5F9', verticalAlign: 'top',
+      }}>{withCites(children)}</td>
+    ),
+    a: ({ href, children }) => {
+      const cite = parseCiteHref(href);
+      if (cite) {
+        return (
+          <CitationRef
+            docName={cite.docName}
+            chunkIndex={cite.chunkIndex}
+            sources={sources}
+            onActivate={(source) => onOpenSource?.(source)}
+          />
+        );
+      }
+      return (
+        <a href={href} target="_blank" rel="noopener noreferrer" style={{ color: '#2563EB' }}>
+          {children}
+        </a>
+      );
+    },
+  };
+}
+
+function AssistantBody({ content, streaming, textColor, onConceptMastery, sources, onOpenSource }) {
   if (streaming && !content) {
     return (
       <div className="kapsul-mvp-md" style={{ minHeight: '1.5em' }}>
@@ -428,6 +489,8 @@ function AssistantBody({ content, streaming, textColor, onConceptMastery }) {
   // Keeping the plain-ReactMarkdown branch for the entire streaming lifetime
   // means the DOM tree structure never changes while the cursor sibling is live.
   const sections = streaming ? null : parseKapsulSections(content);
+  const mdComponents = buildMdComponentsWithCitations(sources, onOpenSource);
+  const displayContent = rewriteCitationTagsToLinks(content, sources);
 
   return (
     <div className="kapsul-mvp-md">
@@ -466,14 +529,18 @@ function AssistantBody({ content, streaming, textColor, onConceptMastery }) {
                         onMasteryCheck={(correct, q) => onConceptMastery?.(q, correct)}
                       />
                     )
-                    : <ReactMarkdown remarkPlugins={[remarkGfm]} components={MD_COMPONENTS}>{section.content}</ReactMarkdown>}
+                    : (
+                      <ReactMarkdown remarkPlugins={[remarkGfm]} components={mdComponents}>
+                        {rewriteCitationTagsToLinks(section.content, sources)}
+                      </ReactMarkdown>
+                    )}
                 </div>
               </div>
             ))}
           </div>
         ) : (
           <div style={{ fontSize: 14, lineHeight: 1.65 }}>
-            <ReactMarkdown remarkPlugins={[remarkGfm]} components={MD_COMPONENTS}>{content}</ReactMarkdown>
+            <ReactMarkdown remarkPlugins={[remarkGfm]} components={mdComponents}>{displayContent}</ReactMarkdown>
             {streaming && (
               <span
                 style={{
@@ -495,7 +562,7 @@ function AssistantBody({ content, streaming, textColor, onConceptMastery }) {
 }
 
 export function ChatMessage({
-  k, isV2, msg, streaming, lang = 'fr', onAddToDoc, onSocraticAnswer, onConceptMastery, isLatest,
+  k, isV2, msg, streaming, lang = 'fr', onAddToDoc, onSocraticAnswer, onConceptMastery, onOpenSource, isLatest,
 }) {
   if (msg.role === 'assistant' && msg.socraticThinking) {
     return (
@@ -613,9 +680,13 @@ export function ChatMessage({
               streaming={streaming}
               textColor={k.textMuted}
               onConceptMastery={onConceptMastery}
+              sources={msg.sources}
+              onOpenSource={onOpenSource}
             />
           )}
-          {showCitations && <CitationBlock sources={msg.sources} isV2={isV2} />}
+          {showCitations && (
+            <CitationBlock sources={msg.sources} isV2={isV2} onOpenSource={onOpenSource} />
+          )}
           {msg.role === 'assistant' && msg.content && !streaming && (
             <div style={{ display: 'flex', gap: 6, marginTop: 10, flexWrap: 'wrap' }}>
               {[

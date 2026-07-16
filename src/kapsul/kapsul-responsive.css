@@ -17,6 +17,79 @@
   .kp-landing-nav { flex-wrap: wrap; gap: 8px !important; }
   .kp-chat-split { flex-direction: column !important; }
   .kp-chat-split > * { max-width: 100% !important; width: 100% !important; }
+
+  /* Off-canvas sidebar — out of flow so main content is full-width */
+  .kapsul-sidebar {
+    position: fixed !important;
+    top: 0 !important;
+    left: 0 !important;
+    bottom: 0 !important;
+    height: 100% !important;
+    width: min(280px, 85vw) !important;
+    z-index: 60 !important;
+    transform: translateX(-105%);
+    transition: transform 0.22s cubic-bezier(.2, .7, .3, 1);
+    box-shadow: none;
+  }
+  .kapsul-sidebar.kapsul-sidebar--open {
+    transform: translateX(0);
+    box-shadow: 8px 0 32px rgba(15, 23, 42, 0.18);
+  }
+  .kapsul-sidebar-v2 {
+    width: min(280px, 85vw) !important;
+  }
+
+  .kapsul-sidebar-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 55;
+    background: rgba(15, 23, 42, 0.42);
+    border: none;
+    padding: 0;
+    margin: 0;
+    cursor: pointer;
+    display: none;
+  }
+  .kapsul-sidebar-backdrop.is-visible {
+    display: block;
+  }
+
+  .kapsul-mobile-menu-bar {
+    display: flex !important;
+  }
+
+  .kapsul-header-search {
+    display: none !important;
+  }
+
+  .kapsul-app-header,
+  .kapsul-chat-header {
+    min-height: 44px !important;
+    height: 44px !important;
+  }
+
+  /* Subjects detail panel stacks below list on narrow screens */
+  .kapsul-subjects-layout {
+    flex-direction: column !important;
+  }
+  .kapsul-subjects-detail {
+    width: 100% !important;
+    max-height: 55vh;
+    border-left: none !important;
+    border-top: 1px solid var(--kp-border, #E2E8F0);
+  }
+}
+
+@media (min-width: 769px) {
+  .kapsul-mobile-menu-btn {
+    display: none !important;
+  }
+  .kapsul-sidebar-backdrop {
+    display: none !important;
+  }
+  .kapsul-mobile-menu-bar {
+    display: none !important;
+  }
 }
 
 @media (max-width: 480px) {
