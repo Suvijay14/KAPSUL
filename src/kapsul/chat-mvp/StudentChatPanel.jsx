@@ -604,6 +604,7 @@ export function StudentChatPanel({
                 <div key={rowKey} style={{ width: '100%' }}>
                   <TemplateVerify
                     data={data}
+                    fr={fr}
                     onSubmit={onVerifySubmit}
                     onAddDoc={() => {
                       if (!sessionId) return;

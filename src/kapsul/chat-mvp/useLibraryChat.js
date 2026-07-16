@@ -60,7 +60,7 @@ function isRecallMode(mode) {
  *   Pass false for freshly minted sessions (empty thread).
  */
 export function useLibraryChat(sessionId, isActive = true, hooks = {}) {
-  const { onSocraticAnswer: onSocraticEvent, hydrate = false } = hooks;
+  const { onSocraticAnswer: onSocraticEvent, hydrate = false, lang = 'fr' } = hooks;
   const [messages, setMessages] = useState([]);
   const [streaming, setStreaming] = useState(false);
   const [loadingChat, setLoadingChat] = useState(false);
@@ -251,7 +251,16 @@ export function useLibraryChat(sessionId, isActive = true, hooks = {}) {
     }
 
     if (isVerifyMode(activeMode)) {
-      await runStructured('Kapsul génère le quiz...', () => verifyChat(activeSessionId, text), 'verifyData');
+      await runStructured('Kapsul génère le quiz...', async () => {
+        const data = await verifyChat(activeSessionId, text, lang);
+        if (!Array.isArray(data?.questions)) {
+          console.warn(
+            '[verifyData] response missing questions array; keys:',
+            Object.keys(data || {}),
+          );
+        }
+        return data;
+      }, 'verifyData');
       return;
     }
 
@@ -350,7 +359,7 @@ export function useLibraryChat(sessionId, isActive = true, hooks = {}) {
       cancelled = true;
       streamHandle?.abort();
     };
-  }, [sessionId, messages, streaming, socraticHistory, socraticLoading, abortStream]);
+  }, [sessionId, messages, streaming, socraticHistory, socraticLoading, abortStream, lang]);
 
   return {
     messages,

@@ -2197,6 +2197,120 @@ def _parse_mistral_json(raw: str) -> dict:
     return json.loads(raw.strip())
 
 
+def _normalize_quiz_payload(raw: dict) -> dict:
+    """Coerce Mistral / legacy quiz JSON to the canonical verify contract."""
+    if not isinstance(raw, dict):
+        raw = {}
+
+    questions_raw = None
+    for key in ("questions", "quiz", "items", "questionList"):
+        if key in raw and raw[key] is not None:
+            questions_raw = raw[key]
+            break
+    if questions_raw is None:
+        questions_raw = []
+    if not isinstance(questions_raw, list):
+        questions_raw = []
+
+    normalized: list[dict] = []
+    for idx, item in enumerate(questions_raw):
+        if not isinstance(item, dict):
+            logger.info("[verify_chat] drop question %s: not an object", idx)
+            continue
+
+        text = (
+            item.get("text")
+            or item.get("question")
+            or item.get("q")
+            or item.get("prompt")
+            or ""
+        )
+        text = str(text).strip()
+
+        options_raw = (
+            item.get("options")
+            or item.get("opts")
+            or item.get("choices")
+            or item.get("answers")
+        )
+        if not isinstance(options_raw, list):
+            options_raw = []
+        options = [str(o).strip() for o in options_raw if str(o).strip()]
+
+        if not text:
+            logger.info("[verify_chat] drop question %s: missing text", idx)
+            continue
+        if len(options) < 2:
+            logger.info("[verify_chat] drop question %s: fewer than 2 options", idx)
+            continue
+
+        correct_raw = item.get("correctIndex")
+        if correct_raw is None:
+            correct_raw = item.get("correct")
+        if correct_raw is None:
+            correct_raw = item.get("correct_index")
+        if correct_raw is None:
+            correct_raw = item.get("answerIndex")
+
+        correct_index = None
+        if isinstance(correct_raw, bool):
+            correct_index = 1 if correct_raw else 0
+        elif isinstance(correct_raw, int):
+            correct_index = correct_raw
+        elif isinstance(correct_raw, float) and correct_raw == int(correct_raw):
+            correct_index = int(correct_raw)
+        elif isinstance(correct_raw, str):
+            stripped = correct_raw.strip()
+            if stripped.isdigit():
+                correct_index = int(stripped)
+            else:
+                for i, opt in enumerate(options):
+                    if opt == stripped or opt.lower() == stripped.lower():
+                        correct_index = i
+                        break
+
+        if correct_index is None or correct_index < 0 or correct_index >= len(options):
+            logger.info(
+                "[verify_chat] drop question %s: correctIndex out of bounds (%r)",
+                idx,
+                correct_raw,
+            )
+            continue
+
+        explanation = item.get("explanation") or item.get("rationale") or item.get("why") or ""
+        qid = item.get("id")
+        if qid is None:
+            qid = idx + 1
+
+        normalized.append({
+            "id": qid,
+            "text": text,
+            "options": options,
+            "correctIndex": correct_index,
+            "explanation": str(explanation) if explanation else "",
+        })
+
+    result: dict = {
+        "questions": normalized,
+        "totalQuestions": len(normalized),
+    }
+    if not normalized:
+        result["error"] = "quiz_generation_failed"
+    return result
+
+
+def _verify_lang_instruction(lang: str) -> str:
+    if lang == "en":
+        return (
+            "\n\nLANGUAGE: Write the entire quiz (question text, all options, and explanations) "
+            "in English."
+        )
+    return (
+        "\n\nLANGUE: Rédige tout le quiz (texte des questions, options et explications) "
+        "en français."
+    )
+
+
 @app.post("/api/library/practice/{session_id}/grade")
 def grade_library_practice_attempt(
     session_id: str,
@@ -2311,9 +2425,19 @@ async def practice_chat(session_id: str, body: dict = Body(...)):
 @app.post("/api/verify/{session_id}")
 async def verify_chat(session_id: str, body: dict = Body(...)):
     message = body.get("message", "")
+    lang = body.get("lang", "fr")
+    if lang not in ("fr", "en"):
+        lang = "fr"
 
     mistral_messages = [
-        {"role": "system", "content": VERIFY_SYSTEM + _socratic_course_context(session_id)},
+        {
+            "role": "system",
+            "content": (
+                VERIFY_SYSTEM
+                + _verify_lang_instruction(lang)
+                + _socratic_course_context(session_id)
+            ),
+        },
         {"role": "user", "content": message},
     ]
 
@@ -2324,10 +2448,13 @@ async def verify_chat(session_id: str, body: dict = Body(...)):
             max_tokens=1200,
         )
         parsed = _parse_mistral_json(response.choices[0].message.content.strip())
-        return JSONResponse(parsed)
+        logger.info(
+            "[verify_chat] raw model payload: %s",
+            json.dumps(parsed, ensure_ascii=False)[:1000],
+        )
+        return JSONResponse(_normalize_quiz_payload(parsed))
     except json.JSONDecodeError:
-        return JSONResponse({
-            "totalQuestions": 5,
+        fallback = _normalize_quiz_payload({
             "questions": [
                 {
                     "id": 1,
@@ -2343,6 +2470,7 @@ async def verify_chat(session_id: str, body: dict = Body(...)):
                 },
             ],
         })
+        return JSONResponse(fallback)
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 

@@ -430,11 +430,11 @@ export async function practiceChat(sessionId, message, difficulty = 'facile') {
   return res.json();
 }
 
-export async function verifyChat(sessionId, message) {
+export async function verifyChat(sessionId, message, lang = 'fr') {
   const res = await apiFetch(`/api/verify/${sessionId}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ message }),
+    body: JSON.stringify({ message, lang }),
   });
   if (!res.ok) throw new Error(`Verify API error ${res.status}`);
   return res.json();

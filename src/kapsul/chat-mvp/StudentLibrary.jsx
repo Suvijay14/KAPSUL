@@ -257,6 +257,7 @@ export function StudentLibrary() {
   } = useLibraryChat(sessionId, true, {
     onSocraticAnswer: emitSocratic,
     hydrate: hydrateChat,
+    lang: fr ? 'fr' : 'en',
   });
 
   const [seedPrompt, setSeedPrompt] = useState('');

@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
+import { useTranslation } from 'react-i18next';
 import { StudentChatIcon } from './StudentChatIcon.jsx';
 import { useKapsul } from '../shell.jsx';
 import {
@@ -88,14 +89,19 @@ export function ModeDescription({ modeObj, fr = true, compact = false }) {
 
 export function ModePicker({ mode, setMode, fr = true, showDescription = false, compact = false }) {
   const scrollRef = useRef(null);
+  const modeScrollInitialized = useRef(false);
   const allModes = STUDENT_MODES.map((m) => localizeMode(m, fr));
   const activeMode = getModeById(mode, fr);
 
   useEffect(() => {
+    if (!modeScrollInitialized.current) {
+      modeScrollInitialized.current = true;
+      return undefined;
+    }
     const el = scrollRef.current;
     if (!el) return undefined;
     const tab = el.querySelector(`[data-mode-id="${mode}"]`);
-    if (tab) tab.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+    if (tab) tab.scrollIntoView({ behavior: 'smooth', inline: 'nearest', block: 'nearest' });
   }, [mode]);
 
   return (
@@ -765,14 +771,19 @@ export const TemplatePractice = ({ data, onAddDoc, onSubmit }) => {
   );
 };
 
-export const TemplateVerify = ({ data, onAddDoc, onSubmit }) => {
+export const TemplateVerify = ({ data, onAddDoc, onSubmit, fr = true }) => {
+  const { t } = useKapsul();
+  const { t: tc } = useTranslation('common');
+  const verifyMode = getModeById('check', fr);
   const [answers, setAnswers] = useState({});
   const [submitted, setSubmitted] = useState(false);
 
   const answered = Object.keys(answers).length;
-  const total = data.questions?.length || 5;
+  const total = data.questions?.length ?? 0;
+  const hasQuestions = total > 0;
+  const showError = !hasQuestions || data.error === 'quiz_generation_failed';
 
-  const score = submitted
+  const score = submitted && hasQuestions
     ? data.questions.filter((q, i) => answers[i] === q.correctIndex).length
     : null;
 
@@ -782,11 +793,11 @@ export const TemplateVerify = ({ data, onAddDoc, onSubmit }) => {
   };
 
   const handleSubmit = () => {
-    if (submitted || answered < total) return;
+    if (submitted || answered < total || !hasQuestions) return;
     setSubmitted(true);
     if (onSubmit && data.questions) {
       const results = data.questions.map((q, i) => ({
-        question: q.question || q.text || `Q${i + 1}`,
+        question: q.text || `Q${i + 1}`,
         correct: answers[i] === q.correctIndex,
       }));
       onSubmit(results);
@@ -801,14 +812,24 @@ export const TemplateVerify = ({ data, onAddDoc, onSubmit }) => {
         <div style={{ display:'inline-flex', alignItems:'center', gap:6,
           background:'#F0FDF4', border:'1px solid #BBF7D0', borderRadius:9999, padding:'3px 10px' }}>
           <span style={{ fontSize:11 }}>✅</span>
-          <span style={{ color:'#16A34A', fontWeight:700, fontSize:12 }}>Vérification</span>
+          <span style={{ color:'#16A34A', fontWeight:700, fontSize:12 }}>{verifyMode.label}</span>
         </div>
         <span style={{ fontSize:13, color:'#6B7280', fontWeight:600 }}>
-          {submitted ? `${score}/${total} correct` : `${answered}/${total} réponses`}
+          {submitted
+            ? tc('verifyScoreSummary', { score, total })
+            : tc('verifyAnswerProgress', { answered, total })}
         </span>
       </div>
       <div style={{ padding:'16px 18px', display:'flex', flexDirection:'column', gap:20 }}>
-        {(data.questions || []).map((q, qi) => {
+        {showError && (
+          <div style={{
+            padding:'12px 14px', borderRadius:10, background:'#FFF1F2',
+            border:'1px solid #FECDD3', color:'#BE123C', fontSize:14, lineHeight:1.5,
+          }}>
+            {tc('verifyQuizGenerationFailed')}
+          </div>
+        )}
+        {!showError && (data.questions || []).map((q, qi) => {
           const chosen = answers[qi];
           const isRight = submitted && chosen === q.correctIndex;
           const isBad = submitted && chosen !== undefined && chosen !== q.correctIndex;
@@ -822,7 +843,7 @@ export const TemplateVerify = ({ data, onAddDoc, onSubmit }) => {
                 {q.text}
               </div>
               <div style={{ display:'flex', flexDirection:'column', gap:6 }}>
-                {q.options.map((opt, oi) => {
+                {(q.options || []).map((opt, oi) => {
                   const isChosen = chosen === oi;
                   const showRight = submitted && oi === q.correctIndex;
                   const showBad = submitted && isChosen && !showRight;
@@ -861,7 +882,7 @@ export const TemplateVerify = ({ data, onAddDoc, onSubmit }) => {
           );
         })}
       </div>
-      {!submitted && (
+      {!submitted && hasQuestions && (
         <div style={{ padding:'0 18px 16px' }}>
           <button type="button" onClick={handleSubmit} disabled={answered < total} style={{
             width:'100%', padding:'11px 0', borderRadius:12, border:'none',
@@ -870,7 +891,9 @@ export const TemplateVerify = ({ data, onAddDoc, onSubmit }) => {
             fontSize:14, fontWeight:700, fontFamily:'inherit',
             cursor: answered === total ? 'pointer' : 'default', transition:'all 0.2s',
           }}>
-            {answered === total ? '✓ Soumettre mes réponses' : `Réponds aux ${total - answered} question(s) restante(s)`}
+            {answered === total
+              ? tc('verifySubmitCta')
+              : tc('verifyRemainingCta', { count: total - answered })}
           </button>
         </div>
       )}
@@ -891,7 +914,7 @@ export const TemplateVerify = ({ data, onAddDoc, onSubmit }) => {
             background:'#2563EB', color:'#fff', border:'none', padding:'9px 14px', borderRadius:10,
             fontWeight:600, fontSize:13, fontFamily:'inherit', cursor:'pointer',
           }}>
-            <StudentChatIcon name="file-plus" size={14} color="#fff" />Ajouter au document
+            <StudentChatIcon name="file-plus" size={14} color="#fff" />{t.addToDocument}
           </button>
         </div>
       )}

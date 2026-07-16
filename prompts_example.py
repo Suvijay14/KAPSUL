@@ -180,7 +180,22 @@ PRACTICE_SYSTEM = os.environ.get("KAPSUL_PRACTICE_PROMPT") or (
 )
 
 VERIFY_SYSTEM = os.environ.get("KAPSUL_VERIFY_PROMPT") or (
-    "Verification mode: respond in JSON with a 5-question quiz."
+    "Verification mode: respond with ONLY a JSON object — no markdown fences, no prose.\n"
+    "Exact shape:\n"
+    "{\n"
+    '  "questions": [\n'
+    "    {\n"
+    '      "id": 1,\n'
+    '      "text": "question text here",\n'
+    '      "options": ["option A", "option B", "option C", "option D"],\n'
+    '      "correctIndex": 0,\n'
+    '      "explanation": "why the correct answer is correct"\n'
+    "    }\n"
+    "  ]\n"
+    "}\n"
+    "Requirements: exactly 5 objects in questions; each options array has exactly 4 strings; "
+    "correctIndex is a 0-based integer index into options; every field is required; "
+    "use these exact key names (questions, text, options, correctIndex, explanation)."
 )
 
 REVISION_SYSTEM = os.environ.get("KAPSUL_REVISION_PROMPT") or (
