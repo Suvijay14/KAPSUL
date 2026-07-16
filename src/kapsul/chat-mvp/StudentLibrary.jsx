@@ -245,6 +245,7 @@ export function StudentLibrary() {
   // hydrate=true once a session id is set from restore / thread pick.
   // Fresh startSession sets hydrate false until the next restore.
   const [hydrateChat, setHydrateChat] = useState(false);
+  const [bannerError, setBannerError] = useState('');
 
   const {
     messages, setMessages, streaming, loadingChat, sendMessage,
@@ -366,8 +367,13 @@ export function StudentLibrary() {
     const onSelect = (ev) => {
       const sid = ev?.detail?.sessionId;
       if (!sid || sid === sessionId) return;
+      setBannerError('');
       openExistingSession(sid).catch((e) => {
-        alert(e.message || (fr ? 'Impossible d’ouvrir ce chat' : 'Could not open chat'));
+        setBannerError(
+          e?.status === 401 || /not authenticated/i.test(e?.message || '')
+            ? (fr ? 'Session expirée — reconnecte-toi pour ouvrir ce chat.' : 'Session expired — sign in again to open this chat.')
+            : (e.message || (fr ? 'Impossible d’ouvrir ce chat' : 'Could not open chat')),
+        );
       });
     };
     const onNew = () => {
@@ -525,7 +531,11 @@ export function StudentLibrary() {
       // Title + last_message_at update on the server; refresh sidebar list.
       notifyLibrarySessionsChanged();
     } catch (e) {
-      alert(e.message || 'Failed to start session');
+      setBannerError(
+        e?.status === 401 || /not authenticated/i.test(e?.message || '')
+          ? (fr ? 'Session expirée — reconnecte-toi pour envoyer un message.' : 'Session expired — sign in again to send a message.')
+          : (e.message || (fr ? 'Échec de l’envoi' : 'Failed to send')),
+      );
     }
   }, [sessionId, selected, startSession, sendMessage, onChatTurn, fr, setMessages, courseId]);
 
@@ -595,7 +605,11 @@ export function StudentLibrary() {
       await startSession(selected);
       setSourcesModalOpen(false);
     } catch (e) {
-      alert(e.message || 'Failed to update sources');
+      setBannerError(
+        e?.status === 401 || /not authenticated/i.test(e?.message || '')
+          ? (fr ? 'Session expirée — reconnecte-toi.' : 'Session expired — sign in again.')
+          : (e.message || (fr ? 'Échec de la mise à jour des sources' : 'Failed to update sources')),
+      );
     } finally {
       setStartingSession(false);
     }
@@ -675,6 +689,43 @@ export function StudentLibrary() {
       background: '#F8FAFC',
     }}>
       <StudentChatHeader title={fr ? 'Chat IA' : 'AI Chat'} fr={fr} />
+
+      {bannerError && (
+        <div
+          role="alert"
+          style={{
+            margin: '0 16px 8px',
+            padding: '10px 12px',
+            borderRadius: 8,
+            background: '#FEF2F2',
+            border: '1px solid #FECACA',
+            color: '#991B1B',
+            fontSize: 13,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 12,
+          }}
+        >
+          <span>{bannerError}</span>
+          <button
+            type="button"
+            onClick={() => setBannerError('')}
+            style={{
+              border: 'none',
+              background: 'transparent',
+              cursor: 'pointer',
+              color: '#991B1B',
+              fontSize: 16,
+              lineHeight: 1,
+              fontFamily: 'inherit',
+            }}
+            aria-label={fr ? 'Fermer' : 'Dismiss'}
+          >
+            ×
+          </button>
+        </div>
+      )}
 
       {modeSwitchToast && (
         <Toast

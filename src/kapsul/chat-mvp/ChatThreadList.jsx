@@ -3,6 +3,7 @@
  * New chat + list; rename / soft-delete with confirm.
  */
 import { useCallback, useEffect, useState } from 'react';
+import { useAuth } from '../auth/AuthContext.jsx';
 import {
   archiveLibrarySession,
   listLibrarySessions,
@@ -14,26 +15,43 @@ import {
 } from './api.js';
 
 export function ChatThreadList({ fr = true, activeSessionId = null }) {
+  const { loading: authLoading, token, user } = useAuth();
   const [sessions, setSessions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [unauthorized, setUnauthorized] = useState(false);
   const [renamingId, setRenamingId] = useState(null);
   const [renameDraft, setRenameDraft] = useState('');
   const [busyId, setBusyId] = useState(null);
+  const [actionError, setActionError] = useState('');
 
   const load = useCallback(async () => {
+    if (authLoading) return;
+    if (!token && !user?.id) {
+      setUnauthorized(true);
+      setSessions([]);
+      setLoading(false);
+      setError('');
+      return;
+    }
     setLoading(true);
     setError('');
+    setUnauthorized(false);
     try {
       const data = await listLibrarySessions();
       setSessions(Array.isArray(data?.sessions) ? data.sessions : []);
     } catch (e) {
-      setError(e.message || (fr ? 'Impossible de charger' : 'Could not load'));
-      setSessions([]);
+      if (e?.unauthorized || e?.status === 401) {
+        setUnauthorized(true);
+        setSessions([]);
+      } else {
+        setError(e.message || (fr ? 'Impossible de charger' : 'Could not load'));
+        setSessions([]);
+      }
     } finally {
       setLoading(false);
     }
-  }, [fr]);
+  }, [fr, authLoading, token, user?.id]);
 
   useEffect(() => {
     load();
@@ -54,12 +72,13 @@ export function ChatThreadList({ fr = true, activeSessionId = null }) {
       return;
     }
     setBusyId(sessionId);
+    setActionError('');
     try {
       await renameLibrarySession(sessionId, name);
       setRenamingId(null);
       await load();
     } catch (e) {
-      alert(e.message || (fr ? 'Échec du renommage' : 'Rename failed'));
+      setActionError(e.message || (fr ? 'Échec du renommage' : 'Rename failed'));
     } finally {
       setBusyId(null);
     }
@@ -73,6 +92,7 @@ export function ChatThreadList({ fr = true, activeSessionId = null }) {
     );
     if (!ok) return;
     setBusyId(sessionId);
+    setActionError('');
     try {
       await archiveLibrarySession(sessionId);
       if (currentId === sessionId) {
@@ -80,7 +100,7 @@ export function ChatThreadList({ fr = true, activeSessionId = null }) {
       }
       await load();
     } catch (e) {
-      alert(e.message || (fr ? 'Échec de la suppression' : 'Delete failed'));
+      setActionError(e.message || (fr ? 'Échec de la suppression' : 'Delete failed'));
     } finally {
       setBusyId(null);
     }
@@ -121,25 +141,47 @@ export function ChatThreadList({ fr = true, activeSessionId = null }) {
         + {fr ? 'Nouveau chat' : 'New chat'}
       </button>
 
-      {loading && (
+      {(authLoading || loading) && (
         <div style={{ padding: '6px 8px', fontSize: 11, color: '#94A3B8' }}>
           {fr ? 'Chargement…' : 'Loading…'}
         </div>
       )}
 
-      {!loading && error && (
-        <div style={{ padding: '6px 8px', fontSize: 11, color: '#B91C1C' }}>{error}</div>
-      )}
-
-      {!loading && !error && sessions.length === 0 && (
-        <div style={{ padding: '6px 8px', fontSize: 11, color: '#94A3B8', lineHeight: 1.4 }}>
+      {!authLoading && !loading && unauthorized && (
+        <div
+          role="alert"
+          style={{
+            padding: '8px',
+            fontSize: 11,
+            color: '#991B1B',
+            background: '#FEF2F2',
+            borderRadius: 6,
+            lineHeight: 1.4,
+          }}
+        >
           {fr
-            ? 'Aucun chat pour l’instant. Démarre une conversation pour la retrouver ici.'
-            : 'No chats yet. Start a conversation to see it here.'}
+            ? 'Non connecté — reconnecte-toi pour voir tes chats.'
+            : 'Not signed in — sign in again to see your chats.'}
         </div>
       )}
 
-      {!loading && sessions.map((s) => {
+      {!authLoading && !loading && !unauthorized && error && (
+        <div style={{ padding: '6px 8px', fontSize: 11, color: '#B91C1C' }}>{error}</div>
+      )}
+
+      {actionError && (
+        <div style={{ padding: '6px 8px', fontSize: 11, color: '#B91C1C' }}>{actionError}</div>
+      )}
+
+      {!authLoading && !loading && !unauthorized && !error && sessions.length === 0 && (
+        <div style={{ padding: '6px 8px', fontSize: 11, color: '#94A3B8', lineHeight: 1.4 }}>
+          {fr
+            ? 'Aucun chat pour l’instant. Envoie un message pour en créer un.'
+            : 'No chats yet. Send a message to create one.'}
+        </div>
+      )}
+
+      {!authLoading && !loading && !unauthorized && sessions.map((s) => {
         const id = s.id;
         const title = s.display_name || s.title || 'Chat';
         const active = id === currentId;

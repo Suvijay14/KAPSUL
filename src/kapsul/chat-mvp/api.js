@@ -76,19 +76,39 @@ export function setApiAuthToken(token) {
   runtimeAuthToken = (token || '').trim();
 }
 
-export function getAuthHeaders(extra = {}) {
-  const token = runtimeAuthToken
-    || localStorage.getItem('kapsul_token')
-    || localStorage.getItem('token')
-    || sessionStorage.getItem('kapsul_token')
-    || sessionStorage.getItem('token')
+export function getApiAuthToken() {
+  return runtimeAuthToken
+    || (typeof localStorage !== 'undefined' && (
+      localStorage.getItem('kapsul_token')
+      || localStorage.getItem('token')
+    ))
+    || (typeof sessionStorage !== 'undefined' && (
+      sessionStorage.getItem('kapsul_token')
+      || sessionStorage.getItem('token')
+    ))
     || '';
-  if (!token) return { ...extra };
-  return { ...extra, Authorization: `Bearer ${token}` };
+}
+
+/** Normalize Headers | plain object so Authorization is never dropped (Safari-safe). */
+function normalizeHeaderBag(extra) {
+  if (!extra) return {};
+  if (typeof Headers !== 'undefined' && extra instanceof Headers) {
+    const out = {};
+    extra.forEach((value, key) => { out[key] = value; });
+    return out;
+  }
+  return { ...extra };
+}
+
+export function getAuthHeaders(extra = {}) {
+  const base = normalizeHeaderBag(extra);
+  const token = getApiAuthToken();
+  if (!token) return base;
+  return { ...base, Authorization: `Bearer ${token}` };
 }
 
 export function getAdminHeaders(extra = {}) {
-  const headers = { ...extra };
+  const headers = normalizeHeaderBag(extra);
   if (ADMIN_KEY) headers['X-Admin-Key'] = ADMIN_KEY;
   return headers;
 }
@@ -557,7 +577,9 @@ export async function startLibrarySession(documentIds) {
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
-    throw new Error(formatApiError(err, `Session start failed (${res.status})`, res.status));
+    const errObj = new Error(formatApiError(err, `Session start failed (${res.status})`, res.status));
+    errObj.status = res.status;
+    throw errObj;
   }
   return res.json();
 }
@@ -566,7 +588,9 @@ export async function getLibrarySession(sessionId) {
   const res = await apiFetch(`/api/library/session/${sessionId}`);
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
-    throw new Error(formatApiError(err, 'Session not found', res.status));
+    const errObj = new Error(formatApiError(err, 'Session not found', res.status));
+    errObj.status = res.status;
+    throw errObj;
   }
   return res.json();
 }
@@ -574,9 +598,11 @@ export async function getLibrarySession(sessionId) {
 export async function listLibrarySessions() {
   const res = await apiFetch('/api/library/sessions');
   if (!res.ok) {
-    if (res.status === 401) return { sessions: [], unauthorized: true };
     const err = await res.json().catch(() => ({}));
-    throw new Error(formatApiError(err, 'Could not load chats', res.status));
+    const errObj = new Error(formatApiError(err, 'Could not load chats', res.status));
+    errObj.status = res.status;
+    errObj.unauthorized = res.status === 401;
+    throw errObj;
   }
   return res.json();
 }

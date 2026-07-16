@@ -1,6 +1,6 @@
 import { createContext, useContext, useState, useEffect, useCallback, useLayoutEffect } from 'react';
 import { buildApiUrl, fetchJson } from '../api-base.js';
-import { setApiAuthToken } from '../chat-mvp/api.js';
+import { getAuthHeaders, setApiAuthToken } from '../chat-mvp/api.js';
 import { syncOnboardingPending } from '../student/onboardingStorage.js';
 
 const AuthContext = createContext(null);
@@ -55,17 +55,26 @@ export function AuthProvider({ children }) {
       return undefined;
     }
     setApiAuthToken(storedToken);
-    fetchJson('/api/v1/auth/me', {
-      headers: { Authorization: `Bearer ${storedToken}` },
-    }, 30000)
-      .then(({ res, data }) => {
+    const meHeaders = { Authorization: `Bearer ${storedToken}` };
+    fetchJson('/api/v1/auth/me', { headers: meHeaders }, 30000)
+      .then(async ({ res, data }) => {
         if (cancelled) return;
         if (res.ok) {
           setToken(storedToken);
           setUser(normalizeUser(data));
           return;
         }
-        if (res.status === 401 || res.status === 403) clearAuth();
+        // Retry once before wiping — Hub fan-out / cold Supabase can flake a single verify.
+        if (res.status === 401 || res.status === 403) {
+          const retry = await fetchJson('/api/v1/auth/me', { headers: meHeaders }, 30000);
+          if (cancelled) return;
+          if (retry.res.ok) {
+            setToken(storedToken);
+            setUser(normalizeUser(retry.data));
+            return;
+          }
+          if (retry.res.status === 401 || retry.res.status === 403) clearAuth();
+        }
       })
       .catch(() => { /* keep token on transient network errors */ })
       .finally(() => { if (!cancelled) setLoading(false); });
@@ -113,12 +122,10 @@ export function AuthProvider({ children }) {
   }
 
   function authFetch(url, options = {}) {
+    // Shared header path with apiFetch — never rely on a possibly-stale React token alone.
     return fetch(buildApiUrl(url), {
       ...options,
-      headers: {
-        ...(options.headers || {}),
-        Authorization: `Bearer ${token}`,
-      },
+      headers: getAuthHeaders(options.headers || {}),
     });
   }
 

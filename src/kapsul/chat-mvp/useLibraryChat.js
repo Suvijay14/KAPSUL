@@ -166,8 +166,10 @@ export function useLibraryChat(sessionId, isActive = true, hooks = {}) {
     }
   }, [sessionId, socraticHistory, socraticLoading, onSocraticEvent]);
 
-  const sendMessage = useCallback(async (text, activeMode, enabledSources = []) => {
-    if (!sessionId || streaming || socraticLoading) return;
+  const sendMessage = useCallback(async (text, activeMode, enabledSources = [], opts = {}) => {
+    // Allow first-message path to pass a freshly minted id before React re-renders.
+    const activeSessionId = opts.sessionId || sessionId;
+    if (!activeSessionId || streaming || socraticLoading) return;
     const sources = normalizeEnabledSources(enabledSources);
 
     if (isSocraticMode(activeMode)) {
@@ -186,7 +188,7 @@ export function useLibraryChat(sessionId, isActive = true, hooks = {}) {
       }]);
 
       try {
-        const data = await socraticChat(sessionId, text, [], 1);
+        const data = await socraticChat(activeSessionId, text, [], 1);
         setMessages((prev) => prev.map((m) => (
           m.id === thinkingId
             ? { id: thinkingId, role: 'assistant', socraticData: data, content: '' }
@@ -232,17 +234,17 @@ export function useLibraryChat(sessionId, isActive = true, hooks = {}) {
     };
 
     if (isPracticeMode(activeMode)) {
-      await runStructured('Kapsul prépare un exercice...', () => practiceChat(sessionId, text), 'practiceData');
+      await runStructured('Kapsul prépare un exercice...', () => practiceChat(activeSessionId, text), 'practiceData');
       return;
     }
 
     if (isVerifyMode(activeMode)) {
-      await runStructured('Kapsul génère le quiz...', () => verifyChat(sessionId, text), 'verifyData');
+      await runStructured('Kapsul génère le quiz...', () => verifyChat(activeSessionId, text), 'verifyData');
       return;
     }
 
     if (isRecallMode(activeMode)) {
-      await runStructured('Kapsul prépare tes flashcards...', () => revisionChat(sessionId, text), 'revisionData');
+      await runStructured('Kapsul prépare tes flashcards...', () => revisionChat(activeSessionId, text), 'revisionData');
       return;
     }
 
@@ -277,7 +279,7 @@ export function useLibraryChat(sessionId, isActive = true, hooks = {}) {
       v2Signals.retry_count = retryCountRef.current;
     }
 
-    streamLibraryChat(sessionId, text, history, {
+    streamLibraryChat(activeSessionId, text, history, {
       onToken: (token) => {
         if (cancelled || !activeRef.current) return;
         assistantText += token;
@@ -327,7 +329,8 @@ export function useLibraryChat(sessionId, isActive = true, hooks = {}) {
         setStreaming(false);
         setLoadingChat(false);
         streamAbortRef.current = null;
-        alert(e.message || 'Chat error');
+        // Surface via parent — avoid native alert() in stakeholder demos.
+        opts.onError?.(e.message || 'Chat error');
         setMessages((m) => dropEmptyAssistantTail(m));
       },
     }, sources, activeMode, v2Signals);
