@@ -16,6 +16,12 @@ import { groupDocumentsBySubject, UNCategorized_SUBJECT_KEY } from '../chat-mvp/
 import { resolveCourseId, DEFAULT_COURSE_ID } from '../chat-mvp/courseGraphAdapter.js';
 import { buildRealSubjectCards } from './subjectCourses.js';
 import { HubSubjectCard } from './HubSubjectCard.jsx';
+import {
+  courseEventTotal,
+  deriveCardMasteryDisplay,
+  deriveMasteryDisplayState,
+  DISPLAY_MIN_MASTERY_EVENTS,
+} from './masteryDisplayPolicy.js';
 import { ScheduledReviewsPopover } from './ScheduledReviewsPopover.jsx';
 import { useOrchestratorRecommendation } from './useOrchestratorRecommendation.jsx';
 import { OrchestratorRecommendationCard } from './OrchestratorRecommendationCard.jsx';
@@ -98,9 +104,22 @@ export function StudentDashboard({ sessionId, onStartChat, onOpenCalendar, k, is
   const defaultsUsed = state.defaults_used || {};
 
   const realSubjects = useMemo(
-    () => buildRealSubjectCards(libraryDocs, state.subjects),
+    () => buildRealSubjectCards(libraryDocs, state.subjects).map((subject) => ({
+      ...subject,
+      masteryDisplay: deriveCardMasteryDisplay(subject),
+    })),
     [libraryDocs, state.subjects],
   );
+
+  const globalEventCount = state.learning_events_count
+    ?? courseEventTotal(state.concept_mastery || []);
+  const globalMasteryDisplay = deriveMasteryDisplayState({
+    overallMastery: state.overall_mastery,
+    eventCount: globalEventCount,
+    displayMinEvents: state.display_min_mastery_events ?? DISPLAY_MIN_MASTERY_EVENTS,
+    isFetchFailed,
+    isStale,
+  });
 
   const dashboardCourseId = useMemo(() => {
     const subjectWithData = (state.subjects || []).find(
@@ -137,11 +156,11 @@ export function StudentDashboard({ sessionId, onStartChat, onOpenCalendar, k, is
 
   const interleaved = state.interleaved_recommendation;
 
-  const ringPct = hasMasteryData && state.overall_mastery != null
-    ? Math.round(state.overall_mastery * 100)
-    : null;
-  const ringEmptyLabel = isFetchFailed && !hasMasteryData
-    ? (fr ? '—' : '—')
+  const ringPct = globalMasteryDisplay.masteryPct;
+  const ringEmptyLabel = globalMasteryDisplay.phase === 'below_gate'
+    ? t.masteryUnlockProgress
+      .replace('{count}', String(globalMasteryDisplay.eventCount))
+      .replace('{total}', String(globalMasteryDisplay.displayMinEvents))
     : t.learningNoActivityYet.replace(' ', '\n');
 
   const showCognitiveLoad = (isComputed || isStale) && !defaultsUsed.cognitive_load
@@ -191,7 +210,7 @@ export function StudentDashboard({ sessionId, onStartChat, onOpenCalendar, k, is
           )}
           <div style={{ display: 'flex', alignItems: 'center', gap: 28, flexWrap: 'wrap', position: 'relative', zIndex: 1 }}>
             <div data-tour="mastery-ring">
-              {isFetchFailed && ringPct == null ? (
+              {globalMasteryDisplay.phase === 'fetch_failed' && ringPct == null ? (
                 <div style={{
                   width: 120, height: 120, borderRadius: '50%',
                   border: `2px dashed ${k.border}`,
@@ -322,6 +341,7 @@ export function StudentDashboard({ sessionId, onStartChat, onOpenCalendar, k, is
                     k={k}
                     isV2={isV2}
                     fr={fr}
+                    t={t}
                     onStartChat={onStartChat}
                   />
                 ))}

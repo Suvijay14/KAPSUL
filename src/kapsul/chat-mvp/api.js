@@ -980,25 +980,44 @@ export async function fetchLearningState(userId, { courseId, subjectLabel, sessi
   if (subjectLabel) params.set('subject_label', subjectLabel);
   if (sessionId) params.set('session_id', sessionId);
   const key = `learning-state:${params.toString()}`;
+  const scope = courseId ? 'course' : 'global';
   try {
     const data = await getCached(key, async () => {
+      const hadToken = Boolean(getApiAuthToken());
       const res = await apiFetch(
         `/api/v1/learning-state?${params}`,
         { headers: getAuthHeaders(), timeoutMs: LEARNING_EVENT_TIMEOUT_MS },
       );
-      // Throw on failure so getCached does NOT store fetch_failed as empty progress.
-      // (Cached null/empty after a blip looked like wiped mastery — 3.2 / 3.3.)
-      if (!res.ok) throw new Error(`learning-state ${res.status}`);
+      if (!res.ok) {
+        let bodySnippet = '';
+        try {
+          bodySnippet = (await res.text()).slice(0, 500);
+        } catch {
+          bodySnippet = '';
+        }
+        const failMeta = {
+          status: res.status,
+          body: bodySnippet,
+          hadToken,
+          scope,
+          userId,
+          courseId: courseId || null,
+        };
+        console.warn('[kapsul] fetchLearningState failed', failMeta);
+        if (typeof window !== 'undefined') {
+          window.__kapsulLastLearningStateError = failMeta;
+        }
+        throw new Error(`learning-state ${res.status}`);
+      }
       const body = await res.json();
-      // Never persist a client-side fetch_failed marker if one ever slipped in.
       if (body?.source === 'fetch_failed') {
         throw new Error('learning-state refused fetch_failed payload');
       }
       return body;
     });
     return { ok: true, data };
-  } catch {
-    return { ok: false, data: null };
+  } catch (err) {
+    return { ok: false, data: null, error: err?.message || 'fetch failed' };
   }
 }
 

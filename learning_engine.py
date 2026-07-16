@@ -240,9 +240,12 @@ def _group_subjects(concepts: list[dict], events: Optional[list[dict]] = None) -
             course_ids[course] = cid
     subjects = []
     for idx, (name, items) in enumerate(sorted(courses.items())):
-        scores = [_display_concept_score(x) for x in items]
-        displayable = [s for s in scores if s is not None]
-        avg = round(sum(displayable) / len(displayable), 2) if displayable else None
+        course_events = _mastery_event_total(items)
+        if course_events >= DISPLAY_MIN_MASTERY_EVENTS:
+            scored = [_concept_score(x) for x in items if _concept_event_count(x) > 0]
+            avg = round(sum(scored) / len(scored), 2) if scored else None
+        else:
+            avg = None
         gaps = sum(
             1 for x in items
             if _concept_has_displayable_mastery(x) and _concept_score(x) < 0.60
@@ -259,6 +262,8 @@ def _group_subjects(concepts: list[dict], events: Optional[list[dict]] = None) -
             "name": name,
             "course_id": course_ids.get(name),
             "mastery": avg,
+            "event_count": course_events,
+            "display_min_mastery_events": DISPLAY_MIN_MASTERY_EVENTS,
             # Only real free-recall attempts — never a mastery-fraction proxy.
             "recall_rate": recall_rate,
             "gaps": gaps,
@@ -314,10 +319,10 @@ def _mastery_event_total(concepts: list[dict]) -> int:
 
 
 def _has_confident_course_mastery(concepts: list[dict]) -> bool:
-    """Require enough events on at least one concept before showing course mastery %."""
+    """Course-level display gate — enough total events across the course."""
     if not concepts:
         return False
-    return any(_concept_has_displayable_mastery(c) for c in concepts)
+    return _mastery_event_total(concepts) >= DISPLAY_MIN_MASTERY_EVENTS
 
 
 def _weakest_concepts(concepts: list[dict], limit: int = 5) -> list[dict]:
@@ -360,10 +365,12 @@ def compute_course_scoped_state(
         mastery_source = "no_data_yet"
         weak_concepts: list[dict] = []
     else:
-        display_scores = [_display_concept_score(c) for c in concepts]
-        displayable = [s for s in display_scores if s is not None]
-        overall = round(sum(displayable) / len(displayable), 2) if displayable else None
-        mastery_source = "computed" if displayable else "no_data_yet"
+        scored = [
+            _concept_score(c) for c in concepts
+            if _concept_event_count(c) > 0
+        ]
+        overall = round(sum(scored) / len(scored), 2) if scored else None
+        mastery_source = "computed" if overall is not None else "no_data_yet"
         weak_concepts = _weakest_concepts(concepts)
 
     cognitive_load = None

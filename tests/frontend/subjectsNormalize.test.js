@@ -67,6 +67,7 @@ describe('normalizeSubject', () => {
       courseId: 'finance-internationale',
       name: 'Finance Internationale',
       masteryPct: 56,
+      eventCount: 11,
       gaps: 2,
       recallRate: null,
       documents: [],
@@ -83,6 +84,7 @@ describe('normalizeSubject', () => {
     ];
     const out = normalizeSubject(card, { masteryRows, reviews, fr: true });
     expect(out.pct).toBe(56);
+    expect(out.masteryDisplay.phase).toBe('displayable');
     expect(out.topWeak[0].notion).toBe('New');
     expect(out.topWeak[1].notion).toBe('PPP');
     expect(out.revisions).toHaveLength(1);

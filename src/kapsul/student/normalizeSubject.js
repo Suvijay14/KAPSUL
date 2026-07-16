@@ -6,7 +6,12 @@ import {
   formatRevisionDate,
 } from './relativeDateLabels.js';
 import { slugCourse } from './subjectCourses.js';
-import { hasDisplayableMasteryScore } from './masteryDisplayPolicy.js';
+import {
+  computeCourseMasteryPct,
+  courseEventTotal,
+  deriveMasteryDisplayState,
+  DISPLAY_MIN_MASTERY_EVENTS,
+} from './masteryDisplayPolicy.js';
 
 /** Map scheduled_reviews.review_type → Subjects TYPE_META keys. */
 const REVIEW_TYPE_MAP = {
@@ -167,16 +172,18 @@ export function normalizeSubject(card, {
   const nextFromReviews = revisions[0]?.scheduledFor || null;
   const nextInfo = formatUpcomingReview(nextFromReviews, fr);
 
-  // pct: same aggregation as Hub — mean of concept_mastery EMA for the course.
+  // pct: course-level display gate (sum of concept events), not per-concept gate.
+  const courseEventCount = card.eventCount ?? courseEventTotal(courseMastery);
   let pct = card.masteryPct;
   if (pct == null && courseMastery.length) {
-    const scores = courseMastery
-      .filter((r) => hasDisplayableMasteryScore(r.mastery_score, r.event_count))
-      .map((r) => Number(r.mastery_score));
-    pct = scores.length
-      ? Math.round((scores.reduce((a, b) => a + b, 0) / scores.length) * 100)
-      : null;
+    pct = computeCourseMasteryPct(courseMastery, courseEventCount);
   }
+  const masteryDisplay = deriveMasteryDisplayState({
+    masteryPct: pct,
+    eventCount: courseEventCount,
+    displayMinEvents: card.displayMinEvents ?? DISPLAY_MIN_MASTERY_EVENTS,
+  });
+  pct = masteryDisplay.masteryPct;
 
   // gaps: Hub definition (score < 0.60) when provided; else confus count among seen concepts.
   // State-based (confus+nonvu) can disagree with Hub — see task report.
@@ -222,6 +229,8 @@ export function normalizeSubject(card, {
     courseId,
     name: card.name,
     masteryPct: pct,
+    eventCount: courseEventCount,
+    masteryDisplay,
   };
 
   // description omitted — courses endpoint has no description field today.

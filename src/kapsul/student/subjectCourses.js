@@ -82,6 +82,8 @@ function toSubjectCard(name, courseId, record, folderMeta) {
     courseId: courseId || slugCourse(name),
     name,
     masteryPct,
+    eventCount: record?.event_count ?? null,
+    displayMinEvents: record?.display_min_mastery_events ?? null,
     gaps: record?.gaps ?? null,
     recallRate: record?.recall_rate ?? null,
     nextReview: record?.next_review ?? null,

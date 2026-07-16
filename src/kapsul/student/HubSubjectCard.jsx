@@ -2,14 +2,17 @@ import { useTranslation } from 'react-i18next';
 import { KapsulIcons as Icons } from '../icons.jsx';
 import { ProgressBar, Pill, masteryTheme } from '../primitives.jsx';
 import { formatNextReviewInfo } from '../i18n/relativeDates.js';
+import { deriveCardMasteryDisplay } from './masteryDisplayPolicy.js';
+import { MasteryPctDisplay } from './MasteryPctDisplay.jsx';
 
 /**
  * Prototype-shaped course card for the Hub 2-column grid.
  * Uses merged library + learning-state fields only — no per-card API calls.
  */
-export function HubSubjectCard({ subject, k, isV2, fr, onStartChat }) {
+export function HubSubjectCard({ subject, k, isV2, fr, onStartChat, t: tCommon }) {
   const { t } = useTranslation('hub');
-  const pct = subject.masteryPct;
+  const display = subject.masteryDisplay ?? deriveCardMasteryDisplay(subject);
+  const pct = display.masteryPct;
   const mt = pct != null ? masteryTheme(pct) : null;
   const recallPct = subject.recallRate != null
     ? Math.round(subject.recallRate * (subject.recallRate <= 1 ? 100 : 1))
@@ -49,26 +52,19 @@ export function HubSubjectCard({ subject, k, isV2, fr, onStartChat }) {
           }}>
             {subject.name}
           </div>
-          {mt && (
+          {display.phase === 'displayable' && mt && (
             <Pill tone={mt.tone} k={k} isV2={isV2}>{mt.label}</Pill>
           )}
-          {!mt && (
-            <span style={{ fontSize: 10, color: k.textFaint, fontStyle: 'italic' }}>
-              {t('noDataYet')}
-            </span>
+          {display.phase !== 'displayable' && tCommon && (
+            <MasteryPctDisplay display={display} t={tCommon} k={k} size="hub" />
           )}
         </div>
-        {pct != null && (
-          <span style={{
-            fontSize: 18, fontWeight: 900, color: mt?.fg || k.primary,
-            letterSpacing: '-0.02em', flexShrink: 0,
-          }}>
-            {pct}%
-          </span>
+        {display.phase === 'displayable' && tCommon && (
+          <MasteryPctDisplay display={display} t={tCommon} k={k} size="hub" />
         )}
       </div>
 
-      {pct != null && (
+      {display.phase === 'displayable' && pct != null && (
         <div style={{ marginBottom: 10 }}>
           <ProgressBar pct={pct} />
         </div>

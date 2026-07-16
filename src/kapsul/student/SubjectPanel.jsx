@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { KapsulIcons as Icons } from '../icons.jsx';
 import { Button, masteryTheme } from '../primitives.jsx';
+import { MasteryPctDisplay } from './MasteryPctDisplay.jsx';
 import { getLibraryChunks, fetchCourseKnowledgeGraph } from '../chat-mvp/api.js';
 import { courseGraphToMapData } from '../chat-mvp/courseGraphAdapter.js';
 import { CONCEPT_STATE_META, CONCEPT_STATE_ORDER } from './conceptState.js';
@@ -221,7 +222,8 @@ export function SubjectPanel({
     return groups;
   }, [concepts]);
 
-  const pct = course.pct;
+  const display = course.masteryDisplay;
+  const pct = display?.masteryPct ?? course.pct;
   const mt = pct != null ? masteryTheme(pct) : null;
   const accent = course.color || mt?.fg || k.primary;
   const tierLabel = pct == null ? null
@@ -255,24 +257,13 @@ export function SubjectPanel({
               {course.label}
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              {pct != null ? (
-                <>
-                  <span style={{ fontSize: 28, fontWeight: 900, color: accent, lineHeight: 1 }}>{pct}%</span>
-                  {tierLabel && mt && (
-                    <span style={{
-                      fontSize: 11, fontWeight: 700, color: mt.fg,
-                      background: mt.bg, border: `1px solid ${mt.bd}`,
-                      padding: '2px 7px', borderRadius: 5,
-                    }}>
-                      {tierLabel}
-                    </span>
-                  )}
-                </>
-              ) : (
-                <span style={{ fontSize: 11, fontWeight: 600, color: k.textFaint }}>
-                  {t.learningNoActivityYet}
-                </span>
-              )}
+              <MasteryPctDisplay
+                display={display}
+                t={t}
+                k={k}
+                size="panel"
+                tierLabel={tierLabel}
+              />
             </div>
           </div>
           <button
@@ -290,7 +281,7 @@ export function SubjectPanel({
             <Icons.X size={13} />
           </button>
         </div>
-        {pct != null && (
+        {display?.phase === 'displayable' && pct != null && (
           <div style={{ height: 5, borderRadius: 3, background: course.bd || k.border, overflow: 'hidden' }}>
             <div style={{ width: `${pct}%`, height: '100%', background: accent, borderRadius: 3 }} />
           </div>

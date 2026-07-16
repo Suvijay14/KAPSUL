@@ -1,0 +1,15 @@
+---
+description: Write proper code audits to a markdown file in docs/
+alwaysApply: true
+---
+
+# Audit deliverable
+
+When the user asks for a **proper audit** (read-only or otherwise — code review, bug audit, data-path audit, security audit, etc.):
+
+1. **Write the full report to a markdown file** under `docs/`, e.g. `docs/AUDIT_<topic>_<YYYY-MM-DD>.md`.
+2. Use clear headings, tables, and `path:line` citations where relevant.
+3. Do **not** modify application code unless the user explicitly asks for fixes.
+4. In chat, give a short summary and link to the file path — do not paste the full audit inline.
+
+If the user specifies a different path or filename, use that instead.

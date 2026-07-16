@@ -15,6 +15,7 @@ import { WeaknessConceptsPanel } from './student/WeaknessConceptsPanel.jsx';
 import { CognitiveLoadMeter } from './primitives.jsx';
 import { useOrchestratorRecommendation } from './student/useOrchestratorRecommendation.jsx';
 import { formatOrchestratorLine } from './student/formatOrchestratorLine.js';
+import { MasteryPctDisplay } from './student/MasteryPctDisplay.jsx';
 import { chatPersist } from './chat-mvp/chatPersist.js';
 import { ChatThreadList } from './chat-mvp/ChatThreadList.jsx';
 
@@ -268,18 +269,13 @@ function MasteryStrip({ k, isV2 }) {
     sessionCourse,
     pickerOptions,
     setManualCourse,
-    masteryPct,
     cognitiveLoad,
-    hasData,
-    hasDisplayableMastery,
-    hasEventsBelowGate,
-    eventCount,
-    displayMinEvents,
     isNoData,
     isFetchFailed,
     isStale,
     loading,
     reload,
+    masteryDisplay,
   } = useCourseScopedMastery();
   const { concepts: weaknessConcepts, loading: weaknessLoading } = useWeaknessEvidence(
     activeCourse?.courseId,
@@ -351,33 +347,15 @@ function MasteryStrip({ k, isV2 }) {
               </div>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                 <span className="kp-eyebrow" style={{ color: k.textMuted }}>{t.sidebarMastery}</span>
-                {loading ? (
-                  <span style={{ fontSize: 10, color: k.textFaint }}>…</span>
-                ) : hasDisplayableMastery ? (
-                  <span style={{ fontSize: 11, fontWeight: 700, color: k.primary }}>
-                    {masteryPct}%
-                    {isStale ? ` · ${t.learningStaleIndicator}` : ''}
-                  </span>
-                ) : hasEventsBelowGate ? (
-                  <span style={{ fontSize: 10, fontWeight: 600, color: k.textMuted, textAlign: 'right', lineHeight: 1.35 }}>
-                    {t.masteryUnlockProgress.replace('{count}', String(eventCount)).replace('{total}', String(displayMinEvents))}
-                  </span>
-                ) : isFetchFailed ? (
-                  <button
-                    type="button"
-                    onClick={() => reload()}
-                    style={{
-                      fontSize: 10, fontWeight: 700, color: k.primary, background: 'none',
-                      border: 'none', cursor: 'pointer', fontFamily: 'inherit', padding: 0,
-                    }}
-                  >
-                    {t.learningFetchFailedRetry}
-                  </button>
-                ) : (
-                  <span style={{ fontSize: 10, fontWeight: 600, color: k.textFaint }}>
-                    {t.learningNoActivityYet}
-                  </span>
-                )}
+                <MasteryPctDisplay
+                  display={masteryDisplay}
+                  t={t}
+                  k={k}
+                  loading={loading}
+                  isStale={isStale}
+                  onRetry={reload}
+                  size="sidebar"
+                />
               </div>
             </div>
 

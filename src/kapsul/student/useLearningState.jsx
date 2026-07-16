@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../auth/AuthContext.jsx';
-import { fetchLearningState, fetchScheduledReviews, subscribeLearningUpdates } from '../chat-mvp/api.js';
+import { fetchLearningState, fetchScheduledReviews, getApiAuthToken, subscribeLearningUpdates } from '../chat-mvp/api.js';
 import { useDemoMode } from '../../demo/demoMode.jsx';
 import { seedToLearningState, seedToReviews } from '../../demo/seedAdapter.js';
 import { getSeedReviewHint } from '../../demo/seedData.js';
@@ -42,12 +42,30 @@ export function LearningStateProvider({ children }) {
       setLoading(false);
       return;
     }
+    if (!getApiAuthToken()) {
+      console.warn('[kapsul] useLearningState: skipping fetch — no auth token yet', {
+        userId: user.id,
+      });
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     try {
       const [result, rev] = await Promise.all([
         fetchLearningState(user.id),
         fetchScheduledReviews(),
       ]);
+      if (!result.ok) {
+        const lastErr = typeof window !== 'undefined'
+          ? window.__kapsulLastLearningStateError
+          : null;
+        console.warn('[kapsul] useLearningState: global fetch failed', {
+          error: result.error,
+          status: lastErr?.status ?? null,
+          body: lastErr?.body ?? null,
+          hadToken: lastErr?.hadToken ?? Boolean(getApiAuthToken()),
+        });
+      }
       setLearningState((prev) => mergeLearningFetchResult(prev, result));
       if (result.ok) setReviews(rev?.reviews || []);
     } finally {

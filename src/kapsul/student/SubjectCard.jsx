@@ -1,5 +1,6 @@
 import { masteryTheme } from '../primitives.jsx';
 import { CONCEPT_STATE_META, CONCEPT_STATE_ORDER } from './conceptState.js';
+import { MasteryPctDisplay } from './MasteryPctDisplay.jsx';
 
 /**
  * Rich subject grid card — design-reference SubjectCard, live data.
@@ -13,7 +14,8 @@ export function SubjectCard({
   t,
   fr,
 }) {
-  const pct = course.pct;
+  const display = course.masteryDisplay;
+  const pct = display?.masteryPct ?? course.pct;
   const mt = pct != null ? masteryTheme(pct) : null;
   const accent = course.color || mt?.fg || k.primary;
   const stateCount = course.stateCount || {};
@@ -63,33 +65,17 @@ export function SubjectCard({
           </div>
         </div>
         <div style={{ textAlign: 'right', flexShrink: 0 }}>
-          {pct != null ? (
-            <>
-              <div style={{
-                fontSize: 30, fontWeight: 900, color: accent,
-                letterSpacing: '-0.03em', lineHeight: 1,
-              }}>
-                {pct}%
-              </div>
-              {tierLabel && mt && (
-                <span style={{
-                  fontSize: 10, fontWeight: 700, color: mt.fg,
-                  background: mt.bg, border: `1px solid ${mt.bd}`,
-                  padding: '1px 6px', borderRadius: 4,
-                }}>
-                  {tierLabel}
-                </span>
-              )}
-            </>
-          ) : (
-            <div style={{ fontSize: 11, fontWeight: 600, color: k.textFaint, maxWidth: 90, lineHeight: 1.3 }}>
-              {t.learningNoActivityYet}
-            </div>
-          )}
+          <MasteryPctDisplay
+            display={display}
+            t={t}
+            k={k}
+            size="card"
+            tierLabel={tierLabel}
+          />
         </div>
       </div>
 
-      {pct != null && (
+      {display?.phase === 'displayable' && pct != null && (
         <div style={{ height: 5, borderRadius: 3, background: k.border, overflow: 'hidden', marginBottom: 12 }}>
           <div style={{
             width: `${pct}%`, height: '100%', background: accent, borderRadius: 3,

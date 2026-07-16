@@ -16,6 +16,10 @@ import {
   FETCH_FAILED,
   mergeLearningFetchResult,
 } from './learningStateFetchPolicy.js';
+import {
+  deriveMasteryDisplayState,
+  DISPLAY_MIN_MASTERY_EVENTS,
+} from './masteryDisplayPolicy.js';
 
 const FALLBACK_COURSE_STATE = {
   source: EMPTY_LEARNING_STATE.source,
@@ -157,16 +161,21 @@ export function useCourseScopedMastery() {
   const state = courseState || FALLBACK_COURSE_STATE;
   const isFetchFailed = state.source === FETCH_FAILED;
   const isStale = Boolean(state.stale && isFetchFailed);
-  const displayMinEvents = state.display_min_mastery_events ?? 11;
+  const displayMinEvents = state.display_min_mastery_events ?? DISPLAY_MIN_MASTERY_EVENTS;
   const eventCount = state.event_count ?? state.learning_events_count ?? 0;
-  const hasDisplayableMastery = (state.source === 'computed' || isStale)
-    && state.overall_mastery != null;
-  const hasData = hasDisplayableMastery;
-  const hasEventsBelowGate = !isFetchFailed
-    && !hasDisplayableMastery
-    && eventCount > 0
-    && eventCount < displayMinEvents;
-  const masteryPct = hasDisplayableMastery ? Math.round(state.overall_mastery * 100) : null;
+  const masteryDisplay = deriveMasteryDisplayState({
+    overallMastery: state.overall_mastery,
+    eventCount,
+    displayMinEvents,
+    isFetchFailed,
+    isStale,
+  });
+  const {
+    hasDisplayableMastery,
+    hasEventsBelowGate,
+    isNoData,
+    masteryPct,
+  } = masteryDisplay;
   const weakConcepts = state.weak_concepts || [];
   const cognitiveLoad = state.cognitive_load || null;
 
@@ -179,14 +188,15 @@ export function useCourseScopedMastery() {
     state,
     loading,
     masteryPct,
+    masteryDisplay,
     weakConcepts,
     cognitiveLoad,
-    hasData,
+    hasData: hasDisplayableMastery,
     hasDisplayableMastery,
     hasEventsBelowGate,
     eventCount,
     displayMinEvents,
-    isNoData: !hasData && !isFetchFailed && !hasEventsBelowGate,
+    isNoData,
     isFetchFailed,
     isStale,
     reload,
