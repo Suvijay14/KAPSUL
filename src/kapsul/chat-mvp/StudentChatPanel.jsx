@@ -555,6 +555,22 @@ export function StudentChatPanel({
             const isStreamingThis = streaming && isLastAssistant;
             const rowKey = messageRowKey(m, i);
 
+            if (!isUser && m.isError) {
+              return (
+                <div key={rowKey} style={{ display: 'flex', gap: 11 }}>
+                  <KMark size={28} />
+                  <div style={{
+                    maxWidth: '92%', flex: 1, minWidth: 0,
+                    padding: '11px 15px', borderRadius: 16,
+                    background: '#FFF1F2', border: '1px solid #FECDD3',
+                    color: '#BE123C', fontSize: 14, lineHeight: 1.6,
+                  }}>
+                    {m.content}
+                  </div>
+                </div>
+              );
+            }
+
             if (!isUser && m.socraticThinking) {
               return (
                 <div key={rowKey} style={{ width: '100%' }}>

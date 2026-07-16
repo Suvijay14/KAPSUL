@@ -1,7 +1,8 @@
-import { useState, useEffect, useRef, useMemo, createContext, useContext } from 'react';
+import { useState, useEffect, useRef, useMemo, createContext, useContext, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { KapsulIcons as Icons } from './icons.jsx';
 import { i18n, createLegacyT } from './i18n/index.js';
+import { normalizeAppLang } from './i18n/useAppLanguage.js';
 import { StudentDashboard } from './student/StudentDashboard.jsx';
 import { Pill } from './primitives.jsx';
 import { AuthControls, userInitials } from './auth/AuthControls.jsx';
@@ -22,32 +23,67 @@ export function useKapsul() {
   return useContext(KapsulCtx);
 }
 
+export function parseKapsulHash() {
+  const h = (location.hash || '').replace(/^#/, '');
+  if (!h) return null;
+  const parts = h.split('/');
+  if (parts.length < 4) return null;
+  return {
+    version: parts[0],
+    role: parts[1],
+    screen: parts[2],
+    lang: normalizeAppLang(parts[3]),
+  };
+}
+
 export function KapsulProvider({ children, initial }) {
+  const { i18n: i18nInst } = useTranslation();
   const [version, setVersion] = useState(initial?.version || 'v1');
   const [role, setRole] = useState(initial?.role || 'student');
-  const [lang, setLang] = useState(initial?.lang || 'fr');
   const [screen, setScreen] = useState(initial?.screen || 'auth');
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
-  // Update URL hash so refresh keeps state
+  const lang = normalizeAppLang(i18nInst.resolvedLanguage || i18nInst.language);
+  const setLang = useCallback((next) => {
+    void i18nInst.changeLanguage(normalizeAppLang(next));
+  }, [i18nInst]);
+
+  // Boot: align i18n with hash / initial prop (main.jsx initI18n usually already did this).
+  useEffect(() => {
+    const bootLang = normalizeAppLang(initial?.lang);
+    if (normalizeAppLang(i18nInst.language) !== bootLang) {
+      void i18nInst.changeLanguage(bootLang);
+    }
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // URL hash follows i18n language (authoritative for refresh + deep links).
   useEffect(() => {
     const h = `#${version}/${role}/${screen}/${lang}`;
     if (location.hash !== h) location.hash = h;
   }, [version, role, screen, lang]);
+
+  // Browser back/forward: hash lang segment → i18n.
+  useEffect(() => {
+    const onHashChange = () => {
+      const parsed = parseKapsulHash();
+      if (!parsed?.lang) return;
+      if (normalizeAppLang(i18nInst.language) !== parsed.lang) {
+        void i18nInst.changeLanguage(parsed.lang);
+      }
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, [i18nInst]);
 
   // Close drawer on route change so content stays usable after nav
   useEffect(() => {
     setMobileNavOpen(false);
   }, [screen]);
 
-  useEffect(() => {
-    if (i18n.language !== lang) i18n.changeLanguage(lang);
-  }, [lang]);
-
-  const t = createLegacyT(i18n);
+  const t = createLegacyT(i18nInst);
   const value = {
     version, setVersion, role, setRole, lang, setLang, screen, setScreen, t,
-    mobileNavOpen, setMobileNavOpen, i18n,
+    mobileNavOpen, setMobileNavOpen, i18n: i18nInst,
   };
   return <KapsulCtx.Provider value={value}>{children}</KapsulCtx.Provider>;
 };
@@ -235,6 +271,10 @@ function MasteryStrip({ k, isV2 }) {
     masteryPct,
     cognitiveLoad,
     hasData,
+    hasDisplayableMastery,
+    hasEventsBelowGate,
+    eventCount,
+    displayMinEvents,
     isNoData,
     isFetchFailed,
     isStale,
@@ -313,10 +353,14 @@ function MasteryStrip({ k, isV2 }) {
                 <span className="kp-eyebrow" style={{ color: k.textMuted }}>{t.sidebarMastery}</span>
                 {loading ? (
                   <span style={{ fontSize: 10, color: k.textFaint }}>…</span>
-                ) : hasData ? (
+                ) : hasDisplayableMastery ? (
                   <span style={{ fontSize: 11, fontWeight: 700, color: k.primary }}>
                     {masteryPct}%
                     {isStale ? ` · ${t.learningStaleIndicator}` : ''}
+                  </span>
+                ) : hasEventsBelowGate ? (
+                  <span style={{ fontSize: 10, fontWeight: 600, color: k.textMuted, textAlign: 'right', lineHeight: 1.35 }}>
+                    {t.masteryUnlockProgress.replace('{count}', String(eventCount)).replace('{total}', String(displayMinEvents))}
                   </span>
                 ) : isFetchFailed ? (
                   <button
@@ -511,7 +555,7 @@ export function SidebarV1({ onReplayTour }) {
               fontFamily: 'inherit', textAlign: 'left', marginBottom: 4,
             }}
           >
-            <Icons.Compass size={15} sw={1.6} />Revoir le tutoriel
+            <Icons.Compass size={15} sw={1.6} />{t.replayTutorial}
           </button>
         )}
         {(isProfessor || isAdmin) && <AuthControls variant="sidebar" k={k} />}
@@ -625,7 +669,7 @@ export function SidebarV2({ onReplayTour }) {
             }}
           >
             <Icons.Compass size={18} sw={1.6} />
-            <span style={{ opacity: expanded ? 1 : 0, transition: 'opacity 0.18s' }}>Revoir le tutoriel</span>
+            <span style={{ opacity: expanded ? 1 : 0, transition: 'opacity 0.18s' }}>{t.replayTutorial}</span>
           </button>
         )}
         {(isProfessor || isAdmin) && expanded && <AuthControls variant="sidebar" k={k} isV2 />}

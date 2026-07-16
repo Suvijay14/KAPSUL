@@ -157,9 +157,16 @@ export function useCourseScopedMastery() {
   const state = courseState || FALLBACK_COURSE_STATE;
   const isFetchFailed = state.source === FETCH_FAILED;
   const isStale = Boolean(state.stale && isFetchFailed);
-  const hasData = (state.source === 'computed' || isStale)
+  const displayMinEvents = state.display_min_mastery_events ?? 11;
+  const eventCount = state.event_count ?? state.learning_events_count ?? 0;
+  const hasDisplayableMastery = (state.source === 'computed' || isStale)
     && state.overall_mastery != null;
-  const masteryPct = hasData ? Math.round(state.overall_mastery * 100) : null;
+  const hasData = hasDisplayableMastery;
+  const hasEventsBelowGate = !isFetchFailed
+    && !hasDisplayableMastery
+    && eventCount > 0
+    && eventCount < displayMinEvents;
+  const masteryPct = hasDisplayableMastery ? Math.round(state.overall_mastery * 100) : null;
   const weakConcepts = state.weak_concepts || [];
   const cognitiveLoad = state.cognitive_load || null;
 
@@ -175,7 +182,11 @@ export function useCourseScopedMastery() {
     weakConcepts,
     cognitiveLoad,
     hasData,
-    isNoData: !hasData && !isFetchFailed,
+    hasDisplayableMastery,
+    hasEventsBelowGate,
+    eventCount,
+    displayMinEvents,
+    isNoData: !hasData && !isFetchFailed && !hasEventsBelowGate,
     isFetchFailed,
     isStale,
     reload,

@@ -903,7 +903,12 @@ export const TemplateVerify = ({ data, onAddDoc, onSubmit, fr = true }) => {
           border: `1px solid ${score === total ? '#BBF7D0' : score >= total / 2 ? '#FDE68A' : '#FECDD3'}` }}>
           <span style={{ fontSize:14, fontWeight:700,
             color: score === total ? '#16A34A' : score >= total / 2 ? '#D97706' : '#E11D48' }}>
-            {score === total ? '🎉 Parfait !' : score >= total / 2 ? '👍 Bien !' : '📚 À revoir'} {score}/{total}
+            {score === total
+              ? `🎉 ${tc('verifyScorePerfect')}`
+              : score >= total / 2
+                ? `👍 ${tc('verifyScoreGood')}`
+                : `📚 ${tc('verifyScoreReview')}`}{' '}
+            {tc('verifyScoreSummary', { score, total })}
           </span>
         </div>
       )}

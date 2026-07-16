@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useKapsul } from '../shell.jsx';
 import { formatSelectedCourses } from '../i18n.js';
 import {
@@ -44,6 +45,14 @@ import { DemoChatPreview } from '../../demo/DemoChatPreview.jsx';
 import './chat-mvp.css';
 
 const LIBRARY_CACHE_KEY = 'kapsul_library_docs_v2';
+/** Max wait for background classifiers — send is not blocked beyond ensureSession. */
+const SEND_CLASSIFIER_TIMEOUT_MS = 1500;
+
+function newUserMsgId() {
+  return typeof crypto !== 'undefined' && crypto.randomUUID
+    ? crypto.randomUUID()
+    : `u-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+}
 
 function subjectLabelFromSelection(docIds, documents) {
   const docs = (documents || []).filter((d) => docIds.includes(d.id));
@@ -54,6 +63,7 @@ function subjectLabelFromSelection(docIds, documents) {
 
 export function StudentLibrary() {
   const { lang } = useKapsul();
+  const { t: tc } = useTranslation('common');
   const { demoMode } = useDemoMode();
   const { user } = useAuth();
   const fr = lang === 'fr';
@@ -90,6 +100,8 @@ export function StudentLibrary() {
   const graphLoadKeyRef = useRef('');
   /** Remaining sends where a manual tab pick is honored (decays; see modeIntentPin.js). */
   const modePinTurnsRef = useRef(0);
+  /** Dedupe concurrent ensureSession calls before sessionId state commits. */
+  const ensureSessionPromiseRef = useRef(null);
 
   useEffect(() => {
     chatPersist.sessionId = sessionId;
@@ -234,7 +246,6 @@ export function StudentLibrary() {
   }, [documents, triggerMapGeneration, user?.id]);
 
   const {
-    onChatTurn,
     onQuizAnswer,
     onFlashcardReview,
     onSocraticAnswer: emitSocratic,
@@ -257,7 +268,6 @@ export function StudentLibrary() {
   } = useLibraryChat(sessionId, true, {
     onSocraticAnswer: emitSocratic,
     hydrate: hydrateChat,
-    lang: fr ? 'fr' : 'en',
   });
 
   const [seedPrompt, setSeedPrompt] = useState('');
@@ -465,30 +475,42 @@ export function StudentLibrary() {
 
   /** Create the DB row on first send. Returns session_id. */
   const ensureSession = useCallback(async (docIds) => {
-    const ids = docIds?.length ? docIds : selected;
-    if (!ids.length) throw new Error(fr ? 'Aucun document sélectionné' : 'No documents selected');
-    const data = await startLibrarySession(ids);
-    const sid = data?.session_id ?? null;
-    const md = data?.master_md ?? masterMD;
-    if (!sid) throw new Error('Session start returned no ID');
-    setHydrateChat(false);
-    setSessionId(sid);
-    if (md) {
-      setMasterMD(md);
-      setEditorContent(md);
-      chatPersist.masterMD = md;
-      chatPersist.editorContent = md;
+    if (sessionId) return sessionId;
+    if (ensureSessionPromiseRef.current) return ensureSessionPromiseRef.current;
+
+    const promise = (async () => {
+      const ids = docIds?.length ? docIds : selected;
+      if (!ids.length) throw new Error(fr ? 'Aucun document sélectionné' : 'No documents selected');
+      const data = await startLibrarySession(ids);
+      const sid = data?.session_id ?? null;
+      const md = data?.master_md ?? masterMD;
+      if (!sid) throw new Error('Session start returned no ID');
+      setHydrateChat(false);
+      setSessionId(sid);
+      if (md) {
+        setMasterMD(md);
+        setEditorContent(md);
+        chatPersist.masterMD = md;
+        chatPersist.editorContent = md;
+      }
+      chatPersist.sessionId = sid;
+      persistLibrarySessionId(sid);
+      setChatActive(true);
+      chatPersist.chatActive = true;
+      notifyLearningUpdated();
+      notifyLibrarySessionsChanged();
+      const loaded = await loadCourseGraph(ids, sid);
+      if (!loaded) triggerMapGeneration(sid);
+      return sid;
+    })();
+
+    ensureSessionPromiseRef.current = promise;
+    try {
+      return await promise;
+    } finally {
+      ensureSessionPromiseRef.current = null;
     }
-    chatPersist.sessionId = sid;
-    persistLibrarySessionId(sid);
-    setChatActive(true);
-    chatPersist.chatActive = true;
-    notifyLearningUpdated();
-    notifyLibrarySessionsChanged();
-    const loaded = await loadCourseGraph(ids, sid);
-    if (!loaded) triggerMapGeneration(sid);
-    return sid;
-  }, [selected, masterMD, loadCourseGraph, triggerMapGeneration, fr]);
+  }, [sessionId, selected, masterMD, loadCourseGraph, triggerMapGeneration, fr]);
 
   const handleStartChat = useCallback(async () => {
     if (!selected.length) return;
@@ -522,94 +544,118 @@ export function StudentLibrary() {
       selectedSources ?? enabledSourcesRef.current,
     );
     setBannerError('');
-    try {
-      // Mint DB row only when the student actually sends — not on chat open.
-      let sid = sessionId;
-      if (!sid) {
-        sid = await ensureSession(selected);
-      }
-      setHasDemo(false);
 
-      // Chat → calendar: schedule intent before tutor turn
-      try {
-        const schedule = await detectScheduleIntent(text, {
-          lang: fr ? 'fr' : 'en',
-          create: true,
-          sessionId: sid,
-          courseId,
-        });
-        if (schedule?.is_schedule_intent) {
-          const msgId = schedule.origin_chat_message_id || `u-${Date.now()}`;
-          const userMsg = {
-            id: msgId,
-            role: 'user',
-            content: text,
-          };
-          if (schedule.needs_clarification && schedule.clarifying_question) {
-            setMessages((prev) => [
-              ...prev,
-              userMsg,
-              {
-                id: `a-${Date.now()}`,
-                role: 'assistant',
-                content: schedule.clarifying_question,
-              },
-            ]);
-            return;
-          }
-          if ((schedule.created || schedule.already_exists) && schedule.confirmation) {
-            setMessages((prev) => [
-              ...prev,
-              userMsg,
-              {
-                id: `a-${Date.now()}`,
-                role: 'assistant',
-                content: schedule.confirmation,
-              },
-            ]);
-            notifyLearningUpdated();
-            return;
-          }
-        }
-      } catch {
-        // Fail open — continue with normal chat if schedule intent errors
-      }
+    const chatLang = fr ? 'fr' : 'en';
+    const userMsg = { id: newUserMsgId(), role: 'user', content: text };
+    setMessages((prev) => [...prev, userMsg]);
+    setHasDemo(false);
+
+    const appendThreadError = (err) => {
+      const raw = err?.status === 401
+        ? (fr
+          ? 'Session expirée — reconnecte-toi pour envoyer un message.'
+          : 'Session expired — sign in again to send a message.')
+        : (err?.message || String(err));
+      console.error('[send]', err);
+      const content = tc('chatSendError', { error: raw, defaultValue: raw });
+      setMessages((prev) => [...prev, {
+        id: `err-${Date.now()}`,
+        role: 'assistant',
+        isError: true,
+        content,
+      }]);
+      setBannerError(content);
+    };
+
+    try {
+      console.time('[send] ensureSession');
+      const sid = sessionId || await ensureSession(selected);
+      console.timeEnd('[send] ensureSession');
 
       const currentApiMode = MODE_TO_API[modeId] || 'explication';
-      const intent = await classifyModeIntent(text, currentApiMode);
-      const resolved = resolveModeFromIntent({
-        modeId,
-        intent,
-        pinTurnsRemaining: modePinTurnsRef.current,
-      });
-      modePinTurnsRef.current = resolved.nextPinTurns;
-      const effectiveModeId = resolved.effectiveModeId;
-      if (resolved.switched) {
-        setMode(effectiveModeId);
-        const label = getModeById(effectiveModeId, fr).label;
-        setModeSwitchToast({
-          msg: fr ? `Mode basculé → ${label}` : `Switched to ${label}`,
-          icon: 'sparkles',
-          tone: 'green',
-        });
-      }
 
-      const apiMode = MODE_TO_API[effectiveModeId] || 'explication';
-      await onChatTurn(text, apiMode);
-      sendMessage(text, apiMode, sources, {
+      console.time('[send] detectScheduleIntent');
+      const schedulePromise = detectScheduleIntent(text, {
+        lang: chatLang,
+        create: true,
         sessionId: sid,
-        onError: (msg) => setBannerError(msg),
+        courseId,
+        timeoutMs: SEND_CLASSIFIER_TIMEOUT_MS,
+      }).catch((err) => {
+        console.warn('[send] detectScheduleIntent failed (fail-open):', err);
+        return null;
+      }).finally(() => console.timeEnd('[send] detectScheduleIntent'));
+
+      console.time('[send] classifyModeIntent');
+      const classifyPromise = classifyModeIntent(
+        text,
+        currentApiMode,
+        [],
+        { timeoutMs: SEND_CLASSIFIER_TIMEOUT_MS },
+      ).finally(() => console.timeEnd('[send] classifyModeIntent'));
+
+      console.time('[send] sendMessage');
+      sendMessage(text, currentApiMode, sources, {
+        sessionId: sid,
+        skipUserBubble: true,
+        onError: (msg) => appendThreadError(new Error(msg)),
       });
-      // Title + last_message_at update on the server; refresh sidebar list.
+      console.timeEnd('[send] sendMessage');
+
       notifyLibrarySessionsChanged();
+
+      schedulePromise.then((schedule) => {
+        if (!schedule?.is_schedule_intent) return;
+        if (schedule.needs_clarification && schedule.clarifying_question) {
+          abortStream();
+          setMessages((prev) => [
+            ...prev,
+            {
+              id: `a-${Date.now()}`,
+              role: 'assistant',
+              content: schedule.clarifying_question,
+            },
+          ]);
+          return;
+        }
+        if ((schedule.created || schedule.already_exists) && schedule.confirmation) {
+          abortStream();
+          setMessages((prev) => [
+            ...prev,
+            {
+              id: `a-${Date.now()}`,
+              role: 'assistant',
+              content: schedule.confirmation,
+            },
+          ]);
+          notifyLearningUpdated();
+        }
+      });
+
+      classifyPromise.then((intent) => {
+        const resolved = resolveModeFromIntent({
+          modeId,
+          intent,
+          pinTurnsRemaining: modePinTurnsRef.current,
+        });
+        modePinTurnsRef.current = resolved.nextPinTurns;
+        if (resolved.switched) {
+          setMode(resolved.effectiveModeId);
+          const label = getModeById(resolved.effectiveModeId, fr).label;
+          setModeSwitchToast({
+            msg: fr ? `Mode basculé → ${label}` : `Switched to ${label}`,
+            icon: 'sparkles',
+            tone: 'green',
+          });
+        }
+      });
     } catch (e) {
-      setBannerError(
-        e?.status === 401
-          ? (fr ? 'Session expirée — reconnecte-toi pour envoyer un message.' : 'Session expired — sign in again to send a message.')
-          : (e.message || (fr ? 'Échec de l’envoi' : 'Failed to send')),
-      );
+      appendThreadError(e);
     }
-  }, [sessionId, selected, ensureSession, sendMessage, onChatTurn, fr, setMessages, courseId]);
+  }, [
+    sessionId, selected, ensureSession, sendMessage, fr, setMessages, courseId,
+    abortStream, tc,
+  ]);
 
   const handleExplainFromGraph = useCallback((question) => {
     setMode('explain');
@@ -617,14 +663,21 @@ export function StudentLibrary() {
   }, [handleSend]);
 
   const handleVerifySubmit = useCallback(async (results) => {
-    for (const r of results) {
-      await onQuizAnswer(r.question, r.correct);
+    try {
+      for (const r of results) {
+        await onQuizAnswer(r.question, r.correct);
+      }
+      notifyLearningUpdated();
+      if (sessionId && selected.length) {
+        await loadCourseGraph(selected, sessionId);
+      }
+    } catch (e) {
+      setBannerError(
+        e?.message || (fr ? 'Échec enregistrement des réponses du quiz' : 'Failed to record quiz answers'),
+      );
+      throw e;
     }
-    notifyLearningUpdated();
-    if (sessionId && selected.length) {
-      await loadCourseGraph(selected, sessionId);
-    }
-  }, [onQuizAnswer, sessionId, selected, loadCourseGraph]);
+  }, [onQuizAnswer, sessionId, selected, loadCourseGraph, fr]);
 
   const handlePracticeSubmit = useCallback(async ({ attempt, exercise }) => {
     if (!sessionId) throw new Error('Session required');
@@ -856,7 +909,7 @@ export function StudentLibrary() {
       ) : (
         <div style={{ flex: 1, display: 'flex', minHeight: 0, minWidth: 0 }}>
           <StudentChatPanel
-            key={`${sessionId ?? 'no-session'}-${lang}`}
+            key={sessionId ?? 'no-session'}
             mode={mode}
             onModeChange={handleModeChange}
             onSend={handleSend}
@@ -897,7 +950,7 @@ export function StudentLibrary() {
             }}>
               <GraphErrorBoundary fr={fr}>
                 <KnowledgeMap
-                  key={`map-${lang}-${sessionId ?? 'none'}`}
+                  key={sessionId ?? 'none'}
                   mapData={knowledgeMap}
                   courseId={courseId}
                   sessionId={sessionId}

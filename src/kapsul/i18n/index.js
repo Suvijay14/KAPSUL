@@ -28,3 +28,4 @@ export {
   formatRevisionDate,
 } from './relativeDates.js';
 export { createLegacyT, localizeMasterMarkdown, formatSelectedCourses } from './legacy.js';
+export { normalizeAppLang, useAppLanguage } from './useAppLanguage.js';

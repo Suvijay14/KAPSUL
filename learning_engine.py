@@ -6,15 +6,23 @@ Replace with proper calibration once pilot data exists (~50–100 sessions).
 """
 from __future__ import annotations
 
+import json
+import logging
+import time
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, Optional
-import json
 
 from weakness_engine import (
     fetch_prior_concept_events,
     persist_weakness_turn_signals,
     update_concept_weakness_evidence,
 )
+
+logger = logging.getLogger("kapsul.learning_engine")
+
+
+def _log_learning_event_stage(stage: str, t0: float) -> None:
+    logger.info("[learning-events] stage=%s took %.0fms", stage, (time.perf_counter() - t0) * 1000)
 
 # Research-based defaults when insufficient session data exists (non-mastery signals only).
 DEFAULTS = {
@@ -404,6 +412,7 @@ def compute_course_scoped_state(
         "weak_concepts": weak_concepts,
         "concept_count": len(concepts),
         "event_count": _mastery_event_total(concepts),
+        "learning_events_count": _mastery_event_total(concepts),
         "display_min_mastery_events": DISPLAY_MIN_MASTERY_EVENTS,
         "defaults_used": {
             "overall_mastery": mastery_source == "no_data_yet",
@@ -1225,6 +1234,7 @@ def record_interpreted_learning_event(db, payload: dict) -> dict:
     """
     Unified pipeline: interpreted turn → learning_events row → EMA mastery update.
     """
+    pipeline_t0 = time.perf_counter()
     user_id = payload["user_id"]
     session_id = payload.get("session_id")
     concept_id = payload.get("concept_id")
@@ -1264,9 +1274,12 @@ def record_interpreted_learning_event(db, payload: dict) -> dict:
     }
     event_row = {k: v for k, v in event_row.items() if v is not None}
 
+    t0 = time.perf_counter()
     event_id = _insert_learning_event_row(db, event_row)
+    _log_learning_event_stage("insert_event", t0)
 
     if concept_id and payload.get("weakness_turn_signals"):
+        t0 = time.perf_counter()
         persist_weakness_turn_signals(
             db,
             user_id=user_id,
@@ -1277,22 +1290,28 @@ def record_interpreted_learning_event(db, payload: dict) -> dict:
             event_id=event_id,
             signals=payload["weakness_turn_signals"],
         )
+        _log_learning_event_stage("weakness_turn_signals", t0)
 
     new_mastery = None
     if concept_id and classification != "not_applicable" and event_id:
+        t0 = time.perf_counter()
         new_mastery = _update_concept_mastery_ema(
             db, user_id, session_id, concept_id, concept_name,
             classification, learning_event_id=event_id, course_id=course_id,
         )
+        _log_learning_event_stage("mastery_ema", t0)
 
     weakness_result = None
     if concept_id:
+        t0 = time.perf_counter()
         weakness_result = update_concept_weakness_evidence(
             db, user_id, concept_id, course_id=course_id,
         )
+        _log_learning_event_stage("weakness_evidence", t0)
 
     scheduled_review = None
     if concept_id and classification != "not_applicable" and new_mastery is not None:
+        t0 = time.perf_counter()
         success = classification in ("correct", "partially_correct")
         if not success or new_mastery < MASTERY_THRESHOLD:
             scheduled_review = _schedule_review(
@@ -1302,6 +1321,7 @@ def record_interpreted_learning_event(db, payload: dict) -> dict:
             scheduled_review = _schedule_review(
                 db, user_id, concept_id, concept_name, session_id, True,
             )
+        _log_learning_event_stage("scheduled_review", t0)
 
     relation_mastery = None
     from_id = payload.get("from_concept_id")
@@ -1309,12 +1329,16 @@ def record_interpreted_learning_event(db, payload: dict) -> dict:
     if event_id and (
         (concept_id and payload.get("activity_type") == "interleaved") or (from_id and to_id)
     ):
+        t0 = time.perf_counter()
         relation_mastery = _update_relation_mastery_row(
             db, user_id, session_id,
             from_id or concept_id, to_id or concept_id,
             classification in ("correct", "partially_correct"),
             learning_event_id=event_id,
         )
+        _log_learning_event_stage("relation_mastery", t0)
+
+    _log_learning_event_stage("pipeline_total", pipeline_t0)
 
     return {
         "ok": True,

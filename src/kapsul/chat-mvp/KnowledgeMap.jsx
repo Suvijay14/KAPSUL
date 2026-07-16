@@ -963,10 +963,14 @@ export function KnowledgeMap({
     return () => { cancelled = true; };
   }, [courseId, mapData?.concepts?.length, sessionId]);
 
+  const sessionMapFetchedRef = useRef(false);
+
   useEffect(() => {
-    if (mapData?.concepts?.length || courseId || graph.concepts?.length || !sessionId) return undefined;
+    if (mapData?.concepts?.length || courseId || !sessionId) return undefined;
+    if (sessionMapFetchedRef.current) return undefined;
     let cancelled = false;
     setLoading(true);
+    sessionMapFetchedRef.current = true;
     getKnowledgeMap(sessionId)
       .then((data) => {
         if (!cancelled && data?.concepts?.length) setGraph(data);
@@ -974,7 +978,7 @@ export function KnowledgeMap({
       .catch(console.error)
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [sessionId, courseId, mapData?.concepts?.length, graph.concepts?.length]);
+  }, [sessionId, courseId, mapData?.concepts?.length]);
 
   useEffect(() => {
     if (!mapData?.concepts?.length || !sessionId) return undefined;

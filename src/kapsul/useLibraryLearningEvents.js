@@ -4,7 +4,7 @@
  */
 import { useCallback, useRef } from 'react';
 import { useAuth } from './auth/AuthContext.jsx';
-import { postLearningEventLegacy } from './chat-mvp/api.js';
+import { postLearningEventLegacy, getApiAuthToken } from './chat-mvp/api.js';
 import { matchConceptInGraph } from './chat-mvp/courseGraphAdapter.js';
 import { notifyLearningUpdated } from './student/useLearningState.jsx';
 
@@ -59,7 +59,11 @@ export function useLibraryLearningEvents({ sessionId, courseId, subjectLabel, kn
       console.log('[v1/learning-event]', payload.activity_type, concept_name, result?.new_mastery_pct);
       return result;
     } catch (e) {
-      console.error('[v1/learning-event]', e);
+      const msg = e?.message || String(e);
+      console.error('[v1/learning-event]', msg, payload.activity_type, concept_name);
+      if (e?.name === 'AbortError' || /temps|timeout|abort/i.test(msg)) {
+        throw new Error(msg);
+      }
       return null;
     }
   }, [demoMode, user?.id, sessionId, courseId, subjectLabel, resolveConcept]);

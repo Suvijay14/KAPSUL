@@ -2427,7 +2427,10 @@ async def verify_chat(session_id: str, body: dict = Body(...)):
     message = body.get("message", "")
     lang = body.get("lang", "fr")
     if lang not in ("fr", "en"):
+        if lang:
+            logger.warning("[verify/lang] server.py verify_chat: invalid lang=%r, defaulting to fr", lang)
         lang = "fr"
+    logger.info("[verify/lang] server.py verify_chat received lang=%s", lang)
 
     mistral_messages = [
         {
@@ -4670,10 +4673,16 @@ async def v1_learning_events(
     Quiz/flashcard events from the UI — maps correct boolean → classification.
     Live chat turns use POST /api/library/chat (interpretation layer); do not post chat here.
     """
+    req_t0 = time.perf_counter()
     token = authorization.replace("Bearer ", "").strip()
     user = verify_token(token)
     if not user:
         raise HTTPException(status_code=401, detail="Unauthorized")
+    _log_ms = lambda stage, t0: logger.info(  # noqa: E731
+        "[learning-events] stage=%s took %.0fms", stage, (time.perf_counter() - t0) * 1000,
+    )
+    t_auth = time.perf_counter()
+    _log_ms("auth", req_t0)
     user_id = body.get("user_id") or user["id"]
     if user_id != user["id"] and user.get("role") != "admin":
         raise HTTPException(status_code=403, detail="Forbidden")
@@ -4683,7 +4692,15 @@ async def v1_learning_events(
     payload = {**body, "user_id": user_id}
     if "correct" not in payload:
         raise HTTPException(status_code=400, detail="Missing field: correct")
-    return record_learning_event(db, payload)
+    t_db = time.perf_counter()
+    try:
+        result = await asyncio.to_thread(record_learning_event, db, payload)
+    except Exception as e:
+        logger.exception("[learning-events] stage=record failed: %s", e)
+        raise HTTPException(status_code=500, detail="Failed to record learning event") from e
+    _log_ms("record_learning_event", t_db)
+    _log_ms("request_total", req_t0)
+    return result
 
 
 @app.get("/api/v1/scheduled-reviews")

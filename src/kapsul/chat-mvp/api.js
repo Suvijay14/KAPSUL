@@ -1,9 +1,12 @@
 import { resolveApiBase } from '../api-base.js';
-import { getCached } from '../requestCache.js';
+import { getCached, invalidateCache } from '../requestCache.js';
 import { notifyLearningUpdated } from '../learningNotify.js';
 
 const CHAT_TIMEOUT_MS = 180000;
+/** Client-side cap for library chat sends — server may allow longer synthesis windows. */
+const CHAT_CLIENT_TIMEOUT_MS = 60000;
 const LIBRARY_TIMEOUT_MS = 45000;
+const LEARNING_EVENT_TIMEOUT_MS = 30000;
 const ADMIN_KEY = import.meta.env.VITE_ADMIN_KEY || '';
 
 const API_SETUP_HINT =
@@ -234,13 +237,18 @@ export function generateMapAfterUpload(sessionId, { onComplete, onError, onStart
 }
 
 export async function getKnowledgeMap(sessionId) {
-  try {
-    const res = await apiFetch(`/api/session/${sessionId}/knowledge-map`);
-    if (!res.ok) return { concepts: [], relationships: [], critical_gaps: [] };
-    return parseJsonResponse(res, 'Knowledge map');
-  } catch {
+  if (!sessionId) {
     return { concepts: [], relationships: [], critical_gaps: [] };
   }
+  return getCached(`knowledge-map:${sessionId}`, async () => {
+    try {
+      const res = await apiFetch(`/api/session/${sessionId}/knowledge-map`);
+      if (!res.ok) return { concepts: [], relationships: [], critical_gaps: [] };
+      return parseJsonResponse(res, 'Knowledge map');
+    } catch {
+      return { concepts: [], relationships: [], critical_gaps: [] };
+    }
+  }, { ttlMs: 300_000 });
 }
 
 export async function recordConceptMastery(sessionId, conceptName, correct) {
@@ -389,6 +397,7 @@ export async function socraticChat(sessionId, message, history, questionNumber =
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ message, history, question_number: questionNumber }),
+    timeoutMs: CHAT_CLIENT_TIMEOUT_MS,
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
@@ -425,16 +434,26 @@ export async function practiceChat(sessionId, message, difficulty = 'facile') {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ message, difficulty }),
+    timeoutMs: CHAT_CLIENT_TIMEOUT_MS,
   });
   if (!res.ok) throw new Error(`Practice API error ${res.status}`);
   return res.json();
 }
 
-export async function verifyChat(sessionId, message, lang = 'fr') {
+export async function verifyChat(sessionId, message, lang) {
+  const resolvedLang = lang === 'en' ? 'en' : lang === 'fr' ? 'fr' : null;
+  if (!resolvedLang) {
+    if (import.meta.env.DEV) {
+      console.warn('[verify/lang] api.js verifyChat: lang missing/invalid, defaulting to fr', lang);
+    }
+  }
+  const payloadLang = resolvedLang || 'fr';
+  if (import.meta.env.DEV) console.info('[verify/lang] api.js verifyChat body →', payloadLang);
   const res = await apiFetch(`/api/verify/${sessionId}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ message, lang }),
+    body: JSON.stringify({ message, lang: payloadLang }),
+    timeoutMs: CHAT_CLIENT_TIMEOUT_MS,
   });
   if (!res.ok) throw new Error(`Verify API error ${res.status}`);
   return res.json();
@@ -445,6 +464,7 @@ export async function revisionChat(sessionId, message) {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ message }),
+    timeoutMs: CHAT_CLIENT_TIMEOUT_MS,
   });
   if (!res.ok) throw new Error(`Revision API error ${res.status}`);
   return res.json();
@@ -626,6 +646,7 @@ export async function prepareLibrarySession(documentIds) {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ document_ids: documentIds }),
+    timeoutMs: CHAT_CLIENT_TIMEOUT_MS,
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
@@ -642,6 +663,7 @@ export async function startLibrarySession(documentIds) {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ document_ids: documentIds }),
+    timeoutMs: CHAT_CLIENT_TIMEOUT_MS,
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
@@ -663,7 +685,9 @@ export function getLibrarySessionFetchCount() {
 
 export async function getLibrarySession(sessionId) {
   librarySessionFetchCount += 1;
-  const res = await apiFetch(`/api/library/session/${sessionId}`);
+  const res = await apiFetch(`/api/library/session/${sessionId}`, {
+    timeoutMs: CHAT_CLIENT_TIMEOUT_MS,
+  });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
     const errObj = new Error(formatApiError(err, 'Session not found', res.status));
@@ -674,15 +698,17 @@ export async function getLibrarySession(sessionId) {
 }
 
 export async function listLibrarySessions() {
-  const res = await apiFetch('/api/library/sessions');
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    const errObj = new Error(formatApiError(err, 'Could not load chats', res.status));
-    errObj.status = res.status;
-    errObj.unauthorized = res.status === 401;
-    throw errObj;
-  }
-  return res.json();
+  return getCached('library-sessions', async () => {
+    const res = await apiFetch('/api/library/sessions');
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      const errObj = new Error(formatApiError(err, 'Could not load chats', res.status));
+      errObj.status = res.status;
+      errObj.unauthorized = res.status === 401;
+      throw errObj;
+    }
+    return res.json();
+  }, { ttlMs: 30_000 });
 }
 
 export async function renameLibrarySession(sessionId, displayName) {
@@ -715,6 +741,7 @@ export const LIBRARY_SESSION_SELECT = 'kapsul:library-session-select';
 export const LIBRARY_SESSION_NEW = 'kapsul:library-session-new';
 
 export function notifyLibrarySessionsChanged() {
+  invalidateCache('library-sessions');
   window.dispatchEvent(new CustomEvent(LIBRARY_SESSIONS_CHANGED));
 }
 
@@ -741,7 +768,7 @@ export function streamLibraryChat(sessionId, message, history,
   };
 
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 180000);
+  const timeoutId = setTimeout(() => controller.abort(), CHAT_CLIENT_TIMEOUT_MS);
 
   const abort = () => {
     userAborted = true;
@@ -957,7 +984,7 @@ export async function fetchLearningState(userId, { courseId, subjectLabel, sessi
     const data = await getCached(key, async () => {
       const res = await apiFetch(
         `/api/v1/learning-state?${params}`,
-        { headers: getAuthHeaders() },
+        { headers: getAuthHeaders(), timeoutMs: LEARNING_EVENT_TIMEOUT_MS },
       );
       // Throw on failure so getCached does NOT store fetch_failed as empty progress.
       // (Cached null/empty after a blip looked like wiped mastery — 3.2 / 3.3.)
@@ -1039,15 +1066,24 @@ export async function fetchOrchestratorRecommendation(courseId, { sessionId } = 
 /** Phase 3 weakness display — bands + evidence (no raw score). */
 export async function fetchWeaknessDisplay(courseId, { lang } = {}) {
   if (!courseId) return null;
+  const token = getApiAuthToken();
+  if (!token) {
+    throw new Error('weakness: not authenticated');
+  }
   const params = new URLSearchParams({ course_id: courseId });
   if (lang) params.set('lang', lang);
   const key = `weakness:${params.toString()}`;
   return getCached(key, async () => {
     const res = await apiFetch(
       `/api/v1/weakness?${params}`,
-      { headers: getAuthHeaders() },
+      { headers: getAuthHeaders(), timeoutMs: LEARNING_EVENT_TIMEOUT_MS },
     );
-    if (!res.ok) return null;
+    if (res.status === 401) {
+      throw new Error('weakness: unauthorized');
+    }
+    if (!res.ok) {
+      throw new Error(`weakness: HTTP ${res.status}`);
+    }
     return res.json();
   });
 }
@@ -1058,6 +1094,7 @@ export async function postLearningEvent(payload) {
     method: 'POST',
     headers: { ...getAuthHeaders(), 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
+    timeoutMs: LEARNING_EVENT_TIMEOUT_MS,
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
@@ -1125,6 +1162,7 @@ export async function postLearningEventLegacy(payload) {
     method: 'POST',
     headers: { ...getAuthHeaders(), 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
+    timeoutMs: LEARNING_EVENT_TIMEOUT_MS,
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
@@ -1196,7 +1234,7 @@ export async function deleteScheduledReview(reviewId) {
 
 /** Chat → calendar: detect schedule intent; optionally create the review. */
 export async function detectScheduleIntent(message, {
-  lang = 'fr', create = true, sessionId, courseId,
+  lang = 'fr', create = true, sessionId, courseId, timeoutMs = CHAT_CLIENT_TIMEOUT_MS,
 } = {}) {
   const res = await apiFetch('/api/v1/schedule-intent', {
     method: 'POST',
@@ -1208,6 +1246,7 @@ export async function detectScheduleIntent(message, {
       session_id: sessionId || undefined,
       course_id: courseId || undefined,
     }),
+    timeoutMs,
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));

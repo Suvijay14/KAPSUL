@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { useKapsul } from '../shell.jsx';
-import { fetchWeaknessDisplay } from '../chat-mvp/api.js';
+import { fetchWeaknessDisplay, getApiAuthToken } from '../chat-mvp/api.js';
 import { useDemoMode } from '../../demo/demoMode.jsx';
 
 /**
@@ -16,7 +16,7 @@ export function useWeaknessEvidence(courseId, { sessionId } = {}) {
   const [loading, setLoading] = useState(true);
 
   const reload = useCallback(async () => {
-    if (authLoading || demoMode || !user?.id || !courseId) {
+    if (authLoading || demoMode || !user?.id || !courseId || !getApiAuthToken()) {
       setPayload(null);
       setLoading(false);
       return;

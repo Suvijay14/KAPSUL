@@ -5,6 +5,7 @@ import {
 } from './api.js';
 import { normalizeLibraryMessages } from './libraryMessages.js';
 import { consumeLibrarySessionPayload } from './sessionPayloadBridge.js';
+import { useAppLanguage } from '../i18n/useAppLanguage.js';
 
 function newMsgId() {
   return typeof crypto !== 'undefined' && crypto.randomUUID
@@ -36,6 +37,16 @@ function dropEmptyAssistantTail(messages) {
   return messages.filter((_, i) => i !== idx);
 }
 
+function appendThreadError(messages, errorText) {
+  const text = (errorText || '').trim() || 'Unknown error';
+  return [...dropEmptyAssistantTail(messages), {
+    id: newMsgId(),
+    role: 'assistant',
+    isError: true,
+    content: text,
+  }];
+}
+
 function isSocraticMode(mode) {
   return mode === 'socratic' || mode === 'socratique';
 }
@@ -60,7 +71,8 @@ function isRecallMode(mode) {
  *   Pass false for freshly minted sessions (empty thread).
  */
 export function useLibraryChat(sessionId, isActive = true, hooks = {}) {
-  const { onSocraticAnswer: onSocraticEvent, hydrate = false, lang = 'fr' } = hooks;
+  const { onSocraticAnswer: onSocraticEvent, hydrate = false } = hooks;
+  const { lang } = useAppLanguage();
   const [messages, setMessages] = useState([]);
   const [streaming, setStreaming] = useState(false);
   const [loadingChat, setLoadingChat] = useState(false);
@@ -172,7 +184,7 @@ export function useLibraryChat(sessionId, isActive = true, hooks = {}) {
       }
     } catch (err) {
       console.error('[socratic] error:', err);
-      setMessages((prev) => prev.filter((m) => m.id !== thinkingId));
+      setMessages((prev) => appendThreadError(prev.filter((m) => m.id !== thinkingId), err.message || String(err)));
     } finally {
       setSocraticLoading(false);
     }
@@ -181,12 +193,26 @@ export function useLibraryChat(sessionId, isActive = true, hooks = {}) {
   const sendMessage = useCallback(async (text, activeMode, enabledSources = [], opts = {}) => {
     // Allow first-message path to pass a freshly minted id before React re-renders.
     const activeSessionId = opts.sessionId || sessionId;
-    if (!activeSessionId || streaming || socraticLoading) return;
+    const skipUserBubble = Boolean(opts.skipUserBubble);
+    if (!activeSessionId) {
+      const msg = 'No active session';
+      console.error('[sendMessage]', msg);
+      opts.onError?.(msg);
+      return;
+    }
+    if (streaming || socraticLoading) {
+      const msg = 'Chat is busy — wait for the current response';
+      console.error('[sendMessage]', msg);
+      opts.onError?.(msg);
+      return;
+    }
     const sources = normalizeEnabledSources(enabledSources);
 
     if (isSocraticMode(activeMode)) {
-      const userMsg = { id: newMsgId(), role: 'user', content: text };
-      setMessages((prev) => [...prev, userMsg]);
+      if (!skipUserBubble) {
+        const userMsg = { id: newMsgId(), role: 'user', content: text };
+        setMessages((prev) => [...prev, userMsg]);
+      }
       setSocraticHistory([{ role: 'user', content: text }]);
       setSocraticLoading(true);
 
@@ -212,7 +238,7 @@ export function useLibraryChat(sessionId, isActive = true, hooks = {}) {
         ]);
       } catch (err) {
         console.error('[socratic] error:', err);
-        setMessages((prev) => prev.filter((m) => m.id !== thinkingId));
+        setMessages((prev) => appendThreadError(prev.filter((m) => m.id !== thinkingId), err.message || String(err)));
       } finally {
         setSocraticLoading(false);
       }
@@ -220,8 +246,10 @@ export function useLibraryChat(sessionId, isActive = true, hooks = {}) {
     }
 
     const runStructured = async (thinkingLabel, apiFn, dataKey) => {
-      const userMsg = { id: newMsgId(), role: 'user', content: text };
-      setMessages((prev) => [...prev, userMsg]);
+      if (!skipUserBubble) {
+        const userMsg = { id: newMsgId(), role: 'user', content: text };
+        setMessages((prev) => [...prev, userMsg]);
+      }
       setSocraticLoading(true);
       const thinkingId = newMsgId();
       setMessages((prev) => [...prev, {
@@ -239,7 +267,7 @@ export function useLibraryChat(sessionId, isActive = true, hooks = {}) {
         });
       } catch (err) {
         console.error(`[${dataKey}]`, err);
-        setMessages((prev) => prev.filter((m) => m.id !== thinkingId));
+        setMessages((prev) => appendThreadError(prev.filter((m) => m.id !== thinkingId), err.message || String(err)));
       } finally {
         setSocraticLoading(false);
       }
@@ -251,6 +279,7 @@ export function useLibraryChat(sessionId, isActive = true, hooks = {}) {
     }
 
     if (isVerifyMode(activeMode)) {
+      if (import.meta.env.DEV) console.info('[verify/lang] useLibraryChat →', lang);
       await runStructured('Kapsul génère le quiz...', async () => {
         const data = await verifyChat(activeSessionId, text, lang);
         if (!Array.isArray(data?.questions)) {
@@ -269,9 +298,16 @@ export function useLibraryChat(sessionId, isActive = true, hooks = {}) {
       return;
     }
 
-    const userMsg = { id: newMsgId(), role: 'user', content: text };
     const history = messages.map((m) => ({ role: m.role, content: m.content }));
-    setMessages((m) => [...m, userMsg, { id: newMsgId(), role: 'assistant', content: '' }]);
+    if (skipUserBubble) {
+      history.push({ role: 'user', content: text });
+    }
+    if (!skipUserBubble) {
+      const userMsg = { id: newMsgId(), role: 'user', content: text };
+      setMessages((m) => [...m, userMsg, { id: newMsgId(), role: 'assistant', content: '' }]);
+    } else {
+      setMessages((m) => [...m, { id: newMsgId(), role: 'assistant', content: '' }]);
+    }
     setStreaming(true);
     setLoadingChat(true);
 
@@ -349,9 +385,10 @@ export function useLibraryChat(sessionId, isActive = true, hooks = {}) {
         setStreaming(false);
         setLoadingChat(false);
         streamAbortRef.current = null;
-        // Surface via parent — avoid native alert() in stakeholder demos.
-        opts.onError?.(e.message || 'Chat error');
-        setMessages((m) => dropEmptyAssistantTail(m));
+        const errMsg = e?.message || 'Chat error';
+        console.error('[streamLibraryChat]', e);
+        opts.onError?.(errMsg);
+        setMessages((m) => appendThreadError(m, errMsg));
       },
     }, sources, activeMode, v2Signals);
 
