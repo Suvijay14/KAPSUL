@@ -571,6 +571,59 @@ export async function getLibrarySession(sessionId) {
   return res.json();
 }
 
+export async function listLibrarySessions() {
+  const res = await apiFetch('/api/library/sessions');
+  if (!res.ok) {
+    if (res.status === 401) return { sessions: [], unauthorized: true };
+    const err = await res.json().catch(() => ({}));
+    throw new Error(formatApiError(err, 'Could not load chats', res.status));
+  }
+  return res.json();
+}
+
+export async function renameLibrarySession(sessionId, displayName) {
+  const res = await apiFetch(`/api/library/session/${sessionId}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ display_name: displayName }),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(formatApiError(err, 'Rename failed', res.status));
+  }
+  return res.json();
+}
+
+export async function archiveLibrarySession(sessionId) {
+  const res = await apiFetch(`/api/library/session/${sessionId}`, {
+    method: 'DELETE',
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(formatApiError(err, 'Delete failed', res.status));
+  }
+  return res.json();
+}
+
+/** Sidebar ↔ StudentLibrary bridge for thread pick / new chat / list refresh. */
+export const LIBRARY_SESSIONS_CHANGED = 'kapsul:library-sessions-changed';
+export const LIBRARY_SESSION_SELECT = 'kapsul:library-session-select';
+export const LIBRARY_SESSION_NEW = 'kapsul:library-session-new';
+
+export function notifyLibrarySessionsChanged() {
+  window.dispatchEvent(new CustomEvent(LIBRARY_SESSIONS_CHANGED));
+}
+
+export function selectLibrarySession(sessionId) {
+  window.dispatchEvent(new CustomEvent(LIBRARY_SESSION_SELECT, {
+    detail: { sessionId },
+  }));
+}
+
+export function requestNewLibraryChat() {
+  window.dispatchEvent(new CustomEvent(LIBRARY_SESSION_NEW));
+}
+
 export function streamLibraryChat(sessionId, message, history,
                                    { onToken, onDone, onError, onSources, onLearningEvent },
                                    enabledSources = [], mode = 'explication', v2Signals = {}) {
@@ -1026,7 +1079,9 @@ export async function deleteScheduledReview(reviewId) {
 }
 
 /** Chat → calendar: detect schedule intent; optionally create the review. */
-export async function detectScheduleIntent(message, { lang = 'fr', create = true, sessionId } = {}) {
+export async function detectScheduleIntent(message, {
+  lang = 'fr', create = true, sessionId, courseId,
+} = {}) {
   const res = await apiFetch('/api/v1/schedule-intent', {
     method: 'POST',
     headers: { ...getAuthHeaders(), 'Content-Type': 'application/json' },
@@ -1035,6 +1090,7 @@ export async function detectScheduleIntent(message, { lang = 'fr', create = true
       lang,
       create,
       session_id: sessionId || undefined,
+      course_id: courseId || undefined,
     }),
   });
   if (!res.ok) {
@@ -1107,13 +1163,19 @@ export async function fetchNextActionRecommendation({ conceptId, turnId, lang = 
 }
 
 /** Fire-and-forget analytics when student clicks an action. */
-export async function selectActionRecommendation(recId, resultingPromptText) {
+export async function selectActionRecommendation(
+  recId,
+  resultingPromptText,
+  modeSwitchDecision = null,
+) {
   if (!recId) return null;
   try {
+    const body = { resulting_prompt_text: resultingPromptText };
+    if (modeSwitchDecision) body.mode_switch_decision = modeSwitchDecision;
     const res = await apiFetch(`/api/chat/action-recommendations/${recId}`, {
       method: 'PATCH',
       headers: { ...getAuthHeaders(), 'Content-Type': 'application/json' },
-      body: JSON.stringify({ resulting_prompt_text: resultingPromptText }),
+      body: JSON.stringify(body),
       timeoutMs: 8000,
     });
     if (!res.ok) return null;

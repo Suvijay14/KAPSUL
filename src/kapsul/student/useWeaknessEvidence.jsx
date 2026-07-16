@@ -22,12 +22,21 @@ export function useWeaknessEvidence(courseId, { sessionId } = {}) {
       return;
     }
     setLoading(true);
+    let settled = false;
+    const watchdog = setTimeout(() => {
+      if (settled) return;
+      // Prevent indefinite "Loading…" if /api/v1/weakness hangs (Subjects bug).
+      setPayload(null);
+      setLoading(false);
+    }, 12_000);
     try {
       const data = await fetchWeaknessDisplay(courseId, { lang });
-      setPayload(data);
+      if (!settled) setPayload(data);
     } catch {
-      setPayload(null);
+      if (!settled) setPayload(null);
     } finally {
+      settled = true;
+      clearTimeout(watchdog);
       setLoading(false);
     }
   }, [authLoading, user?.id, courseId, sessionId, demoMode, lang]);

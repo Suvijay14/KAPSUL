@@ -14,6 +14,7 @@ import { StudentChatIcon } from './StudentChatIcon.jsx';
 import { GuidedActionCard } from './GuidedActionCard.jsx';
 import { CitationRef } from './CitationRef.jsx';
 import {
+  isCitationHref,
   mapChildrenWithCitations,
   parseCiteHref,
   rewriteCitationTagsToLinks,
@@ -66,8 +67,9 @@ function AssistantAnswerCard({ content, streaming, sources, modeObj, onAddDoc, o
   const [activeSourceIdx, setActiveSourceIdx] = useState(null);
 
   const activateSource = useCallback((source, idx) => {
+    if (!source) return; // never navigate when unresolved
     setActiveSourceIdx(idx);
-    if (source) onOpenSource?.(source);
+    onOpenSource?.(source);
   }, [onOpenSource]);
 
   const renderCite = useCallback((docName, chunkIndex, key) => (
@@ -80,9 +82,23 @@ function AssistantAnswerCard({ content, streaming, sources, modeObj, onAddDoc, o
     />
   ), [sources, activateSource]);
 
+  const renderCiteByIndex = useCallback((idx, key) => {
+    const source = sources?.[idx];
+    if (!source) return null;
+    return (
+      <CitationRef
+        key={key}
+        source={source}
+        sources={sources}
+        indexHint={idx}
+        onActivate={activateSource}
+      />
+    );
+  }, [sources, activateSource]);
+
   const withCites = useCallback((children) => (
-    mapChildrenWithCitations(children, renderCite)
-  ), [renderCite]);
+    mapChildrenWithCitations(children, renderCite, sources, renderCiteByIndex)
+  ), [renderCite, renderCiteByIndex, sources]);
 
   const mdComponents = {
     p:      ({ children }) => <p style={{ margin: '0 0 8px', lineHeight: 1.65 }}>{withCites(children)}</p>,
@@ -100,16 +116,23 @@ function AssistantAnswerCard({ content, streaming, sources, modeObj, onAddDoc, o
       : <code style={{ background: '#F1F5F9', padding: '1px 5px', borderRadius: 4, fontSize: '0.9em', fontFamily: 'ui-monospace,monospace', color: '#2563EB' }}>{withCites(children)}</code>,
     blockquote: ({ children }) => <blockquote style={{ borderLeft: '3px solid #E2E8F0', paddingLeft: 10, margin: '6px 0', color: '#6B7280', fontStyle: 'italic' }}>{withCites(children)}</blockquote>,
     a: ({ href, children }) => {
-      const cite = parseCiteHref(href);
-      if (cite) {
-        return (
-          <CitationRef
-            docName={cite.docName}
-            chunkIndex={cite.chunkIndex}
-            sources={sources}
-            onActivate={activateSource}
-          />
-        );
+      // Guard: legacy cite hrefs must never navigate (dashboard / leave /app).
+      if (isCitationHref(href)) {
+        const cite = parseCiteHref(href);
+        if (cite?.sourceIndex != null && sources?.[cite.sourceIndex]) {
+          return renderCiteByIndex(cite.sourceIndex, `legacy-${cite.sourceIndex}`);
+        }
+        if (cite?.docName) {
+          return (
+            <CitationRef
+              docName={cite.docName}
+              chunkIndex={cite.chunkIndex}
+              sources={sources}
+              onActivate={activateSource}
+            />
+          );
+        }
+        return <span>{children}</span>;
       }
       return (
         <a href={href} target="_blank" rel="noopener noreferrer" style={{ color: '#2563EB' }}>
@@ -663,6 +686,8 @@ export function StudentChatPanel({
                           turnId={m.turn_id}
                           conceptId={m.concept_id}
                           onInsertPrompt={insertPrompt}
+                          currentMode={mode}
+                          onModeChange={onModeChange}
                           disabled={disabled || streaming}
                         />
                       )}

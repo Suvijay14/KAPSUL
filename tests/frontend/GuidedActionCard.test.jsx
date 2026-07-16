@@ -29,6 +29,9 @@ vi.mock('../../src/kapsul/shell.jsx', () => ({
       guidedActionTest: 'Test',
       guidedActionMemorize: 'Memorize',
       guidedActionContinue: 'Continue',
+      guidedModeSwitchTitle: 'Switch to {mode} mode to apply this concept?',
+      guidedModeSwitchConfirm: 'Confirm',
+      guidedModeSwitchStay: 'Stay in current mode',
     },
   }),
 }));
@@ -81,7 +84,7 @@ describe('GuidedActionCard', () => {
     );
 
     renderWithAnswer(
-      <GuidedActionCard turnId="t1" conceptId="c1" onInsertPrompt={vi.fn()} />,
+      <GuidedActionCard turnId="t1" conceptId="c1" onInsertPrompt={vi.fn()} currentMode="explain" />,
     );
 
     const skeleton = await screen.findByTestId('guided-action-skeleton');
@@ -89,7 +92,6 @@ describe('GuidedActionCard', () => {
     expect(screen.getByTestId('assistant-answer')).toBeInTheDocument();
     expect(screen.getByTestId('assistant-answer')).toHaveTextContent('Assistant answer stays here');
 
-    // Skeleton is in-flow under the answer — not a viewport overlay.
     expect(skeleton.style.position).not.toBe('fixed');
     expect(skeleton.style.position).not.toBe('absolute');
 
@@ -104,13 +106,12 @@ describe('GuidedActionCard', () => {
     vi.mocked(fetchNextActionRecommendation).mockResolvedValue(successPayload());
 
     render(
-      <GuidedActionCard turnId="t1" conceptId="c1" onInsertPrompt={vi.fn()} />,
+      <GuidedActionCard turnId="t1" conceptId="c1" onInsertPrompt={vi.fn()} currentMode="explain" />,
     );
 
     const card = await screen.findByTestId('guided-action-card');
     expect(within(card).getByText('Recommended')).toBeInTheDocument();
     expect(within(card).getByText('Understand')).toBeInTheDocument();
-    // Other actions hidden until expanded
     expect(within(card).queryByText('Apply')).not.toBeInTheDocument();
     expect(fetchNextActionRecommendation).toHaveBeenCalledTimes(1);
   });
@@ -120,7 +121,7 @@ describe('GuidedActionCard', () => {
     vi.mocked(fetchNextActionRecommendation).mockRejectedValue(new Error('network down'));
 
     const { container } = render(
-      <GuidedActionCard turnId="t1" conceptId="c1" onInsertPrompt={vi.fn()} />,
+      <GuidedActionCard turnId="t1" conceptId="c1" onInsertPrompt={vi.fn()} currentMode="explain" />,
     );
 
     await waitFor(() => {
@@ -148,11 +149,13 @@ describe('GuidedActionCard', () => {
     expect(fetchNextActionRecommendation).not.toHaveBeenCalled();
   });
 
-  it('"Do this" → inserts prompt_text into chat input via onInsertPrompt, does NOT auto-send', async () => {
+  it('same-mode "Do this" → no modal, inserts prompt, does NOT auto-send', async () => {
     const user = userEvent.setup();
     const onInsertPrompt = vi.fn();
-    const sendMessage = vi.fn(); // would be auto-send if wired — must stay untouched
+    const onModeChange = vi.fn();
+    const sendMessage = vi.fn();
     vi.mocked(fetchNextActionRecommendation).mockResolvedValue(successPayload({
+      recommended_action: 'understand',
       prompt_text: 'Explain the FX risk basics step by step.',
     }));
     vi.mocked(selectActionRecommendation).mockResolvedValue({});
@@ -161,6 +164,8 @@ describe('GuidedActionCard', () => {
       <GuidedActionCard
         turnId="t1"
         conceptId="c1"
+        currentMode="explain"
+        onModeChange={onModeChange}
         onInsertPrompt={onInsertPrompt}
       />,
     );
@@ -168,12 +173,150 @@ describe('GuidedActionCard', () => {
     await screen.findByTestId('guided-action-card');
     await user.click(screen.getByRole('button', { name: 'Do this' }));
 
+    expect(screen.queryByTestId('guided-mode-switch-modal')).not.toBeInTheDocument();
+    expect(onModeChange).not.toHaveBeenCalled();
     expect(onInsertPrompt).toHaveBeenCalledTimes(1);
     expect(onInsertPrompt).toHaveBeenCalledWith('Explain the FX risk basics step by step.');
     expect(sendMessage).not.toHaveBeenCalled();
     expect(selectActionRecommendation).toHaveBeenCalledWith(
       'rec-1',
       'Explain the FX risk basics step by step.',
+      'same_mode',
+    );
+  });
+
+  it('different-mode "Do this" → modal appears; no mode/prompt change yet', async () => {
+    const user = userEvent.setup();
+    const onInsertPrompt = vi.fn();
+    const onModeChange = vi.fn();
+    vi.mocked(fetchNextActionRecommendation).mockResolvedValue(successPayload({
+      recommended_action: 'apply',
+      action_label: 'Apply',
+      prompt_text: 'Apply FX risk to this case.',
+      rationale_text: 'Practice will lock it in.',
+    }));
+
+    render(
+      <GuidedActionCard
+        turnId="t1"
+        conceptId="c1"
+        currentMode="explain"
+        onModeChange={onModeChange}
+        onInsertPrompt={onInsertPrompt}
+      />,
+    );
+
+    await screen.findByTestId('guided-action-card');
+    await user.click(screen.getByRole('button', { name: 'Do this' }));
+
+    const modal = await screen.findByTestId('guided-mode-switch-modal');
+    expect(modal).toHaveTextContent('Switch to Practice mode to apply this concept?');
+    expect(modal).toHaveTextContent('Practice will lock it in.');
+    expect(onInsertPrompt).not.toHaveBeenCalled();
+    expect(onModeChange).not.toHaveBeenCalled();
+  });
+
+  it('confirm → mode changed + prompt inserted, not auto-sent', async () => {
+    const user = userEvent.setup();
+    const onInsertPrompt = vi.fn();
+    const onModeChange = vi.fn();
+    vi.mocked(fetchNextActionRecommendation).mockResolvedValue(successPayload({
+      recommended_action: 'apply',
+      prompt_text: 'Apply FX risk to this case.',
+    }));
+    vi.mocked(selectActionRecommendation).mockResolvedValue({});
+
+    render(
+      <GuidedActionCard
+        turnId="t1"
+        conceptId="c1"
+        currentMode="explain"
+        onModeChange={onModeChange}
+        onInsertPrompt={onInsertPrompt}
+      />,
+    );
+
+    await screen.findByTestId('guided-action-card');
+    await user.click(screen.getByRole('button', { name: 'Do this' }));
+    await screen.findByTestId('guided-mode-switch-modal');
+    await user.click(screen.getByTestId('guided-mode-confirm'));
+
+    expect(onModeChange).toHaveBeenCalledTimes(1);
+    expect(onModeChange).toHaveBeenCalledWith('practice');
+    expect(onInsertPrompt).toHaveBeenCalledWith('Apply FX risk to this case.');
+    expect(selectActionRecommendation).toHaveBeenCalledWith(
+      'rec-1',
+      'Apply FX risk to this case.',
+      'confirmed',
+    );
+    expect(screen.queryByTestId('guided-mode-switch-modal')).not.toBeInTheDocument();
+  });
+
+  it('decline → prompt inserted, mode unchanged', async () => {
+    const user = userEvent.setup();
+    const onInsertPrompt = vi.fn();
+    const onModeChange = vi.fn();
+    vi.mocked(fetchNextActionRecommendation).mockResolvedValue(successPayload({
+      recommended_action: 'test',
+      prompt_text: 'Quiz me on FX risk.',
+    }));
+    vi.mocked(selectActionRecommendation).mockResolvedValue({});
+
+    render(
+      <GuidedActionCard
+        turnId="t1"
+        conceptId="c1"
+        currentMode="explain"
+        onModeChange={onModeChange}
+        onInsertPrompt={onInsertPrompt}
+      />,
+    );
+
+    await screen.findByTestId('guided-action-card');
+    await user.click(screen.getByRole('button', { name: 'Do this' }));
+    await screen.findByTestId('guided-mode-switch-modal');
+    await user.click(screen.getByTestId('guided-mode-stay'));
+
+    expect(onModeChange).not.toHaveBeenCalled();
+    expect(onInsertPrompt).toHaveBeenCalledWith('Quiz me on FX risk.');
+    expect(selectActionRecommendation).toHaveBeenCalledWith(
+      'rec-1',
+      'Quiz me on FX risk.',
+      'declined',
+    );
+  });
+
+  it('escape → same as decline', async () => {
+    const user = userEvent.setup();
+    const onInsertPrompt = vi.fn();
+    const onModeChange = vi.fn();
+    vi.mocked(fetchNextActionRecommendation).mockResolvedValue(successPayload({
+      recommended_action: 'memorize',
+      prompt_text: 'Flashcards on FX risk.',
+    }));
+    vi.mocked(selectActionRecommendation).mockResolvedValue({});
+
+    render(
+      <GuidedActionCard
+        turnId="t1"
+        conceptId="c1"
+        currentMode="explain"
+        onModeChange={onModeChange}
+        onInsertPrompt={onInsertPrompt}
+      />,
+    );
+
+    await screen.findByTestId('guided-action-card');
+    await user.click(screen.getByRole('button', { name: 'Do this' }));
+    await screen.findByTestId('guided-mode-switch-modal');
+    await user.keyboard('{Escape}');
+
+    expect(onModeChange).not.toHaveBeenCalled();
+    expect(onInsertPrompt).toHaveBeenCalledWith('Flashcards on FX risk.');
+    expect(selectActionRecommendation).toHaveBeenCalledWith(
+      'rec-1',
+      'Flashcards on FX risk.',
+      'declined',
     );
   });
 
@@ -182,7 +325,7 @@ describe('GuidedActionCard', () => {
     vi.mocked(fetchNextActionRecommendation).mockResolvedValue(successPayload());
 
     render(
-      <GuidedActionCard turnId="t1" conceptId="c1" onInsertPrompt={vi.fn()} />,
+      <GuidedActionCard turnId="t1" conceptId="c1" onInsertPrompt={vi.fn()} currentMode="explain" />,
     );
 
     const card = await screen.findByTestId('guided-action-card');

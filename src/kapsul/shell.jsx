@@ -14,6 +14,7 @@ import { CognitiveLoadMeter } from './primitives.jsx';
 import { useOrchestratorRecommendation } from './student/useOrchestratorRecommendation.jsx';
 import { formatOrchestratorLine } from './student/formatOrchestratorLine.js';
 import { chatPersist } from './chat-mvp/chatPersist.js';
+import { ChatThreadList } from './chat-mvp/ChatThreadList.jsx';
 
 const KapsulCtx = createContext(null);
 export function useKapsul() {
@@ -395,10 +396,11 @@ function MasteryStrip({ k, isV2 }) {
 
 // ─────────────── V1 Sidebar (232px) ───────────────
 export function SidebarV1({ onReplayTour }) {
-  const { role, screen, setScreen, t, mobileNavOpen, setMobileNavOpen } = useKapsul();
+  const { role, screen, setScreen, t, lang, mobileNavOpen, setMobileNavOpen } = useKapsul();
   const { user } = useAuth();
   const { demoMode } = useDemoMode();
   const k = KAPSUL_THEME.v1;
+  const fr = lang === 'fr';
   const nav = role === 'student'
     ? filterStudentNavSections(KAPSUL_NAV[role], { demoMode })
     : KAPSUL_NAV[role];
@@ -446,10 +448,15 @@ export function SidebarV1({ onReplayTour }) {
               </div>
             )}
             {section.items.map((item) => (
-              <NavItem
-                key={item.id} item={item} active={screen === item.id}
-                onClick={navigate} k={k} isV2={false} t={t} hover professorNav={isProfessor}
-              />
+              <div key={item.id}>
+                <NavItem
+                  item={item} active={screen === item.id}
+                  onClick={navigate} k={k} isV2={false} t={t} hover professorNav={isProfessor}
+                />
+                {role === 'student' && item.id === 'chat' && screen === 'chat' && (
+                  <ChatThreadList fr={fr} />
+                )}
+              </div>
             ))}
           </div>
         ))}
@@ -519,10 +526,11 @@ export function SidebarV1({ onReplayTour }) {
 
 // ─────────────── V2 Sidebar (collapsible, 232 expanded) ───────────────
 export function SidebarV2({ onReplayTour }) {
-  const { role, screen, setScreen, t, mobileNavOpen, setMobileNavOpen } = useKapsul();
+  const { role, screen, setScreen, t, lang, mobileNavOpen, setMobileNavOpen } = useKapsul();
   const { user } = useAuth();
   const { demoMode } = useDemoMode();
   const k = KAPSUL_THEME.v2;
+  const fr = lang === 'fr';
   const nav = role === 'student'
     ? filterStudentNavSections(KAPSUL_NAV[role], { demoMode })
     : KAPSUL_NAV[role];
@@ -572,10 +580,15 @@ export function SidebarV2({ onReplayTour }) {
               padding: '8px 12px 6px', opacity: expanded ? 1 : 0, transition: 'opacity 0.18s',
             }}>{t[section.label]}</div>
             {section.items.map((item) => (
-              <NavItem
-                key={item.id} item={item} active={screen === item.id}
-                onClick={navigate} k={k} isV2 hover={expanded} t={t}
-              />
+              <div key={item.id}>
+                <NavItem
+                  item={item} active={screen === item.id}
+                  onClick={navigate} k={k} isV2 hover={expanded} t={t}
+                />
+                {role === 'student' && expanded && item.id === 'chat' && screen === 'chat' && (
+                  <ChatThreadList fr={fr} />
+                )}
+              </div>
             ))}
           </div>
         ))}

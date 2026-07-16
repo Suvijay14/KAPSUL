@@ -2,13 +2,14 @@
 Calendar / schedule intent from chat turns.
 
 Detects when a student asks to add a review session, resolves relative dates,
-and matches a concept. Ambiguous requests return a clarifying question —
-never invent a date or topic.
+and matches a concept against Graph 1 (course knowledge graph). Ambiguous
+requests return a clarifying question — never invent a date or fabricate a concept.
 """
 from __future__ import annotations
 
 import json
 import re
+import uuid
 from datetime import date, timedelta
 from typing import Any, Optional
 
@@ -16,33 +17,53 @@ from interpretation_layer import _parse_json_object
 
 SCHEDULE_VERBS_RE = re.compile(
     r"\b("
-    r"add|schedule|book|plan|put|"
+    r"add|schedule|book|plan|put|create|"
     r"ajoute|ajouter|programme|programmer|planifie|planifier|"
+    r"crée|creer|créer|"
     r"mets|mettre|prévois|prevois|prévoir|prevoir"
     r")\b",
     re.I,
 )
 SESSION_NOUN_RE = re.compile(
     r"\b("
-    r"session|review|revision|révision|revision|"
-    r"rappel|flashcard|bloc|slot|créneau|creneau"
+    r"session|review|revision|révision|"
+    r"rappel|flashcard|flashcards|bloc|slot|créneau|creneau"
     r")\b",
     re.I,
 )
-TOPIC_MARKERS_RE = re.compile(
-    r"\b(?:on|about|sur|de|du|des|d['’])\s+(.+)$",
+FLASHCARD_RE = re.compile(r"\b(flashcard|flashcards|cartes?\s+m[ée]moire)\b", re.I)
+# Phrases that look like dates but are too vague to resolve confidently
+AMBIGUOUS_DATE_RE = re.compile(
+    r"\b("
+    r"sometime|soon|later|"
+    r"next week|this week|end of (the )?week|"
+    r"semaine prochaine|cette semaine|un de ces jours|"
+    r"quand tu veux|whenever"
+    r")\b",
     re.I,
 )
+
+MATCH_ACCEPT = 0.72
+MATCH_SUGGEST = 0.40
 
 
 def _today() -> date:
     return date.today()
 
 
+def infer_review_type(message: str) -> str:
+    """Default free recall; flashcard only when phrasing is explicit."""
+    if FLASHCARD_RE.search(message or ""):
+        return "flashcard"
+    return "recall"
+
+
 def resolve_relative_date(text: str, *, today: Optional[date] = None) -> Optional[str]:
     """Resolve common FR/EN relative or absolute dates. Returns ISO date or None."""
     raw = (text or "").strip().lower()
     if not raw:
+        return None
+    if AMBIGUOUS_DATE_RE.search(raw):
         return None
     base = today or _today()
 
@@ -60,7 +81,7 @@ def resolve_relative_date(text: str, *, today: Optional[date] = None) -> Optiona
     if m:
         return str(base + timedelta(days=int(m.group(1))))
 
-    # next monday … sunday / lundi …
+    # this Friday / ce vendredi (upcoming, including today)
     weekday_map = {
         "monday": 0, "lundi": 0,
         "tuesday": 1, "mardi": 1,
@@ -70,6 +91,17 @@ def resolve_relative_date(text: str, *, today: Optional[date] = None) -> Optiona
         "saturday": 5, "samedi": 5,
         "sunday": 6, "dimanche": 6,
     }
+    m = re.search(
+        r"\b(?:this|ce|cet|cette)\s+"
+        r"(monday|tuesday|wednesday|thursday|friday|saturday|sunday|"
+        r"lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)\b",
+        raw,
+    )
+    if m:
+        target = weekday_map[m.group(1)]
+        delta = (target - base.weekday()) % 7
+        return str(base + timedelta(days=delta))
+
     m = re.search(
         r"\b(?:next|prochain[e]?)\s+"
         r"(monday|tuesday|wednesday|thursday|friday|saturday|sunday|"
@@ -83,7 +115,35 @@ def resolve_relative_date(text: str, *, today: Optional[date] = None) -> Optiona
             delta = 7
         return str(base + timedelta(days=delta))
 
-    # ISO / FR numeric dates
+    # Month name + day: July 20 / 20 juillet
+    months = {
+        "january": 1, "janvier": 1, "february": 2, "février": 2, "fevrier": 2,
+        "march": 3, "mars": 3, "april": 4, "avril": 4, "may": 5, "mai": 5,
+        "june": 6, "juin": 6, "july": 7, "juillet": 7, "august": 8, "août": 8, "aout": 8,
+        "september": 9, "septembre": 9, "october": 10, "octobre": 10,
+        "november": 11, "novembre": 11, "december": 12, "décembre": 12, "decembre": 12,
+    }
+    m = re.search(
+        r"\b(" + "|".join(months.keys()) + r")\s+(\d{1,2})(?:st|nd|rd|th)?\b",
+        raw,
+    )
+    if m:
+        mo, d = months[m.group(1)], int(m.group(2))
+        try:
+            return str(date(base.year, mo, d))
+        except ValueError:
+            pass
+    m = re.search(
+        r"\b(\d{1,2})(?:st|nd|rd|th)?\s+(" + "|".join(months.keys()) + r")\b",
+        raw,
+    )
+    if m:
+        d, mo = int(m.group(1)), months[m.group(2)]
+        try:
+            return str(date(base.year, mo, d))
+        except ValueError:
+            pass
+
     m = re.search(r"\b(20\d{2})-(\d{1,2})-(\d{1,2})\b", raw)
     if m:
         try:
@@ -94,10 +154,7 @@ def resolve_relative_date(text: str, *, today: Optional[date] = None) -> Optiona
     if m:
         d, mo = int(m.group(1)), int(m.group(2))
         y = int(m.group(3)) if m.group(3) else base.year
-        # Prefer DD/MM when day > 12, else assume FR DD/MM
         try:
-            if d > 12:
-                return str(date(y, mo, d))
             return str(date(y, mo, d))
         except ValueError:
             try:
@@ -113,7 +170,9 @@ def _looks_like_schedule_request(message: str) -> bool:
     if SCHEDULE_VERBS_RE.search(text) and SESSION_NOUN_RE.search(text):
         return True
     if re.search(
-        r"\b(add|schedule|ajoute|programme|planifie).{0,40}\b(tomorrow|demain|today|aujourd)",
+        r"\b(add|schedule|create|ajoute|programme|planifie|crée|creer).{0,50}\b"
+        r"(tomorrow|demain|today|aujourd|friday|vendredi|monday|lundi|"
+        r"flashcard|review|révision|session)",
         text,
         re.I,
     ):
@@ -123,10 +182,10 @@ def _looks_like_schedule_request(message: str) -> bool:
 
 def _extract_topic_heuristic(message: str) -> Optional[str]:
     text = (message or "").strip()
-    # "on X tomorrow" / "sur X demain"
     m = re.search(
-        r"\b(?:on|about|sur)\s+(.+?)(?:\s+(?:tomorrow|demain|today|aujourd['’]?hui|"
-        r"for\s+tomorrow|pour\s+demain|in\s+\d+|dans\s+\d+|next\s+\w+|prochain\w*)\b|$)",
+        r"\b(?:on|about|sur|pour)\s+(.+?)(?:\s+(?:tomorrow|demain|today|aujourd['’]?hui|"
+        r"for\s+tomorrow|pour\s+demain|this\s+\w+|ce\s+\w+|next\s+\w+|prochain\w*|"
+        r"in\s+\d+|dans\s+\d+|july|juillet|for\s+this)\b|$)",
         text,
         re.I,
     )
@@ -134,7 +193,8 @@ def _extract_topic_heuristic(message: str) -> Optional[str]:
         topic = m.group(1).strip(" .,!?;:\"'")
         topic = re.sub(
             r"\b(this topic|ce sujet|cette notion|this concept|a session|une session|"
-            r"session|review|revision|révision)\b",
+            r"session|review|revision|révision|flashcard|flashcards|"
+            r"free recall|rappel libre)\b",
             "",
             topic,
             flags=re.I,
@@ -142,12 +202,14 @@ def _extract_topic_heuristic(message: str) -> Optional[str]:
         if topic and len(topic) >= 2:
             return topic
 
-    # strip schedule framing and leftover date words
     cleaned = SCHEDULE_VERBS_RE.sub(" ", text)
     cleaned = SESSION_NOUN_RE.sub(" ", cleaned)
+    cleaned = FLASHCARD_RE.sub(" ", cleaned)
     cleaned = re.sub(
         r"\b(tomorrow|demain|today|aujourd['’]?hui|for|pour|a|an|une|un|the|le|la|les|"
-        r"of|de|du|des|on|sur|about|next|prochain\w*|dans\s+\d+\s+jours?|in\s+\d+\s+days?)\b",
+        r"of|de|du|des|on|sur|about|next|prochain\w*|this|ce|cet|cette|"
+        r"dans\s+\d+\s+jours?|in\s+\d+\s+days?|"
+        r"free\s+recall|rappel\s+libre)\b",
         " ",
         cleaned,
         flags=re.I,
@@ -159,43 +221,83 @@ def _extract_topic_heuristic(message: str) -> Optional[str]:
 def _match_concept(
     topic: str,
     known_concepts: list[dict],
-) -> tuple[Optional[str], Optional[str], float]:
-    """Return (concept_id, concept_name, score)."""
+) -> tuple[Optional[str], Optional[str], float, list[dict]]:
+    """
+    Match topic against Graph 1 / known concepts.
+    Returns (concept_id, concept_name, best_score, close_matches).
+    Never invents an id from free text.
+    """
     needle = (topic or "").strip().lower()
     if not needle:
-        return None, None, 0.0
-    best = (None, None, 0.0)
+        return None, None, 0.0, []
+
+    ranked: list[tuple[float, str, str]] = []
     for c in known_concepts or []:
-        name = (c.get("concept") or c.get("concept_name") or c.get("notion") or "").strip()
-        cid = (c.get("concept_id") or name).strip()
-        if not name and not cid:
+        name = (
+            c.get("label") or c.get("concept") or c.get("concept_name")
+            or c.get("notion") or ""
+        ).strip()
+        cid = (c.get("concept_id") or c.get("id") or "").strip()
+        if not name or not cid:
             continue
         name_l = name.lower()
-        cid_l = cid.lower()
         score = 0.0
-        if needle == name_l or needle == cid_l:
+        if needle == name_l or needle == cid.lower():
             score = 1.0
         elif needle in name_l or name_l in needle:
-            score = 0.85
+            score = 0.88 if min(len(needle), len(name_l)) >= 4 else 0.6
         else:
-            n_set = set(needle.split())
-            m_set = set(name_l.split())
+            n_set = set(needle.replace("-", " ").split())
+            m_set = set(name_l.replace("-", " ").split())
             if n_set and m_set:
                 score = len(n_set & m_set) / max(len(n_set), len(m_set))
-        if score > best[2]:
-            best = (cid or name, name or cid, score)
-    return best
+        if score >= MATCH_SUGGEST:
+            ranked.append((score, cid, name))
+
+    ranked.sort(key=lambda x: (-x[0], x[2]))
+    close = [
+        {"concept_id": cid, "concept_name": name, "score": round(score, 3)}
+        for score, cid, name in ranked[:5]
+    ]
+    if not ranked:
+        return None, None, 0.0, []
+    best = ranked[0]
+    return best[1], best[2], best[0], close
 
 
-def _clarifying_question(*, missing_date: bool, missing_topic: bool, lang: str = "fr") -> str:
+def _clarifying_question(
+    *,
+    missing_date: bool,
+    missing_topic: bool,
+    ambiguous_date: bool = False,
+    close_matches: Optional[list[dict]] = None,
+    lang: str = "fr",
+) -> str:
     fr = lang != "en"
+    if ambiguous_date:
+        return (
+            "Je n’ai pas une date assez précise — tu veux dire quel jour exactement "
+            "(ex. demain, vendredi 24 juillet) ?"
+            if fr else
+            "I don’t have a precise enough date — which day exactly "
+            "(e.g. tomorrow, Friday July 24)?"
+        )
+    if close_matches:
+        labels = ", ".join(
+            f"« {m['concept_name']} »" for m in close_matches[:3]
+        )
+        return (
+            f"Je n’ai pas trouvé une notion exacte. Tu voulais dire l’une de celles-ci : {labels} ?"
+            if fr else
+            f"I couldn’t match that topic exactly. Did you mean one of: {labels}?"
+        )
     if missing_date and missing_topic:
         return (
-            "Pour ajouter une session, dis-moi sur quelle notion et pour quelle date "
-            "(ex. « Ajoute une session sur le risque de change demain »)."
+            "Pour ajouter une session, dis-moi sur quelle notion du cours et pour quelle date "
+            "(ex. « Ajoute une session flashcard sur le régime de change fixe vendredi »)."
             if fr else
-            "To add a session, tell me which concept and which date "
-            "(e.g. “Add a session on exchange risk tomorrow”)."
+            "To add a session, tell me which course concept and which date "
+            "(e.g. “Create a flashcard session on fixed exchange regime for this Friday”)."
         )
     if missing_date:
         return (
@@ -206,9 +308,11 @@ def _clarifying_question(*, missing_date: bool, missing_topic: bool, lang: str =
             "(e.g. tomorrow, next Monday, 2026-07-20)"
         )
     return (
-        "Sur quelle notion veux-tu ajouter cette session ?"
+        "Sur quelle notion du cours veux-tu ajouter cette session ? "
+        "Je ne crée une entrée que pour une notion connue du graphe."
         if fr else
-        "Which concept should I schedule this session for?"
+        "Which course concept should I schedule? "
+        "I only create calendar entries for concepts in the knowledge graph."
     )
 
 
@@ -223,9 +327,7 @@ def detect_schedule_intent(
     """
     Detect schedule intent without creating a calendar row.
 
-    Returns keys:
-      is_schedule_intent, confidence, concept_id, concept_name, scheduled_for,
-      needs_clarification, clarifying_question, missing, reason
+    Concept matches MUST come from known_concepts (Graph 1) — never free-text ids.
     """
     text = (message or "").strip()
     empty = {
@@ -234,18 +336,23 @@ def detect_schedule_intent(
         "concept_id": None,
         "concept_name": None,
         "scheduled_for": None,
+        "review_type": "recall",
         "needs_clarification": False,
         "clarifying_question": None,
         "missing": [],
+        "close_matches": [],
         "reason": "not_schedule",
+        "origin_chat_message_id": None,
     }
     if not text:
         return empty
 
+    origin_id = str(uuid.uuid4())
     heuristic_hit = _looks_like_schedule_request(text)
     llm_hit = False
     llm_topic = None
     llm_date = None
+    ambiguous_date = bool(AMBIGUOUS_DATE_RE.search(text))
 
     if mistral_client and (heuristic_hit or len(text) < 220):
         try:
@@ -269,73 +376,92 @@ def detect_schedule_intent(
                             '  "is_schedule_intent": true|false,\n'
                             '  "topic": string|null,\n'
                             '  "date_phrase": string|null,\n'
+                            '  "date_ambiguous": true|false,\n'
+                            '  "wants_flashcard": true|false,\n'
                             '  "confidence": "high"|"medium"|"low"\n'
                             "}\n"
                             "Rules: is_schedule_intent true only if they ask to schedule/add a "
-                            "session/review. topic null if unspecified. date_phrase null if unspecified."
+                            "session/review/flashcards. topic null if unspecified. "
+                            "date_ambiguous true for vague phrases like 'sometime next week'."
                         ),
                     },
                 ],
-                max_tokens=180,
+                max_tokens=200,
                 temperature=0.1,
             )
             parsed = _parse_json_object(resp.choices[0].message.content)
             llm_hit = bool(parsed.get("is_schedule_intent"))
             llm_topic = (parsed.get("topic") or "").strip() or None
+            if parsed.get("date_ambiguous"):
+                ambiguous_date = True
             date_phrase = (parsed.get("date_phrase") or "").strip() or None
-            if date_phrase:
+            if date_phrase and not ambiguous_date:
                 llm_date = resolve_relative_date(date_phrase, today=today) or resolve_relative_date(
                     f"{text} {date_phrase}", today=today,
                 )
+            if parsed.get("wants_flashcard"):
+                pass  # handled via infer_review_type on full message
         except Exception as e:
             print(f"[schedule_intent] LLM classify failed: {e}")
 
     if not heuristic_hit and not llm_hit:
         return empty
 
-    scheduled_for = resolve_relative_date(text, today=today) or llm_date
+    review_type = infer_review_type(text)
+    scheduled_for = None if ambiguous_date else (resolve_relative_date(text, today=today) or llm_date)
     topic = _extract_topic_heuristic(text) or llm_topic
 
-    concept_id, concept_name, match_score = _match_concept(topic or "", known_concepts or [])
-    if topic and match_score < 0.45:
-        # Keep free-text topic as name when no mastery match
-        concept_id = concept_id or topic
-        concept_name = concept_name or topic
-        match_score = max(match_score, 0.5 if topic else 0.0)
+    concept_id, concept_name, match_score, close_matches = _match_concept(
+        topic or "", known_concepts or [],
+    )
 
     missing: list[str] = []
-    if not scheduled_for:
+    if ambiguous_date or not scheduled_for:
         missing.append("date")
-    if not (concept_name or concept_id):
+    if not concept_id or match_score < MATCH_ACCEPT:
         missing.append("topic")
 
     if missing:
+        use_close = (
+            "topic" in missing
+            and close_matches
+            and match_score >= MATCH_SUGGEST
+            and match_score < MATCH_ACCEPT
+        )
         return {
             "is_schedule_intent": True,
             "confidence": "medium",
-            "concept_id": concept_id,
-            "concept_name": concept_name,
+            "concept_id": concept_id if match_score >= MATCH_ACCEPT else None,
+            "concept_name": concept_name if match_score >= MATCH_ACCEPT else None,
             "scheduled_for": scheduled_for,
+            "review_type": review_type,
             "needs_clarification": True,
             "clarifying_question": _clarifying_question(
                 missing_date="date" in missing,
                 missing_topic="topic" in missing,
+                ambiguous_date=ambiguous_date or ("date" in missing and not scheduled_for),
+                close_matches=close_matches if use_close else None,
                 lang=lang,
             ),
             "missing": missing,
+            "close_matches": close_matches if "topic" in missing else [],
             "reason": "ambiguous_schedule_request",
+            "origin_chat_message_id": origin_id,
         }
 
     return {
         "is_schedule_intent": True,
-        "confidence": "high" if match_score >= 0.45 else "medium",
+        "confidence": "high",
         "concept_id": concept_id,
         "concept_name": concept_name,
         "scheduled_for": scheduled_for,
+        "review_type": review_type,
         "needs_clarification": False,
         "clarifying_question": None,
         "missing": [],
+        "close_matches": [],
         "reason": "schedule_request",
+        "origin_chat_message_id": origin_id,
     }
 
 
@@ -343,7 +469,9 @@ def confirmation_message(
     *,
     concept_name: str,
     scheduled_for: str,
+    review_type: str = "recall",
     lang: str = "fr",
+    already_exists: bool = False,
 ) -> str:
     fr = lang != "en"
     try:
@@ -356,11 +484,27 @@ def confirmation_message(
     except Exception:
         label = scheduled_for
     name = concept_name or ("cette notion" if fr else "this concept")
+    type_label = (
+        ("Flashcard" if review_type == "flashcard" else "Rappel libre")
+        if fr else
+        ("Flashcard" if review_type == "flashcard" else "Free recall")
+    )
+    if already_exists:
+        if fr:
+            return (
+                f"Tu as déjà une session {type_label} sur « {name} » pour {label} "
+                f"({scheduled_for}) — regarde ton calendrier."
+            )
+        return (
+            f"You already have a {type_label} session on “{name}” for {label} "
+            f"({scheduled_for}) — check your calendar."
+        )
     if fr:
         return (
-            f"C’est noté — j’ai ajouté une révision de « {name} » pour {label} "
+            f"C’est noté — j’ai ajouté une session {type_label} sur « {name} » pour {label} "
             f"({scheduled_for}). Tu peux la voir dans ton calendrier."
         )
     return (
-        f"Added a review of “{name}” for {label} ({scheduled_for}) — check your calendar."
+        f"Added a {type_label} session on “{name}” for {label} "
+        f"({scheduled_for}) — check your calendar."
     )

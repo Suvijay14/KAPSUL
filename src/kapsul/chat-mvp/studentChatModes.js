@@ -164,6 +164,18 @@ export const MODE_TO_API = {
   debat: 'debat',
 };
 
+/**
+ * Guided-action recommended_action → UI mode id (STUDENT_MODES.id).
+ * Uses the same ids as ModePicker / onModeChange — not API keys.
+ */
+export const ACTION_TO_UI_MODE = {
+  understand: 'explain',
+  apply: 'practice',
+  test: 'check',
+  memorize: 'recall',
+  continue: 'explain',
+};
+
 /** Backend mode key → UI tab id (inverse of MODE_TO_API). */
 export const API_TO_MODE = Object.fromEntries(
   Object.entries(MODE_TO_API).map(([uiId, apiKey]) => [apiKey, uiId]),

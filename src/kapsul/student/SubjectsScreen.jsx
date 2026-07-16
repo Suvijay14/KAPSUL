@@ -1,143 +1,67 @@
 import { useEffect, useMemo, useState } from 'react';
 import { KapsulIcons as Icons } from '../icons.jsx';
-import {
-  Card, ProgressBar, Pill, Button,
-} from '../primitives.jsx';
+import { Button } from '../primitives.jsx';
 import { useKapsul, KAPSUL_THEME } from '../shell.jsx';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { useDemoMode } from '../../demo/demoMode.jsx';
 import { seed, DEMO_STATE_COLORS } from '../../demo/seedData.js';
 import { useLearningState, FALLBACK_LEARNING_STATE } from './useLearningState.jsx';
-import { getStudentLibrary } from '../chat-mvp/api.js';
+import { getStudentLibrary, fetchCourseKnowledgeGraph } from '../chat-mvp/api.js';
+import { courseGraphToMapData } from '../chat-mvp/courseGraphAdapter.js';
 import { buildRealSubjectCards } from './subjectCourses.js';
-import { SubjectSummaryCard } from './SubjectSummaryCard.jsx';
-import { SubjectDetailPanel } from './SubjectDetailPanel.jsx';
+import { normalizeSubject, filterMasteryForCourse } from './normalizeSubject.js';
+import { CONCEPT_STATE_META, CONCEPT_STATE_ORDER } from './conceptState.js';
+import { SubjectCard } from './SubjectCard.jsx';
+import { SubjectPanel } from './SubjectPanel.jsx';
+import { KAPSUL_I18N } from '../i18n.js';
 
-const LABEL_TONE = {
-  Maîtrisé: 'green',
-  'Bonne base': 'blue',
-  'À consolider': 'orange',
-  Urgent: 'red',
-};
+function plural(n, one, other) {
+  return n === 1 ? one : other;
+}
 
-function EtatBar({ etats, k, isV2 }) {
-  const total = etats.maitrise + etats.fragile + etats.confus + etats.nonVu || 1;
-  const segs = [
-    { k: 'maitrise', c: DEMO_STATE_COLORS.maitrise, n: etats.maitrise },
-    { k: 'fragile', c: DEMO_STATE_COLORS.fragile, n: etats.fragile },
-    { k: 'confus', c: DEMO_STATE_COLORS.confus, n: etats.confus },
-    { k: 'nonVu', c: DEMO_STATE_COLORS.nonVu, n: etats.nonVu },
-  ];
-  return (
-    <div style={{ display: 'flex', height: 8, borderRadius: 4, overflow: 'hidden', background: isV2 ? k.border : '#F1F5F9' }}>
-      {segs.filter((s) => s.n > 0).map((s) => (
-        <div key={s.k} style={{ width: `${(s.n / total) * 100}%`, background: s.c }} title={`${s.n}`} />
-      ))}
-    </div>
-  );
+function subjectsSubtitle(nSubjects, nConcepts, t) {
+  const matieres = t.subjectsActiveCount
+    .replace('{n}', String(nSubjects))
+    .replace('{word}', plural(nSubjects, t.subjectsActiveOne, t.subjectsActiveOther));
+  const notions = t.subjectsSyllabusCount
+    .replace('{n}', String(nConcepts))
+    .replace('{word}', plural(nConcepts, t.subjectsNotionOne, t.subjectsNotionOther));
+  return `${matieres} · ${notions}`;
 }
 
 function DemoSubjectCard({ subject, k, isV2, fr }) {
-  const tone = LABEL_TONE[subject.label] || 'blue';
-  return (
-    <Card k={k} isV2={isV2} style={{ padding: 20 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 12 }}>
-        <div>
-          <div style={{ fontSize: 11, fontWeight: 700, color: k.textFaint, letterSpacing: '0.06em' }}>{subject.code}</div>
-          <div style={{ fontSize: 17, fontWeight: 800, marginTop: 4 }}>{subject.nom}</div>
-        </div>
-        <div style={{ textAlign: 'right' }}>
-          <div style={{ fontSize: 32, fontWeight: 900, color: k.primary, lineHeight: 1 }}>{subject.mastery}%</div>
-          <Pill tone={tone} k={k} isV2={isV2} style={{ marginTop: 6 }}>{subject.label}</Pill>
-        </div>
-      </div>
-      {subject.quiz && (
-        <Pill tone="orange" k={k} isV2={isV2} style={{ marginBottom: 12 }}>{subject.quiz}</Pill>
-      )}
-      <ProgressBar pct={subject.mastery} />
-      <div style={{
-        display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8, margin: '14px 0',
-        fontSize: 12, textAlign: 'center',
-      }}>
-        <div style={{ padding: 8, background: isV2 ? k.surfaceAlt : '#F8FAFC', borderRadius: 10 }}>
-          <div style={{ fontWeight: 800, color: '#059669' }}>{subject.rappelLibre}%</div>
-          <div style={{ color: k.textMuted, marginTop: 2 }}>{fr ? 'Rappel libre' : 'Free recall'}</div>
-        </div>
-        <div style={{ padding: 8, background: isV2 ? k.surfaceAlt : '#F8FAFC', borderRadius: 10 }}>
-          <div style={{ fontWeight: 800, color: '#EA580C' }}>{subject.lacunes}</div>
-          <div style={{ color: k.textMuted, marginTop: 2 }}>{fr ? 'Lacunes' : 'Gaps'}</div>
-        </div>
-        <div style={{ padding: 8, background: isV2 ? k.surfaceAlt : '#F8FAFC', borderRadius: 10 }}>
-          <div style={{ fontWeight: 800 }}>{subject.prochaine}</div>
-          <div style={{ color: k.textMuted, marginTop: 2 }}>{fr ? 'Prochaine' : 'Next'}</div>
-        </div>
-      </div>
-      <div style={{ marginBottom: 10 }}>
-        <div style={{ fontSize: 11, fontWeight: 700, color: k.textFaint, marginBottom: 6 }}>
-          {fr ? 'États des notions' : 'Notion states'} · {subject.notions}
-        </div>
-        <EtatBar etats={subject.etats} k={k} isV2={isV2} />
-        <div style={{ display: 'flex', gap: 10, marginTop: 6, fontSize: 10, color: k.textMuted, flexWrap: 'wrap' }}>
-          <span>Maîtrisé {subject.etats.maitrise}</span>
-          <span>Fragile {subject.etats.fragile}</span>
-          <span>Confus {subject.etats.confus}</span>
-          <span>Non vu {subject.etats.nonVu}</span>
-        </div>
-      </div>
-      <div style={{ fontSize: 11, fontWeight: 700, color: k.textFaint, marginBottom: 8 }}>
-        {fr ? 'Notions à renforcer' : 'Weak notions'}
-      </div>
-      {subject.top.map((n) => (
-        <div key={n.n} style={{
-          display: 'flex', justifyContent: 'space-between', fontSize: 13, padding: '6px 0',
-          borderTop: `1px solid ${k.border}`,
-        }}>
-          <span>{n.n}</span>
-          <span style={{ fontWeight: 700, color: n.p != null && n.p < 50 ? '#DC2626' : k.textMuted }}>
-            {n.p != null ? `${n.p}%` : '—'}
-          </span>
-        </div>
-      ))}
-    </Card>
-  );
-}
-
-function SubjectsHeader({ title, subtitle, stats, k, isV2, compact = false }) {
   return (
     <div style={{
-      display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start',
-      gap: 16, marginBottom: compact ? 0 : 24, flexWrap: 'wrap',
+      background: isV2 ? k.surface : '#fff',
+      border: `1px solid ${k.border}`,
+      borderRadius: 16, padding: 20,
     }}>
-      <div>
-        <h1 style={{ margin: '0 0 6px', fontSize: 26, fontWeight: 800 }}>{title}</h1>
-        {subtitle && (
-          <p style={{ margin: 0, fontSize: 14, color: k.textMuted }}>{subtitle}</p>
-        )}
+      <div style={{ fontSize: 17, fontWeight: 800 }}>{subject.nom}</div>
+      <div style={{ fontSize: 32, fontWeight: 900, color: k.primary }}>{subject.mastery}%</div>
+      <div style={{ fontSize: 12, color: k.textMuted, marginTop: 8 }}>
+        {fr ? 'Mode démo' : 'Demo mode'}
       </div>
-      {stats?.length > 0 && (
-        <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
-          {stats.map((x) => (
-            <div key={x.l} style={{
-              textAlign: 'center', padding: '12px 16px', borderRadius: 12,
-              border: `1px solid ${k.border}`, background: isV2 ? k.surfaceAlt : '#fff', minWidth: 90,
-            }}>
-              <div style={{ fontSize: 20, fontWeight: 900, color: k.primary }}>{x.v}</div>
-              <div style={{ fontSize: 10, color: k.textMuted, marginTop: 4 }}>{x.l}</div>
-            </div>
-          ))}
-        </div>
-      )}
     </div>
   );
 }
 
 function RealSubjectsView({ k, isV2, fr }) {
   const { user } = useAuth();
-  const { setScreen, t } = useKapsul();
-  const { state: learningState, loading: learningLoading, isFetchFailed, isStale, reload } = useLearningState();
+  const { setScreen, t: shellT } = useKapsul();
+  const t = KAPSUL_I18N[fr ? 'fr' : 'en'] || KAPSUL_I18N.fr;
+  const {
+    state: learningState,
+    loading: learningLoading,
+    isFetchFailed,
+    isStale,
+    reload,
+    reviews,
+    conceptMastery,
+  } = useLearningState();
   const [libraryDocs, setLibraryDocs] = useState([]);
   const [libraryLoading, setLibraryLoading] = useState(true);
   const [selectedId, setSelectedId] = useState(null);
+  const [graphByCourse, setGraphByCourse] = useState({});
 
   useEffect(() => {
     let cancelled = false;
@@ -151,48 +75,94 @@ function RealSubjectsView({ k, isV2, fr }) {
 
   const state = learningState || FALLBACK_LEARNING_STATE;
   const kpis = state.kpis || {};
+  const masteryRows = conceptMastery || state.concept_mastery || [];
 
   const subjectCards = useMemo(
     () => buildRealSubjectCards(libraryDocs, state.subjects),
     [libraryDocs, state.subjects],
   );
 
-  const selectedSubject = subjectCards.find((s) => s.courseId === selectedId) || null;
+  // Prefetch Graph 1 concepts so cards/header notion counts include nonvu syllabus nodes.
+  useEffect(() => {
+    const ids = [...new Set(subjectCards.map((c) => c.courseId).filter(Boolean))];
+    if (!ids.length) return undefined;
+    let cancelled = false;
+    Promise.all(ids.map(async (id) => {
+      try {
+        const res = await fetchCourseKnowledgeGraph(id);
+        if (!res?.data) return [id, []];
+        return [id, courseGraphToMapData(res.data).concepts || []];
+      } catch {
+        return [id, []];
+      }
+    })).then((pairs) => {
+      if (cancelled) return;
+      setGraphByCourse(Object.fromEntries(pairs));
+    });
+    return () => { cancelled = true; };
+  }, [subjectCards.map((c) => c.courseId).join('|')]);
+
+  const courses = useMemo(
+    () => subjectCards.map((card) => normalizeSubject(card, {
+      masteryRows,
+      graphConcepts: graphByCourse[card.courseId] || null,
+      reviews,
+      fr,
+    })),
+    [subjectCards, masteryRows, reviews, fr, graphByCourse],
+  );
+
+  const selectedCourse = courses.find((c) => c.id === selectedId) || null;
+  const selectedMastery = selectedCourse
+    ? filterMasteryForCourse(masteryRows, selectedCourse.courseId, selectedCourse.label)
+    : [];
+
+  const totalConcepts = courses.reduce((n, c) => n + (c.concepts?.length || 0), 0);
+  const masteredCount = courses.reduce(
+    (n, c) => n + (c.stateCount?.maitrise || 0),
+    0,
+  );
+  const totalGaps = courses.reduce((n, c) => n + (c.gaps ?? 0), 0);
 
   const headerStats = useMemo(() => {
     if (isFetchFailed && !isStale) {
       return [
-        { v: '—', l: fr ? 'Maîtrise moy.' : 'Avg mastery' },
-        { v: '—', l: fr ? 'Maîtrisées' : 'Mastered' },
-        { v: '—', l: fr ? 'Lacunes' : 'Gaps' },
+        { v: '—', l: t.subjectsAvgMastery },
+        { v: '—', l: t.subjectsMastered },
+        { v: '—', l: t.subjectsGaps },
       ];
     }
-    const withPct = subjectCards.filter((s) => s.masteryPct != null);
+    const withPct = courses.filter((s) => s.pct != null);
     const avgMastery = withPct.length
-      ? Math.round(withPct.reduce((sum, s) => sum + s.masteryPct, 0) / withPct.length)
+      ? Math.round(withPct.reduce((sum, s) => sum + s.pct, 0) / withPct.length)
       : null;
-    const totalGaps = subjectCards.reduce((sum, s) => sum + (s.gaps ?? 0), 0)
-      || (kpis.to_review ?? 0);
+    const masteredDisplay = kpis.mastered_concepts != null
+      ? `${kpis.mastered_concepts}/${Math.max(totalConcepts, kpis.mastered_concepts)}`
+      : (totalConcepts ? `${masteredCount}/${totalConcepts}` : '—');
     return [
       avgMastery != null
-        ? { v: `${avgMastery}%`, l: fr ? 'Maîtrise moy.' : 'Avg mastery' }
-        : { v: '—', l: fr ? 'Maîtrise moy.' : 'Avg mastery' },
+        ? { v: `${avgMastery}%`, l: t.subjectsAvgMastery }
+        : { v: '—', l: t.subjectsAvgMastery },
+      { v: masteredDisplay, l: t.subjectsMastered },
       {
-        v: kpis.mastered_concepts != null ? String(kpis.mastered_concepts) : '—',
-        l: fr ? 'Maîtrisées' : 'Mastered',
+        v: t.subjectsGapsNotions
+          .replace('{n}', String(totalGaps || kpis.to_review || 0))
+          .replace('{word}', plural(
+            totalGaps || kpis.to_review || 0,
+            t.subjectsGapNotionOne,
+            t.subjectsGapNotionOther,
+          )),
+        l: t.subjectsGaps,
       },
-      { v: String(totalGaps), l: fr ? 'Lacunes' : 'Gaps' },
     ];
-  }, [subjectCards, kpis, fr, isFetchFailed, isStale]);
+  }, [courses, kpis, t, isFetchFailed, isStale, totalConcepts, masteredCount, totalGaps]);
 
-  const bgStyle = isV2 ? { background: k.bg } : {
-    background: 'radial-gradient(#e5e7eb 1px, transparent 1px) 0 0/20px 20px, #fafafa',
-  };
+  const bgStyle = isV2 ? { background: k.bg } : { background: '#F8FAFC' };
 
   if (!user) {
     return (
       <div className="kp-hub-pad" style={{ flex: 1, padding: 32, ...bgStyle, fontFamily: k.fontUI, color: k.text }}>
-        <h1 style={{ margin: 0, fontSize: 26, fontWeight: 800 }}>{fr ? 'Matières' : 'Subjects'}</h1>
+        <h1 style={{ margin: 0, fontSize: 26, fontWeight: 800 }}>{t.subjectsTitle}</h1>
         <p style={{ color: k.textMuted, marginTop: 8, lineHeight: 1.5 }}>
           {fr ? 'Connectez-vous pour voir vos matières.' : 'Sign in to see your subjects.'}
         </p>
@@ -210,10 +180,10 @@ function RealSubjectsView({ k, isV2, fr }) {
     );
   }
 
-  if (!subjectCards.length) {
+  if (!courses.length) {
     return (
       <div className="kp-hub-pad" style={{ flex: 1, padding: 32, ...bgStyle, fontFamily: k.fontUI, color: k.text }}>
-        <h1 style={{ margin: 0, fontSize: 26, fontWeight: 800 }}>{fr ? 'Mes matières' : 'My subjects'}</h1>
+        <h1 style={{ margin: 0, fontSize: 26, fontWeight: 800 }}>{t.subjectsMySubjects}</h1>
         <p style={{ color: k.textMuted, marginTop: 8, lineHeight: 1.5 }}>
           {fr
             ? 'Aucun cours pour l\'instant. Sélectionne des documents dans Chat IA pour commencer.'
@@ -229,10 +199,14 @@ function RealSubjectsView({ k, isV2, fr }) {
   }
 
   return (
-    <div data-screen-label="Matières · live" style={{
-      flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden',
-      background: isV2 ? k.bg : '#F8FAFC', fontFamily: k.fontUI, color: k.text,
-    }}>
+    <div
+      data-screen-label="Matières · live"
+      className="kapsul-subjects-screen"
+      style={{
+        flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden',
+        background: isV2 ? k.bg : '#F8FAFC', fontFamily: k.fontUI, color: k.text,
+      }}
+    >
       <div style={{
         padding: '14px 20px 12px', borderBottom: `1px solid ${k.border}`,
         background: isV2 ? k.surface : '#fff', flexShrink: 0,
@@ -246,8 +220,8 @@ function RealSubjectsView({ k, isV2, fr }) {
             fontSize: 12, color: k.text,
           }}>
             <span>
-              {isStale ? t.learningStaleIndicator : t.learningFetchFailed}
-              {isStale ? ` — ${t.learningFetchFailed}` : ''}
+              {isStale ? shellT.learningStaleIndicator : shellT.learningFetchFailed}
+              {isStale ? ` — ${shellT.learningFetchFailed}` : ''}
             </span>
             <button
               type="button"
@@ -257,53 +231,93 @@ function RealSubjectsView({ k, isV2, fr }) {
                 cursor: 'pointer', fontFamily: 'inherit', fontSize: 12,
               }}
             >
-              {t.learningFetchFailedRetry}
+              {shellT.learningFetchFailedRetry}
             </button>
           </div>
         )}
-        <SubjectsHeader
-          title={fr ? 'Mes matières' : 'My subjects'}
-          subtitle={`${subjectCards.length} ${fr ? 'matières actives' : 'active subjects'}`}
-          stats={headerStats}
-          k={k}
-          isV2={isV2}
-          compact
-        />
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
+          <div>
+            <h2 style={{
+              margin: '0 0 2px', fontSize: 17, fontWeight: 800,
+              color: k.text, letterSpacing: '-0.02em',
+            }}>
+              {t.subjectsMySubjects}
+            </h2>
+            <p style={{ margin: 0, fontSize: 12, color: k.textMuted }}>
+              {subjectsSubtitle(courses.length, totalConcepts, t)}
+            </p>
+          </div>
+          <div style={{ flex: 1 }} />
+          <div style={{ display: 'flex', gap: 20, flexWrap: 'wrap' }}>
+            {headerStats.map((s) => (
+              <div key={s.l} style={{ textAlign: 'center' }}>
+                <div style={{ fontSize: 16, fontWeight: 800, color: k.primary }}>{s.v}</div>
+                <div style={{ fontSize: 10, color: k.textFaint, fontWeight: 600 }}>{s.l}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div style={{ display: 'flex', gap: 14, marginTop: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+          <span style={{
+            fontSize: 10, fontWeight: 700, color: k.textFaint,
+            textTransform: 'uppercase', letterSpacing: '0.07em',
+          }}>
+            {t.subjectsStatesLegend}
+          </span>
+          {CONCEPT_STATE_ORDER.map((id) => {
+            const st = CONCEPT_STATE_META[id];
+            return (
+              <div key={id} style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                <div style={{ width: 8, height: 8, borderRadius: '50%', background: st.dot }} />
+                <span style={{ fontSize: 11, fontWeight: 600, color: st.color }}>
+                  {t[`conceptStateLabel_${id}`]}
+                </span>
+              </div>
+            );
+          })}
+        </div>
       </div>
 
       <div className="kapsul-subjects-layout" style={{ flex: 1, display: 'flex', minHeight: 0 }}>
         <div style={{ flex: 1, overflowY: 'auto', padding: '16px 20px' }}>
-          <div style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))',
-            gap: 16,
-            maxWidth: selectedSubject ? 900 : 1100,
-            margin: '0 auto',
-          }}>
-            {subjectCards.map((s) => (
-              <SubjectSummaryCard
-                key={s.courseId || s.name}
-                subject={s}
-                isSelected={selectedId === s.courseId}
+          <div className="kapsul-subjects-grid">
+            {courses.map((c) => (
+              <SubjectCard
+                key={c.id}
+                course={c}
+                isSelected={selectedId === c.id}
                 k={k}
                 isV2={isV2}
                 fr={fr}
+                t={t}
                 onSelect={(id) => setSelectedId((cur) => (cur === id ? null : id))}
               />
             ))}
           </div>
         </div>
 
-        {selectedSubject && (
-          <SubjectDetailPanel
-            subject={selectedSubject}
-            k={k}
-            isV2={isV2}
-            fr={fr}
-            onClose={() => setSelectedId(null)}
-            onOpenChat={() => setScreen('chat')}
-            onOpenGraph={() => setScreen('mindmap')}
-          />
+        {selectedCourse && (
+          <>
+            <button
+              type="button"
+              className="kapsul-subjects-sheet-backdrop"
+              aria-label={fr ? 'Fermer' : 'Close'}
+              onClick={() => setSelectedId(null)}
+            />
+            <SubjectPanel
+              course={selectedCourse}
+              masteryRows={selectedMastery}
+              k={k}
+              isV2={isV2}
+              fr={fr}
+              t={t}
+              onClose={() => setSelectedId(null)}
+              onOpenChat={() => setScreen('chat')}
+              onOpenGraph={() => setScreen('mindmap')}
+            />
+          </>
         )}
       </div>
     </div>
@@ -321,18 +335,13 @@ function DemoSubjectsView({ k, isV2, fr }) {
       flex: 1, overflowY: 'auto', padding: '28px 36px', ...bgStyle, fontFamily: k.fontUI, color: k.text,
     }}>
       <div style={{ maxWidth: 1100, margin: '0 auto' }}>
-        <SubjectsHeader
-          title={fr ? 'Mes matières' : 'My subjects'}
-          subtitle={`${h.matieresActives} ${fr ? 'matières actives' : 'active subjects'} · ${h.notionsProgramme} ${fr ? 'notions au programme' : 'notions on syllabus'}`}
-          stats={[
-            { v: `${h.maitriseMoyenne}%`, l: fr ? 'Maîtrise moy.' : 'Avg mastery' },
-            { v: `${h.maitrisees}/${h.notionsProgramme}`, l: fr ? 'Maîtrisées' : 'Mastered' },
-            { v: String(h.lacunes), l: fr ? 'Lacunes' : 'Gaps' },
-          ]}
-          k={k}
-          isV2={isV2}
-        />
-
+        <h1 style={{ margin: '0 0 6px', fontSize: 26, fontWeight: 800 }}>
+          {fr ? 'Mes matières' : 'My subjects'}
+        </h1>
+        <p style={{ margin: '0 0 24px', fontSize: 14, color: k.textMuted }}>
+          {h.matieresActives} {fr ? 'matières actives' : 'active subjects'} · {h.notionsProgramme}{' '}
+          {fr ? 'notions au programme' : 'notions on syllabus'}
+        </p>
         <div style={{
           display: 'flex', gap: 12, marginBottom: 20, flexWrap: 'wrap', fontSize: 11, color: k.textMuted,
         }}>
@@ -343,7 +352,6 @@ function DemoSubjectsView({ k, isV2, fr }) {
             </span>
           ))}
         </div>
-
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(320px,1fr))', gap: 20 }}>
           {seed.subjects.map((s) => (
             <DemoSubjectCard key={s.code} subject={s} k={k} isV2={isV2} fr={fr} />

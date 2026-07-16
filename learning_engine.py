@@ -177,7 +177,27 @@ def _label_from_course_id(course_id: Optional[str]) -> str:
     return " ".join(w.capitalize() for w in course_id.replace("_", "-").split("-") if w)
 
 
-def _group_subjects(concepts: list[dict]) -> list[dict]:
+def _subject_recall_from_events(items: list[dict], events: list[dict]) -> Optional[float]:
+    """Free-recall success rate for a subject, or None when no recall attempts exist."""
+    concept_ids = {
+        (c.get("concept_id") or c.get("concept") or "").strip()
+        for c in items
+        if (c.get("concept_id") or c.get("concept") or "").strip()
+    }
+    if not concept_ids or not events:
+        return None
+    quiz_events = [
+        e for e in events
+        if e.get("activity_type") in ("quiz", "recall", "verification", "mini_check")
+        and (e.get("concept_id") or "").strip() in concept_ids
+    ]
+    if not quiz_events:
+        return None
+    correct = sum(1 for e in quiz_events if e.get("correct"))
+    return round(correct / len(quiz_events), 2)
+
+
+def _group_subjects(concepts: list[dict], events: Optional[list[dict]] = None) -> list[dict]:
     courses: dict[str, list[dict]] = {}
     course_ids: dict[str, str] = {}
     for c in concepts:
@@ -201,14 +221,14 @@ def _group_subjects(concepts: list[dict]) -> list[dict]:
             if lr:
                 next_review = lr[:10] if isinstance(lr, str) else None
                 break
+        recall_rate = _subject_recall_from_events(items, events or [])
         subjects.append({
             "id": f"subject_{idx}",
             "name": name,
             "course_id": course_ids.get(name),
             "mastery": round(avg, 2),
-            "recall_rate": round(
-                sum(1 for s in scores if s >= 0.75) / max(1, len(scores)), 2
-            ),
+            # Only real free-recall attempts — never a mastery-fraction proxy.
+            "recall_rate": recall_rate,
             "gaps": gaps,
             "next_review": next_review,
         })
@@ -472,6 +492,9 @@ def compute_daily_priorities(
 
 def _serialize_concept_mastery_row(row: dict) -> dict:
     """Compact concept_mastery projection for client hydration (DB is source of truth)."""
+    last_seen = row.get("last_reviewed") or row.get("updated_at")
+    if last_seen is not None and not isinstance(last_seen, str):
+        last_seen = str(last_seen)
     return {
         "id": row.get("id"),
         "concept_id": row.get("concept_id") or row.get("concept"),
@@ -479,7 +502,12 @@ def _serialize_concept_mastery_row(row: dict) -> dict:
         "mastery_score": _concept_score(row),
         "event_count": int(row.get("event_count") or 0),
         "course_id": row.get("course_id"),
+        "course": row.get("course"),
         "session_id": row.get("session_id"),
+        "last_reviewed": last_seen,
+        "updated_at": row.get("updated_at") if isinstance(row.get("updated_at"), str) else (
+            str(row.get("updated_at")) if row.get("updated_at") is not None else None
+        ),
     }
 
 
@@ -620,7 +648,7 @@ def compute_learning_state(db, user_id: str) -> dict:
     except Exception:
         pass
 
-    subjects = _group_subjects(concepts) if concepts else []
+    subjects = _group_subjects(concepts, events) if concepts else []
 
     modes_used = list({
         e.get("activity_type") for e in events if e.get("activity_type")
@@ -715,8 +743,11 @@ def create_scheduled_review(
     review_type: str = "recall",
     session_id: Optional[str] = None,
     interval_days: Optional[int] = None,
+    course_id: Optional[str] = None,
+    source: str = "sm2_auto",
+    origin_chat_message_id: Optional[str] = None,
 ) -> Optional[dict]:
-    """Insert a row into scheduled_reviews (manual or automated). Same schema for both."""
+    """Insert a row into scheduled_reviews (manual, chat, or automated). Same table for all."""
     if not db or not user_id:
         return None
     cid = (concept_id or concept_name or "").strip()
@@ -725,6 +756,7 @@ def create_scheduled_review(
     rtype = (review_type or "recall").strip().lower()
     if rtype not in ("recall", "flashcard"):
         rtype = "recall"
+    src = (source or "sm2_auto").strip() or "sm2_auto"
     try:
         target = date.fromisoformat(str(scheduled_for)[:10]) if scheduled_for else (_today() + timedelta(days=1))
     except Exception:
@@ -738,12 +770,80 @@ def create_scheduled_review(
         "review_type": rtype,
         "scheduled_for": str(target),
         "interval_days": int(interval),
+        "course_id": course_id,
+        "source": src,
+        "origin_chat_message_id": origin_chat_message_id,
     }
     try:
         res = db.table("scheduled_reviews").insert(row).execute()
-        return res.data[0] if res.data else row
+        created = res.data[0] if res.data else dict(row)
     except Exception as e:
-        print(f"[learning] create_scheduled_review failed: {e}")
+        err = str(e).lower()
+        if "course_id" in err or "source" in err or "origin_chat" in err or "pgrst204" in err:
+            # Migration p9 not applied yet — persist core columns only.
+            fallback = {k: v for k, v in row.items()
+                        if k not in ("course_id", "source", "origin_chat_message_id")}
+            # Encode provenance into session_id until migration p9 is applied.
+            if src == "chat_intent" and origin_chat_message_id:
+                fallback["session_id"] = (
+                    f"chat_intent|{origin_chat_message_id}|{course_id or ''}"
+                )
+            elif src and src != "sm2_auto":
+                fallback["session_id"] = fallback.get("session_id") or f"{src}|{course_id or ''}"
+            try:
+                res = db.table("scheduled_reviews").insert(fallback).execute()
+                created = res.data[0] if res.data else dict(fallback)
+                created = {
+                    **created,
+                    "course_id": course_id,
+                    "source": src,
+                    "origin_chat_message_id": origin_chat_message_id,
+                    "_metadata_persisted": False,
+                }
+            except Exception as e2:
+                print(f"[learning] create_scheduled_review fallback failed: {e2}")
+                return None
+        else:
+            print(f"[learning] create_scheduled_review failed: {e}")
+            return None
+
+    # Standalone review creates (chat/manual) need a refetch hint.
+    # sm2_auto is a side-effect of learning_events insert, which already notified —
+    # pushing again breaks the one-write → one-hint contract (test_learning_push).
+    if src != "sm2_auto":
+        try:
+            from learning_push import notify_learning_event_written
+            rid = str((created or {}).get("id") or "")
+            notify_learning_event_written(
+                user_id, event_id=rid or None, source="scheduled_reviews",
+            )
+        except Exception:
+            pass
+    return created
+
+
+def find_scheduled_review(
+    db,
+    user_id: str,
+    *,
+    concept_id: str,
+    scheduled_for: str,
+) -> Optional[dict]:
+    """Return an existing review for the same user+concept+date, if any."""
+    if not db or not user_id or not concept_id or not scheduled_for:
+        return None
+    try:
+        res = (
+            db.table("scheduled_reviews")
+            .select("*")
+            .eq("user_id", user_id)
+            .eq("concept_id", concept_id)
+            .eq("scheduled_for", str(scheduled_for)[:10])
+            .limit(1)
+            .execute()
+        )
+        return (res.data or [None])[0]
+    except Exception:
         return None
 
 
@@ -827,6 +927,7 @@ def _schedule_review(db, user_id: str, concept_id: str, concept_name: str,
         review_type=review_type,
         session_id=session_id,
         interval_days=interval,
+        source="sm2_auto",
     )
 
 

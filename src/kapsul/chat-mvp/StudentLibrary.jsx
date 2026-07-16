@@ -5,6 +5,7 @@ import {
   getStudentLibrary, startLibrarySession, getLibrarySession, LIBRARY_SESSION_KEY,
   normalizeEnabledSources, fetchRelationMastery, fetchLearningState,
   detectScheduleIntent,
+  LIBRARY_SESSION_SELECT, LIBRARY_SESSION_NEW, notifyLibrarySessionsChanged,
 } from './api.js';
 import { useLibraryChat } from './useLibraryChat.js';
 import { StudentChatHeader } from './StudentChatHeader.jsx';
@@ -241,11 +242,16 @@ export function StudentLibrary() {
     demoMode,
   });
 
+  // hydrate=true once a session id is set from restore / thread pick.
+  // Fresh startSession sets hydrate false until the next restore.
+  const [hydrateChat, setHydrateChat] = useState(false);
+
   const {
     messages, setMessages, streaming, loadingChat, sendMessage,
     handleSocraticAnswer, socraticLoading,
   } = useLibraryChat(sessionId, true, {
     onSocraticAnswer: emitSocratic,
+    hydrate: hydrateChat,
   });
 
   const [seedPrompt, setSeedPrompt] = useState('');
@@ -312,59 +318,80 @@ export function StudentLibrary() {
     warmModeIntentClassifier();
   }, [chatActive, demoMode]);
 
+  const openExistingSession = useCallback(async (sid) => {
+    if (!sid) return;
+    const data = await getLibrarySession(sid);
+    const sessionIdRes = data?.session_id ?? null;
+    const md = data?.master_md ?? '';
+    if (!sessionIdRes) throw new Error('Session not found');
+    // Hook owns message hydrate: clear → fetch → setMessages.
+    setHydrateChat(true);
+    setSessionId(sessionIdRes);
+    setMasterMD(md);
+    setEditorContent(md);
+    chatPersist.sessionId = sessionIdRes;
+    chatPersist.masterMD = md;
+    chatPersist.editorContent = md;
+    sessionStorage.setItem(LIBRARY_SESSION_KEY, sessionIdRes);
+    if (data?.document_ids?.length) setSelected(data.document_ids);
+    if (data?.messages?.length) setHasDemo(false);
+    setChatActive(true);
+    chatPersist.chatActive = true;
+    notifyLearningUpdated();
+    const docIds = data?.document_ids?.length ? data.document_ids : selected;
+    const loaded = await loadCourseGraph(docIds, sessionIdRes);
+    if (!loaded) {
+      const map = await getKnowledgeMap(sessionIdRes);
+      if (map?.concepts?.length) setKnowledgeMap(map);
+      else triggerMapGeneration(sessionIdRes);
+    }
+  }, [selected, loadCourseGraph, triggerMapGeneration]);
+
   useEffect(() => {
     const saved = sessionStorage.getItem(LIBRARY_SESSION_KEY);
     if (!saved || sessionId) return undefined;
     let cancelled = false;
-    getLibrarySession(saved)
-      .then((data) => {
-        if (cancelled) return;
-        if (!data) {
-          sessionStorage.removeItem(LIBRARY_SESSION_KEY);
-          return;
-        }
-        const sid = data?.session_id ?? null;
-        const md = data?.master_md ?? '';
-        if (!sid) {
-          sessionStorage.removeItem(LIBRARY_SESSION_KEY);
-          return;
-        }
-        setSessionId(sid);
-        setMasterMD(md);
-        setEditorContent(md);
-        chatPersist.sessionId = sid;
-        chatPersist.masterMD = md;
-        chatPersist.editorContent = md;
-        if (data?.document_ids?.length) setSelected(data.document_ids);
-        if (data?.messages?.length) {
-          setMessages(data.messages.map((m, i) => ({
-            id: `restored-${i}`,
-            role: m?.role ?? 'assistant',
-            content: m?.content ?? '',
-          })));
-          setHasDemo(false);
-        }
-        setChatActive(true);
-        chatPersist.chatActive = true;
-        // Session restore = relaunch path — re-hydrate Hub mastery from DB.
-        notifyLearningUpdated();
-        const docIds = data?.document_ids?.length ? data.document_ids : selected;
-        loadCourseGraph(docIds, sid).then((loaded) => {
-          if (loaded) return;
-          getKnowledgeMap(sid).then((map) => {
-            if (map?.concepts?.length) setKnowledgeMap(map);
-            else triggerMapGeneration(sid);
-          });
-        });
-      })
-      .catch(() => {
-        sessionStorage.removeItem(LIBRARY_SESSION_KEY);
-        chatPersist.sessionId = null;
-        chatPersist.chatActive = false;
-      });
+    openExistingSession(saved).catch(() => {
+      if (cancelled) return;
+      sessionStorage.removeItem(LIBRARY_SESSION_KEY);
+      chatPersist.sessionId = null;
+      chatPersist.chatActive = false;
+    });
     return () => { cancelled = true; };
   // eslint-disable-next-line react-hooks/exhaustive-deps -- restore once per mount
   }, []);
+
+  // Sidebar thread list → load / new chat
+  useEffect(() => {
+    const onSelect = (ev) => {
+      const sid = ev?.detail?.sessionId;
+      if (!sid || sid === sessionId) return;
+      openExistingSession(sid).catch((e) => {
+        alert(e.message || (fr ? 'Impossible d’ouvrir ce chat' : 'Could not open chat'));
+      });
+    };
+    const onNew = () => {
+      sessionStorage.removeItem(LIBRARY_SESSION_KEY);
+      setHydrateChat(false);
+      setSessionId(null);
+      setMessages([]);
+      setHasDemo(false);
+      setChatActive(false);
+      chatPersist.sessionId = null;
+      chatPersist.chatActive = false;
+      clearSessionCourseContext();
+      setKnowledgeMap(null);
+      setCourseId(null);
+      setMapOpen(false);
+      graphLoadKeyRef.current = '';
+    };
+    window.addEventListener(LIBRARY_SESSION_SELECT, onSelect);
+    window.addEventListener(LIBRARY_SESSION_NEW, onNew);
+    return () => {
+      window.removeEventListener(LIBRARY_SESSION_SELECT, onSelect);
+      window.removeEventListener(LIBRARY_SESSION_NEW, onNew);
+    };
+  }, [sessionId, openExistingSession, setMessages, fr]);
 
   const startSession = useCallback(async (docIds) => {
     const ids = docIds?.length ? docIds : selected;
@@ -375,6 +402,8 @@ export function StudentLibrary() {
       const sid = data?.session_id ?? null;
       const md = data?.master_md ?? '';
       if (!sid) throw new Error('Session start returned no ID');
+      // Fresh session — do not fetch history (would race the first send).
+      setHydrateChat(false);
       setSessionId(sid);
       setMasterMD(md);
       setEditorContent(md);
@@ -386,6 +415,7 @@ export function StudentLibrary() {
       chatPersist.chatActive = true;
       // New/restored session — Hub + map must read mastery from DB, not client defaults.
       notifyLearningUpdated();
+      notifyLibrarySessionsChanged();
       const loaded = await loadCourseGraph(ids, sid);
       if (!loaded) triggerMapGeneration(sid);
       return sid;
@@ -431,10 +461,12 @@ export function StudentLibrary() {
           lang: fr ? 'fr' : 'en',
           create: true,
           sessionId,
+          courseId,
         });
         if (schedule?.is_schedule_intent) {
+          const msgId = schedule.origin_chat_message_id || `u-${Date.now()}`;
           const userMsg = {
-            id: `u-${Date.now()}`,
+            id: msgId,
             role: 'user',
             content: text,
           };
@@ -450,7 +482,7 @@ export function StudentLibrary() {
             ]);
             return;
           }
-          if (schedule.created && schedule.confirmation) {
+          if ((schedule.created || schedule.already_exists) && schedule.confirmation) {
             setMessages((prev) => [
               ...prev,
               userMsg,
@@ -490,10 +522,12 @@ export function StudentLibrary() {
       const apiMode = MODE_TO_API[effectiveModeId] || 'explication';
       await onChatTurn(text, apiMode);
       sendMessage(text, apiMode, sources);
+      // Title + last_message_at update on the server; refresh sidebar list.
+      notifyLibrarySessionsChanged();
     } catch (e) {
       alert(e.message || 'Failed to start session');
     }
-  }, [sessionId, selected, startSession, sendMessage, onChatTurn, fr, setMessages]);
+  }, [sessionId, selected, startSession, sendMessage, onChatTurn, fr, setMessages, courseId]);
 
   const handleExplainFromGraph = useCallback((question) => {
     setMode('explain');
@@ -526,15 +560,15 @@ export function StudentLibrary() {
 
   /** Open the existing Doc / EditorPanel for a RAG citation click-through. */
   const handleOpenSource = useCallback((source) => {
+    // Guard: never fall through to dashboard / route change when source is missing.
+    if (!source || (!source.doc && !source.document_id && !source.title)) return;
     setMapOpen(false);
     setEditorOpen(true);
     setEditorHighlight(true);
     setTimeout(() => setEditorHighlight(false), 1200);
-    // Prefer document title in panel header when we can resolve it from library list.
-    if (source?.document_id) {
+    if (source.document_id) {
       const match = documents.find((d) => d?.id === source.document_id);
       if (match) {
-        // Ensure the cited doc is among selected session docs (already should be).
         setSelected((prev) => (
           prev.includes(match.id) ? prev : [...prev, match.id]
         ));
@@ -553,6 +587,7 @@ export function StudentLibrary() {
     setStartingSession(true);
     try {
       sessionStorage.removeItem(LIBRARY_SESSION_KEY);
+      setHydrateChat(false);
       setSessionId(null);
       setMessages([]);
       if (demoMode) setHasDemo(true);
@@ -572,6 +607,7 @@ export function StudentLibrary() {
 
   const handleBackToDocuments = useCallback(() => {
     sessionStorage.removeItem(LIBRARY_SESSION_KEY);
+    setHydrateChat(false);
     setSessionId(null);
     setMessages([]);
     setHasDemo(false);

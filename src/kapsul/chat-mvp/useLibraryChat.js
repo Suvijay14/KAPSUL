@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   streamLibraryChat, socraticChat, practiceChat, verifyChat, revisionChat,
-  normalizeEnabledSources,
+  normalizeEnabledSources, getLibrarySession,
 } from './api.js';
+import { normalizeLibraryMessages } from './libraryMessages.js';
 
 function newMsgId() {
   return typeof crypto !== 'undefined' && crypto.randomUUID
@@ -50,8 +51,15 @@ function isRecallMode(mode) {
   return mode === 'recall' || mode === 'revision';
 }
 
+/**
+ * @param {string|null} sessionId
+ * @param {boolean} isActive
+ * @param {{ onSocraticAnswer?: Function, hydrate?: boolean }} hooks
+ *   hydrate: when true, clear → fetch → setMessages on sessionId change.
+ *   Pass false for freshly minted sessions (empty thread).
+ */
 export function useLibraryChat(sessionId, isActive = true, hooks = {}) {
-  const { onSocraticAnswer: onSocraticEvent } = hooks;
+  const { onSocraticAnswer: onSocraticEvent, hydrate = false } = hooks;
   const [messages, setMessages] = useState([]);
   const [streaming, setStreaming] = useState(false);
   const [loadingChat, setLoadingChat] = useState(false);
@@ -63,14 +71,42 @@ export function useLibraryChat(sessionId, isActive = true, hooks = {}) {
   const sessionStartTimeRef = useRef(Date.now());
   const errorCountRef = useRef(0);
   const retryCountRef = useRef(0);
+  const loadGenRef = useRef(0);
   activeRef.current = isActive;
 
+  // On sessionId change: abort stream, clear local state, then optionally hydrate.
+  // Parent must not race setMessages for restore — hook owns that path.
   useEffect(() => {
+    streamAbortRef.current?.();
+    streamAbortRef.current = null;
+    loadGenRef.current += 1;
+    const gen = loadGenRef.current;
+
+    setMessages([]);
+    setSocraticHistory([]);
+    setStreaming(false);
+    setLoadingChat(false);
+    setSocraticLoading(false);
     sessionStartTimeRef.current = Date.now();
     responseTimeStartRef.current = null;
     errorCountRef.current = 0;
     retryCountRef.current = 0;
-  }, [sessionId]);
+
+    if (!sessionId || !hydrate) return undefined;
+
+    let cancelled = false;
+    getLibrarySession(sessionId)
+      .then((data) => {
+        if (cancelled || gen !== loadGenRef.current) return;
+        const normalized = normalizeLibraryMessages(data?.messages);
+        setMessages(normalized);
+      })
+      .catch(() => {
+        // Parent restore handles missing-session cleanup of sessionStorage.
+      });
+
+    return () => { cancelled = true; };
+  }, [sessionId, hydrate]);
 
   useEffect(() => () => {
     streamAbortRef.current?.();

@@ -6,6 +6,7 @@ import {
 } from './ChatTemplates.jsx';
 import { CitationRef } from './CitationRef.jsx';
 import {
+  isCitationHref,
   mapChildrenWithCitations,
   parseCiteHref,
   rewriteCitationTagsToLinks,
@@ -412,16 +413,35 @@ function MiniCheckMCQ({ content, onMasteryCheck }) {
 }
 
 function buildMdComponentsWithCitations(sources, onOpenSource) {
+  const activate = (source) => {
+    if (!source) return;
+    onOpenSource?.(source);
+  };
   const renderCite = (docName, chunkIndex, key) => (
     <CitationRef
       key={key}
       docName={docName}
       chunkIndex={chunkIndex}
       sources={sources}
-      onActivate={(source) => onOpenSource?.(source)}
+      onActivate={activate}
     />
   );
-  const withCites = (children) => mapChildrenWithCitations(children, renderCite);
+  const renderCiteByIndex = (idx, key) => {
+    const source = sources?.[idx];
+    if (!source) return null;
+    return (
+      <CitationRef
+        key={key}
+        source={source}
+        sources={sources}
+        indexHint={idx}
+        onActivate={activate}
+      />
+    );
+  };
+  const withCites = (children) => (
+    mapChildrenWithCitations(children, renderCite, sources, renderCiteByIndex)
+  );
 
   return {
     ...MD_COMPONENTS,
@@ -439,16 +459,22 @@ function buildMdComponentsWithCitations(sources, onOpenSource) {
       }}>{withCites(children)}</td>
     ),
     a: ({ href, children }) => {
-      const cite = parseCiteHref(href);
-      if (cite) {
-        return (
-          <CitationRef
-            docName={cite.docName}
-            chunkIndex={cite.chunkIndex}
-            sources={sources}
-            onActivate={(source) => onOpenSource?.(source)}
-          />
-        );
+      if (isCitationHref(href)) {
+        const cite = parseCiteHref(href);
+        if (cite?.sourceIndex != null && sources?.[cite.sourceIndex]) {
+          return renderCiteByIndex(cite.sourceIndex, `legacy-${cite.sourceIndex}`);
+        }
+        if (cite?.docName) {
+          return (
+            <CitationRef
+              docName={cite.docName}
+              chunkIndex={cite.chunkIndex}
+              sources={sources}
+              onActivate={activate}
+            />
+          );
+        }
+        return <span>{children}</span>;
       }
       return (
         <a href={href} target="_blank" rel="noopener noreferrer" style={{ color: '#2563EB' }}>

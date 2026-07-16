@@ -1,3 +1,6 @@
+# Design prototypes — browser-global JSX fixtures, never ship in the bundle
+design-reference/
+
 # Logs
 logs
 *.log

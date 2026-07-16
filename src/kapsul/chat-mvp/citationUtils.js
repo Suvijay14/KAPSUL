@@ -2,6 +2,9 @@
  * RAG citation helpers.
  * Backend cite format (prompts.py / evidence pack): [doc=FILENAME chunk=N]
  * SSE sources: { doc, title, filename, document_id?, chunk, text, words, score }
+ *
+ * Inline markers use opaque placeholders ｢CITE:N｣ (not markdown links) so
+ * filenames with parentheses never break the parser and clicks never navigate.
  */
 
 /**
@@ -11,7 +14,22 @@
  * Filename may contain spaces; chunk may be a single int or comma-separated list.
  */
 export const CITATION_TAG_RE = /\[doc=(.+?)\s+chunk=(\d+(?:\s*,\s*\d+)*)\]/g;
+
+/** Opaque placeholder written into markdown text — never an <a href>. */
+export const CITE_PLACEHOLDER_RE = /｢CITE:(\d+)｣/g;
+export const CITE_PLACEHOLDER_PREFIX = '｢CITE:';
+export const CITE_PLACEHOLDER_SUFFIX = '｣';
+
+/** @deprecated kept so old kapsul-cite:// links are recognized and neutralized */
 export const CITE_HREF_PREFIX = 'kapsul-cite://';
+
+function normalizeDocKey(name) {
+  return String(name || '')
+    .toLowerCase()
+    .replace(/\.[a-z0-9]{1,5}$/i, '')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
 
 /** Human-readable label from a SSE source object (never invent titles). */
 export function sourceDisplayTitle(source, index = 0) {
@@ -28,21 +46,49 @@ export function sourceDisplayTitle(source, index = 0) {
   return title || `Source ${index + 1}`;
 }
 
-/** Find SSE source matching a [doc=… chunk=N] tag. */
+/** Find SSE source matching a [doc=… chunk=N] tag (exact, then fuzzy). */
 export function findSourceForCitation(sources, docName, chunkIndex) {
   if (!sources?.length) return null;
   const chunk = Number(chunkIndex);
   const name = String(docName || '').trim();
+  if (!name) return null;
+
   const exact = sources.find(
     (s) => String(s.doc || '').trim() === name && Number(s.chunk) === chunk,
   );
   if (exact) return exact;
-  return sources.find((s) => String(s.doc || '').trim() === name) || null;
+
+  const exactDoc = sources.find((s) => String(s.doc || '').trim() === name);
+  if (exactDoc) return exactDoc;
+
+  const key = normalizeDocKey(name);
+  if (!key) return null;
+
+  const fuzzyChunk = sources.find(
+    (s) => normalizeDocKey(s.doc) === key && Number(s.chunk) === chunk,
+  );
+  if (fuzzyChunk) return fuzzyChunk;
+
+  const fuzzyDoc = sources.find((s) => normalizeDocKey(s.doc) === key);
+  if (fuzzyDoc) return fuzzyDoc;
+
+  // Basename / title soft match (LLM sometimes drops extension or uses display name)
+  const soft = sources.find((s) => {
+    const candidates = [s.doc, s.filename, s.title]
+      .map(normalizeDocKey)
+      .filter(Boolean);
+    return candidates.some((c) => c === key || c.includes(key) || key.includes(c));
+  });
+  return soft || null;
+}
+
+export function citePlaceholder(index) {
+  return `${CITE_PLACEHOLDER_PREFIX}${index}${CITE_PLACEHOLDER_SUFFIX}`;
 }
 
 /**
- * Rewrite raw [doc=FILENAME chunk=N] tags into markdown links so react-markdown
- * keeps each citation as a single <a> node (brackets are otherwise ambiguous).
+ * Rewrite raw [doc=FILENAME chunk=N] tags into opaque ｢CITE:N｣ placeholders.
+ * Unresolvable tags are stripped (no "?" marker, no dead link).
  */
 export function rewriteCitationTagsToLinks(content, sources = []) {
   if (typeof content !== 'string' || !content.includes('[doc=')) {
@@ -52,51 +98,76 @@ export function rewriteCitationTagsToLinks(content, sources = []) {
   return content.replace(re, (_match, docName, chunkList) => {
     const primaryChunk = String(chunkList).split(',')[0].trim();
     const source = findSourceForCitation(sources, docName.trim(), primaryChunk);
-    const idx = source ? sources.indexOf(source) + 1 : '?';
-    const href = `${CITE_HREF_PREFIX}${encodeURIComponent(docName.trim())}/${primaryChunk}`;
-    // Link text is a compact marker; CitationRef renders the real title.
-    return `[${idx}](${href})`;
+    if (!source) {
+      // Missing/unmatched metadata — show plain prose, not a dead "?"
+      return '';
+    }
+    const idx = sources.indexOf(source);
+    if (idx < 0) return '';
+    return citePlaceholder(idx);
   });
 }
 
-/** Parse kapsul-cite://doc/chunk hrefs produced by rewriteCitationTagsToLinks. */
+/** @deprecated — legacy kapsul-cite:// / #kapsul-cite-N parsers (neutralize only). */
 export function parseCiteHref(href) {
-  if (typeof href !== 'string' || !href.startsWith(CITE_HREF_PREFIX)) {
-    return null;
+  if (typeof href !== 'string') return null;
+  if (href.startsWith(CITE_HREF_PREFIX)) {
+    const rest = href.slice(CITE_HREF_PREFIX.length);
+    const slash = rest.lastIndexOf('/');
+    if (slash < 0) return { legacy: true };
+    try {
+      return {
+        legacy: true,
+        docName: decodeURIComponent(rest.slice(0, slash)),
+        chunkIndex: rest.slice(slash + 1).replace(/[^\d].*$/, ''),
+      };
+    } catch {
+      return { legacy: true };
+    }
   }
-  const rest = href.slice(CITE_HREF_PREFIX.length);
-  const slash = rest.lastIndexOf('/');
-  if (slash < 0) return null;
-  try {
-    return {
-      docName: decodeURIComponent(rest.slice(0, slash)),
-      chunkIndex: rest.slice(slash + 1),
-    };
-  } catch {
-    return null;
-  }
+  const hash = href.match(/^#kapsul-cite-(\d+)$/);
+  if (hash) return { sourceIndex: Number(hash[1]), legacy: true };
+  return null;
 }
 
 /**
- * Split a text node into React children, replacing leftover [doc=… chunk=N] tags.
- * Fallback when preprocessing missed a tag (e.g. mid-stream partial tokens).
+ * Split a text node into React children, replacing ｢CITE:N｣ and leftover [doc=…] tags.
  */
-export function splitTextWithCitations(text, renderCite) {
-  if (typeof text !== 'string' || !text.includes('[doc=')) {
-    return text;
-  }
+export function splitTextWithCitations(text, renderCite, sources = [], renderCiteByIndex) {
+  if (typeof text !== 'string') return text;
+
+  const hasPlaceholder = text.includes(CITE_PLACEHOLDER_PREFIX);
+  const hasRawTag = text.includes('[doc=');
+  if (!hasPlaceholder && !hasRawTag) return text;
+
   const parts = [];
   let lastIndex = 0;
-  const re = new RegExp(CITATION_TAG_RE.source, 'g');
-  let match;
   let key = 0;
-  while ((match = re.exec(text)) !== null) {
+
+  const combined = /｢CITE:(\d+)｣|\[doc=(.+?)\s+chunk=(\d+(?:\s*,\s*\d+)*)\]/g;
+  let match;
+  while ((match = combined.exec(text)) !== null) {
     if (match.index > lastIndex) {
       parts.push(text.slice(lastIndex, match.index));
     }
-    const docName = match[1].trim();
-    const primaryChunk = String(match[2]).split(',')[0].trim();
-    parts.push(renderCite(docName, primaryChunk, `cite-${key++}`));
+    if (match[1] != null) {
+      const idx = Number(match[1]);
+      if (renderCiteByIndex) {
+        const node = renderCiteByIndex(idx, `cite-ph-${key++}`);
+        if (node != null) parts.push(node);
+      } else if (sources[idx]) {
+        const node = renderCite(sources[idx].doc, sources[idx].chunk, `cite-ph-${key++}`);
+        if (node != null) parts.push(node);
+      }
+    } else {
+      const docName = match[2].trim();
+      const primaryChunk = String(match[3]).split(',')[0].trim();
+      const source = findSourceForCitation(sources, docName, primaryChunk);
+      if (source) {
+        const node = renderCite(docName, primaryChunk, `cite-raw-${key++}`);
+        if (node != null) parts.push(node);
+      }
+    }
     lastIndex = match.index + match[0].length;
   }
   if (lastIndex < text.length) {
@@ -105,19 +176,36 @@ export function splitTextWithCitations(text, renderCite) {
   return parts.length === 1 ? parts[0] : parts;
 }
 
-/** Recursively walk ReactMarkdown children and replace leftover citation tags. */
-export function mapChildrenWithCitations(children, renderCite) {
+/** Recursively walk ReactMarkdown children and replace citation markers. */
+export function mapChildrenWithCitations(children, renderCite, sources = [], renderCiteByIndex) {
   if (children == null || children === false) return children;
   if (typeof children === 'string') {
-    return splitTextWithCitations(children, renderCite);
+    return splitTextWithCitations(children, renderCite, sources, renderCiteByIndex);
   }
   if (Array.isArray(children)) {
     return children.map((child, i) => {
       if (typeof child === 'string') {
-        return splitTextWithCitations(child, (doc, chunk, key) => renderCite(doc, chunk, `${key}-${i}`));
+        return splitTextWithCitations(
+          child,
+          (doc, chunk, key) => renderCite(doc, chunk, `${key}-${i}`),
+          sources,
+          renderCiteByIndex
+            ? (idx, key) => renderCiteByIndex(idx, `${key}-${i}`)
+            : undefined,
+        );
       }
       return child;
     });
   }
   return children;
+}
+
+/** True when an <a href> is a (legacy) citation URL that must never navigate. */
+export function isCitationHref(href) {
+  if (typeof href !== 'string') return false;
+  return (
+    href.startsWith(CITE_HREF_PREFIX)
+    || href.startsWith('kapsul-cite:')
+    || /^#kapsul-cite-\d+$/.test(href)
+  );
 }

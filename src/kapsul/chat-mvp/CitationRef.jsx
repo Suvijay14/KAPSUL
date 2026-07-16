@@ -2,34 +2,40 @@ import { findSourceForCitation, sourceDisplayTitle } from './citationUtils.js';
 
 /**
  * Inline clickable citation reference replacing raw [doc=… chunk=N] tags.
+ * Renders nothing if the source cannot be resolved (never shows "?").
+ * Always a <button> — never an <a href>, so clicks cannot leave the chat route.
  */
 export function CitationRef({
   docName,
   chunkIndex,
   sources = [],
   indexHint = 0,
+  source: sourceProp,
   onActivate,
 }) {
-  const source = findSourceForCitation(sources, docName, chunkIndex);
-  const title = source
-    ? sourceDisplayTitle(source, indexHint)
-    : (docName || `Source ${indexHint + 1}`);
-  const n = source
-    ? (sources.indexOf(source) + 1)
+  const source = sourceProp
+    || findSourceForCitation(sources, docName, chunkIndex);
+  if (!source) {
+    return null;
+  }
+
+  const title = sourceDisplayTitle(source, indexHint);
+  const n = sources.indexOf(source) >= 0
+    ? sources.indexOf(source) + 1
     : (indexHint + 1);
-  const tip = source?.text
-    ? `${title} · chunk ${chunkIndex}\n${source.text.slice(0, 160)}${source.text.length > 160 ? '…' : ''}`
-    : `${title} · chunk ${chunkIndex}`;
+  const tip = source.text
+    ? `${title} · chunk ${source.chunk ?? chunkIndex}\n${source.text.slice(0, 160)}${source.text.length > 160 ? '…' : ''}`
+    : `${title} · chunk ${source.chunk ?? chunkIndex}`;
 
   return (
     <button
       type="button"
       title={tip}
-      aria-label={`Source: ${title}, chunk ${chunkIndex}`}
+      aria-label={`Source: ${title}, chunk ${source.chunk ?? chunkIndex}`}
       onClick={(e) => {
         e.preventDefault();
         e.stopPropagation();
-        onActivate?.(source || { doc: docName, chunk: Number(chunkIndex), title }, n - 1);
+        onActivate?.(source, n - 1);
       }}
       style={{
         display: 'inline-flex',

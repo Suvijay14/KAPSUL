@@ -70,6 +70,8 @@ from db_library import (
     lib_save_chunks, lib_get_chunks_for_documents, lib_get_master_mds_for_documents,
     lib_get_document_titles,
     lib_create_student_session, lib_get_student_session,
+    lib_get_owned_student_session, lib_list_student_sessions,
+    lib_rename_student_session, lib_archive_student_session,
     lib_save_knowledge_map, lib_save_student_message, lib_get_student_messages,
     lib_get_chunks_preview_for_documents,
 )
@@ -83,6 +85,7 @@ from learning_engine import (
     create_scheduled_review,
     update_scheduled_review,
     delete_scheduled_review,
+    find_scheduled_review,
     search_student_catalog,
     enrich_relationships,
     fetch_relation_mastery,
@@ -1567,6 +1570,8 @@ class RecommendNextActionRequest(BaseModel):
 
 class SelectActionRecommendationRequest(BaseModel):
     resulting_prompt_text: Optional[str] = None
+    # confirmed | declined | same_mode | alt_no_switch — GuidedActionCard consent
+    mode_switch_decision: Optional[str] = None
 
 
 def _load_concept_for_recommend(db, concept_id: str) -> Optional[dict]:
@@ -1815,6 +1820,10 @@ async def select_action_recommendation(
     }
     if body.resulting_prompt_text is not None:
         update["resulting_prompt_text"] = body.resulting_prompt_text
+    if body.mode_switch_decision is not None:
+        decision = str(body.mode_switch_decision).strip().lower()
+        if decision in ("confirmed", "declined", "same_mode", "alt_no_switch"):
+            update["mode_switch_decision"] = decision
 
     try:
         existing = (
@@ -2907,18 +2916,25 @@ def create_library_session(
     Student selects documents and starts a chat session.
     Creates a student_session linked to those document IDs.
     Returns session_id + combined master_md for the reference panel.
+    Owner-only: user_id is always required (supports future create-time quota).
     """
     if not body.document_ids:
         raise HTTPException(status_code=400, detail="No documents selected")
 
-    session_id = str(uuid.uuid4())
     token = authorization.replace("Bearer ", "").strip()
     user = verify_token(token) if token else None
-    lib_create_student_session(
+    if not user or not user.get("id"):
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    user_id = str(user["id"])
+
+    session_id = str(uuid.uuid4())
+    ok = lib_create_student_session(
         session_id,
         body.document_ids,
-        user_id=str(user["id"]) if user else None,
+        user_id=user_id,
     )
+    if not ok:
+        raise HTTPException(status_code=500, detail="Could not create session")
 
     combined_master_md = lib_get_master_mds_for_documents(body.document_ids)
     chunks = lib_get_chunks_for_documents(body.document_ids)
@@ -2929,6 +2945,7 @@ def create_library_session(
         "chunks":       chunks,
         "messages":     [],
         "is_library":   True,
+        "user_id":      user_id,
     }
 
     return {
@@ -2939,30 +2956,77 @@ def create_library_session(
     }
 
 
-@app.get("/api/library/session/{session_id}")
-def get_library_session(session_id: str):
-    """Restore a student library chat session (e.g. after page refresh)."""
-    session = sessions.get(session_id)
-    if session:
-        return {
-            "session_id": session_id,
-            "master_md": session.get("master_md", ""),
-            "document_ids": session.get("files", []),
-            "messages": session.get("messages", []),
-        }
+@app.get("/api/library/sessions")
+def list_library_sessions(request: Request):
+    """Owner-scoped recent library chat threads, ordered by last_message_at."""
+    user_id = get_user_id_from_request(request)
+    if not user_id:
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    return {"sessions": lib_list_student_sessions(user_id)}
 
-    db_session = lib_get_student_session(session_id)
+
+@app.get("/api/library/session/{session_id}")
+def get_library_session(session_id: str, request: Request):
+    """Restore a student library chat session (owner-only)."""
+    user_id = get_user_id_from_request(request)
+    if not user_id:
+        raise HTTPException(status_code=401, detail="Not authenticated")
+
+    db_session = lib_get_owned_student_session(session_id, user_id)
     if not db_session:
+        # Same status for missing vs other-owner — do not leak existence.
         raise HTTPException(status_code=404, detail="Session not found")
 
     document_ids = db_session.get("document_ids") or []
-    combined_master_md = lib_get_master_mds_for_documents(document_ids)
-    messages = lib_get_student_messages(session_id)
+    master_md = lib_get_master_mds_for_documents(document_ids)
+    warm = sessions.get(session_id)
+    if warm and not master_md:
+        master_md = warm.get("master_md", "")
+
     return {
         "session_id": session_id,
-        "master_md": combined_master_md,
+        "master_md": master_md,
         "document_ids": document_ids,
-        "messages": messages,
+        "messages": lib_get_student_messages(session_id),
+        "display_name": (db_session.get("display_name") or "").strip() or None,
+    }
+
+
+@app.patch("/api/library/session/{session_id}")
+def rename_library_session(session_id: str, request: Request, body: dict = Body(...)):
+    """Rename a thread (display_name). Owner-only."""
+    user_id = get_user_id_from_request(request)
+    if not user_id:
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    name = (body or {}).get("display_name")
+    if not isinstance(name, str) or not name.strip():
+        raise HTTPException(status_code=400, detail="display_name required")
+    updated = lib_rename_student_session(session_id, user_id, name)
+    if not updated:
+        raise HTTPException(status_code=404, detail="Session not found")
+    return {
+        "session_id": session_id,
+        "display_name": updated.get("display_name"),
+    }
+
+
+@app.delete("/api/library/session/{session_id}")
+def archive_library_session(session_id: str, request: Request):
+    """
+    Soft-delete via archived_at. Owner-only.
+    Does NOT delete learning_events — mastery / evidence are unaffected.
+    """
+    user_id = get_user_id_from_request(request)
+    if not user_id:
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    ok = lib_archive_student_session(session_id, user_id)
+    if not ok:
+        raise HTTPException(status_code=404, detail="Session not found")
+    return {
+        "ok": True,
+        "session_id": session_id,
+        "archived": True,
+        "mastery_unaffected": True,
     }
 
 
@@ -2971,6 +3035,32 @@ def _user_from_auth_header(authorization: str = "") -> Optional[dict]:
     if not token:
         return None
     return verify_token(token)
+
+
+# Max prior messages forwarded to the model on library chat (UI may show more).
+LIBRARY_CHAT_HISTORY_CAP = 20
+
+
+def _cap_library_chat_history(
+    history: list | None,
+    cap: int = LIBRARY_CHAT_HISTORY_CAP,
+) -> list[dict]:
+    """
+    Trim chat history for the model. Keeps the last `cap` nonempty
+    user/assistant turns; prefers starting on a user message so we don't
+    open with an orphaned assistant bubble.
+    """
+    cleaned = [
+        h for h in (history or [])
+        if h.get("role") in ("user", "assistant") and h.get("content")
+    ]
+    if len(cleaned) <= cap:
+        return cleaned
+    trimmed = cleaned[-cap:]
+    for i, m in enumerate(trimmed):
+        if m.get("role") == "user":
+            return trimmed[i:]
+    return trimmed
 
 
 def _library_turn_bundle(
@@ -3239,9 +3329,8 @@ async def library_chat(session_id: str, body: LibraryChatRequest, request: Reque
         system_content += cognitive_suffix
 
     messages_to_send = [{"role": "system", "content": system_content}]
-    for h in body.history:
-        if h.get("role") in ("user", "assistant") and h.get("content"):
-            messages_to_send.append({"role": h["role"], "content": h["content"]})
+    for h in _cap_library_chat_history(body.history):
+        messages_to_send.append({"role": h["role"], "content": h["content"]})
     messages_to_send.append({"role": "user", "content": body.message})
 
     def generate():
@@ -3266,7 +3355,13 @@ async def library_chat(session_id: str, body: LibraryChatRequest, request: Reque
                     yield f"data: {json.dumps({'token': delta})}\n\n"
 
             lib_save_student_message(session_id, "user", body.message, turn_id=turn_id)
-            lib_save_student_message(session_id, "assistant", full_answer, turn_id=turn_id)
+            lib_save_student_message(
+                session_id,
+                "assistant",
+                full_answer,
+                turn_id=turn_id,
+                concept_id=guided_concept_id,
+            )
             if "messages" not in session:
                 session["messages"] = []
             session["messages"].append({"role": "user",      "content": body.message})
@@ -3711,23 +3806,9 @@ async def v1_create_chat_session(body: StartStudentSessionRequest):
     return create_library_session(body)
 
 @app.get("/api/v1/student/chat/sessions")
-def v1_get_chat_sessions(authorization: str = Header(default="")):
-    """Return student's sessions. Uses auth token to identify user."""
-    token = authorization.replace("Bearer ", "").strip()
-    user = verify_token(token)
-    db = get_db()
-    if not db or not user:
-        return {"sessions": []}
-    try:
-        res = db.table("student_sessions")\
-                .select("id,document_ids,created_at")\
-                .eq("user_id", user["id"])\
-                .order("created_at", desc=True)\
-                .limit(20)\
-                .execute()
-        return {"sessions": res.data or []}
-    except Exception:
-        return {"sessions": []}
+def v1_get_chat_sessions(request: Request):
+    """Alias → GET /api/library/sessions (owner-scoped)."""
+    return list_library_sessions(request)
 
 @app.post("/api/v1/student/chat")
 async def v1_student_chat(request: Request, body: dict = Body(...)):
@@ -4410,6 +4491,9 @@ def v1_create_scheduled_review(body: dict, authorization: str = Header(default="
         review_type=body.get("review_type") or "recall",
         session_id=body.get("session_id"),
         interval_days=body.get("interval_days"),
+        course_id=body.get("course_id"),
+        source=body.get("source") or "manual",
+        origin_chat_message_id=body.get("origin_chat_message_id"),
     )
     if not review:
         raise HTTPException(status_code=500, detail="Failed to create scheduled review")
@@ -4464,6 +4548,7 @@ class ScheduleIntentRequest(BaseModel):
     lang: str = "fr"
     create: bool = True
     session_id: Optional[str] = None
+    course_id: Optional[str] = None
     history: list[dict[str, str]] = []
 
 
@@ -4471,26 +4556,51 @@ class ScheduleIntentRequest(BaseModel):
 def v1_schedule_intent(body: ScheduleIntentRequest, authorization: str = Header(default="")):
     """
     Detect chat → calendar schedule intent.
-    When confident, creates a scheduled_reviews row (same as POST /scheduled-reviews).
-    When ambiguous, returns clarifying_question and does not guess.
+    When confident, creates a scheduled_reviews row (same table as manual/+Session/auto).
+    Concepts must match Graph 1; ambiguous requests never invent a row.
     """
     token = authorization.replace("Bearer ", "").strip()
     user = verify_token(token)
     if not user:
         raise HTTPException(status_code=401, detail="Unauthorized")
     db = get_db()
+
+    course_id = (body.course_id or "").strip() or None
+    if not course_id and body.session_id and db:
+        lib_sess = lib_get_student_session(body.session_id)
+        if lib_sess:
+            course_id = resolve_course_id_from_documents(
+                db, lib_sess.get("document_ids") or [],
+            )
+
     known: list[dict] = []
-    if db:
+    if db and course_id:
+        try:
+            graph = get_course_graph(db, course_id)
+            for node in (graph.concepts or []):
+                known.append({
+                    "concept_id": node.id,
+                    "id": node.id,
+                    "label": node.label,
+                    "concept": node.label,
+                    "concept_name": node.label,
+                    "course_id": course_id,
+                })
+        except Exception as e:
+            print(f"[schedule_intent] graph load failed: {e}")
+
+    # Fallback: mastery / priorities if graph empty
+    if db and not known:
         from learning_engine import _fetch_concepts, _user_session_ids
         session_ids = _user_session_ids(db, user["id"])
-        known = _fetch_concepts(db, user["id"], session_ids)
-        # Also surface daily priorities as known concepts
-        state = compute_learning_state(db, user["id"])
-        for p in (state or {}).get("daily_priorities") or []:
+        for c in _fetch_concepts(db, user["id"], session_ids):
             known.append({
-                "concept_id": p.get("concept_id") or p.get("notion"),
-                "concept": p.get("notion"),
-                "concept_name": p.get("notion"),
+                "concept_id": c.get("concept_id") or c.get("concept"),
+                "id": c.get("concept_id"),
+                "label": c.get("concept") or c.get("concept_name"),
+                "concept": c.get("concept"),
+                "concept_name": c.get("concept_name") or c.get("concept"),
+                "course_id": c.get("course_id") or course_id,
             })
 
     detected = detect_schedule_intent(
@@ -4500,37 +4610,57 @@ def v1_schedule_intent(body: ScheduleIntentRequest, authorization: str = Header(
         lang=body.lang or "fr",
     )
     if not detected.get("is_schedule_intent"):
-        return {**detected, "created": False, "review": None, "confirmation": None}
+        return {**detected, "created": False, "review": None, "confirmation": None,
+                "already_exists": False, "course_id": course_id}
 
     if detected.get("needs_clarification"):
-        return {**detected, "created": False, "review": None, "confirmation": None}
+        return {**detected, "created": False, "review": None, "confirmation": None,
+                "already_exists": False, "course_id": course_id}
 
     review = None
     created = False
+    already_exists = False
     if body.create and db:
-        review = create_scheduled_review(
+        existing = find_scheduled_review(
             db,
             user["id"],
             concept_id=detected["concept_id"],
-            concept_name=detected["concept_name"],
             scheduled_for=detected["scheduled_for"],
-            review_type="recall",
-            session_id=body.session_id,
         )
-        created = review is not None
-        if not created:
-            raise HTTPException(status_code=500, detail="Failed to create scheduled review")
+        if existing:
+            review = existing
+            already_exists = True
+        else:
+            review = create_scheduled_review(
+                db,
+                user["id"],
+                concept_id=detected["concept_id"],
+                concept_name=detected["concept_name"],
+                scheduled_for=detected["scheduled_for"],
+                review_type=detected.get("review_type") or "recall",
+                session_id=body.session_id,
+                course_id=course_id,
+                source="chat_intent",
+                origin_chat_message_id=detected.get("origin_chat_message_id"),
+            )
+            created = review is not None
+            if not created:
+                raise HTTPException(status_code=500, detail="Failed to create scheduled review")
 
     confirmation = schedule_confirmation_message(
         concept_name=detected.get("concept_name") or detected.get("concept_id") or "",
         scheduled_for=detected.get("scheduled_for") or "",
+        review_type=detected.get("review_type") or "recall",
         lang=body.lang or "fr",
+        already_exists=already_exists,
     )
     return {
         **detected,
         "created": created,
+        "already_exists": already_exists,
         "review": review,
         "confirmation": confirmation,
+        "course_id": course_id,
     }
 
 
