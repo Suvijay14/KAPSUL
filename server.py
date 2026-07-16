@@ -1506,6 +1506,292 @@ Ta suggestion:"""
     return {"suggestions": suggestions, "session_id": session_id}
 
 
+# ── P8 guided actions — static /api/chat/* MUST register before /api/chat/{session_id}
+#    or FastAPI treats "recommend-next-action" as a session_id (422 missing message).
+
+
+class RecommendNextActionRequest(BaseModel):
+    user_id: Optional[str] = None
+    concept_id: str
+    turn_id: str
+    lang: str = "fr"
+    course_id: Optional[str] = None
+
+
+class SelectActionRecommendationRequest(BaseModel):
+    resulting_prompt_text: Optional[str] = None
+
+
+def _load_concept_for_recommend(db, concept_id: str) -> Optional[dict]:
+    try:
+        res = (
+            db.table("concepts")
+            .select("id,label,course_id,importance,type")
+            .eq("id", concept_id)
+            .limit(1)
+            .execute()
+        )
+        if res.data:
+            row = res.data[0]
+            importance = row.get("importance")
+            is_exam = True
+            if importance is not None:
+                try:
+                    is_exam = float(importance) >= 0.5
+                except (TypeError, ValueError):
+                    is_exam = True
+            return {
+                "id": row["id"],
+                "name": row.get("label") or concept_id,
+                "label": row.get("label") or concept_id,
+                "course_id": row.get("course_id"),
+                "is_exam_relevant": is_exam,
+            }
+    except Exception as e:
+        print(f"[recommend] concept lookup failed: {e}")
+    return None
+
+
+def _load_concept_events(db, user_id: str, concept_id: str, limit: int = 40) -> list[dict]:
+    try:
+        res = (
+            db.table("learning_events")
+            .select(
+                "id,activity_type,tutor_mode,classification,correct,"
+                "concept_id,created_at,turn_id"
+            )
+            .eq("user_id", user_id)
+            .eq("concept_id", concept_id)
+            .order("created_at", desc=True)
+            .limit(limit)
+            .execute()
+        )
+        return list(res.data or [])
+    except Exception as e:
+        print(f"[recommend] events lookup failed: {e}")
+        return []
+
+
+def _load_mastery_for_recommend(db, user_id: str, concept_id: str, concept_name: str) -> dict:
+    from learning_engine import _find_concept_mastery_row, _concept_score
+
+    row = _find_concept_mastery_row(db, user_id, concept_id, concept_name)
+    events = _load_concept_events(db, user_id, concept_id, limit=1)
+    has_real = bool(events)
+    score = _concept_score(row) if row else 0.0
+    return {"score": score, "has_real_evidence": has_real}
+
+
+def _next_concept_name(db, concept_id: str) -> str:
+    """Best-effort next concept label for continue-action copy (never influences action)."""
+    if not db or not concept_id:
+        return ""
+    try:
+        res = (
+            db.table("concept_relations")
+            .select("target_id,relation_type")
+            .eq("source_id", concept_id)
+            .eq("relation_type", "prerequisite")
+            .limit(1)
+            .execute()
+        )
+        if not res.data:
+            res = (
+                db.table("concept_relations")
+                .select("target_id,relation_type")
+                .eq("source_id", concept_id)
+                .limit(1)
+                .execute()
+            )
+        target_id = (res.data or [{}])[0].get("target_id")
+        if not target_id:
+            return ""
+        crow = (
+            db.table("concepts")
+            .select("label")
+            .eq("id", target_id)
+            .limit(1)
+            .execute()
+        )
+        if crow.data:
+            return crow.data[0].get("label") or ""
+    except Exception as e:
+        logger.error("recommend next-concept lookup failed: %s", e)
+    return ""
+
+
+@app.post("/api/chat/recommend-next-action")
+async def recommend_next_action_route(
+    body: RecommendNextActionRequest,
+    authorization: str = Header(default=""),
+):
+    """
+    Rule engine selects ACTION; LLM (optional) writes student-facing copy.
+    Read-only w.r.t. mastery — only inserts action_recommendations.
+    Latency recorded on recommend_obs — separate from chat streaming latency.
+    """
+    t0 = time.perf_counter()
+    token = authorization.replace("Bearer ", "").strip()
+    user = verify_token(token)
+    if not user:
+        raise HTTPException(status_code=401, detail="Unauthorized")
+
+    user_id = body.user_id or user["id"]
+    if user_id != user["id"] and user.get("role") != "admin":
+        raise HTTPException(status_code=403, detail="Student mismatch")
+
+    if not body.concept_id or not body.turn_id:
+        raise HTTPException(status_code=400, detail="concept_id and turn_id are required")
+
+    db = get_db()
+    if not db:
+        raise HTTPException(status_code=503, detail="Database unavailable")
+
+    concept = _load_concept_for_recommend(db, body.concept_id)
+    if not concept:
+        concept = {
+            "id": body.concept_id,
+            "name": body.concept_id,
+            "label": body.concept_id,
+            "is_exam_relevant": True,
+        }
+
+    recent_events = _load_concept_events(db, user_id, body.concept_id)
+    mastery = _load_mastery_for_recommend(
+        db, user_id, body.concept_id, concept.get("name") or body.concept_id,
+    )
+
+    decision = recommend_next_action({
+        "concept": concept,
+        "mastery": mastery,
+        "recent_events": recent_events,
+        "revision_stage": "learning",
+    })
+    action = decision["recommended_action"]
+    reason_code = decision["reason_code"]
+    lang = body.lang or "fr"
+    concept_name = concept.get("name") or concept.get("label") or body.concept_id
+
+    next_name = ""
+    if action == "continue":
+        next_name = _next_concept_name(db, body.concept_id)
+
+    copy = generate_recommendation_copy(
+        action=action,
+        reason_code=reason_code,
+        concept_name=concept_name,
+        evidence_summary=summarize_evidence(recent_events),
+        lang=lang,
+        next_concept_name=next_name,
+        client=client,
+    )
+
+    other_actions = []
+    for alt in ACTIONS:
+        if alt == action:
+            continue
+        alt_copy = resolve_static_copy(
+            action=alt,
+            reason_code=reason_code,
+            concept_name=concept_name,
+            lang=lang,
+        )
+        other_actions.append({
+            "recommended_action": alt,
+            "action_label": alt_copy["action_label"],
+            "prompt_text": alt_copy["prompt_text"],
+            "estimated_time_minutes": ESTIMATED_MINUTES.get(alt, 5),
+        })
+
+    row = {
+        "user_id": user_id,
+        "concept_id": body.concept_id,
+        "turn_id": body.turn_id,
+        "recommended_action": action,
+        "rationale_text": copy["rationale_text"],
+        "estimated_time_minutes": copy["estimated_time_minutes"],
+        "prompt_text": copy["prompt_text"],
+        "generated_by": copy["generated_by"],
+        "reason_code": reason_code,
+        "shown_at": datetime.now(timezone.utc).isoformat(),
+    }
+
+    try:
+        inserted = db.table("action_recommendations").insert(row).execute()
+        saved = (inserted.data or [row])[0]
+    except Exception as e:
+        # ERROR = analytics/persist blanking — distinct from copy fallback (WARNING).
+        logger.error(
+            "[recommend.persist] action_recommendations INSERT failed (p8?): %s — "
+            "card still returned but analytics/fallback monitoring will be blind for this row",
+            e,
+        )
+        saved = {**row, "id": None}
+
+    latency_ms = (time.perf_counter() - t0) * 1000.0
+    recommend_obs.record(
+        generated_by=copy.get("generated_by") or "default_fallback",
+        latency_ms=latency_ms,
+        fallback_cause=copy.get("fallback_cause"),
+    )
+
+    return {
+        **saved,
+        "why_text": copy["why_text"],
+        "action_label": copy["action_label"],
+        "reason_code": reason_code,
+        "recommended_action": action,
+        "other_actions": other_actions,
+        "prompt_key": f"guidedAction.prompt.{action}",
+        "rationale_key": f"guidedAction.reason.{reason_code}",
+    }
+
+
+@app.patch("/api/chat/action-recommendations/{rec_id}")
+async def select_action_recommendation(
+    rec_id: str,
+    body: SelectActionRecommendationRequest,
+    authorization: str = Header(default=""),
+):
+    """Log that the student clicked a recommended (or alternate) action."""
+    token = authorization.replace("Bearer ", "").strip()
+    user = verify_token(token)
+    if not user:
+        raise HTTPException(status_code=401, detail="Unauthorized")
+
+    db = get_db()
+    if not db:
+        raise HTTPException(status_code=503, detail="Database unavailable")
+
+    update = {
+        "selected_at": datetime.now(timezone.utc).isoformat(),
+    }
+    if body.resulting_prompt_text is not None:
+        update["resulting_prompt_text"] = body.resulting_prompt_text
+
+    try:
+        existing = (
+            db.table("action_recommendations")
+            .select("id,user_id")
+            .eq("id", rec_id)
+            .limit(1)
+            .execute()
+        )
+        if not existing.data:
+            raise HTTPException(status_code=404, detail="Recommendation not found")
+        owner = existing.data[0].get("user_id")
+        if owner != user["id"] and user.get("role") != "admin":
+            raise HTTPException(status_code=403, detail="Forbidden")
+        db.table("action_recommendations").update(update).eq("id", rec_id).execute()
+    except HTTPException:
+        raise
+    except Exception as e:
+        print(f"[recommend] select update failed: {e}")
+        raise HTTPException(status_code=503, detail="Could not update recommendation")
+
+    return {"ok": True, "id": rec_id}
+
+
 @app.post("/api/chat/{session_id}")
 async def chat(session_id: str, body: ChatRequest, request: Request):
     session = get_session_with_fallback(session_id)
@@ -3998,288 +4284,6 @@ async def v1_learning_events(
     if "correct" not in payload:
         raise HTTPException(status_code=400, detail="Missing field: correct")
     return record_learning_event(db, payload)
-
-
-class RecommendNextActionRequest(BaseModel):
-    user_id: Optional[str] = None
-    concept_id: str
-    turn_id: str
-    lang: str = "fr"
-    course_id: Optional[str] = None
-
-
-class SelectActionRecommendationRequest(BaseModel):
-    resulting_prompt_text: Optional[str] = None
-
-
-def _load_concept_for_recommend(db, concept_id: str) -> Optional[dict]:
-    try:
-        res = (
-            db.table("concepts")
-            .select("id,label,course_id,importance,type")
-            .eq("id", concept_id)
-            .limit(1)
-            .execute()
-        )
-        if res.data:
-            row = res.data[0]
-            importance = row.get("importance")
-            is_exam = True
-            if importance is not None:
-                try:
-                    is_exam = float(importance) >= 0.5
-                except (TypeError, ValueError):
-                    is_exam = True
-            return {
-                "id": row["id"],
-                "name": row.get("label") or concept_id,
-                "label": row.get("label") or concept_id,
-                "course_id": row.get("course_id"),
-                "is_exam_relevant": is_exam,
-            }
-    except Exception as e:
-        print(f"[recommend] concept lookup failed: {e}")
-    return None
-
-
-def _load_concept_events(db, user_id: str, concept_id: str, limit: int = 40) -> list[dict]:
-    try:
-        res = (
-            db.table("learning_events")
-            .select(
-                "id,activity_type,tutor_mode,classification,correct,"
-                "concept_id,created_at,turn_id"
-            )
-            .eq("user_id", user_id)
-            .eq("concept_id", concept_id)
-            .order("created_at", desc=True)
-            .limit(limit)
-            .execute()
-        )
-        return list(res.data or [])
-    except Exception as e:
-        print(f"[recommend] events lookup failed: {e}")
-        return []
-
-
-def _load_mastery_for_recommend(db, user_id: str, concept_id: str, concept_name: str) -> dict:
-    from learning_engine import _find_concept_mastery_row, _concept_score
-
-    row = _find_concept_mastery_row(db, user_id, concept_id, concept_name)
-    events = _load_concept_events(db, user_id, concept_id, limit=1)
-    has_real = bool(events)
-    score = _concept_score(row) if row else 0.0
-    return {"score": score, "has_real_evidence": has_real}
-
-
-def _next_concept_name(db, concept_id: str) -> str:
-    """Best-effort next concept label for continue-action copy (never influences action)."""
-    if not db or not concept_id:
-        return ""
-    try:
-        res = (
-            db.table("concept_relations")
-            .select("target_id,relation_type")
-            .eq("source_id", concept_id)
-            .eq("relation_type", "prerequisite")
-            .limit(1)
-            .execute()
-        )
-        if not res.data:
-            res = (
-                db.table("concept_relations")
-                .select("target_id,relation_type")
-                .eq("source_id", concept_id)
-                .limit(1)
-                .execute()
-            )
-        target_id = (res.data or [{}])[0].get("target_id")
-        if not target_id:
-            return ""
-        crow = (
-            db.table("concepts")
-            .select("label")
-            .eq("id", target_id)
-            .limit(1)
-            .execute()
-        )
-        if crow.data:
-            return crow.data[0].get("label") or ""
-    except Exception as e:
-        logger.error("recommend next-concept lookup failed: %s", e)
-    return ""
-
-
-@app.post("/api/chat/recommend-next-action")
-async def recommend_next_action_route(
-    body: RecommendNextActionRequest,
-    authorization: str = Header(default=""),
-):
-    """
-    Rule engine selects ACTION; LLM (optional) writes student-facing copy.
-    Read-only w.r.t. mastery — only inserts action_recommendations.
-    Latency recorded on recommend_obs — separate from chat streaming latency.
-    """
-    t0 = time.perf_counter()
-    token = authorization.replace("Bearer ", "").strip()
-    user = verify_token(token)
-    if not user:
-        raise HTTPException(status_code=401, detail="Unauthorized")
-
-    user_id = body.user_id or user["id"]
-    if user_id != user["id"] and user.get("role") != "admin":
-        raise HTTPException(status_code=403, detail="Student mismatch")
-
-    if not body.concept_id or not body.turn_id:
-        raise HTTPException(status_code=400, detail="concept_id and turn_id are required")
-
-    db = get_db()
-    if not db:
-        raise HTTPException(status_code=503, detail="Database unavailable")
-
-    concept = _load_concept_for_recommend(db, body.concept_id)
-    if not concept:
-        concept = {
-            "id": body.concept_id,
-            "name": body.concept_id,
-            "label": body.concept_id,
-            "is_exam_relevant": True,
-        }
-
-    recent_events = _load_concept_events(db, user_id, body.concept_id)
-    mastery = _load_mastery_for_recommend(
-        db, user_id, body.concept_id, concept.get("name") or body.concept_id,
-    )
-
-    decision = recommend_next_action({
-        "concept": concept,
-        "mastery": mastery,
-        "recent_events": recent_events,
-        "revision_stage": "learning",
-    })
-    action = decision["recommended_action"]
-    reason_code = decision["reason_code"]
-    lang = body.lang or "fr"
-    concept_name = concept.get("name") or concept.get("label") or body.concept_id
-
-    next_name = ""
-    if action == "continue":
-        next_name = _next_concept_name(db, body.concept_id)
-
-    copy = generate_recommendation_copy(
-        action=action,
-        reason_code=reason_code,
-        concept_name=concept_name,
-        evidence_summary=summarize_evidence(recent_events),
-        lang=lang,
-        next_concept_name=next_name,
-        client=client,
-    )
-
-    other_actions = []
-    for alt in ACTIONS:
-        if alt == action:
-            continue
-        alt_copy = resolve_static_copy(
-            action=alt,
-            reason_code=reason_code,
-            concept_name=concept_name,
-            lang=lang,
-        )
-        other_actions.append({
-            "recommended_action": alt,
-            "action_label": alt_copy["action_label"],
-            "prompt_text": alt_copy["prompt_text"],
-            "estimated_time_minutes": ESTIMATED_MINUTES.get(alt, 5),
-        })
-
-    row = {
-        "user_id": user_id,
-        "concept_id": body.concept_id,
-        "turn_id": body.turn_id,
-        "recommended_action": action,
-        "rationale_text": copy["rationale_text"],
-        "estimated_time_minutes": copy["estimated_time_minutes"],
-        "prompt_text": copy["prompt_text"],
-        "generated_by": copy["generated_by"],
-        "reason_code": reason_code,
-        "shown_at": datetime.now(timezone.utc).isoformat(),
-    }
-
-    try:
-        inserted = db.table("action_recommendations").insert(row).execute()
-        saved = (inserted.data or [row])[0]
-    except Exception as e:
-        # ERROR = analytics/persist blanking — distinct from copy fallback (WARNING).
-        logger.error(
-            "[recommend.persist] action_recommendations INSERT failed (p8?): %s — "
-            "card still returned but analytics/fallback monitoring will be blind for this row",
-            e,
-        )
-        saved = {**row, "id": None}
-
-    latency_ms = (time.perf_counter() - t0) * 1000.0
-    recommend_obs.record(
-        generated_by=copy.get("generated_by") or "default_fallback",
-        latency_ms=latency_ms,
-        fallback_cause=copy.get("fallback_cause"),
-    )
-
-    return {
-        **saved,
-        "why_text": copy["why_text"],
-        "action_label": copy["action_label"],
-        "reason_code": reason_code,
-        "recommended_action": action,
-        "other_actions": other_actions,
-        "prompt_key": f"guidedAction.prompt.{action}",
-        "rationale_key": f"guidedAction.reason.{reason_code}",
-    }
-
-
-@app.patch("/api/chat/action-recommendations/{rec_id}")
-async def select_action_recommendation(
-    rec_id: str,
-    body: SelectActionRecommendationRequest,
-    authorization: str = Header(default=""),
-):
-    """Log that the student clicked a recommended (or alternate) action."""
-    token = authorization.replace("Bearer ", "").strip()
-    user = verify_token(token)
-    if not user:
-        raise HTTPException(status_code=401, detail="Unauthorized")
-
-    db = get_db()
-    if not db:
-        raise HTTPException(status_code=503, detail="Database unavailable")
-
-    update = {
-        "selected_at": datetime.now(timezone.utc).isoformat(),
-    }
-    if body.resulting_prompt_text is not None:
-        update["resulting_prompt_text"] = body.resulting_prompt_text
-
-    try:
-        existing = (
-            db.table("action_recommendations")
-            .select("id,user_id")
-            .eq("id", rec_id)
-            .limit(1)
-            .execute()
-        )
-        if not existing.data:
-            raise HTTPException(status_code=404, detail="Recommendation not found")
-        owner = existing.data[0].get("user_id")
-        if owner != user["id"] and user.get("role") != "admin":
-            raise HTTPException(status_code=403, detail="Forbidden")
-        db.table("action_recommendations").update(update).eq("id", rec_id).execute()
-    except HTTPException:
-        raise
-    except Exception as e:
-        print(f"[recommend] select update failed: {e}")
-        raise HTTPException(status_code=503, detail="Could not update recommendation")
-
-    return {"ok": True, "id": rec_id}
 
 
 @app.get("/api/v1/scheduled-reviews")
