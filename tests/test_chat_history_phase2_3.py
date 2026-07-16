@@ -162,6 +162,39 @@ def test_create_requires_auth(api_client):
     assert res.status_code == 401
 
 
+def test_prepare_does_not_create_session_row(api_client):
+    """Chat open must not mint student_sessions — only prepare master_md."""
+    client, db = api_client
+    before = len(db.tables["student_sessions"])
+    res = client.post(
+        "/api/library/prepare",
+        headers={"Authorization": "Bearer owner-token"},
+        json={"document_ids": ["d1"]},
+    )
+    assert res.status_code == 200
+    assert "master_md" in res.json()
+    assert len(db.tables["student_sessions"]) == before
+
+
+def test_create_after_prepare_mints_exactly_one_row(api_client):
+    client, db = api_client
+    client.post(
+        "/api/library/prepare",
+        headers={"Authorization": "Bearer owner-token"},
+        json={"document_ids": ["d1"]},
+    )
+    assert len(db.tables["student_sessions"]) == 0
+    res = client.post(
+        "/api/library/session",
+        headers={"Authorization": "Bearer owner-token"},
+        json={"document_ids": ["d1"]},
+    )
+    assert res.status_code == 200
+    assert res.json().get("session_id")
+    assert len(db.tables["student_sessions"]) == 1
+    assert db.tables["student_sessions"][0]["user_id"] == "user-owner"
+
+
 def test_list_owner_scoped_ordered_excludes_archived(api_client):
     client, db = api_client
     db.tables["student_sessions"] = [
@@ -179,6 +212,14 @@ def test_list_owner_scoped_ordered_excludes_archived(api_client):
             "display_name": "New",
             "document_ids": ["d1"],
             "last_message_at": "2026-06-01T00:00:00Z",
+            "archived_at": None,
+        },
+        {
+            "id": "s-ghost",
+            "user_id": "user-owner",
+            "display_name": "",
+            "document_ids": ["d1"],
+            "last_message_at": None,  # never messaged — must not appear
             "archived_at": None,
         },
         {
@@ -207,6 +248,7 @@ def test_list_owner_scoped_ordered_excludes_archived(api_client):
     assert ids == ["s-new", "s-old"]
     assert "s-arch" not in ids
     assert "s-other" not in ids
+    assert "s-ghost" not in ids
 
 
 def test_get_session_does_not_leak_other_owner(api_client):

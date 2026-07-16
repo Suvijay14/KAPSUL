@@ -400,23 +400,17 @@ def lib_list_student_sessions(user_id: str, *, limit: int = 40) -> list[dict]:
                 .execute()
             )
         rows = list(res.data or [])
-        # Resolve empty titles from first document for list display.
-        need_docs: list[str] = []
+        # No ghosts: only threads that actually received a message.
+        # Never fall back to document title — that made every thread look identical.
+        out: list[dict] = []
         for r in rows:
-            if not (r.get("display_name") or "").strip():
-                docs = r.get("document_ids") or []
-                if docs:
-                    need_docs.append(str(docs[0]))
-        titles = lib_get_document_titles(list(dict.fromkeys(need_docs)))
-        for r in rows:
-            name = (r.get("display_name") or "").strip()
-            if not name:
-                docs = r.get("document_ids") or []
-                if docs:
-                    name = titles.get(str(docs[0]), "") or ""
-            r["display_name"] = name or "Chat"
-            r["title"] = r["display_name"]
-        return rows
+            if not r.get("last_message_at"):
+                continue
+            name = (r.get("display_name") or "").strip() or "Chat"
+            r["display_name"] = name
+            r["title"] = name
+            out.append(r)
+        return out
     except Exception as e:
         print(f"[lib_db] list_student_sessions failed: {e}")
         return []
@@ -448,11 +442,15 @@ def lib_rename_student_session(
 
 
 def lib_archive_student_session(session_id: str, user_id: str) -> bool:
-    """Soft-delete. Does not touch learning_events / mastery."""
+    """
+    Soft-delete via archived_at when the column exists.
+    Falls back to hard-delete of the session row (messages CASCADE) if
+    archived_at is missing — never touches learning_events / mastery.
+    """
     db = get_db()
     if not db:
         return False
-    session = lib_get_owned_student_session(session_id, user_id)
+    session = lib_get_owned_student_session(session_id, user_id, allow_archived=True)
     if not session:
         return False
     try:
@@ -462,9 +460,17 @@ def lib_archive_student_session(session_id: str, user_id: str) -> bool:
             "updated_at": now,
         }).eq("id", session_id).eq("user_id", str(user_id)).execute()
         return True
-    except Exception as e:
-        print(f"[lib_db] archive_student_session failed: {e}")
-        return False
+    except Exception as soft_err:
+        # Prod may lack p11 (archived_at). Hard-delete is the honest fallback.
+        print(f"[lib_db] archive soft-delete failed ({soft_err}); hard-deleting session")
+        try:
+            db.table("student_sessions").delete().eq(
+                "id", session_id,
+            ).eq("user_id", str(user_id)).execute()
+            return True
+        except Exception as e:
+            print(f"[lib_db] archive hard-delete failed: {e}")
+            return False
 
 
 def _maybe_set_session_title_from_message(
@@ -493,9 +499,7 @@ def _maybe_set_session_title_from_message(
         if len(text) > 60:
             title = title.rstrip(" .,;:") + "…"
         if not title:
-            docs = row.get("document_ids") or []
-            titles = lib_get_document_titles([str(docs[0])]) if docs else {}
-            title = (titles.get(str(docs[0])) if docs else "") or "Chat"
+            title = "Chat"
         db.table("student_sessions").update({
             "display_name": title,
             "updated_at": datetime.now(timezone.utc).isoformat(),

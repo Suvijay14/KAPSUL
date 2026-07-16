@@ -11,7 +11,7 @@ import {
   requestNewLibraryChat,
   selectLibrarySession,
   LIBRARY_SESSIONS_CHANGED,
-  LIBRARY_SESSION_KEY,
+  readLibrarySessionId,
 } from './api.js';
 
 export function ChatThreadList({ fr = true, activeSessionId = null }) {
@@ -60,10 +60,7 @@ export function ChatThreadList({ fr = true, activeSessionId = null }) {
     return () => window.removeEventListener(LIBRARY_SESSIONS_CHANGED, onChanged);
   }, [load]);
 
-  const currentId = activeSessionId
-    || (typeof sessionStorage !== 'undefined'
-      ? sessionStorage.getItem(LIBRARY_SESSION_KEY)
-      : null);
+  const currentId = activeSessionId || readLibrarySessionId();
 
   const handleRename = async (sessionId) => {
     const name = renameDraft.trim();

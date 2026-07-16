@@ -502,7 +502,33 @@ export async function generateReport(sessionId, reportData) {
 }
 
 export const SESSION_STORAGE_KEY = 'kapsul_chat_session';
+/** Survives hard reload (sessionStorage alone dies on some relaunches). */
 export const LIBRARY_SESSION_KEY = 'kapsul_library_session';
+
+export function persistLibrarySessionId(sessionId) {
+  if (!sessionId) return;
+  try {
+    sessionStorage.setItem(LIBRARY_SESSION_KEY, sessionId);
+    localStorage.setItem(LIBRARY_SESSION_KEY, sessionId);
+  } catch { /* private mode */ }
+}
+
+export function readLibrarySessionId() {
+  try {
+    return sessionStorage.getItem(LIBRARY_SESSION_KEY)
+      || localStorage.getItem(LIBRARY_SESSION_KEY)
+      || null;
+  } catch {
+    return null;
+  }
+}
+
+export function clearLibrarySessionId() {
+  try {
+    sessionStorage.removeItem(LIBRARY_SESSION_KEY);
+    localStorage.removeItem(LIBRARY_SESSION_KEY);
+  } catch { /* ignore */ }
+}
 
 
 // ── Admin Library API ─────────────────────────────────────────────────────
@@ -569,6 +595,23 @@ export async function getLibraryChunks(documentIds, { limit = 300 } = {}) {
   return res.json();
 }
 
+/** Load master_md for docs — does NOT create a student_sessions row. */
+export async function prepareLibrarySession(documentIds) {
+  const res = await apiFetch('/api/library/prepare', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ document_ids: documentIds }),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    const errObj = new Error(formatApiError(err, `Prepare failed (${res.status})`, res.status));
+    errObj.status = res.status;
+    throw errObj;
+  }
+  return res.json();
+}
+
+/** Persist student_sessions row — call on first user message only. */
 export async function startLibrarySession(documentIds) {
   const res = await apiFetch('/api/library/session', {
     method: 'POST',

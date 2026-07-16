@@ -2,7 +2,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useKapsul } from '../shell.jsx';
 import { formatSelectedCourses } from '../i18n.js';
 import {
-  getStudentLibrary, startLibrarySession, getLibrarySession, LIBRARY_SESSION_KEY,
+  getStudentLibrary, prepareLibrarySession, startLibrarySession, getLibrarySession,
+  LIBRARY_SESSION_KEY,
+  persistLibrarySessionId, readLibrarySessionId, clearLibrarySessionId,
   normalizeEnabledSources, fetchRelationMastery, fetchLearningState,
   detectScheduleIntent,
   LIBRARY_SESSION_SELECT, LIBRARY_SESSION_NEW, notifyLibrarySessionsChanged,
@@ -65,7 +67,8 @@ export function StudentLibrary() {
   const [startingSession, setStartingSession] = useState(false);
   const [libraryRetry, setLibraryRetry] = useState(0);
 
-  const [chatActive, setChatActive] = useState(() => chatPersist.chatActive && !!chatPersist.sessionId);
+  // Prepared (pre-first-message) chats have chatActive with null sessionId — allow that.
+  const [chatActive, setChatActive] = useState(() => !!chatPersist.chatActive);
   const [sessionId, setSessionId] = useState(() => chatPersist.sessionId ?? null);
   const [masterMD, setMasterMD] = useState(() => chatPersist.masterMD);
   const [editorContent, setEditorContent] = useState(() => chatPersist.editorContent);
@@ -243,7 +246,7 @@ export function StudentLibrary() {
   });
 
   // hydrate=true once a session id is set from restore / thread pick.
-  // Fresh startSession sets hydrate false until the next restore.
+  // Fresh prepare (no DB row yet) sets hydrate false until first message creates.
   const [hydrateChat, setHydrateChat] = useState(false);
   const [bannerError, setBannerError] = useState('');
 
@@ -321,6 +324,7 @@ export function StudentLibrary() {
 
   const openExistingSession = useCallback(async (sid) => {
     if (!sid) return;
+    setBannerError('');
     const data = await getLibrarySession(sid);
     const sessionIdRes = data?.session_id ?? null;
     const md = data?.master_md ?? '';
@@ -333,11 +337,19 @@ export function StudentLibrary() {
     chatPersist.sessionId = sessionIdRes;
     chatPersist.masterMD = md;
     chatPersist.editorContent = md;
-    sessionStorage.setItem(LIBRARY_SESSION_KEY, sessionIdRes);
+    persistLibrarySessionId(sessionIdRes);
     if (data?.document_ids?.length) setSelected(data.document_ids);
-    if (data?.messages?.length) setHasDemo(false);
+    const msgCount = Array.isArray(data?.messages) ? data.messages.length : 0;
+    if (msgCount) setHasDemo(false);
     setChatActive(true);
     chatPersist.chatActive = true;
+    if (msgCount === 0) {
+      setBannerError(
+        fr
+          ? 'Ce fil n’a aucun message — ouvre-le et envoie quelque chose, ou crée un nouveau chat.'
+          : 'This thread has no messages — send something, or start a new chat.',
+      );
+    }
     notifyLearningUpdated();
     const docIds = data?.document_ids?.length ? data.document_ids : selected;
     const loaded = await loadCourseGraph(docIds, sessionIdRes);
@@ -346,15 +358,15 @@ export function StudentLibrary() {
       if (map?.concepts?.length) setKnowledgeMap(map);
       else triggerMapGeneration(sessionIdRes);
     }
-  }, [selected, loadCourseGraph, triggerMapGeneration]);
+  }, [selected, loadCourseGraph, triggerMapGeneration, fr]);
 
   useEffect(() => {
-    const saved = sessionStorage.getItem(LIBRARY_SESSION_KEY);
+    const saved = readLibrarySessionId();
     if (!saved || sessionId) return undefined;
     let cancelled = false;
     openExistingSession(saved).catch(() => {
       if (cancelled) return;
-      sessionStorage.removeItem(LIBRARY_SESSION_KEY);
+      clearLibrarySessionId();
       chatPersist.sessionId = null;
       chatPersist.chatActive = false;
     });
@@ -366,23 +378,24 @@ export function StudentLibrary() {
   useEffect(() => {
     const onSelect = (ev) => {
       const sid = ev?.detail?.sessionId;
-      if (!sid || sid === sessionId) return;
+      if (!sid) return;
       setBannerError('');
       openExistingSession(sid).catch((e) => {
         setBannerError(
-          e?.status === 401 || /not authenticated/i.test(e?.message || '')
+          e?.status === 401
             ? (fr ? 'Session expirée — reconnecte-toi pour ouvrir ce chat.' : 'Session expired — sign in again to open this chat.')
             : (e.message || (fr ? 'Impossible d’ouvrir ce chat' : 'Could not open chat')),
         );
       });
     };
     const onNew = () => {
-      sessionStorage.removeItem(LIBRARY_SESSION_KEY);
+      clearLibrarySessionId();
       setHydrateChat(false);
       setSessionId(null);
       setMessages([]);
       setHasDemo(false);
       setChatActive(false);
+      setBannerError('');
       chatPersist.sessionId = null;
       chatPersist.chatActive = false;
       clearSessionCourseContext();
@@ -397,43 +410,83 @@ export function StudentLibrary() {
       window.removeEventListener(LIBRARY_SESSION_SELECT, onSelect);
       window.removeEventListener(LIBRARY_SESSION_NEW, onNew);
     };
-  }, [sessionId, openExistingSession, setMessages, fr]);
+  }, [openExistingSession, setMessages, fr]);
 
-  const startSession = useCallback(async (docIds) => {
+  /**
+   * Open chat UI for docs WITHOUT creating a student_sessions row.
+   * Row is minted only on first user message (ensureSession).
+   */
+  const prepareSession = useCallback(async (docIds) => {
     const ids = docIds?.length ? docIds : selected;
     if (!ids.length) return null;
     setStartingSession(true);
+    setBannerError('');
     try {
-      const data = await startLibrarySession(ids);
-      const sid = data?.session_id ?? null;
+      const data = await prepareLibrarySession(ids);
       const md = data?.master_md ?? '';
-      if (!sid) throw new Error('Session start returned no ID');
-      // Fresh session — do not fetch history (would race the first send).
       setHydrateChat(false);
-      setSessionId(sid);
+      setSessionId(null);
+      setMessages([]);
       setMasterMD(md);
       setEditorContent(md);
-      chatPersist.sessionId = sid;
+      chatPersist.sessionId = null;
       chatPersist.masterMD = md;
       chatPersist.editorContent = md;
-      sessionStorage.setItem(LIBRARY_SESSION_KEY, sid);
+      clearLibrarySessionId();
+      setSelected(ids);
       setChatActive(true);
       chatPersist.chatActive = true;
-      // New/restored session — Hub + map must read mastery from DB, not client defaults.
-      notifyLearningUpdated();
-      notifyLibrarySessionsChanged();
-      const loaded = await loadCourseGraph(ids, sid);
-      if (!loaded) triggerMapGeneration(sid);
-      return sid;
+      clearSessionCourseContext();
+      setKnowledgeMap(null);
+      setCourseId(null);
+      graphLoadKeyRef.current = '';
+      // Map needs a persisted session id — defer until first message.
+      return { prepared: true, document_ids: ids, master_md: md };
+    } catch (e) {
+      setBannerError(
+        e?.status === 401
+          ? (fr ? 'Session expirée — reconnecte-toi pour démarrer un chat.' : 'Session expired — sign in again to start a chat.')
+          : (e.message || (fr ? 'Impossible de préparer le chat' : 'Could not prepare chat')),
+      );
+      throw e;
     } finally {
       setStartingSession(false);
     }
-  }, [selected, triggerMapGeneration, loadCourseGraph]);
+  }, [selected, setMessages, fr]);
+
+  /** Create the DB row on first send. Returns session_id. */
+  const ensureSession = useCallback(async (docIds) => {
+    const ids = docIds?.length ? docIds : selected;
+    if (!ids.length) throw new Error(fr ? 'Aucun document sélectionné' : 'No documents selected');
+    const data = await startLibrarySession(ids);
+    const sid = data?.session_id ?? null;
+    const md = data?.master_md ?? masterMD;
+    if (!sid) throw new Error('Session start returned no ID');
+    setHydrateChat(false);
+    setSessionId(sid);
+    if (md) {
+      setMasterMD(md);
+      setEditorContent(md);
+      chatPersist.masterMD = md;
+      chatPersist.editorContent = md;
+    }
+    chatPersist.sessionId = sid;
+    persistLibrarySessionId(sid);
+    setChatActive(true);
+    chatPersist.chatActive = true;
+    notifyLearningUpdated();
+    notifyLibrarySessionsChanged();
+    const loaded = await loadCourseGraph(ids, sid);
+    if (!loaded) triggerMapGeneration(sid);
+    return sid;
+  }, [selected, masterMD, loadCourseGraph, triggerMapGeneration, fr]);
 
   const handleStartChat = useCallback(async () => {
     if (!selected.length) return;
-    await startSession(selected);
-  }, [selected, startSession]);
+    try {
+      await prepareSession(selected);
+    } catch { /* banner set */ }
+  }, [selected, prepareSession]);
 
   const handleSelectIds = useCallback((ids) => {
     setSelected(ids);
@@ -444,8 +497,10 @@ export function StudentLibrary() {
     if (!folder?.documents?.length) return;
     const ids = folder.documents.map((d) => d.id);
     setSelected(ids);
-    await startSession(ids);
-  }, [documents, startSession]);
+    try {
+      await prepareSession(ids);
+    } catch { /* banner set */ }
+  }, [documents, prepareSession]);
 
   const handleModeChange = useCallback((newMode) => {
     modePinTurnsRef.current = MODE_PIN_TURNS;
@@ -457,8 +512,13 @@ export function StudentLibrary() {
     const sources = normalizeEnabledSources(
       selectedSources ?? enabledSourcesRef.current,
     );
+    setBannerError('');
     try {
-      if (!sessionId) await startSession(selected);
+      // Mint DB row only when the student actually sends — not on chat open.
+      let sid = sessionId;
+      if (!sid) {
+        sid = await ensureSession(selected);
+      }
       setHasDemo(false);
 
       // Chat → calendar: schedule intent before tutor turn
@@ -466,7 +526,7 @@ export function StudentLibrary() {
         const schedule = await detectScheduleIntent(text, {
           lang: fr ? 'fr' : 'en',
           create: true,
-          sessionId,
+          sessionId: sid,
           courseId,
         });
         if (schedule?.is_schedule_intent) {
@@ -527,17 +587,20 @@ export function StudentLibrary() {
 
       const apiMode = MODE_TO_API[effectiveModeId] || 'explication';
       await onChatTurn(text, apiMode);
-      sendMessage(text, apiMode, sources);
+      sendMessage(text, apiMode, sources, {
+        sessionId: sid,
+        onError: (msg) => setBannerError(msg),
+      });
       // Title + last_message_at update on the server; refresh sidebar list.
       notifyLibrarySessionsChanged();
     } catch (e) {
       setBannerError(
-        e?.status === 401 || /not authenticated/i.test(e?.message || '')
+        e?.status === 401
           ? (fr ? 'Session expirée — reconnecte-toi pour envoyer un message.' : 'Session expired — sign in again to send a message.')
           : (e.message || (fr ? 'Échec de l’envoi' : 'Failed to send')),
       );
     }
-  }, [sessionId, selected, startSession, sendMessage, onChatTurn, fr, setMessages, courseId]);
+  }, [sessionId, selected, ensureSession, sendMessage, onChatTurn, fr, setMessages, courseId]);
 
   const handleExplainFromGraph = useCallback((question) => {
     setMode('explain');
@@ -596,20 +659,16 @@ export function StudentLibrary() {
     if (!selected.length) return;
     setStartingSession(true);
     try {
-      sessionStorage.removeItem(LIBRARY_SESSION_KEY);
+      clearLibrarySessionId();
       setHydrateChat(false);
       setSessionId(null);
       setMessages([]);
       if (demoMode) setHasDemo(true);
       chatPersist.sessionId = null;
-      await startSession(selected);
+      await prepareSession(selected);
       setSourcesModalOpen(false);
     } catch (e) {
-      setBannerError(
-        e?.status === 401 || /not authenticated/i.test(e?.message || '')
-          ? (fr ? 'Session expirée — reconnecte-toi.' : 'Session expired — sign in again.')
-          : (e.message || (fr ? 'Échec de la mise à jour des sources' : 'Failed to update sources')),
-      );
+      setBannerError(e.message || (fr ? 'Échec de la mise à jour des sources' : 'Failed to update sources'));
     } finally {
       setStartingSession(false);
     }
@@ -620,7 +679,7 @@ export function StudentLibrary() {
   };
 
   const handleBackToDocuments = useCallback(() => {
-    sessionStorage.removeItem(LIBRARY_SESSION_KEY);
+    clearLibrarySessionId();
     setHydrateChat(false);
     setSessionId(null);
     setMessages([]);

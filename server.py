@@ -2907,14 +2907,39 @@ def get_library_chunks(
     return {"chunks": chunks, "count": len(chunks), "document_ids": ids}
 
 
+@app.post("/api/library/prepare")
+def prepare_library_session(
+    body: StartStudentSessionRequest,
+    authorization: str = Header(default=""),
+):
+    """
+    Load master_md + chunks for selected docs WITHOUT creating a student_sessions row.
+    Persist only on first user message via POST /api/library/session.
+    """
+    if not body.document_ids:
+        raise HTTPException(status_code=400, detail="No documents selected")
+    token = authorization.replace("Bearer ", "").strip()
+    user = verify_token(token) if token else None
+    if not user or not user.get("id"):
+        raise HTTPException(status_code=401, detail="Not authenticated")
+
+    combined_master_md = lib_get_master_mds_for_documents(body.document_ids)
+    chunks = lib_get_chunks_for_documents(body.document_ids)
+    return {
+        "master_md": combined_master_md,
+        "document_ids": body.document_ids,
+        "doc_count": len(body.document_ids),
+        "chunk_count": len(chunks),
+    }
+
+
 @app.post("/api/library/session")
 def create_library_session(
     body: StartStudentSessionRequest,
     authorization: str = Header(default=""),
 ):
     """
-    Student selects documents and starts a chat session.
-    Creates a student_session linked to those document IDs.
+    Persist a student_session row (call on first user message, not on chat open).
     Returns session_id + combined master_md for the reference panel.
     Owner-only: user_id is always required (supports future create-time quota).
     """
