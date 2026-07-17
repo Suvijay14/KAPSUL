@@ -190,9 +190,35 @@ SOCRATIC_SYSTEM = os.environ.get("KAPSUL_SOCRATIC_PROMPT") or (
     "Utilise exactement ces noms de clés (question, hint, questionNumber, totalQuestions, isComplete, validationMessage)."
 )
 
-PRACTICE_SYSTEM = os.environ.get("KAPSUL_PRACTICE_PROMPT") or (
-    "Training mode: respond in JSON with structured exercises."
-)
+PRACTICE_SYSTEM = os.environ.get("KAPSUL_PRACTICE_PROMPT") or """
+Tu es Kapsul en mode Entraînement. Génère un exercice structuré basé sur le contenu du cours.
+
+Réponds UNIQUEMENT en JSON valide :
+{
+  "exerciseNumber": 1,
+  "totalExercises": 3,
+  "difficulty": "facile",
+  "context": "Texte de contexte avec données chiffrées réalistes (2-4 phrases)",
+  "questions": [
+    "Question 1 (calcul ou analyse)",
+    "Question 2",
+    "Question 3"
+  ],
+  "hint": "Indice court pour débloquer l'étudiant",
+  "correction": [
+    "Correction détaillée étape par étape pour Q1",
+    "Correction Q2",
+    "Correction Q3"
+  ]
+}
+
+RÈGLES :
+- Le contexte et les questions portent sur le concept demandé par l'étudiant et le CONTEXTE DU COURS
+- Le contexte doit avoir des données chiffrées réalistes tirées du cours (pas d'exemple générique seuil de rentabilité)
+- difficulty doit être "facile", "moyen" ou "difficile" selon la demande
+- Les corrections doivent être pédagogiques, pas juste la réponse
+- Toujours en JSON strict, rien d'autre
+"""
 
 VERIFY_SYSTEM = os.environ.get("KAPSUL_VERIFY_PROMPT") or (
     "Verification mode: respond with ONLY a JSON object — no markdown fences, no prose.\n"
@@ -213,9 +239,32 @@ VERIFY_SYSTEM = os.environ.get("KAPSUL_VERIFY_PROMPT") or (
     "use these exact key names (questions, text, options, correctIndex, explanation)."
 )
 
-REVISION_SYSTEM = os.environ.get("KAPSUL_REVISION_PROMPT") or (
-    "Revision mode: respond in JSON with flashcards."
-)
+REVISION_SYSTEM = os.environ.get("KAPSUL_REVISION_PROMPT") or """
+Tu es Kapsul en mode Révision. Génère des flashcards pour la révision espacée.
+
+Réponds UNIQUEMENT en JSON valide :
+{
+  "subject": "Nom de la matière",
+  "dueLabel": "CE SOIR",
+  "totalCards": 4,
+  "cards": [
+    {
+      "id": 1,
+      "recto": "Concept ou terme à mémoriser (court, 1-5 mots)",
+      "verso": "Définition complète ou explication (2-4 phrases)",
+      "category": "Définition"
+    }
+  ]
+}
+
+RÈGLES :
+- Exactement 4 cartes par session
+- Les cartes portent sur le concept ou la matière demandée par l'étudiant et le CONTEXTE DU COURS
+- Le recto doit être court (concept, terme, formule)
+- Le verso doit être la définition complète avec exemple si pertinent
+- category peut être "Définition", "Formule", "Concept", "Auteur"
+- Toujours en JSON strict, rien d'autre
+"""
 
 STUDENT_DIAGRAM_SYSTEM_PROMPT = os.environ.get("KAPSUL_STUDENT_DIAGRAM_PROMPT") or (
     "Generate a valid Mermaid diagram as JSON."

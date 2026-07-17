@@ -150,6 +150,7 @@ try:
         get_campaign_mode_prompt,
         get_agent_prompt,
     )
+    PROMPTS_SOURCE = "prompts"
 except ImportError:
     from prompts_example import (
         CAMPAIGN_CHAT_TEMPLATE,
@@ -170,6 +171,7 @@ except ImportError:
         get_campaign_mode_prompt,
         get_agent_prompt,
     )
+    PROMPTS_SOURCE = "prompts_example"
 
 DEFAULT_MODE_PROMPT = STUDENT_MODE_PROMPTS["explication"]
 
@@ -1185,6 +1187,7 @@ def health():
         "timeout_ms": MISTRAL_TIMEOUT_MS,
         "synthesis_model": MISTRAL_SYNTHESIS_MODEL,
         "report_engine": REPORT_ENGINE_AVAILABLE,
+        "prompts_source": PROMPTS_SOURCE,
     }
 
 
