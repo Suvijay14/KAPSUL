@@ -487,6 +487,7 @@ export async function classifyModeIntent(
 ) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const hadToken = Boolean(getApiAuthToken());
   try {
     const res = await apiFetch('/api/library/classify-mode-intent', {
       method: 'POST',
@@ -499,15 +500,36 @@ export async function classifyModeIntent(
       signal: controller.signal,
     });
     if (!res.ok) {
-      return { ...MODE_INTENT_NO_SIGNAL, reason: 'classifier_http_error' };
+      // Fail-open, but never treat auth/HTTP failure as "no intent" without a log.
+      if (res.status !== 408) {
+        console.error('[classifyModeIntent] HTTP error (fail-open)', {
+          status: res.status,
+          hadToken,
+        });
+      }
+      return {
+        ...MODE_INTENT_NO_SIGNAL,
+        reason: res.status === 401 ? 'classifier_unauthorized' : 'classifier_http_error',
+        status: res.status,
+      };
     }
     const data = await res.json().catch(() => null);
     if (!data || typeof data !== 'object') {
       return { ...MODE_INTENT_NO_SIGNAL, reason: 'classifier_malformed_json' };
     }
     return data;
-  } catch {
-    return { ...MODE_INTENT_NO_SIGNAL, reason: 'classifier_timeout_or_network' };
+  } catch (err) {
+    const aborted = err?.name === 'AbortError';
+    if (!aborted) {
+      console.error('[classifyModeIntent] network error (fail-open)', {
+        hadToken,
+        message: err?.message,
+      });
+    }
+    return {
+      ...MODE_INTENT_NO_SIGNAL,
+      reason: aborted ? 'classifier_timeout_or_network' : 'classifier_network_error',
+    };
   } finally {
     clearTimeout(timer);
   }
@@ -1255,6 +1277,17 @@ export async function deleteScheduledReview(reviewId) {
 export async function detectScheduleIntent(message, {
   lang = 'fr', create = true, sessionId, courseId, timeoutMs = CHAT_CLIENT_TIMEOUT_MS,
 } = {}) {
+  const hadToken = Boolean(getApiAuthToken());
+  if (!hadToken) {
+    console.error('[detectScheduleIntent] aborting — getApiAuthToken() empty (would 401)', {
+      hadToken: false,
+      status: 401,
+    });
+    const err = new Error('Schedule intent unauthorized — no auth token');
+    err.status = 401;
+    err.hadToken = false;
+    throw err;
+  }
   const res = await apiFetch('/api/v1/schedule-intent', {
     method: 'POST',
     headers: { ...getAuthHeaders(), 'Content-Type': 'application/json' },
@@ -1268,8 +1301,20 @@ export async function detectScheduleIntent(message, {
     timeoutMs,
   });
   if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err.detail || 'Schedule intent failed');
+    const body = await res.json().catch(() => ({}));
+    console.error('[detectScheduleIntent] HTTP failure', {
+      status: res.status,
+      hadToken,
+      detail: body?.detail || null,
+    });
+    const err = new Error(
+      typeof body?.detail === 'string'
+        ? body.detail
+        : `Schedule intent failed (${res.status})`,
+    );
+    err.status = res.status;
+    err.hadToken = hadToken;
+    throw err;
   }
   return res.json();
 }

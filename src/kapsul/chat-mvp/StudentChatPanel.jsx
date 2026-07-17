@@ -5,6 +5,7 @@ import { KapsulIcons as Icons } from '../icons.jsx';
 import { useKapsul } from '../shell.jsx';
 import { LanguageSwitcher } from '../LanguageSwitcher.jsx';
 import { STUDENT_MODES, getModeById, getModeSuggestions } from './studentChatModes.js';
+import { resolveStructuredTemplate } from './structuredMessages.js';
 import { addDocumentBlock } from './api.js';
 import {
   ModePicker, AIResponse, Toast, TemplateSocratic, SocraticThinking,
@@ -585,7 +586,7 @@ export function StudentChatPanel({
               );
             }
 
-            if (!isUser && m.socraticThinking) {
+            if (!isUser && resolveStructuredTemplate(m) === 'thinking') {
               return (
                 <div key={rowKey} style={{ width: '100%' }}>
                   <SocraticThinking label={m.thinkingLabel} />
@@ -593,19 +594,20 @@ export function StudentChatPanel({
               );
             }
 
-            if (!isUser && m.socraticData) {
+            if (!isUser && resolveStructuredTemplate(m) === 'socratic') {
               return (
                 <div key={rowKey} style={{ width: '100%', position: 'relative', zIndex: 1 }}>
                   <TemplateSocratic
                     data={m.socraticData}
                     onAnswer={onSocraticAnswer}
                     isLatest={isLast}
+                    superseded={Boolean(m.structuredSuperseded)}
                   />
                 </div>
               );
             }
 
-            if (!isUser && m.practiceData) {
+            if (!isUser && resolveStructuredTemplate(m) === 'practice') {
               const data = m.practiceData;
               return (
                 <div key={rowKey} style={{ width: '100%' }}>
@@ -628,7 +630,7 @@ export function StudentChatPanel({
               );
             }
 
-            if (!isUser && m.verifyData) {
+            if (!isUser && resolveStructuredTemplate(m) === 'verify') {
               const data = m.verifyData;
               return (
                 <div key={rowKey} style={{ width: '100%' }}>
@@ -650,7 +652,7 @@ export function StudentChatPanel({
               );
             }
 
-            if (!isUser && m.revisionData) {
+            if (!isUser && resolveStructuredTemplate(m) === 'revision') {
               const data = m.revisionData;
               return (
                 <div key={rowKey} style={{ width: '100%' }}>

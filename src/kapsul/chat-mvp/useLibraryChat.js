@@ -4,6 +4,12 @@ import {
   normalizeEnabledSources, getLibrarySession,
 } from './api.js';
 import { normalizeLibraryMessages } from './libraryMessages.js';
+import {
+  createStructuredAssistantMessage,
+  hasStructuredPayload,
+  patchLastPlainAssistant,
+  resolveStructuredTemplate,
+} from './structuredMessages.js';
 import { consumeLibrarySessionPayload } from './sessionPayloadBridge.js';
 import { useAppLanguage } from '../i18n/useAppLanguage.js';
 
@@ -15,19 +21,13 @@ function newMsgId() {
 
 function lastAssistantIndex(messages) {
   for (let i = messages.length - 1; i >= 0; i -= 1) {
-    if (messages[i].role === 'assistant') return i;
+    if (messages[i]?.role === 'assistant') return i;
   }
   return -1;
 }
 
 function patchLastAssistant(messages, patch) {
-  const idx = lastAssistantIndex(messages);
-  if (idx < 0) {
-    return [...messages, { id: newMsgId(), role: 'assistant', content: '', ...patch }];
-  }
-  const copy = [...messages];
-  copy[idx] = { ...copy[idx], ...patch };
-  return copy;
+  return patchLastPlainAssistant(messages, patch);
 }
 
 function dropEmptyAssistantTail(messages) {
@@ -79,6 +79,8 @@ export function useLibraryChat(sessionId, isActive = true, hooks = {}) {
   const [socraticHistory, setSocraticHistory] = useState([]);
   const [socraticLoading, setSocraticLoading] = useState(false);
   const streamAbortRef = useRef(null);
+  const structuredGenRef = useRef(0);
+  const structuredInFlightRef = useRef(false);
   const activeRef = useRef(isActive);
   const responseTimeStartRef = useRef(null);
   const sessionStartTimeRef = useRef(Date.now());
@@ -92,10 +94,24 @@ export function useLibraryChat(sessionId, isActive = true, hooks = {}) {
     streamAbortRef.current = null;
   }, []);
 
+  const cancelStructured = useCallback(() => {
+    structuredGenRef.current += 1;
+    structuredInFlightRef.current = false;
+    setSocraticLoading(false);
+    setSocraticHistory([]);
+    abortStream();
+    setMessages((prev) => prev
+      .filter((m) => !(m.role === 'assistant' && m.socraticThinking && !m.content?.trim()))
+      .map((m) => (
+        hasStructuredPayload(m) ? { ...m, structuredSuperseded: true } : m
+      )));
+  }, [abortStream]);
+
   // On sessionId change: abort stream, clear local state, then optionally hydrate.
   // Parent must not race setMessages for restore — hook owns that path.
   useEffect(() => {
     abortStream();
+    structuredGenRef.current += 1;
     loadGenRef.current += 1;
     const gen = loadGenRef.current;
 
@@ -103,6 +119,7 @@ export function useLibraryChat(sessionId, isActive = true, hooks = {}) {
     setStreaming(false);
     setLoadingChat(false);
     setSocraticLoading(false);
+    structuredInFlightRef.current = false;
     sessionStartTimeRef.current = Date.now();
     responseTimeStartRef.current = null;
     errorCountRef.current = 0;
@@ -151,11 +168,13 @@ export function useLibraryChat(sessionId, isActive = true, hooks = {}) {
 
     const updatedHistory = [...socraticHistory, { role: 'user', content: answer }];
     setSocraticHistory(updatedHistory);
+    structuredInFlightRef.current = true;
     setSocraticLoading(true);
 
     const nextQuestionNumber = (currentQuestionNumber || 1) + 1;
     const isSynthesis = nextQuestionNumber >= 4;
     const thinkingId = newMsgId();
+    const requestGen = structuredGenRef.current;
 
     setMessages((prev) => [...prev, {
       id: thinkingId,
@@ -169,10 +188,11 @@ export function useLibraryChat(sessionId, isActive = true, hooks = {}) {
 
     try {
       const data = await socraticChat(sessionId, answer, updatedHistory, nextQuestionNumber);
+      if (requestGen !== structuredGenRef.current) return;
 
       setMessages((prev) => prev.map((m) => (
         m.id === thinkingId
-          ? { id: thinkingId, role: 'assistant', socraticData: data, content: '' }
+          ? createStructuredAssistantMessage('socraticData', data, { id: thinkingId })
           : m
       )));
       setSocraticHistory((prev) => [
@@ -184,9 +204,13 @@ export function useLibraryChat(sessionId, isActive = true, hooks = {}) {
       }
     } catch (err) {
       console.error('[socratic] error:', err);
+      if (requestGen !== structuredGenRef.current) return;
       setMessages((prev) => appendThreadError(prev.filter((m) => m.id !== thinkingId), err.message || String(err)));
     } finally {
-      setSocraticLoading(false);
+      if (requestGen === structuredGenRef.current) {
+        structuredInFlightRef.current = false;
+        setSocraticLoading(false);
+      }
     }
   }, [sessionId, socraticHistory, socraticLoading, onSocraticEvent]);
 
@@ -200,13 +224,20 @@ export function useLibraryChat(sessionId, isActive = true, hooks = {}) {
       opts.onError?.(msg);
       return;
     }
-    if (streaming || socraticLoading) {
+    if (streaming || structuredInFlightRef.current) {
       const msg = 'Chat is busy — wait for the current response';
       console.error('[sendMessage]', msg);
       opts.onError?.(msg);
       return;
     }
+    // Supersede interactive structured cards from earlier turns in this thread.
+    setMessages((prev) => prev.map((m) => (
+      hasStructuredPayload(m) && !m.structuredSuperseded
+        ? { ...m, structuredSuperseded: true }
+        : m
+    )));
     const sources = normalizeEnabledSources(enabledSources);
+    const requestGen = structuredGenRef.current;
 
     if (isSocraticMode(activeMode)) {
       if (!skipUserBubble) {
@@ -214,6 +245,7 @@ export function useLibraryChat(sessionId, isActive = true, hooks = {}) {
         setMessages((prev) => [...prev, userMsg]);
       }
       setSocraticHistory([{ role: 'user', content: text }]);
+      structuredInFlightRef.current = true;
       setSocraticLoading(true);
 
       const thinkingId = newMsgId();
@@ -227,9 +259,10 @@ export function useLibraryChat(sessionId, isActive = true, hooks = {}) {
 
       try {
         const data = await socraticChat(activeSessionId, text, [], 1);
+        if (requestGen !== structuredGenRef.current) return;
         setMessages((prev) => prev.map((m) => (
           m.id === thinkingId
-            ? { id: thinkingId, role: 'assistant', socraticData: data, content: '' }
+            ? createStructuredAssistantMessage('socraticData', data, { id: thinkingId })
             : m
         )));
         setSocraticHistory([
@@ -238,9 +271,13 @@ export function useLibraryChat(sessionId, isActive = true, hooks = {}) {
         ]);
       } catch (err) {
         console.error('[socratic] error:', err);
+        if (requestGen !== structuredGenRef.current) return;
         setMessages((prev) => appendThreadError(prev.filter((m) => m.id !== thinkingId), err.message || String(err)));
       } finally {
-        setSocraticLoading(false);
+        if (requestGen === structuredGenRef.current) {
+          structuredInFlightRef.current = false;
+          setSocraticLoading(false);
+        }
       }
       return;
     }
@@ -250,8 +287,10 @@ export function useLibraryChat(sessionId, isActive = true, hooks = {}) {
         const userMsg = { id: newMsgId(), role: 'user', content: text };
         setMessages((prev) => [...prev, userMsg]);
       }
+      structuredInFlightRef.current = true;
       setSocraticLoading(true);
       const thinkingId = newMsgId();
+      const gen = structuredGenRef.current;
       setMessages((prev) => [...prev, {
         id: thinkingId,
         role: 'assistant',
@@ -261,15 +300,20 @@ export function useLibraryChat(sessionId, isActive = true, hooks = {}) {
       }]);
       try {
         const data = await apiFn();
+        if (gen !== structuredGenRef.current) return;
         setMessages((prev) => {
           const without = prev.filter((m) => m.id !== thinkingId);
-          return [...without, { id: newMsgId(), role: 'assistant', [dataKey]: data, content: '' }];
+          return [...without, createStructuredAssistantMessage(dataKey, data)];
         });
       } catch (err) {
         console.error(`[${dataKey}]`, err);
+        if (gen !== structuredGenRef.current) return;
         setMessages((prev) => appendThreadError(prev.filter((m) => m.id !== thinkingId), err.message || String(err)));
       } finally {
-        setSocraticLoading(false);
+        if (gen === structuredGenRef.current) {
+          structuredInFlightRef.current = false;
+          setSocraticLoading(false);
+        }
       }
     };
 
@@ -407,5 +451,6 @@ export function useLibraryChat(sessionId, isActive = true, hooks = {}) {
     handleSocraticAnswer,
     socraticLoading,
     abortStream,
+    cancelStructured,
   };
 }

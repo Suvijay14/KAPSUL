@@ -27,11 +27,15 @@ SCHEDULE_VERBS_RE = re.compile(
 SESSION_NOUN_RE = re.compile(
     r"\b("
     r"session|review|revision|révision|"
-    r"rappel|flashcard|flashcards|bloc|slot|créneau|creneau"
+    r"rappel|flashcard|flashcards|bloc|slot|créneau|creneau|"
+    r"quiz|quizzes|qcm|"
+    r"calendar|calendrier|agenda"
     r")\b",
     re.I,
 )
 FLASHCARD_RE = re.compile(r"\b(flashcard|flashcards|cartes?\s+m[ée]moire)\b", re.I)
+CALENDAR_SURFACE_RE = re.compile(r"\b(calendar|calendrier|agenda)\b", re.I)
+QUIZ_NOUN_RE = re.compile(r"\b(quiz|quizzes|qcm)\b", re.I)
 # Phrases that look like dates but are too vague to resolve confidently
 AMBIGUOUS_DATE_RE = re.compile(
     r"\b("
@@ -162,6 +166,23 @@ def resolve_relative_date(text: str, *, today: Optional[date] = None) -> Optiona
             except ValueError:
                 pass
 
+    # Bare day-of-month: "19th", "the 19th", "le 19" → next occurrence (this/next month)
+    m = re.search(r"\b(?:the\s+|le\s+)?(\d{1,2})(?:st|nd|rd|th)\b", raw)
+    if not m:
+        m = re.search(r"\ble\s+(\d{1,2})\b", raw)
+    if m:
+        day = int(m.group(1))
+        if 1 <= day <= 31:
+            for month_offset in (0, 1, 2):
+                y = base.year + ((base.month - 1 + month_offset) // 12)
+                mo = ((base.month - 1 + month_offset) % 12) + 1
+                try:
+                    candidate = date(y, mo, day)
+                except ValueError:
+                    continue
+                if candidate >= base:
+                    return str(candidate)
+
     return None
 
 
@@ -169,10 +190,13 @@ def _looks_like_schedule_request(message: str) -> bool:
     text = message or ""
     if SCHEDULE_VERBS_RE.search(text) and SESSION_NOUN_RE.search(text):
         return True
+    # "add a quiz … on the calendar" — quiz + calendar surface without "session/review"
+    if SCHEDULE_VERBS_RE.search(text) and QUIZ_NOUN_RE.search(text) and CALENDAR_SURFACE_RE.search(text):
+        return True
     if re.search(
         r"\b(add|schedule|create|ajoute|programme|planifie|crée|creer).{0,50}\b"
         r"(tomorrow|demain|today|aujourd|friday|vendredi|monday|lundi|"
-        r"flashcard|review|révision|session)",
+        r"flashcard|review|révision|session|quiz|calendar|calendrier)",
         text,
         re.I,
     ):
@@ -180,42 +204,91 @@ def _looks_like_schedule_request(message: str) -> bool:
     return False
 
 
+def _strip_schedule_noise(topic: str) -> str:
+    """Remove date/calendar tail that often trails a topic phrase."""
+    cleaned = (topic or "").strip(" .,!?;:\"'")
+    cleaned = re.sub(
+        r"\b(this topic|ce sujet|cette notion|this concept|a session|une session|"
+        r"session|review|revision|révision|flashcard|flashcards|"
+        r"quiz|quizzes|qcm|calendar|calendrier|agenda|"
+        r"free recall|rappel libre)\b",
+        "",
+        cleaned,
+        flags=re.I,
+    )
+    cleaned = re.sub(
+        r"\s+(?:for|pour)\s+(?:the\s+|le\s+)?\d{1,2}(?:st|nd|rd|th)?\b.*$",
+        "",
+        cleaned,
+        flags=re.I,
+    )
+    cleaned = re.sub(
+        r"\s+on\s+the\s+(?:calendar|calendrier|agenda)\b.*$",
+        "",
+        cleaned,
+        flags=re.I,
+    )
+    cleaned = re.sub(
+        r"\s+sur\s+le\s+(?:calendrier|agenda)\b.*$",
+        "",
+        cleaned,
+        flags=re.I,
+    )
+    cleaned = re.sub(
+        r"\s+(?:the\s+|le\s+)?\d{1,2}(?:st|nd|rd|th)\b.*$",
+        "",
+        cleaned,
+        flags=re.I,
+    )
+    return re.sub(r"\s+", " ", cleaned).strip(" .,!?;:\"'")
+
+
 def _extract_topic_heuristic(message: str) -> Optional[str]:
     text = (message or "").strip()
     m = re.search(
-        r"\b(?:on|about|sur|pour)\s+(.+?)(?:\s+(?:tomorrow|demain|today|aujourd['’]?hui|"
+        # Negative lookahead: "on the calendar" is a surface, not a topic.
+        r"\b(?:on|about|sur|pour)\s+(?!the\s+(?:calendar|calendrier|agenda)\b)"
+        r"(?!le\s+(?:calendrier|agenda)\b)"
+        r"(.+?)(?:\s+(?:tomorrow|demain|today|aujourd['’]?hui|"
         r"for\s+tomorrow|pour\s+demain|this\s+\w+|ce\s+\w+|next\s+\w+|prochain\w*|"
-        r"in\s+\d+|dans\s+\d+|july|juillet|for\s+this)\b|$)",
+        r"in\s+\d+|dans\s+\d+|july|juillet|for\s+this|"
+        r"for\s+(?:the\s+|le\s+)?\d{1,2}(?:st|nd|rd|th)?|"
+        r"on\s+the\s+(?:calendar|calendrier|agenda)|"
+        r"sur\s+le\s+(?:calendrier|agenda)|"
+        r"(?:the\s+|le\s+)?\d{1,2}(?:st|nd|rd|th)"
+        r")\b|$)",
         text,
         re.I,
     )
     if m:
-        topic = m.group(1).strip(" .,!?;:\"'")
-        topic = re.sub(
-            r"\b(this topic|ce sujet|cette notion|this concept|a session|une session|"
-            r"session|review|revision|révision|flashcard|flashcards|"
-            r"free recall|rappel libre)\b",
-            "",
-            topic,
-            flags=re.I,
-        ).strip(" .,")
-        if topic and len(topic) >= 2:
+        topic = _strip_schedule_noise(m.group(1))
+        if topic and len(topic) >= 2 and topic.lower() not in {
+            "the", "a", "an", "le", "la", "les", "un", "une", "de", "du", "des",
+        }:
             return topic
 
     cleaned = SCHEDULE_VERBS_RE.sub(" ", text)
     cleaned = SESSION_NOUN_RE.sub(" ", cleaned)
     cleaned = FLASHCARD_RE.sub(" ", cleaned)
+    cleaned = QUIZ_NOUN_RE.sub(" ", cleaned)
+    cleaned = CALENDAR_SURFACE_RE.sub(" ", cleaned)
     cleaned = re.sub(
         r"\b(tomorrow|demain|today|aujourd['’]?hui|for|pour|a|an|une|un|the|le|la|les|"
         r"of|de|du|des|on|sur|about|next|prochain\w*|this|ce|cet|cette|"
         r"dans\s+\d+\s+jours?|in\s+\d+\s+days?|"
+        r"\d{1,2}(?:st|nd|rd|th)|"
         r"free\s+recall|rappel\s+libre)\b",
         " ",
         cleaned,
         flags=re.I,
     )
+    cleaned = _strip_schedule_noise(cleaned)
     cleaned = re.sub(r"\s+", " ", cleaned).strip(" .,!?;:")
-    return cleaned if len(cleaned) >= 3 else None
+    if len(cleaned) < 3 or cleaned.lower() in {
+        "the", "a", "an", "le", "la", "les", "un", "une", "de", "du", "des",
+    }:
+        return None
+    return cleaned
 
 
 def _match_concept(

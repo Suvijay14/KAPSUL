@@ -389,7 +389,7 @@ export const SocraticThinking = ({ label }) => (
 // ════════════════════════════════════════════════════════════════════════════
 // TEMPLATE 2 — SOCRATIQUE (live chat card)
 // ════════════════════════════════════════════════════════════════════════════
-export const TemplateSocratic = ({ data, onAnswer, isLatest }) => {
+export const TemplateSocratic = ({ data, onAnswer, isLatest, superseded = false }) => {
   const { t } = useKapsul();
   const [answer, setAnswer] = useState('');
   const [showHint, setShowHint] = useState(false);
@@ -532,9 +532,11 @@ export const TemplateSocratic = ({ data, onAnswer, isLatest }) => {
           </div>
         ) : (
           <div style={{ padding:'0 16px 16px 64px' }}>
-            <span style={{ fontSize:12, color:'#94A3B8', fontStyle:'italic' }}>
-              {submitted ? t.answerSent : t.waiting}
-            </span>
+            {submitted ? (
+              <span style={{ fontSize:12, color:'#94A3B8', fontStyle:'italic' }}>{t.answerSent}</span>
+            ) : isLatest && !superseded ? (
+              <span style={{ fontSize:12, color:'#94A3B8', fontStyle:'italic' }}>{t.waiting}</span>
+            ) : null}
           </div>
         )}
       </div>

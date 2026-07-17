@@ -84,6 +84,54 @@ def test_infer_review_type():
     assert infer_review_type("review PPP tomorrow") == "recall"
 
 
+def test_resolve_bare_ordinal_day():
+    base = date(2026, 7, 16)
+    assert resolve_relative_date("add a quiz for 19th on the calendar", today=base) == "2026-07-19"
+    assert resolve_relative_date("le 19", today=base) == "2026-07-19"
+    # past day this month → next month
+    assert resolve_relative_date("the 10th", today=base) == "2026-08-10"
+
+
+def test_detect_quiz_on_calendar_phrase():
+    """VERIFY phrasing: intent + date, but no Graph topic → clarify (never invent)."""
+    result = detect_schedule_intent(
+        "add a quiz for 19th on the calendar",
+        known_concepts=GRAPH,
+        mistral_client=None,
+        lang="en",
+        today=date(2026, 7, 16),
+    )
+    assert result["is_schedule_intent"] is True
+    assert result["scheduled_for"] == "2026-07-19"
+    assert result["needs_clarification"] is True
+    assert "topic" in result["missing"]
+
+
+def test_detect_quiz_on_calendar_with_concept_creates_ready():
+    result = detect_schedule_intent(
+        "add a quiz on Purchasing Power Parity for 19th on the calendar",
+        known_concepts=GRAPH,
+        mistral_client=None,
+        lang="en",
+        today=date(2026, 7, 16),
+    )
+    assert result["is_schedule_intent"] is True
+    assert result["needs_clarification"] is False
+    assert result["scheduled_for"] == "2026-07-19"
+    assert result["concept_id"] == "c-ppp"
+
+
+def test_topic_extract_strips_date_and_calendar_tail():
+    from schedule_intent import _extract_topic_heuristic
+    assert (
+        _extract_topic_heuristic(
+            "add a quiz on Purchasing Power Parity for 19th on the calendar",
+        )
+        == "Purchasing Power Parity"
+    )
+    assert _extract_topic_heuristic("add a quiz for 19th on the calendar") is None
+
+
 def test_confirmation_message_includes_type():
     msg = confirmation_message(
         concept_name="PPP",

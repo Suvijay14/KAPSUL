@@ -264,7 +264,7 @@ export function StudentLibrary() {
 
   const {
     messages, setMessages, streaming, loadingChat, sendMessage,
-    handleSocraticAnswer, socraticLoading, abortStream,
+    handleSocraticAnswer, socraticLoading, abortStream, cancelStructured,
   } = useLibraryChat(sessionId, true, {
     onSocraticAnswer: emitSocratic,
     hydrate: hydrateChat,
@@ -534,10 +534,11 @@ export function StudentLibrary() {
   }, [documents, prepareSession]);
 
   const handleModeChange = useCallback((newMode) => {
+    if (newMode !== mode) cancelStructured();
     modePinTurnsRef.current = MODE_PIN_TURNS;
     setMode(newMode);
     if (demoMode && messages.length === 0) setHasDemo(true);
-  }, [messages.length, demoMode]);
+  }, [mode, messages.length, demoMode, cancelStructured]);
 
   const handleSend = useCallback(async (text, modeId, selectedSources) => {
     const sources = normalizeEnabledSources(
@@ -574,17 +575,61 @@ export function StudentLibrary() {
 
       const currentApiMode = MODE_TO_API[modeId] || 'explication';
 
+      // Await schedule BEFORE tutor/quiz stream — parallel send raced and let
+      // Verification mode start a quiz while schedule-intent 401'd fail-open.
       console.time('[send] detectScheduleIntent');
-      const schedulePromise = detectScheduleIntent(text, {
-        lang: chatLang,
-        create: true,
-        sessionId: sid,
-        courseId,
-        timeoutMs: SEND_CLASSIFIER_TIMEOUT_MS,
-      }).catch((err) => {
-        console.warn('[send] detectScheduleIntent failed (fail-open):', err);
-        return null;
-      }).finally(() => console.timeEnd('[send] detectScheduleIntent'));
+      let schedule = null;
+      try {
+        schedule = await detectScheduleIntent(text, {
+          lang: chatLang,
+          create: true,
+          sessionId: sid,
+          courseId,
+          timeoutMs: SEND_CLASSIFIER_TIMEOUT_MS,
+        });
+      } catch (err) {
+        const status = err?.status;
+        const aborted = err?.name === 'AbortError' || status === 408;
+        if (!aborted) {
+          console.error('[send] detectScheduleIntent non-timeout failure', {
+            status: status ?? null,
+            hadToken: err?.hadToken ?? null,
+            message: err?.message,
+          });
+        } else {
+          console.warn('[send] detectScheduleIntent timeout (fail-open):', err?.message);
+        }
+        schedule = null;
+      } finally {
+        console.timeEnd('[send] detectScheduleIntent');
+      }
+
+      if (schedule?.is_schedule_intent) {
+        if (schedule.needs_clarification && schedule.clarifying_question) {
+          setMessages((prev) => [
+            ...prev,
+            {
+              id: `a-${Date.now()}`,
+              role: 'assistant',
+              content: schedule.clarifying_question,
+            },
+          ]);
+          return;
+        }
+        if ((schedule.created || schedule.already_exists) && schedule.confirmation) {
+          setMessages((prev) => [
+            ...prev,
+            {
+              id: `a-${Date.now()}`,
+              role: 'assistant',
+              content: schedule.confirmation,
+            },
+          ]);
+          notifyLearningUpdated();
+          notifyLibrarySessionsChanged();
+          return;
+        }
+      }
 
       console.time('[send] classifyModeIntent');
       const classifyPromise = classifyModeIntent(
@@ -603,34 +648,6 @@ export function StudentLibrary() {
       console.timeEnd('[send] sendMessage');
 
       notifyLibrarySessionsChanged();
-
-      schedulePromise.then((schedule) => {
-        if (!schedule?.is_schedule_intent) return;
-        if (schedule.needs_clarification && schedule.clarifying_question) {
-          abortStream();
-          setMessages((prev) => [
-            ...prev,
-            {
-              id: `a-${Date.now()}`,
-              role: 'assistant',
-              content: schedule.clarifying_question,
-            },
-          ]);
-          return;
-        }
-        if ((schedule.created || schedule.already_exists) && schedule.confirmation) {
-          abortStream();
-          setMessages((prev) => [
-            ...prev,
-            {
-              id: `a-${Date.now()}`,
-              role: 'assistant',
-              content: schedule.confirmation,
-            },
-          ]);
-          notifyLearningUpdated();
-        }
-      });
 
       classifyPromise.then((intent) => {
         const resolved = resolveModeFromIntent({
@@ -653,8 +670,7 @@ export function StudentLibrary() {
       appendThreadError(e);
     }
   }, [
-    sessionId, selected, ensureSession, sendMessage, fr, setMessages, courseId,
-    abortStream, tc,
+    sessionId, selected, ensureSession, sendMessage, fr, setMessages, courseId, tc,
   ]);
 
   const handleExplainFromGraph = useCallback((question) => {
