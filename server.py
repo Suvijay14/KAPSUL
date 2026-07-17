@@ -130,48 +130,26 @@ ANALYTICS_PASSWORD = os.environ.get("ANALYTICS_PASSWORD")
 if not ANALYTICS_PASSWORD:
     raise ValueError("ANALYTICS_PASSWORD env var not set")
 
-try:
-    from prompts import (
-        CAMPAIGN_CHAT_TEMPLATE,
-        DIAGRAM_SYSTEM_PROMPT,
-        EXTERNAL_SOURCE_RULES,
-        INJECTION_BLOCKED_EN,
-        INJECTION_BLOCKED_FR,
-        MASTER_MD_SYSTEM,
-        MERGE_MD_SYSTEM,
-        PRACTICE_SYSTEM,
-        REVISION_SYSTEM,
-        SOCRATIC_SYSTEM,
-        STUDENT_DIAGRAM_SYSTEM_PROMPT,
-        STUDENT_MODE_PROMPTS,
-        STUDENT_MODE_PROMPTS_REDUCED,
-        STUDENT_RAG_PROMPT,
-        VERIFY_SYSTEM,
-        get_campaign_mode_prompt,
-        get_agent_prompt,
-    )
-    PROMPTS_SOURCE = "prompts"
-except ImportError:
-    from prompts_example import (
-        CAMPAIGN_CHAT_TEMPLATE,
-        DIAGRAM_SYSTEM_PROMPT,
-        EXTERNAL_SOURCE_RULES,
-        INJECTION_BLOCKED_EN,
-        INJECTION_BLOCKED_FR,
-        MASTER_MD_SYSTEM,
-        MERGE_MD_SYSTEM,
-        PRACTICE_SYSTEM,
-        REVISION_SYSTEM,
-        SOCRATIC_SYSTEM,
-        STUDENT_DIAGRAM_SYSTEM_PROMPT,
-        STUDENT_MODE_PROMPTS,
-        STUDENT_MODE_PROMPTS_REDUCED,
-        STUDENT_RAG_PROMPT,
-        VERIFY_SYSTEM,
-        get_campaign_mode_prompt,
-        get_agent_prompt,
-    )
-    PROMPTS_SOURCE = "prompts_example"
+from prompts_loader import export_prompts
+
+_prompt_exports, PROMPTS_SOURCE = export_prompts()
+CAMPAIGN_CHAT_TEMPLATE = _prompt_exports["CAMPAIGN_CHAT_TEMPLATE"]
+DIAGRAM_SYSTEM_PROMPT = _prompt_exports["DIAGRAM_SYSTEM_PROMPT"]
+EXTERNAL_SOURCE_RULES = _prompt_exports["EXTERNAL_SOURCE_RULES"]
+INJECTION_BLOCKED_EN = _prompt_exports["INJECTION_BLOCKED_EN"]
+INJECTION_BLOCKED_FR = _prompt_exports["INJECTION_BLOCKED_FR"]
+MASTER_MD_SYSTEM = _prompt_exports["MASTER_MD_SYSTEM"]
+MERGE_MD_SYSTEM = _prompt_exports["MERGE_MD_SYSTEM"]
+PRACTICE_SYSTEM = _prompt_exports["PRACTICE_SYSTEM"]
+REVISION_SYSTEM = _prompt_exports["REVISION_SYSTEM"]
+SOCRATIC_SYSTEM = _prompt_exports["SOCRATIC_SYSTEM"]
+STUDENT_DIAGRAM_SYSTEM_PROMPT = _prompt_exports["STUDENT_DIAGRAM_SYSTEM_PROMPT"]
+STUDENT_MODE_PROMPTS = _prompt_exports["STUDENT_MODE_PROMPTS"]
+STUDENT_MODE_PROMPTS_REDUCED = _prompt_exports["STUDENT_MODE_PROMPTS_REDUCED"]
+STUDENT_RAG_PROMPT = _prompt_exports["STUDENT_RAG_PROMPT"]
+VERIFY_SYSTEM = _prompt_exports["VERIFY_SYSTEM"]
+get_campaign_mode_prompt = _prompt_exports["get_campaign_mode_prompt"]
+get_agent_prompt = _prompt_exports["get_agent_prompt"]
 
 DEFAULT_MODE_PROMPT = STUDENT_MODE_PROMPTS["explication"]
 
@@ -2160,28 +2138,8 @@ Tu construis la réponse À PARTIR de ce que l'étudiant a déjà compris à tra
                 )
 
         return JSONResponse(validated)
-    except json.JSONDecodeError:
-        if is_final:
-            return JSONResponse({
-                "question": "",
-                "hint": "",
-                "questionNumber": 3,
-                "totalQuestions": 3,
-                "isComplete": True,
-                "validationMessage": (
-                    "Bravo ! Grâce à tes réponses, tu as reconstruit le raisonnement complet. "
-                    "Le seuil de rentabilité est le niveau de ventes où les coûts fixes sont "
-                    "entièrement couverts — ni perte, ni profit."
-                ),
-            })
-        return JSONResponse({
-            "question": "Reprenons : qu'est-ce que tu comprends déjà de ce concept ?",
-            "hint": "Essaie avec tes propres mots.",
-            "questionNumber": question_number,
-            "totalQuestions": 3,
-            "isComplete": False,
-            "validationMessage": None,
-        })
+    except json.JSONDecodeError as exc:
+        _raise_structured_json_error("socratic_chat", exc)
     except ValueError as e:
         raise HTTPException(status_code=502, detail=str(e))
     except Exception as e:
@@ -2201,6 +2159,14 @@ def _parse_mistral_json(raw: str) -> dict:
         if raw.startswith("json"):
             raw = raw[4:]
     return json.loads(raw.strip())
+
+
+def _raise_structured_json_error(endpoint: str, exc: json.JSONDecodeError) -> None:
+    logger.error("[%s] Mistral returned malformed JSON: %s", endpoint, exc, exc_info=exc)
+    raise HTTPException(
+        status_code=502,
+        detail=f"{endpoint}: model returned invalid JSON",
+    ) from exc
 
 
 def _validate_socratic_payload(parsed: dict, question_number: int, is_final: bool) -> dict:
@@ -2450,27 +2416,8 @@ async def practice_chat(session_id: str, body: dict = Body(...)):
         )
         parsed = _parse_mistral_json(response.choices[0].message.content.strip())
         return JSONResponse(parsed)
-    except json.JSONDecodeError:
-        return JSONResponse({
-            "exerciseNumber": 1,
-            "totalExercises": 3,
-            "difficulty": difficulty,
-            "context": (
-                "Une entreprise réalise un CA de 100 000€ avec des coûts variables de 60 000€ "
-                "et des coûts fixes de 25 000€."
-            ),
-            "questions": [
-                "Calculez la marge sur coûts variables.",
-                "Calculez le taux de marge.",
-                "Calculez le seuil de rentabilité.",
-            ],
-            "hint": "Rappel : Marge sur CV = CA - Coûts variables",
-            "correction": [
-                "Marge sur CV = 100 000 - 60 000 = 40 000€",
-                "Taux = 40 000 / 100 000 = 40%",
-                "Seuil = 25 000 / 0.40 = 62 500€",
-            ],
-        })
+    except json.JSONDecodeError as exc:
+        _raise_structured_json_error("practice_chat", exc)
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -2509,24 +2456,8 @@ async def verify_chat(session_id: str, body: dict = Body(...)):
             json.dumps(parsed, ensure_ascii=False)[:1000],
         )
         return JSONResponse(_normalize_quiz_payload(parsed))
-    except json.JSONDecodeError:
-        fallback = _normalize_quiz_payload({
-            "questions": [
-                {
-                    "id": 1,
-                    "text": "Le seuil de rentabilité est atteint quand ?",
-                    "options": [
-                        "CA > Coûts fixes",
-                        "CA = Coûts totaux",
-                        "Marge > 0",
-                        "CA < Coûts variables",
-                    ],
-                    "correctIndex": 1,
-                    "explanation": "Le SR est le point où CA = Coûts fixes + Coûts variables",
-                },
-            ],
-        })
-        return JSONResponse(fallback)
+    except json.JSONDecodeError as exc:
+        _raise_structured_json_error("verify_chat", exc)
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -2557,32 +2488,8 @@ async def revision_chat(session_id: str, request: Request, body: dict = Body(...
             if len(parsed["cards"]) < len(cards):
                 parsed["deduped_count"] = len(cards) - len(parsed["cards"])
         return JSONResponse(parsed)
-    except json.JSONDecodeError:
-        return JSONResponse({
-            "subject": "Cours",
-            "dueLabel": "CE SOIR",
-            "totalCards": 4,
-            "cards": [
-                {
-                    "id": 1,
-                    "recto": "Charge cognitive",
-                    "verso": (
-                        "Quantité d'information traitée par la mémoire de travail à un instant "
-                        "donné (Sweller, 1988)."
-                    ),
-                    "category": "Définition",
-                },
-                {
-                    "id": 2,
-                    "recto": "Seuil de rentabilité",
-                    "verso": (
-                        "Niveau de CA où les recettes couvrent exactement tous les coûts. "
-                        "SR = Coûts fixes / Taux de marge sur CV."
-                    ),
-                    "category": "Formule",
-                },
-            ],
-        })
+    except json.JSONDecodeError as exc:
+        _raise_structured_json_error("revision_chat", exc)
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -4344,14 +4251,12 @@ async def generate_diagram(session_id: str, body: dict = Body(...)):
         raw = raw.strip()
         parsed = json.loads(raw)
         return JSONResponse(parsed)
+    except json.JSONDecodeError as exc:
+        logger.error("[generate_diagram] Mistral returned malformed JSON: %s", exc, exc_info=exc)
+        raise HTTPException(status_code=502, detail="generate_diagram: model returned invalid JSON") from exc
     except Exception as e:
-        print(f"[generate_diagram] error: {e}")
-        return JSONResponse({
-            "diagramType": "flowchart",
-            "title": "Diagramme",
-            "explanation": "Visualisation du contenu",
-            "mermaidSrc": "flowchart TD\n  A[Concept principal] --> B[Element 1]\n  A --> C[Element 2]\n  B --> D[Detail]",
-        })
+        logger.error("[generate_diagram] error: %s", e, exc_info=e)
+        raise HTTPException(status_code=502, detail=f"generate_diagram failed: {e}") from e
 
 
 @app.post("/api/v1/student/documents")
@@ -6374,21 +6279,12 @@ the core concept in this suggestion. Prioritize clarity over completeness.
         parsed["mermaidSrc"] = src
 
         return JSONResponse(parsed)
+    except json.JSONDecodeError as exc:
+        logger.error("[campaign_diagram] Mistral returned malformed JSON: %s", exc, exc_info=exc)
+        raise HTTPException(status_code=502, detail="campaign_diagram: model returned invalid JSON") from exc
     except Exception as e:
-        print(f"[campaign_diagram] error: {e}")
-        return JSONResponse({
-            "diagramType": "flowchart",
-            "title": "Key Concepts",
-            "explanation": "Visualization of the main concepts from this section.",
-            "mermaidSrc": (
-                "flowchart TD\n"
-                "  A[Main Concept] --> B[Point 1]\n"
-                "  A --> C[Point 2]\n"
-                "  A --> D[Point 3]\n"
-                "  B --> E[Detail]\n"
-                "  C --> F[Detail]"
-            ),
-        })
+        logger.error("[campaign_diagram] error: %s", e, exc_info=e)
+        raise HTTPException(status_code=502, detail=f"campaign_diagram failed: {e}") from e
 
 
 # ── Campaign: save lead ───────────────────────────────────────
