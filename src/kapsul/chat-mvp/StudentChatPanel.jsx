@@ -378,6 +378,11 @@ export function StudentChatPanel({
   }, [val]);
 
   const visibleMessages = apiMessages.filter((m) => m && m.role);
+  const hasConversation = visibleMessages.length > 0;
+  const lastMessage = visibleMessages[visibleMessages.length - 1];
+  const hasStructuredLatest = lastMessage && (
+    lastMessage.socraticData || lastMessage.practiceData || lastMessage.verifyData || lastMessage.revisionData
+  );
 
   const messageRowKey = (m, i) => {
     const base = m.id ?? `msg-${i}`;
@@ -405,10 +410,10 @@ export function StudentChatPanel({
   const suggestions = getModeSuggestions(mode, fr);
 
   return (
-    <div style={{ flex: 1, display: 'flex', flexDirection: 'column', background: '#fefefe', minWidth: 0 }}>
+    <div style={{ flex: 1, display: 'flex', flexDirection: 'column', background: '#fefefe', minWidth: 0, minHeight: 0 }}>
       {toast && <Toast message={toast.msg} icon={toast.icon} tone={toast.tone} onDone={() => setToast(null)} />}
 
-      <div style={{ padding: '12px 24px 0', flexShrink: 0 }}>
+      <div style={{ padding: '8px 24px 0', flexShrink: 0 }}>
         {onBackToDocuments && (
           <div style={{
             display: 'flex',
@@ -454,7 +459,7 @@ export function StudentChatPanel({
             </button>
           </div>
         )}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10, minWidth: 0, flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8, minWidth: 0, flexWrap: 'wrap' }}>
           {onToggleMap && (
             <button
               type="button"
@@ -483,13 +488,22 @@ export function StudentChatPanel({
             RAG · {sourceCount} {fr ? 'cours' : 'courses'}
           </button>
         </div>
-        <div style={{ paddingBottom: 12 }}>
-          <ModePicker mode={mode} setMode={onModeChange} fr={fr} showDescription />
+        <div style={{ paddingBottom: 8 }}>
+          <ModePicker
+            mode={mode}
+            setMode={onModeChange}
+            fr={fr}
+            showDescription
+            hideDescriptionWhenConversation={hasConversation}
+          />
         </div>
       </div>
 
-      <div ref={scrollRef} style={{ flex: 1, overflow: 'auto', padding: '16px 28px' }}>
-        <div style={{ maxWidth: 720, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 16 }}>
+      <div ref={scrollRef} style={{ flex: 1, overflow: 'auto', padding: '12px 28px', minHeight: 0 }}>
+        <div style={{
+          maxWidth: 720, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 16,
+          paddingBottom: hasStructuredLatest ? 48 : 16,
+        }}>
           {hasDemo && visibleMessages.length === 0 && (
             <div key={`demo-${mode}`}>
               <div style={{ display: 'flex', gap: 11, flexDirection: 'row-reverse', marginBottom: 16 }}>
@@ -581,7 +595,7 @@ export function StudentChatPanel({
 
             if (!isUser && m.socraticData) {
               return (
-                <div key={rowKey} style={{ width: '100%' }}>
+                <div key={rowKey} style={{ width: '100%', position: 'relative', zIndex: 1 }}>
                   <TemplateSocratic
                     data={m.socraticData}
                     onAnswer={onSocraticAnswer}
@@ -719,7 +733,7 @@ export function StudentChatPanel({
         </div>
       </div>
 
-      <div style={{ padding: '0 28px 22px', flexShrink: 0 }}>
+      <div style={{ padding: '0 28px 22px', flexShrink: 0, position: 'relative', zIndex: 2, background: '#fefefe' }}>
         <div style={{ maxWidth: 720, margin: '0 auto', position: 'relative' }}>
           {showSlash && (
             <div style={{

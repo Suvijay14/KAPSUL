@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { StudentChatIcon } from './StudentChatIcon.jsx';
 import { useKapsul } from '../shell.jsx';
 import {
-  STUDENT_MODES, getModeById, localizeMode, getModeSuggestions,
+  STUDENT_MODES, getModeById, MODE_PRIMARY, MODE_OVERFLOW, localizeMode, getModeSuggestions,
 } from './studentChatModes.js';
 
 // ── Toast ────────────────────────────────────────────────────────────────────
@@ -42,96 +42,199 @@ function ModeTab({ m, active, onSelect, size = 'lg' }) {
   );
 }
 
-export function ModeDescription({ modeObj, fr = true, compact = false }) {
-  if (!modeObj) return null;
+export function ModeDescription({ modeObj, fr = true, compact = false, hideWhenConversation = false }) {
+  const [expanded, setExpanded] = useState(false);
+  if (!modeObj || hideWhenConversation) return null;
   const suggestions = getModeSuggestions(modeObj.id, fr).slice(0, 2);
   return (
     <div style={{
-      padding: compact ? '10px 12px' : '14px 16px',
+      padding: compact ? '8px 10px' : '10px 12px',
       borderRadius: 12,
       background: modeObj.bg,
       border: `1px solid ${modeObj.bd}`,
-      display: 'flex', flexDirection: 'column', gap: compact ? 6 : 8,
+      display: 'flex', flexDirection: 'column', gap: expanded ? 8 : 0,
     }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+      <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8, minWidth: 0 }}>
         <span style={{
-          display: 'inline-flex', alignItems: 'center', gap: 6,
-          fontSize: compact ? 13 : 15, fontWeight: 800, color: modeObj.color,
+          display: 'inline-flex', alignItems: 'center', gap: 6, flexShrink: 0,
+          fontSize: compact ? 12 : 13, fontWeight: 800, color: modeObj.color,
         }}>
-          <StudentChatIcon name={modeObj.icon} size={compact ? 14 : 16} color={modeObj.color} />
+          <StudentChatIcon name={modeObj.icon} size={compact ? 13 : 14} color={modeObj.color} />
           {modeObj.label}
         </span>
-        <span style={{ fontSize: compact ? 11 : 12, color: '#64748B', fontWeight: 600 }}>
-          {fr ? '11 modes d\'apprentissage' : '11 learning modes'}
-        </span>
+        <p style={{
+          margin: 0, flex: 1, minWidth: 0,
+          fontSize: compact ? 12 : 13, lineHeight: 1.45, color: '#334155',
+          overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+        }}>
+          {modeObj.sub}
+        </p>
+        <button
+          type="button"
+          onClick={() => setExpanded((v) => !v)}
+          aria-expanded={expanded}
+          title={expanded
+            ? (fr ? 'Masquer les détails' : 'Hide details')
+            : (fr ? 'Voir exemple et suggestions' : 'Show example and suggestions')}
+          style={{
+            flexShrink: 0, display: 'inline-flex', alignItems: 'center', gap: 4,
+            background: '#fff', border: `1px solid ${modeObj.bd}`, borderRadius: 999,
+            padding: '3px 8px', fontSize: 11, fontWeight: 700, color: modeObj.color,
+            cursor: 'pointer', fontFamily: 'inherit',
+          }}
+        >
+          {expanded ? (fr ? 'Moins' : 'Less') : (fr ? 'Plus' : 'More')}
+          <span style={{ fontSize: 9, opacity: 0.75 }}>{expanded ? '▴' : '▾'}</span>
+        </button>
       </div>
-      <p style={{ margin: 0, fontSize: compact ? 13 : 14, lineHeight: 1.55, color: '#334155' }}>
-        {modeObj.sub}
-      </p>
-      {!compact && (
-        <div style={{ fontSize: 12, color: '#64748B', fontStyle: 'italic', lineHeight: 1.5 }}>
-          {fr ? 'Exemple :' : 'Example:'} « {modeObj.demoQ} »
-        </div>
-      )}
-      {suggestions.length > 0 && (
-        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-          {suggestions.map((s) => (
-            <span key={s} style={{
-              padding: '4px 10px', borderRadius: 999, fontSize: 11, fontWeight: 600,
-              background: '#fff', border: `1px solid ${modeObj.bd}`, color: modeObj.color,
-            }}>{s}</span>
-          ))}
-        </div>
+      {expanded && (
+        <>
+          <span style={{ fontSize: 11, color: '#64748B', fontWeight: 600 }}>
+            {fr ? '11 modes d\'apprentissage' : '11 learning modes'}
+          </span>
+          <div style={{ fontSize: 12, color: '#64748B', fontStyle: 'italic', lineHeight: 1.5 }}>
+            {fr ? 'Exemple :' : 'Example:'} « {modeObj.demoQ} »
+          </div>
+          {suggestions.length > 0 && (
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              {suggestions.map((s) => (
+                <span key={s} style={{
+                  padding: '4px 10px', borderRadius: 999, fontSize: 11, fontWeight: 600,
+                  background: '#fff', border: `1px solid ${modeObj.bd}`, color: modeObj.color,
+                }}>{s}</span>
+              ))}
+            </div>
+          )}
+        </>
       )}
     </div>
   );
 }
 
-export function ModePicker({ mode, setMode, fr = true, showDescription = false, compact = false }) {
+export function ModePicker({
+  mode, setMode, fr = true, showDescription = false, compact = false, hideDescriptionWhenConversation = false,
+}) {
+  const { t } = useKapsul();
+  const [moreOpen, setMoreOpen] = useState(false);
+  const moreRef = useRef(null);
   const scrollRef = useRef(null);
   const modeScrollInitialized = useRef(false);
-  const allModes = STUDENT_MODES.map((m) => localizeMode(m, fr));
   const activeMode = getModeById(mode, fr);
+  const overflowActive = MODE_OVERFLOW.includes(mode);
+
+  const primaryModes = MODE_PRIMARY.map((id) => localizeMode(
+    STUDENT_MODES.find((m) => m.id === id),
+    fr,
+  ));
+  const overflowModes = MODE_OVERFLOW.map((id) => localizeMode(
+    STUDENT_MODES.find((m) => m.id === id),
+    fr,
+  ));
+  const activeOverflow = overflowModes.find((m) => m.id === mode);
+
+  useEffect(() => {
+    if (!moreOpen) return undefined;
+    const close = (e) => {
+      if (moreRef.current && !moreRef.current.contains(e.target)) setMoreOpen(false);
+    };
+    document.addEventListener('mousedown', close);
+    return () => document.removeEventListener('mousedown', close);
+  }, [moreOpen]);
 
   useEffect(() => {
     if (!modeScrollInitialized.current) {
       modeScrollInitialized.current = true;
       return undefined;
     }
+    if (overflowActive) return undefined;
     const el = scrollRef.current;
     if (!el) return undefined;
     const tab = el.querySelector(`[data-mode-id="${mode}"]`);
     if (tab) tab.scrollIntoView({ behavior: 'smooth', inline: 'nearest', block: 'nearest' });
-  }, [mode]);
+  }, [mode, overflowActive]);
+
+  const tabSize = compact ? 'sm' : 'sm';
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: compact ? 8 : 10, minWidth: 0, flex: 1 }}>
-      <div
-        data-tour="chat-mode-toggle"
-        ref={scrollRef}
-        className="kp-mode-picker-scroll"
-        style={{
-          display: 'flex', gap: 8, padding: compact ? '6px 8px' : '8px 10px',
-          background: '#F8FAFC', borderRadius: 14,
-          border: '1px solid #E5E7EB', overflowX: 'auto', overflowY: 'hidden',
-          flex: 1, minWidth: 0, touchAction: 'pan-x',
-          minHeight: compact ? 48 : 58,
-          scrollbarWidth: 'thin',
-          scrollbarColor: '#CBD5E1 #F1F5F9',
-        }}
-      >
-        {allModes.map((m) => (
-          <span key={m.id} data-mode-id={m.id} style={{ display: 'inline-flex' }}>
-            <ModeTab
-              m={m}
-              active={mode === m.id}
-              onSelect={setMode}
-              size={compact ? 'sm' : 'lg'}
-            />
-          </span>
-        ))}
+    <div style={{ display: 'flex', flexDirection: 'column', gap: compact ? 6 : 8, minWidth: 0, flex: 1 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 4, minWidth: 0 }}>
+        <div
+          data-tour="chat-mode-toggle"
+          ref={scrollRef}
+          className="kp-mode-picker-scroll"
+          style={{
+            display: 'flex', gap: 4, padding: compact ? '4px 6px' : '5px 7px',
+            background: '#F8FAFC', borderRadius: 12,
+            border: '1px solid #E5E7EB', overflowX: 'auto', overflowY: 'hidden',
+            flex: 1, minWidth: 0, touchAction: 'pan-x',
+            scrollbarWidth: 'none',
+          }}
+        >
+          {primaryModes.map((m) => (
+            <span key={m.id} data-mode-id={m.id} style={{ display: 'inline-flex' }}>
+              <ModeTab
+                m={m}
+                active={mode === m.id}
+                onSelect={setMode}
+                size={tabSize}
+              />
+            </span>
+          ))}
+        </div>
+        <div ref={moreRef} style={{ position: 'relative', flexShrink: 0 }}>
+          <button
+            type="button"
+            onClick={() => setMoreOpen((o) => !o)}
+            style={{
+              display: 'inline-flex', alignItems: 'center', gap: 5,
+              padding: compact ? '6px 10px' : '6px 11px', borderRadius: 8,
+              background: overflowActive ? (activeOverflow?.bg || '#fff') : '#fff',
+              color: overflowActive ? (activeOverflow?.color || '#2563EB') : '#64748B',
+              border: overflowActive
+                ? `1.5px solid ${activeOverflow?.bd || '#DBEAFE'}`
+                : '1.5px solid #E2E8F0',
+              boxShadow: overflowActive ? '0 1px 2px rgba(15,23,42,.05)' : 'none',
+              fontWeight: 700, fontSize: 12, fontFamily: 'inherit', cursor: 'pointer', whiteSpace: 'nowrap',
+            }}
+          >
+            {overflowActive && activeOverflow
+              ? activeOverflow.label
+              : t.chatMoreModes}
+            <span style={{ fontSize: 10, opacity: 0.7 }}>{moreOpen ? '▴' : '▾'}</span>
+          </button>
+          {moreOpen && (
+            <div style={{
+              position: 'absolute', top: '100%', right: 0, marginTop: 6, zIndex: 30,
+              background: '#fff', border: '1px solid #E5E7EB', borderRadius: 12,
+              boxShadow: '0 8px 24px rgba(15,23,42,.12)', padding: 6, minWidth: 200,
+            }}>
+              {overflowModes.map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => { setMode(m.id); setMoreOpen(false); }}
+                  style={{
+                    display: 'flex', alignItems: 'center', gap: 8, width: '100%', textAlign: 'left',
+                    padding: '8px 10px', borderRadius: 8, cursor: 'pointer', border: 'none',
+                    background: mode === m.id ? m.bg : 'transparent', fontFamily: 'inherit',
+                  }}
+                >
+                  <StudentChatIcon name={m.icon} size={13} color={m.color} />
+                  <span style={{ fontWeight: 600, fontSize: 12, color: m.color }}>{m.label}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
-      {showDescription && <ModeDescription modeObj={activeMode} fr={fr} compact={compact} />}
+      {showDescription && (
+        <ModeDescription
+          modeObj={activeMode}
+          fr={fr}
+          compact={compact}
+          hideWhenConversation={hideDescriptionWhenConversation}
+        />
+      )}
     </div>
   );
 }

@@ -172,7 +172,22 @@ STUDENT_MODE_PROMPTS_REDUCED = {
 }
 
 SOCRATIC_SYSTEM = os.environ.get("KAPSUL_SOCRATIC_PROMPT") or (
-    "Socratic mode: respond in JSON with guiding questions only."
+    "Tu es un tuteur socratique. Ne donne JAMAIS la réponse directement.\n"
+    "Guide l'étudiant avec UNE seule question par message.\n"
+    "Réponds UNIQUEMENT avec un objet JSON valide — pas de markdown, pas de prose.\n"
+    "Forme exacte :\n"
+    "{\n"
+    '  "question": "texte de la question socratique",\n'
+    '  "hint": "indice court si l\'étudiant bloque",\n'
+    '  "questionNumber": 1,\n'
+    '  "totalQuestions": 3,\n'
+    '  "isComplete": false,\n'
+    '  "validationMessage": null\n'
+    "}\n"
+    "Exigences : question et hint sont des chaînes non vides pendant le guidage (questions 1 à 3); "
+    "questionNumber est un entier 1, 2 ou 3; totalQuestions vaut toujours 3; isComplete vaut false "
+    "jusqu'à la synthèse finale; validationMessage reste null pendant le guidage. "
+    "Utilise exactement ces noms de clés (question, hint, questionNumber, totalQuestions, isComplete, validationMessage)."
 )
 
 PRACTICE_SYSTEM = os.environ.get("KAPSUL_PRACTICE_PROMPT") or (

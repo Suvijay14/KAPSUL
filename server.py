@@ -2147,15 +2147,16 @@ Tu construis la réponse À PARTIR de ce que l'étudiant a déjà compris à tra
                 raw = raw[4:]
         raw = raw.strip()
         parsed = json.loads(raw)
+        validated = _validate_socratic_payload(parsed, question_number, is_final)
 
         if is_final:
-            parsed["isComplete"] = True
-            if not parsed.get("validationMessage"):
-                parsed["validationMessage"] = (
+            validated["isComplete"] = True
+            if not validated.get("validationMessage"):
+                validated["validationMessage"] = (
                     "Excellent raisonnement ! Tu as reconstruit le concept étape par étape."
                 )
 
-        return JSONResponse(parsed)
+        return JSONResponse(validated)
     except json.JSONDecodeError:
         if is_final:
             return JSONResponse({
@@ -2178,6 +2179,8 @@ Tu construis la réponse À PARTIR de ce que l'étudiant a déjà compris à tra
             "isComplete": False,
             "validationMessage": None,
         })
+    except ValueError as e:
+        raise HTTPException(status_code=502, detail=str(e))
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -2195,6 +2198,53 @@ def _parse_mistral_json(raw: str) -> dict:
         if raw.startswith("json"):
             raw = raw[4:]
     return json.loads(raw.strip())
+
+
+def _validate_socratic_payload(parsed: dict, question_number: int, is_final: bool) -> dict:
+    """Ensure /api/socratic returns the contract TemplateSocratic expects."""
+    if not isinstance(parsed, dict):
+        raise ValueError("Socratic response must be a JSON object")
+
+    if is_final:
+        validation = parsed.get("validationMessage")
+        if not isinstance(validation, str) or not validation.strip():
+            raise ValueError("Socratic synthesis missing validationMessage")
+        return {
+            "question": "",
+            "hint": "",
+            "questionNumber": 3,
+            "totalQuestions": 3,
+            "isComplete": True,
+            "validationMessage": validation.strip(),
+        }
+
+    question = parsed.get("question")
+    hint = parsed.get("hint")
+    if not isinstance(question, str) or not question.strip():
+        raise ValueError("Socratic response missing question")
+    if not isinstance(hint, str) or not hint.strip():
+        raise ValueError("Socratic response missing hint")
+
+    q_num = parsed.get("questionNumber", question_number)
+    try:
+        q_num = int(q_num)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("Socratic response questionNumber must be an integer") from exc
+
+    total = parsed.get("totalQuestions", 3)
+    try:
+        total = int(total)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("Socratic response totalQuestions must be an integer") from exc
+
+    return {
+        "question": question.strip(),
+        "hint": hint.strip(),
+        "questionNumber": q_num,
+        "totalQuestions": total,
+        "isComplete": bool(parsed.get("isComplete", False)),
+        "validationMessage": parsed.get("validationMessage"),
+    }
 
 
 def _normalize_quiz_payload(raw: dict) -> dict:
