@@ -7,8 +7,9 @@ import { normalizeLibraryMessages } from './libraryMessages.js';
 import {
   createStructuredAssistantMessage,
   hasStructuredPayload,
+  normalizeModeRoute,
   patchLastPlainAssistant,
-  resolveStructuredTemplate,
+  toLibraryStreamMode,
 } from './structuredMessages.js';
 import { consumeLibrarySessionPayload } from './sessionPayloadBridge.js';
 import { useAppLanguage } from '../i18n/useAppLanguage.js';
@@ -48,19 +49,19 @@ function appendThreadError(messages, errorText) {
 }
 
 function isSocraticMode(mode) {
-  return mode === 'socratic' || mode === 'socratique';
+  return normalizeModeRoute(mode) === 'socratic';
 }
 
 function isPracticeMode(mode) {
-  return mode === 'practice' || mode === 'entrainement';
+  return normalizeModeRoute(mode) === 'practice';
 }
 
 function isVerifyMode(mode) {
-  return mode === 'check' || mode === 'verification';
+  return normalizeModeRoute(mode) === 'verify';
 }
 
 function isRecallMode(mode) {
-  return mode === 'recall' || mode === 'revision';
+  return normalizeModeRoute(mode) === 'revision';
 }
 
 /**
@@ -434,7 +435,7 @@ export function useLibraryChat(sessionId, isActive = true, hooks = {}) {
         opts.onError?.(errMsg);
         setMessages((m) => appendThreadError(m, errMsg));
       },
-    }, sources, activeMode, v2Signals);
+    }, sources, toLibraryStreamMode(activeMode), v2Signals);
 
     streamAbortRef.current = () => {
       cancelled = true;

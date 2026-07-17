@@ -381,14 +381,13 @@ export function StudentChatPanel({
   const visibleMessages = apiMessages.filter((m) => m && m.role);
   const hasConversation = visibleMessages.length > 0;
   const lastMessage = visibleMessages[visibleMessages.length - 1];
-  const hasStructuredLatest = lastMessage && (
-    lastMessage.socraticData || lastMessage.practiceData || lastMessage.verifyData || lastMessage.revisionData
-  );
+  const hasStructuredLatest = lastMessage && resolveStructuredTemplate(lastMessage);
 
   const messageRowKey = (m, i) => {
     const base = m.id ?? `msg-${i}`;
-    if (m.socraticThinking) return `${base}-thinking`;
-    if (m.socraticData) return `${base}-socratic`;
+    const kind = resolveStructuredTemplate(m);
+    if (kind === 'thinking') return `${base}-thinking`;
+    if (kind) return `${base}-${kind}`;
     return base;
   };
 
@@ -500,10 +499,10 @@ export function StudentChatPanel({
         </div>
       </div>
 
-      <div ref={scrollRef} style={{ flex: 1, overflow: 'auto', padding: '12px 28px', minHeight: 0 }}>
+      <div ref={scrollRef} style={{ flex: 1, overflow: 'auto', padding: '12px 28px', minHeight: 0, position: 'relative', zIndex: 0 }}>
         <div style={{
           maxWidth: 720, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 16,
-          paddingBottom: hasStructuredLatest ? 48 : 16,
+          paddingBottom: hasStructuredLatest ? 280 : 16,
         }}>
           {hasDemo && visibleMessages.length === 0 && (
             <div key={`demo-${mode}`}>
@@ -588,7 +587,7 @@ export function StudentChatPanel({
 
             if (!isUser && resolveStructuredTemplate(m) === 'thinking') {
               return (
-                <div key={rowKey} style={{ width: '100%' }}>
+                <div key={rowKey} style={{ width: '100%', position: 'relative', zIndex: 1 }}>
                   <SocraticThinking label={m.thinkingLabel} />
                 </div>
               );
@@ -596,7 +595,7 @@ export function StudentChatPanel({
 
             if (!isUser && resolveStructuredTemplate(m) === 'socratic') {
               return (
-                <div key={rowKey} style={{ width: '100%', position: 'relative', zIndex: 1 }}>
+                <div key={rowKey} style={{ width: '100%', position: 'relative', zIndex: 1, marginBottom: isLast ? 8 : 0 }}>
                   <TemplateSocratic
                     data={m.socraticData}
                     onAnswer={onSocraticAnswer}
@@ -610,7 +609,7 @@ export function StudentChatPanel({
             if (!isUser && resolveStructuredTemplate(m) === 'practice') {
               const data = m.practiceData;
               return (
-                <div key={rowKey} style={{ width: '100%' }}>
+                <div key={rowKey} style={{ width: '100%', position: 'relative', zIndex: 1, marginBottom: isLast ? 8 : 0 }}>
                   <TemplatePractice
                     data={data}
                     onSubmit={onPracticeSubmit}
@@ -633,7 +632,7 @@ export function StudentChatPanel({
             if (!isUser && resolveStructuredTemplate(m) === 'verify') {
               const data = m.verifyData;
               return (
-                <div key={rowKey} style={{ width: '100%' }}>
+                <div key={rowKey} style={{ width: '100%', position: 'relative', zIndex: 1, marginBottom: isLast ? 8 : 0 }}>
                   <TemplateVerify
                     data={data}
                     fr={fr}
@@ -655,7 +654,7 @@ export function StudentChatPanel({
             if (!isUser && resolveStructuredTemplate(m) === 'revision') {
               const data = m.revisionData;
               return (
-                <div key={rowKey} style={{ width: '100%' }}>
+                <div key={rowKey} style={{ width: '100%', position: 'relative', zIndex: 1, marginBottom: isLast ? 8 : 0 }}>
                   <TemplateRevision
                     data={data}
                     onCardReview={onFlashcardReview}
@@ -735,7 +734,15 @@ export function StudentChatPanel({
         </div>
       </div>
 
-      <div style={{ padding: '0 28px 22px', flexShrink: 0, position: 'relative', zIndex: 2, background: '#fefefe' }}>
+      <div style={{
+        padding: '0 28px 22px',
+        flexShrink: 0,
+        position: 'sticky',
+        bottom: 0,
+        zIndex: 10,
+        background: '#fefefe',
+        boxShadow: hasStructuredLatest ? '0 -12px 24px rgba(15,23,42,0.06)' : 'none',
+      }}>
         <div style={{ maxWidth: 720, margin: '0 auto', position: 'relative' }}>
           {showSlash && (
             <div style={{

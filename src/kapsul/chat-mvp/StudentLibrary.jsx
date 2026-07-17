@@ -640,7 +640,7 @@ export function StudentLibrary() {
       ).finally(() => console.timeEnd('[send] classifyModeIntent'));
 
       console.time('[send] sendMessage');
-      sendMessage(text, currentApiMode, sources, {
+      await sendMessage(text, currentApiMode, sources, {
         sessionId: sid,
         skipUserBubble: true,
         onError: (msg) => appendThreadError(new Error(msg)),
@@ -657,6 +657,7 @@ export function StudentLibrary() {
         });
         modePinTurnsRef.current = resolved.nextPinTurns;
         if (resolved.switched) {
+          modePinTurnsRef.current = MODE_PIN_TURNS;
           setMode(resolved.effectiveModeId);
           const label = getModeById(resolved.effectiveModeId, fr).label;
           setModeSwitchToast({

@@ -1,42 +1,41 @@
 import { describe, it, expect } from 'vitest';
 import {
-  hasStructuredPayload,
-  patchLastPlainAssistant,
+  createStructuredAssistantMessage,
+  normalizeModeRoute,
   resolveStructuredTemplate,
-  stripStructuredPayload,
+  toLibraryStreamMode,
 } from '../../src/kapsul/chat-mvp/structuredMessages.js';
 
-describe('structuredMessages', () => {
-  it('resolveStructuredTemplate prefers a single payload', () => {
-    expect(resolveStructuredTemplate({ role: 'assistant', socraticData: { question: 'Q' } })).toBe('socratic');
-    expect(resolveStructuredTemplate({ role: 'assistant', practiceData: { context: 'C' } })).toBe('practice');
+describe('structuredMessages mode routing', () => {
+  it('normalizes UI ids and API keys to the same route bucket', () => {
+    expect(normalizeModeRoute('practice')).toBe('practice');
+    expect(normalizeModeRoute('entrainement')).toBe('practice');
+    expect(normalizeModeRoute('socratic')).toBe('socratic');
+    expect(normalizeModeRoute('socratique')).toBe('socratic');
+    expect(normalizeModeRoute('check')).toBe('verify');
+    expect(normalizeModeRoute('verification')).toBe('verify');
   });
 
-  it('patchLastPlainAssistant skips structured assistant rows', () => {
-    const messages = [
-      { id: 'u1', role: 'user', content: 'hi' },
-      { id: 'a1', role: 'assistant', socraticData: { question: 'Q?' }, content: '' },
-    ];
-    const next = patchLastPlainAssistant(messages, { content: 'streamed text' });
-    expect(next).toHaveLength(3);
-    expect(next[1].socraticData).toEqual({ question: 'Q?' });
-    expect(next[1].content).toBe('');
-    expect(next[2].content).toBe('streamed text');
-    expect(hasStructuredPayload(next[2])).toBe(false);
+  it('maps routes to library stream API mode keys', () => {
+    expect(toLibraryStreamMode('practice')).toBe('entrainement');
+    expect(toLibraryStreamMode('entrainement')).toBe('entrainement');
+    expect(toLibraryStreamMode('explain')).toBe('explication');
   });
 
-  it('stripStructuredPayload removes all template keys', () => {
-    const stripped = stripStructuredPayload({
-      id: 'a1',
+  it('creates messages with exactly one structured payload', () => {
+    const msg = createStructuredAssistantMessage('practiceData', { context: 'x' });
+    expect(msg.practiceData).toEqual({ context: 'x' });
+    expect(msg.socraticData).toBeUndefined();
+    expect(msg.structuredTemplate).toBe('practice');
+    expect(resolveStructuredTemplate(msg)).toBe('practice');
+  });
+
+  it('refuses ambiguous dual-payload messages', () => {
+    const msg = {
       role: 'assistant',
-      socraticData: { question: 'Q' },
-      socraticThinking: true,
-      practiceData: { x: 1 },
-      content: 'x',
-    });
-    expect(stripped.socraticData).toBeUndefined();
-    expect(stripped.practiceData).toBeUndefined();
-    expect(stripped.socraticThinking).toBeUndefined();
-    expect(stripped.content).toBe('x');
+      socraticData: { question: 'q' },
+      practiceData: { context: 'c' },
+    };
+    expect(resolveStructuredTemplate(msg)).toBeNull();
   });
 });
