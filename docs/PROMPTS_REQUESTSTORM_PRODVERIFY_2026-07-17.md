@@ -176,23 +176,50 @@ Question referred to unstaged WIP in `api.js` / `StudentLibrary.jsx` at conversa
 }
 ```
 
-### After prompt fix
+### After prompt fix (`faf18ca` — 2026-07-17 re-run)
 
-Re-run after Render deploy:
+**Health:** `"prompts_source": "prompts_example"` (enriched Practice/Revision in committed file)  
+**Full JSON:** `tmp/prod-mode-suite-after-prompts.json`
 
-```bash
-python3 scripts/verify_prod_mode_suite.py | tee tmp/prod-mode-suite-after-prompts.json
-curl -s https://kapsul.onrender.com/api/health | jq '{prompts_source, ok}'
+| Mode | Endpoint | Concept-specific? | Notes |
+|------|----------|-------------------|-------|
+| **Explication** | `/api/library/chat/{id}` SSE | ✅ Yes | IRP/PPP from course docs |
+| **Socratique** | `/api/socratic/{id}` | ✅ Yes | LOP/PPP question, 1/3 |
+| **Entraînement** | `/api/practice/{id}` | ✅ **Yes** | PPP absolue/relative exercise (1200€ vs 1500$ panier) |
+| **Vérification** | `/api/verify/{id}` | ✅ Yes | 5 PPP questions |
+| **Révision** | `/api/revision/{id}` | ✅ **Yes** | 4 PPP flashcards (PPP absolu, PPP relatif, LOP, limites) |
+
+#### Entraînement — FIXED (after)
+```json
+{
+  "context": "En 2023, le prix d'un panier de biens en France était de 1 200 €... PPP absolue...",
+  "questions": [
+    "Calculez le taux de change d'équilibre selon la PPP absolue.",
+    "Comparez ce taux d'équilibre avec le taux de change spot observé...",
+    "Si l'inflation en France est de 3 % et aux États-Unis de 5 %..."
+  ]
+}
 ```
 
-**Checklist (update after re-run):**
+#### Révision — FIXED (after)
+```json
+{
+  "subject": "International Finance IF5 - PPP",
+  "cards": [
+    { "recto": "Purchasing Power Parity (PPP) Absolu", "verso": "Théorie stipulant que le taux de change..." },
+    { "recto": "PPP Relatif", "verso": "Version de la PPP basée sur les taux d'inflation..." }
+  ]
+}
+```
 
-- [ ] Explication → concept-specific stream
-- [ ] Socratique → PPP question 1/3
-- [ ] Entraînement → PPP exercise (not break-even fallback)
-- [ ] Vérification → PPP quiz
-- [ ] Révision → PPP flashcards (not cognitive load / SR)
-- [ ] `prompts_source` = `prompts_example` with enriched Practice/Revision strings
+### Checklist (completed 2026-07-17 post-`faf18ca`)
+
+- [x] Explication → concept-specific stream (IRP/PPP)
+- [x] Socratique → PPP/LOP question 1/3
+- [x] Entraînement → PPP exercise (not break-even fallback)
+- [x] Vérification → PPP quiz (5 questions)
+- [x] Révision → PPP flashcards (not cognitive load / SR)
+- [x] `prompts_source` = `prompts_example` with enriched Practice/Revision
 
 ---
 
