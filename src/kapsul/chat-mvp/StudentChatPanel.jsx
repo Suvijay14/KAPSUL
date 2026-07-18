@@ -370,7 +370,7 @@ function AssistantAnswerCard({
               fontSize: 10, fontWeight: 600, color: '#94A3B8',
               textTransform: 'uppercase', letterSpacing: '0.05em',
             }}>
-              {t?.('liveDataUsedLabel') || (fr ? 'Données en direct utilisées' : 'Live data used')}
+              {t.liveDataUsedLabel || (fr ? 'Données en direct utilisées' : 'Live data used')}
             </div>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
               {externalSourcesUsed.sources_used.map((sourceId) => (
@@ -1048,20 +1048,20 @@ export function StudentChatPanel({
               flexWrap: 'wrap',
               background: '#F8FAFC',
             }}
-            title={!liveDataActive ? t('liveDataNotUsedInMode') : undefined}
+            title={!liveDataActive ? t.liveDataNotUsedInMode : undefined}
             >
               <span style={{
                 fontSize: 10, fontWeight: 600, color: '#94A3B8',
                 textTransform: 'uppercase', letterSpacing: '0.05em', marginRight: 4,
                 whiteSpace: 'nowrap',
               }}>
-                {t('liveDataHeader')}
+                {t.liveDataHeader}
               </span>
               <span style={{
                 fontSize: 10, color: '#CBD5E1', fontWeight: 500,
                 flexBasis: '100%', marginTop: -2, marginBottom: 2,
               }}>
-                {t('liveDataSubtitle')}
+                {t.liveDataSubtitle}
               </span>
               <span style={{ fontSize: 9, color: '#94A3B8', fontWeight: 500 }}>
                 {fr ? 'Données FR' : 'French Data'}
@@ -1090,7 +1090,7 @@ export function StudentChatPanel({
               ))}
               {!liveDataActive && (
                 <span style={{ fontSize: 10, color: '#94A3B8', fontStyle: 'italic' }}>
-                  {t('liveDataNotUsedInMode')}
+                  {t.liveDataNotUsedInMode}
                 </span>
               )}
               {enabledSources.length > 0 && (
