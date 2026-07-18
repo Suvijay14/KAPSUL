@@ -14,6 +14,10 @@ import {
 import { notifyLearningUpdated } from '../learningNotify.js';
 import { seed } from '../../demo/seedData.js';
 import { useIsMobile } from '../useIsMobile.js';
+import {
+  launchReviewFromScheduledReview,
+  launchBulkReviewFromScheduledReviews,
+} from './launchConceptChat.js';
 
 function buildMonthDays(year, month) {
   const first = new Date(year, month, 1);
@@ -165,7 +169,7 @@ function MoveReviewSheet({
 
 function CalendarDayDetail({
   selectedDay, monthShort, viewYear, selectedReviews,
-  fr, k, isV2, onClose, onAddSession, onReviewNow, onMoveReview, isMobile,
+  fr, k, isV2, onClose, onAddSession, onReviewNow, onReviewConcept, onMoveReview, isMobile,
 }) {
   return (
     <div
@@ -232,24 +236,45 @@ function CalendarDayDetail({
                 style={{
                   padding: '10px 0', borderBottom: `1px solid ${k.border}`,
                   cursor: !isMobile && r.id ? 'grab' : 'default',
+                  display: 'flex', alignItems: 'flex-start', gap: 8,
                 }}
               >
-                <div style={{ fontWeight: 600, fontSize: 13 }}>{r.concept_name || r.concept_id}</div>
-                <div style={{ fontSize: 11, color: typeMeta.color, marginTop: 4, fontWeight: 600 }}>
-                  {fr ? typeMeta.fr : typeMeta.en} · {r.scheduled_for}
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontWeight: 600, fontSize: 13 }}>{r.concept_name || r.concept_id}</div>
+                  <div style={{ fontSize: 11, color: typeMeta.color, marginTop: 4, fontWeight: 600 }}>
+                    {fr ? typeMeta.fr : typeMeta.en} · {r.scheduled_for}
+                  </div>
+                  {isMobile && r.id && onMoveReview && (
+                    <button
+                      type="button"
+                      data-testid={`move-review-btn-${r.id}`}
+                      onClick={() => onMoveReview(r)}
+                      style={{
+                        marginTop: 8, padding: '6px 12px', borderRadius: 7,
+                        border: `1px solid ${k.border}`, background: isV2 ? k.surfaceAlt : '#F8FAFC',
+                        fontSize: 12, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit',
+                      }}
+                    >
+                      {fr ? 'Déplacer…' : 'Move…'}
+                    </button>
+                  )}
                 </div>
-                {isMobile && r.id && onMoveReview && (
+                {onReviewConcept && (r.concept_id || r.concept_name) && (
                   <button
                     type="button"
-                    data-testid={`move-review-btn-${r.id}`}
-                    onClick={() => onMoveReview(r)}
+                    data-testid={`review-concept-${r.id || r.concept_id}`}
+                    aria-label={fr ? 'Réviser cette notion' : 'Review this concept'}
+                    onClick={() => onReviewConcept(r)}
                     style={{
-                      marginTop: 8, padding: '6px 12px', borderRadius: 7,
-                      border: `1px solid ${k.border}`, background: isV2 ? k.surfaceAlt : '#F8FAFC',
-                      fontSize: 12, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit',
+                      width: 32, height: 32, minWidth: 32, borderRadius: 6,
+                      background: isV2 ? k.surfaceAlt : '#F8FAFC',
+                      border: `1px solid ${k.border}`,
+                      display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+                      cursor: 'pointer', flexShrink: 0, color: k.primary, padding: 0,
+                      fontFamily: 'inherit',
                     }}
                   >
-                    {fr ? 'Déplacer…' : 'Move…'}
+                    <Icons.Arrow size={11} />
                   </button>
                 )}
               </div>
@@ -278,6 +303,7 @@ function CalendarDayDetail({
         {selectedReviews.length > 0 && (
           <button
             type="button"
+            data-testid="calendar-review-now"
             onClick={onReviewNow}
             style={{
               width: '100%', padding: '10px', borderRadius: 8, border: 'none',
@@ -608,6 +634,14 @@ export function StudentCalendarScreen() {
     if (!review?.id) return;
     setMoveReviewTarget(review);
   }, []);
+
+  const handleReviewConcept = useCallback((review) => {
+    launchReviewFromScheduledReview(setScreen, review, fr);
+  }, [setScreen, fr]);
+
+  const handleReviewNow = useCallback(() => {
+    launchBulkReviewFromScheduledReviews(setScreen, selectedReviews, fr);
+  }, [setScreen, selectedReviews, fr]);
 
   const chipLimit = isMobile ? 1 : 2;
   const showDayDetail = !isMobile || selectedDay != null;
@@ -954,7 +988,8 @@ export function StudentCalendarScreen() {
                   isMobile={isMobile}
                   onClose={isMobile ? () => setSelectedDay(null) : undefined}
                   onAddSession={() => setModalOpen(true)}
-                  onReviewNow={() => { reload(); setScreen('chat'); }}
+                  onReviewNow={handleReviewNow}
+                  onReviewConcept={handleReviewConcept}
                   onMoveReview={openMoveReview}
                 />
               </>

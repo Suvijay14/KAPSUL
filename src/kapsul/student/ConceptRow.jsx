@@ -35,7 +35,7 @@ export function ConceptRow({ concept, stateLabel, onOpenChat, k }) {
         <button
           type="button"
           className="kapsul-touch-target"
-          onClick={(e) => { e.stopPropagation(); onOpenChat(); }}
+          onClick={(e) => { e.stopPropagation(); onOpenChat(concept); }}
           aria-label="Open chat"
           style={{
             width: 44, height: 44, minWidth: 44, minHeight: 44, borderRadius: 6,

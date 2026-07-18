@@ -1,14 +1,26 @@
 import { createContext, useContext, useState, useEffect, useCallback, useLayoutEffect } from 'react';
-import { buildApiUrl, fetchJson } from '../api-base.js';
-import { getAuthHeaders, setApiAuthToken } from '../chat-mvp/api.js';
+import { buildApiUrl, fetchJson, resolveApiBase } from '../api-base.js';
+import { getAuthHeaders, invalidateAuthCaches, setApiAuthToken } from '../chat-mvp/api.js';
 import { syncOnboardingPending } from '../student/onboardingStorage.js';
 
 const AuthContext = createContext(null);
 
 function applySession(setToken, setUser, data) {
-  localStorage.setItem('kapsul_token', data.token);
-  setApiAuthToken(data.token);
-  setToken(data.token);
+  const sessionToken = (data?.token || '').trim();
+  if (!sessionToken) {
+    throw new Error('Connexion échouée — le serveur n\'a pas renvoyé de jeton.');
+  }
+  invalidateAuthCaches();
+  try {
+    localStorage.setItem('kapsul_token', sessionToken);
+  } catch {
+    throw new Error(
+      'Impossible d\'enregistrer la session dans le navigateur. '
+      + 'Désactivez la navigation privée ou autorisez le stockage local.',
+    );
+  }
+  setApiAuthToken(sessionToken);
+  setToken(sessionToken);
   setUser({
     id: data.user_id,
     email: data.email,
@@ -73,7 +85,14 @@ export function AuthProvider({ children }) {
             setUser(normalizeUser(retry.data));
             return;
           }
-          if (retry.res.status === 401 || retry.res.status === 403) clearAuth();
+          if (retry.res.status === 401 || retry.res.status === 403) {
+            console.warn('[kapsul] auth/me rejected token', {
+              status: retry.res.status,
+              apiBase: resolveApiBase() || '(same-origin /api proxy)',
+              pageOrigin: typeof window !== 'undefined' ? window.location.origin : '',
+            });
+            clearAuth();
+          }
         }
       })
       .catch(() => { /* keep token on transient network errors */ })
@@ -87,6 +106,7 @@ export function AuthProvider({ children }) {
     setApiAuthToken('');
     localStorage.removeItem('kapsul_token');
     localStorage.removeItem('kapsul-demo-mode');
+    invalidateAuthCaches();
   }
 
   async function register(email, password, fullName, institution = '') {

@@ -124,6 +124,7 @@ function normalizeRevisions(reviews, courseId, subjectLabel, conceptIds, concept
     const when = formatUpcomingReview(r.scheduled_for, fr);
     return {
       id: r.id || `${r.concept_id}-${r.scheduled_for}`,
+      conceptId: r.concept_id || null,
       date: formatRevisionDate(r.scheduled_for, fr),
       notion: r.concept_name || r.concept_id || '—',
       type,

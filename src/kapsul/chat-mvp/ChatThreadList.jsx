@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useAuth } from '../auth/AuthContext.jsx';
 import {
   archiveLibrarySession,
+  getApiAuthToken,
   listLibrarySessions,
   renameLibrarySession,
   requestNewLibraryChat,
@@ -27,7 +28,8 @@ export function ChatThreadList({ fr = true, activeSessionId = null }) {
 
   const load = useCallback(async () => {
     if (authLoading) return;
-    if (!token && !user?.id) {
+    const hasAuth = Boolean(token || user?.id || getApiAuthToken());
+    if (!hasAuth) {
       setUnauthorized(true);
       setSessions([]);
       setLoading(false);

@@ -92,6 +92,30 @@ export function getApiAuthToken() {
     || '';
 }
 
+/** Scope GET caches to the active bearer token (prefix changes on each login). */
+function authCacheScope() {
+  const token = getApiAuthToken();
+  return token ? token.slice(0, 12) : 'anon';
+}
+
+/** Clear user-scoped GET caches after login/logout so stale rows never leak across sessions. */
+export function invalidateAuthCaches() {
+  invalidateCache('library-sessions');
+  invalidateCache('learning-state:');
+  invalidateCache('weakness:');
+  invalidateCache('orchestrator:');
+}
+
+function logAuthFailure(context, { status, url, hadToken }) {
+  console.warn(`[kapsul] ${context} auth failed`, {
+    status,
+    url,
+    apiBase: resolveApiBase() || '(same-origin /api proxy)',
+    pageOrigin: typeof window !== 'undefined' ? window.location.origin : '',
+    hadToken,
+  });
+}
+
 /** Normalize Headers | plain object so Authorization is never dropped (Safari-safe). */
 function normalizeHeaderBag(extra) {
   if (!extra) return {};
@@ -738,13 +762,22 @@ export async function getLibrarySession(sessionId) {
 }
 
 export async function listLibrarySessions() {
-  return getCached('library-sessions', async () => {
+  const cacheKey = `library-sessions:${authCacheScope()}`;
+  return getCached(cacheKey, async () => {
+    const hadToken = Boolean(getApiAuthToken());
     const res = await apiFetch('/api/library/sessions');
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
       const errObj = new Error(formatApiError(err, 'Could not load chats', res.status));
       errObj.status = res.status;
       errObj.unauthorized = res.status === 401;
+      if (res.status === 401) {
+        logAuthFailure('listLibrarySessions', {
+          status: res.status,
+          url: '/api/library/sessions',
+          hadToken,
+        });
+      }
       throw errObj;
     }
     return res.json();
@@ -781,7 +814,7 @@ export const LIBRARY_SESSION_SELECT = 'kapsul:library-session-select';
 export const LIBRARY_SESSION_NEW = 'kapsul:library-session-new';
 
 export function notifyLibrarySessionsChanged() {
-  invalidateCache('library-sessions');
+  invalidateAuthCaches();
   window.dispatchEvent(new CustomEvent(LIBRARY_SESSIONS_CHANGED));
 }
 
@@ -1056,8 +1089,17 @@ export async function fetchLearningState(userId, { courseId, subjectLabel, sessi
           scope,
           userId,
           courseId: courseId || null,
+          apiBase: resolveApiBase() || '(same-origin /api proxy)',
+          pageOrigin: typeof window !== 'undefined' ? window.location.origin : '',
         };
         console.warn('[kapsul] fetchLearningState failed', failMeta);
+        if (res.status === 401) {
+          logAuthFailure('fetchLearningState', {
+            status: res.status,
+            url: `/api/v1/learning-state?${params}`,
+            hadToken,
+          });
+        }
         if (typeof window !== 'undefined') {
           window.__kapsulLastLearningStateError = failMeta;
         }

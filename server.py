@@ -2209,7 +2209,7 @@ Tu construis la réponse À PARTIR de ce que l'étudiant a déjà compris à tra
 
         return JSONResponse(validated)
     except json.JSONDecodeError as exc:
-        _raise_structured_json_error("socratic_chat", exc)
+        _raise_structured_json_error("socratic_chat", exc, raw)
     except ValueError as e:
         raise HTTPException(status_code=502, detail=str(e))
     except Exception as e:
@@ -2303,12 +2303,65 @@ def _parse_mistral_json(raw: str) -> dict:
     return json.loads(raw.strip())
 
 
-def _raise_structured_json_error(endpoint: str, exc: json.JSONDecodeError) -> None:
-    logger.error("[%s] Mistral returned malformed JSON: %s", endpoint, exc, exc_info=exc)
+def _mistral_message_content(response) -> str:
+    return response.choices[0].message.content.strip()
+
+
+def _mistral_finish_reason(response) -> str:
+    try:
+        choice = response.choices[0]
+        return getattr(choice, "finish_reason", None) or getattr(choice, "finishReason", "") or ""
+    except (AttributeError, IndexError, TypeError):
+        return ""
+
+
+def _raise_structured_json_error(
+    endpoint: str,
+    exc: json.JSONDecodeError,
+    raw_content: str = "",
+) -> None:
+    snippet = (raw_content or "")[:3000]
+    logger.error(
+        "[%s] Mistral returned malformed JSON: %s | raw_content=%r",
+        endpoint,
+        exc,
+        snippet,
+        exc_info=exc,
+    )
     raise HTTPException(
         status_code=502,
         detail=f"{endpoint}: model returned invalid JSON",
     ) from exc
+
+
+PRACTICE_MAX_TOKENS = 1200
+PRACTICE_CONCISE_RETRY_HINT = (
+    "Sois concis dans tes corrections, maximum 3 phrases par correction."
+)
+
+
+def _practice_mistral_json(mistral_messages: list[dict], *, retried: bool = False) -> dict:
+    response = client.chat.complete(
+        model="mistral-small-latest",
+        messages=mistral_messages,
+        max_tokens=PRACTICE_MAX_TOKENS,
+    )
+    raw = _mistral_message_content(response)
+    finish_reason = _mistral_finish_reason(response)
+    try:
+        return _parse_mistral_json(raw)
+    except json.JSONDecodeError as exc:
+        if not retried and finish_reason == "length":
+            logger.warning(
+                "[practice_chat] JSON truncated at max_tokens (finish_reason=length); "
+                "retrying with concise correction hint"
+            )
+            retry_messages = [
+                *mistral_messages,
+                {"role": "user", "content": PRACTICE_CONCISE_RETRY_HINT},
+            ]
+            return _practice_mistral_json(retry_messages, retried=True)
+        _raise_structured_json_error("practice_chat", exc, raw)
 
 
 def _validate_socratic_payload(parsed: dict, question_number: int, is_final: bool) -> dict:
@@ -2564,15 +2617,10 @@ async def practice_chat(session_id: str, body: dict = Body(...)):
     ]
 
     try:
-        response = client.chat.complete(
-            model="mistral-small-latest",
-            messages=mistral_messages,
-            max_tokens=800,
-        )
-        parsed = _parse_mistral_json(response.choices[0].message.content.strip())
+        parsed = _practice_mistral_json(mistral_messages)
         return JSONResponse(parsed)
-    except json.JSONDecodeError as exc:
-        _raise_structured_json_error("practice_chat", exc)
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -2605,14 +2653,15 @@ async def verify_chat(session_id: str, body: dict = Body(...)):
             messages=mistral_messages,
             max_tokens=1200,
         )
-        parsed = _parse_mistral_json(response.choices[0].message.content.strip())
+        raw = _mistral_message_content(response)
+        parsed = _parse_mistral_json(raw)
         logger.info(
             "[verify_chat] raw model payload: %s",
             json.dumps(parsed, ensure_ascii=False)[:1000],
         )
         return JSONResponse(_normalize_quiz_payload(parsed))
     except json.JSONDecodeError as exc:
-        _raise_structured_json_error("verify_chat", exc)
+        _raise_structured_json_error("verify_chat", exc, raw)
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -2634,7 +2683,8 @@ async def revision_chat(session_id: str, request: Request, body: dict = Body(...
             messages=mistral_messages,
             max_tokens=800,
         )
-        parsed = _parse_mistral_json(response.choices[0].message.content.strip())
+        raw = _mistral_message_content(response)
+        parsed = _parse_mistral_json(raw)
         cards = parsed.get("cards") or []
         db = get_db()
         if db and cards:
@@ -2644,7 +2694,7 @@ async def revision_chat(session_id: str, request: Request, body: dict = Body(...
                 parsed["deduped_count"] = len(cards) - len(parsed["cards"])
         return JSONResponse(parsed)
     except json.JSONDecodeError as exc:
-        _raise_structured_json_error("revision_chat", exc)
+        _raise_structured_json_error("revision_chat", exc, raw)
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 

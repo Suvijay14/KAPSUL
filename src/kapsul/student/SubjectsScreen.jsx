@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, useCallback } from 'react';
 import { KapsulIcons as Icons } from '../icons.jsx';
 import { Button } from '../primitives.jsx';
 import { useKapsul, KAPSUL_THEME } from '../shell.jsx';
@@ -14,6 +14,12 @@ import { CONCEPT_STATE_META, CONCEPT_STATE_ORDER } from './conceptState.js';
 import { SubjectCard } from './SubjectCard.jsx';
 import { SubjectPanel } from './SubjectPanel.jsx';
 import { KAPSUL_I18N } from '../i18n.js';
+import {
+  launchConceptChat,
+  buildConceptLaunchPrompt,
+  buildBulkReviewPrompt,
+  reviewModeForState,
+} from './launchConceptChat.js';
 
 function plural(n, one, other) {
   return n === 1 ? one : other;
@@ -116,6 +122,39 @@ function RealSubjectsView({ k, isV2, fr }) {
   const selectedMastery = selectedCourse
     ? filterMasteryForCourse(masteryRows, selectedCourse.courseId, selectedCourse.label)
     : [];
+
+  const handleReviewConcept = useCallback((concept) => {
+    if (!concept?.id && !concept?.notion) return;
+    const full = selectedCourse?.concepts?.find((c) => c.id === concept.id)
+      || concept;
+    const mode = concept.reviewMode || reviewModeForState(full.state);
+    const promptConcept = { ...full, state: concept.reviewMode ? 'fragile' : full.state };
+    launchConceptChat(setScreen, {
+      mode,
+      draftPrompt: concept.reviewMode
+        ? (fr
+          ? `Lance une session de révision sur ${full.notion || full.id}.`
+          : `Start a revision session on ${full.notion || full.id}.`)
+        : buildConceptLaunchPrompt(promptConcept, fr),
+      conceptLabel: full.notion || full.id,
+      conceptId: full.id || null,
+    });
+  }, [selectedCourse, setScreen, fr]);
+
+  const handleBulkReview = useCallback(() => {
+    if (!selectedCourse) return;
+    const concepts = selectedCourse.concepts || [];
+    const targets = concepts.filter((c) => c.state !== 'maitrise');
+    const list = targets.length ? targets : concepts;
+    if (!list.length) return;
+    const labels = list.map((c) => c.notion).filter(Boolean);
+    launchConceptChat(setScreen, {
+      mode: 'recall',
+      draftPrompt: buildBulkReviewPrompt(labels, fr),
+      conceptLabel: labels[0],
+      conceptId: list[0].id || null,
+    });
+  }, [selectedCourse, setScreen, fr]);
 
   const totalConcepts = courses.reduce((n, c) => n + (c.concepts?.length || 0), 0);
   const masteredCount = courses.reduce(
@@ -314,7 +353,8 @@ function RealSubjectsView({ k, isV2, fr }) {
               fr={fr}
               t={t}
               onClose={() => setSelectedId(null)}
-              onOpenChat={() => setScreen('chat')}
+              onReviewConcept={handleReviewConcept}
+              onBulkReview={handleBulkReview}
               onOpenGraph={() => setScreen('mindmap')}
             />
           </>

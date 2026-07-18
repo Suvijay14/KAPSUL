@@ -79,7 +79,7 @@ describe('normalizeSubject', () => {
       { concept_id: 'd', concept: 'New', mastery_score: 0, event_count: 0, course_id: 'finance-internationale' },
     ];
     const reviews = [
-      { id: 'r1', course_id: 'finance-internationale', concept_name: 'PPP', scheduled_for: '2099-01-01', review_type: 'recall' },
+      { id: 'r1', course_id: 'finance-internationale', concept_id: 'ppp-id', concept_name: 'PPP', scheduled_for: '2099-01-01', review_type: 'recall' },
       { id: 'r2', course_id: 'other-course', concept_name: 'X', scheduled_for: '2099-01-02', review_type: 'recall' },
     ];
     const out = normalizeSubject(card, { masteryRows, reviews, fr: true });
@@ -89,6 +89,7 @@ describe('normalizeSubject', () => {
     expect(out.topWeak[1].notion).toBe('PPP');
     expect(out.revisions).toHaveLength(1);
     expect(out.revisions[0].notion).toBe('PPP');
+    expect(out.revisions[0].conceptId).toBe('ppp-id');
     expect(out.revisions[0].mins).toBeNull();
     expect(out.exam).toBeNull();
     expect(out.recallRate).toBeNull();

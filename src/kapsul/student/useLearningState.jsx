@@ -22,7 +22,7 @@ const LOAD_PCT = { low: 25, moderate: 50, high: 75, overload: 100 };
 const LearningStateCtx = createContext(null);
 
 export function LearningStateProvider({ children }) {
-  const { user, loading: authLoading } = useAuth();
+  const { user, token, loading: authLoading } = useAuth();
   const { demoMode } = useDemoMode();
   const [learningState, setLearningState] = useState(null);
   const [reviews, setReviews] = useState([]);
@@ -83,7 +83,7 @@ export function LearningStateProvider({ children }) {
     } finally {
       setLoading(false);
     }
-  }, [user?.id, demoMode, authLoading]);
+  }, [user?.id, token, demoMode, authLoading]);
 
   useEffect(() => {
     if (authLoading) {

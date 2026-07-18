@@ -225,6 +225,7 @@ RÈGLES :
 - Le contexte doit avoir des données chiffrées réalistes tirées du cours (pas d'exemple générique seuil de rentabilité)
 - difficulty doit être "facile", "moyen" ou "difficile" selon la demande
 - Les corrections doivent être pédagogiques, pas juste la réponse
+- Chaque correction doit faire maximum 3-4 phrases (reste concis même avec formules LaTeX)
 - Toujours en JSON strict, rien d'autre
 """ + MATH_DELIMITER_RULE)
 

@@ -181,6 +181,8 @@ export function SubjectPanel({
   t,
   onClose,
   onOpenChat,
+  onReviewConcept,
+  onBulkReview,
   onOpenGraph,
 }) {
   const [graphConcepts, setGraphConcepts] = useState(null);
@@ -356,6 +358,27 @@ export function SubjectPanel({
                 {r.urgent && (
                   <Icons.Bolt size={12} style={{ color: '#EA580C', flexShrink: 0 }} />
                 )}
+                {onReviewConcept && (r.conceptId || r.notion) && (
+                  <button
+                    type="button"
+                    data-testid={`subject-review-${r.id}`}
+                    aria-label={fr ? 'Réviser cette notion' : 'Review this concept'}
+                    onClick={() => onReviewConcept({
+                      id: r.conceptId || r.id,
+                      notion: r.notion,
+                      reviewMode: 'recall',
+                    })}
+                    style={{
+                      width: 32, height: 32, minWidth: 32, borderRadius: 6,
+                      background: k.surfaceAlt || '#F8FAFC',
+                      border: `1px solid ${k.border}`,
+                      display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+                      cursor: 'pointer', flexShrink: 0, color: k.textFaint, padding: 0,
+                    }}
+                  >
+                    <Icons.Arrow size={10} />
+                  </button>
+                )}
               </div>
             );
           })}
@@ -392,7 +415,7 @@ export function SubjectPanel({
                   key={c.id}
                   concept={c}
                   stateLabel={t[`conceptStateLabel_${state}`]}
-                  onOpenChat={onOpenChat}
+                  onOpenChat={onReviewConcept || onOpenChat}
                   k={k}
                 />
               ))}
@@ -407,12 +430,12 @@ export function SubjectPanel({
         padding: '12px 14px', borderTop: `1px solid ${k.border}`,
         flexShrink: 0, display: 'flex', gap: 8,
       }}>
-        {onOpenChat && (
+        {(onBulkReview || onOpenChat) && (
           <Button
             variant="primary"
             size="sm"
             icon={Icons.Play}
-            onClick={onOpenChat}
+            onClick={onBulkReview || onOpenChat}
             k={k}
             isV2={isV2}
             style={{ flex: 1, background: accent, borderColor: accent }}

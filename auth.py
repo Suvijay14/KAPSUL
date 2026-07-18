@@ -7,11 +7,15 @@ Admin bypass: any request to /api/v1/admin/* is allowed without token.
 """
 
 from __future__ import annotations
+import datetime
 import hashlib
+import logging
 import secrets
 import os
 from typing import Optional
 from db import get_db
+
+logger = logging.getLogger(__name__)
 
 def hash_password(password: str) -> str:
     """SHA-256 hash with salt."""
@@ -20,6 +24,48 @@ def hash_password(password: str) -> str:
 
 def generate_token() -> str:
     return secrets.token_urlsafe(32)
+
+
+def _token_expires_at() -> str:
+    return (
+        datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(days=30)
+    ).isoformat()
+
+
+def _persist_auth_token(db, user_id: str, token: str) -> Optional[str]:
+    """Insert auth token and confirm verify_token can read it back. Returns error or None."""
+    expires_at = _token_expires_at()
+    try:
+        ins = db.table("auth_tokens").insert({
+            "user_id": user_id,
+            "token": token,
+            "expires_at": expires_at,
+        }).execute()
+    except Exception as e:
+        logger.error("[auth] auth_tokens insert failed user_id=%s: %s", user_id, e)
+        return "Impossible de créer la session. Réessayez."
+
+    if not getattr(ins, "data", None):
+        logger.error("[auth] auth_tokens insert returned empty data user_id=%s", user_id)
+        return "Session non enregistrée (réponse vide). Réessayez."
+
+    logger.info(
+        "[auth] auth_tokens insert ok user_id=%s token_prefix=%s rows=%d",
+        user_id,
+        token[:8],
+        len(ins.data),
+    )
+
+    verified = verify_token(token)
+    if not verified:
+        logger.error(
+            "[auth] auth_tokens inserted but verify_token failed user_id=%s token_prefix=%s",
+            user_id,
+            token[:8],
+        )
+        return "Session créée mais non vérifiable. Réessayez ou contactez le support."
+
+    return None
 
 def register_user(email: str, password: str, full_name: str,
                   institution: str = "") -> dict:
@@ -51,10 +97,9 @@ def register_user(email: str, password: str, full_name: str,
 
         # Create auth token
         token = generate_token()
-        db.table("auth_tokens").insert({
-            "user_id": user_id,
-            "token":   token,
-        }).execute()
+        token_err = _persist_auth_token(db, user_id, token)
+        if token_err:
+            return {"success": False, "error": token_err}
 
         return {
             "success":   True,
@@ -101,10 +146,9 @@ def login_user(email: str, password: str) -> dict:
 
         # Create new token
         token = generate_token()
-        db.table("auth_tokens").insert({
-            "user_id": user["id"],
-            "token":   token,
-        }).execute()
+        token_err = _persist_auth_token(db, str(user["id"]), token)
+        if token_err:
+            return {"success": False, "error": token_err}
 
         flags = get_onboarding_status(str(user["id"])) or _onboarding_defaults()
 
