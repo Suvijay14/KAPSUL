@@ -44,7 +44,7 @@ import { DemoChatPreview } from '../../demo/DemoChatPreview.jsx';
 import './chat-mvp.css';
 import { useIsMobile } from '../useIsMobile.js';
 
-const LIBRARY_CACHE_KEY = 'kapsul_library_docs_v2';
+const EN_DOC_SUMMARY_PROMPT = 'Give me a comprehensive English summary of this document';
 /** Mode-intent classifier — aligned with api.js MODE_INTENT_TIMEOUT_MS (fail-open on timeout). */
 const SEND_CLASSIFIER_TIMEOUT_MS = MODE_INTENT_TIMEOUT_MS;
 /** Schedule-intent calls Mistral; production p50 ~1.7s, p95 can exceed 5s. */
@@ -810,6 +810,14 @@ export function StudentLibrary() {
     handleSend(question, 'explain');
   }, [handleSend]);
 
+  const handleRequestEnglishSummary = useCallback(() => {
+    setMode('explain');
+    chatPersist.pendingDraftPrompt = EN_DOC_SUMMARY_PROMPT;
+    setSeedPrompt(EN_DOC_SUMMARY_PROMPT);
+    setSeedPromptKey((k) => k + 1);
+    setEditorOpen(false);
+  }, []);
+
   const patchMessageCompletion = useCallback((messageId, { turn_id: turnId, concept_id: conceptId }) => {
     if (!messageId || !turnId || !conceptId) return;
     setMessages((msgs) => msgs.map((m) => (
@@ -1214,6 +1222,7 @@ export function StudentLibrary() {
                 docMeta={docMeta}
                 sessionId={sessionId}
                 fileNames={selectedDocs.map((d) => d?.display_name || d?.filename).filter(Boolean).join(' · ')}
+                onRequestEnglishSummary={handleRequestEnglishSummary}
               />
             </div>
           ) : editorOpen ? (
@@ -1226,6 +1235,7 @@ export function StudentLibrary() {
               docMeta={docMeta}
               sessionId={sessionId}
               fileNames={selectedDocs.map((d) => d?.display_name || d?.filename).filter(Boolean).join(' · ')}
+              onRequestEnglishSummary={handleRequestEnglishSummary}
             />
           ) : !isMobile ? (
             <button type="button" onClick={() => setEditorOpen(true)} data-testid="editor-panel-expand" style={{

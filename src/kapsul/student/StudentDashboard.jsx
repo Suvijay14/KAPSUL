@@ -38,9 +38,14 @@ const PRIORITY_THEME_KEYS = {
 
 const BASE = import.meta.env.VITE_API_BASE ?? '';
 
-async function fetchBriefing(sessionId) {
+async function fetchBriefing(sessionId, lang = 'fr') {
   try {
-    const res = await fetch(`${BASE}/api/student/morning-briefing/${sessionId}`, { method: 'POST' });
+    const payloadLang = lang === 'en' ? 'en' : 'fr';
+    const res = await fetch(`${BASE}/api/student/morning-briefing/${sessionId}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ lang: payloadLang }),
+    });
     if (!res.ok) return null;
     return res.json();
   } catch { return null; }
@@ -87,13 +92,13 @@ export function StudentDashboard({ sessionId, onStartChat, onOpenCalendar, k, is
       return () => { cancelled = true; };
     }
     setLoading(true);
-    fetchBriefing(sessionId).then((brief) => {
+    fetchBriefing(sessionId, lang).then((brief) => {
       if (cancelled) return;
       if (brief) setBriefing(brief.briefing || '');
       setLoading(false);
     });
     return () => { cancelled = true; };
-  }, [sessionId]);
+  }, [sessionId, lang]);
 
   useEffect(() => {
     if (!sessionId) setLoading(learningLoading);

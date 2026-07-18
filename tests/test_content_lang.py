@@ -9,6 +9,7 @@ from content_lang import (
     socratic_synthesis_instruction,
     verify_lang_instruction,
     wrap_french_prompt,
+    wrap_system_with_content_lang,
 )
 
 
@@ -19,9 +20,29 @@ def test_normalize_content_lang():
     assert normalize_content_lang(None) == "fr"
 
 
-def test_content_lang_instruction():
-    assert "English" in content_lang_instruction("en")
-    assert "français" in content_lang_instruction("fr")
+def test_content_lang_instruction_en_history():
+    text = content_lang_instruction("en")
+    assert "English" in text
+    assert "previous conversation" in text.lower()
+
+
+def test_content_lang_instruction_fr_sandwich_parts():
+    assert "INSTRUCTION CRITIQUE" in content_lang_instruction("fr", "prepend")
+    assert "INSTRUCTION FINALE" in content_lang_instruction("fr", "append")
+    assert "précédente" in content_lang_instruction("fr", "append").lower()
+
+
+def test_wrap_system_with_content_lang_fr():
+    wrapped = wrap_system_with_content_lang("BASE PROMPT", "fr")
+    assert wrapped.startswith("INSTRUCTION CRITIQUE")
+    assert "BASE PROMPT" in wrapped
+    assert wrapped.endswith(content_lang_instruction("fr", "append"))
+
+
+def test_wrap_system_with_content_lang_en():
+    wrapped = wrap_system_with_content_lang("BASE PROMPT", "en")
+    assert wrapped.startswith("BASE PROMPT")
+    assert "previous conversation" in wrapped.lower()
 
 
 def test_source_lang_disclaimer():
@@ -29,9 +50,10 @@ def test_source_lang_disclaimer():
     assert source_lang_disclaimer("fr") == ""
 
 
-def test_verify_lang_instruction_includes_base():
-    assert "IMPORTANT" in verify_lang_instruction("en")
+def test_verify_lang_instruction_quiz_suffix():
     assert "quiz" in verify_lang_instruction("en").lower()
+    assert "quiz" in verify_lang_instruction("fr").lower()
+    assert "IMPORTANT" not in verify_lang_instruction("en")
 
 
 def test_wrap_french_prompt_english_preamble():

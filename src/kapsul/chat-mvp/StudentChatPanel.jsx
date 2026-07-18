@@ -682,6 +682,36 @@ export function StudentChatPanel({
             const isStreamingThis = streaming && isLastAssistant;
             const rowKey = messageRowKey(m, i);
 
+            if (m.langSwitch) {
+              return (
+                <div
+                  key={rowKey}
+                  data-testid="lang-switch-divider"
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 12,
+                    padding: '10px 0',
+                    margin: '4px 0',
+                  }}
+                >
+                  <div style={{ flex: 1, height: 1, background: '#E5E7EB' }} />
+                  <span style={{
+                    fontSize: 11,
+                    color: '#9CA3AF',
+                    fontWeight: 500,
+                    textAlign: 'center',
+                    lineHeight: 1.45,
+                    maxWidth: '85%',
+                  }}
+                  >
+                    {m.content}
+                  </span>
+                  <div style={{ flex: 1, height: 1, background: '#E5E7EB' }} />
+                </div>
+              );
+            }
+
             if (!isUser && m.isError) {
               return (
                 <div key={rowKey} style={{ display: 'flex', gap: 11 }}>

@@ -96,6 +96,7 @@ export function buildClassifyHistory(messages, currentText, { maxTurns = 6 } = {
       && !m.socraticThinking
       && !m.isError
       && !m.isScheduleNotice
+      && !m.langSwitch
     ))
     .slice(-Math.max(0, maxTurns - 1))
     .map((m) => ({ role: m.role, content: m.content }));

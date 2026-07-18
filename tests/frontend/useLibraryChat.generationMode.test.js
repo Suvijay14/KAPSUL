@@ -49,6 +49,7 @@ describe('useLibraryChat generationModeId stamping', () => {
       expect.any(Array),
       'explication',
       expect.any(Object),
+      'fr',
     );
   });
 });

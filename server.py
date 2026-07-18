@@ -105,10 +105,10 @@ from schedule_intent import (
     confirmation_message as schedule_confirmation_message,
 )
 from content_lang import (
-    content_lang_instruction as _content_lang_instruction,
     source_lang_disclaimer as _source_lang_disclaimer,
     verify_lang_instruction as _verify_lang_instruction,
     wrap_french_prompt as _wrap_french_prompt,
+    wrap_system_with_content_lang as _wrap_system_with_content_lang,
     normalize_content_lang as _normalize_content_lang,
     evidence_pack_empty_message as _evidence_pack_empty_message,
     socratic_synthesis_instruction as _socratic_synthesis_instruction,
@@ -2166,8 +2166,10 @@ async def socratic_chat(
         context = f"\n\nCONTEXTE DU COURS :\n{sessions[session_id]['master_md'][:2000]}"
     context += _source_lang_disclaimer(lang)
 
-    socratic_system = _wrap_french_prompt(SOCRATIC_SYSTEM, lang) + _content_lang_instruction(lang)
-    mistral_messages = [{"role": "system", "content": socratic_system + context}]
+    socratic_system = _wrap_system_with_content_lang(
+        _wrap_french_prompt(SOCRATIC_SYSTEM, lang) + context, lang,
+    )
+    mistral_messages = [{"role": "system", "content": socratic_system}]
     for h in history:
         mistral_messages.append({"role": h["role"], "content": h["content"]})
     mistral_messages.append({
@@ -2639,7 +2641,9 @@ def _generate_mini_check_questions(explanation: str, lang: str = "fr") -> list[d
         return []
 
     locale = _normalize_content_lang(lang)
-    system_content = _wrap_french_prompt(MINI_CHECK_SYSTEM, locale) + _content_lang_instruction(locale)
+    system_content = _wrap_system_with_content_lang(
+        _wrap_french_prompt(MINI_CHECK_SYSTEM, locale), locale,
+    )
     user_content = f"EXPLICATION:\n{explanation[:6000]}"
 
     try:
@@ -2906,9 +2910,11 @@ async def practice_chat(session_id: str, body: dict = Body(...)):
     )
     course_context += _source_lang_disclaimer(lang)
 
-    practice_system = _wrap_french_prompt(PRACTICE_SYSTEM, lang) + _content_lang_instruction(lang)
+    practice_system = _wrap_system_with_content_lang(
+        _wrap_french_prompt(PRACTICE_SYSTEM, lang) + course_context, lang,
+    )
     mistral_messages = [
-        {"role": "system", "content": practice_system + course_context},
+        {"role": "system", "content": practice_system},
         {"role": "user", "content": f"[Difficulté demandée: {difficulty}]\n{message}"},
     ]
 
@@ -2931,16 +2937,15 @@ async def verify_chat(session_id: str, body: dict = Body(...)):
     logger.info("[verify/lang] server.py verify_chat received lang=%s", lang)
 
     course_context = _socratic_course_context(session_id)
+    verify_system = _wrap_system_with_content_lang(
+        VERIFY_SYSTEM
+        + _verify_lang_instruction(lang)
+        + _source_lang_disclaimer(lang)
+        + course_context,
+        lang,
+    )
     mistral_messages = [
-        {
-            "role": "system",
-            "content": (
-                VERIFY_SYSTEM
-                + _verify_lang_instruction(lang)
-                + _source_lang_disclaimer(lang)
-                + course_context
-            ),
-        },
+        {"role": "system", "content": verify_system},
         {"role": "user", "content": message},
     ]
 
@@ -2970,11 +2975,11 @@ async def revision_chat(session_id: str, request: Request, body: dict = Body(...
     concept_id = body.get("concept_id", "")
     lang = _normalize_content_lang(body.get("lang"))
 
-    revision_system = (
+    revision_system = _wrap_system_with_content_lang(
         _wrap_french_prompt(REVISION_SYSTEM, lang)
-        + _content_lang_instruction(lang)
         + _source_lang_disclaimer(lang)
-        + _socratic_course_context(session_id)
+        + _socratic_course_context(session_id),
+        lang,
     )
     mistral_messages = [
         {"role": "system", "content": revision_system},
@@ -3988,7 +3993,7 @@ async def library_chat(session_id: str, body: LibraryChatRequest, request: Reque
             )
             system_content = build_system_content(mode_prompt, rag_context, external_data_text)
             system_content += cognitive_suffix
-            system_content += _content_lang_instruction(content_lang)
+            system_content = _wrap_system_with_content_lang(system_content, content_lang)
             print(f"[lib_chat] Mode: {selected_mode} | RAG chunks: {len(relevant)} | reduced={_is_high_cognitive_load(cognitive_result, has_telemetry=has_telemetry)}")
             doc_ids_for_titles = {
                 c.get("document_id")
@@ -4018,7 +4023,7 @@ async def library_chat(session_id: str, body: LibraryChatRequest, request: Reque
             )
         system_content = build_system_content(mode_prompt, rag_context, external_data_text)
         system_content += cognitive_suffix
-        system_content += _content_lang_instruction(content_lang)
+        system_content = _wrap_system_with_content_lang(system_content, content_lang)
 
     messages_to_send = [{"role": "system", "content": system_content}]
     for h in _cap_library_chat_history(body.history):
@@ -4216,18 +4221,29 @@ def student_dashboard(session_id: str):
 
 
 @app.post("/api/student/morning-briefing/{session_id}")
-async def morning_briefing(session_id: str):
+async def morning_briefing(session_id: str, body: dict = Body(default={})):
     """
     Generate a personalised morning briefing message using Mistral.
     Returns a short motivating text with today's priority action.
     """
+    lang = _normalize_content_lang(body.get("lang"))
+    fallback_fr = "Bonjour ! Prêt à travailler sur vos cours aujourd'hui ?"
+    fallback_en = "Hello! Ready to work on your courses today?"
+    fallback = fallback_en if lang == "en" else fallback_fr
+
     if not client:
-        return {"briefing": "Bonjour ! Prêt à travailler sur vos cours aujourd'hui ?"}
+        return {"briefing": fallback}
 
     try:
         dashboard = student_dashboard(session_id)
     except Exception:
-        return {"briefing": "Bonjour ! Commencez votre session d'aujourd'hui."}
+        return {
+            "briefing": (
+                "Hello! Start today's session."
+                if lang == "en"
+                else "Bonjour ! Commencez votre session d'aujourd'hui."
+            ),
+        }
 
     top = dashboard.get("top_concepts", [])
     sessions_done = dashboard.get("sessions_done", 0)
@@ -4235,34 +4251,52 @@ async def morning_briefing(session_id: str):
 
     top_concept_text = ""
     if top:
-        top_concept_text = f"Le concept prioritaire aujourd'hui est '{top[0].get('concept', '')}' ({top[0].get('course', '')})."
+        concept = top[0].get("concept", "")
+        course = top[0].get("course", "")
+        if lang == "en":
+            top_concept_text = f"Today's priority concept is '{concept}' ({course})."
+        else:
+            top_concept_text = (
+                f"Le concept prioritaire aujourd'hui est '{concept}' ({course})."
+            )
 
-    prompt = f"""Tu es Kapsul, un tuteur pédagogique bienveillant et motivant.
-Génère un message de briefing matinal COURT (2-3 phrases maximum) pour cet étudiant.
+    user_prompt = f"""Student data this week:
+- Completed study sessions: {sessions_done}/7 days
+- Messages exchanged: {week_total}
+- {top_concept_text or 'No priority concept yet.'}
 
-Données de l'étudiant cette semaine :
-- Sessions de travail complétées : {sessions_done}/7 jours
-- Messages échangés : {week_total}
-- {top_concept_text}
+Rules:
+- Start with a warm greeting
+- Mention a concrete accomplishment when possible
+- End with one clear, motivating goal for today
+- Tone: supportive, encouraging, direct — never anxiety-inducing
+- Maximum 3 sentences. No lists. No titles."""
 
-RÈGLES :
-- Commence toujours par "Bonjour !" ou une variante chaleureuse
-- Mentionne un accomplissement concret si possible (ex: "Tu as consolidé X concepts hier")
-- Termine par l'objectif du jour en une phrase claire et motivante
-- Ton : bienveillant, encourageant, direct. Jamais anxiogène.
-- Maximum 3 phrases. Pas de listes. Pas de titres.
-- En français uniquement."""
+    system_content = _wrap_system_with_content_lang(
+        "You are Kapsul, a warm pedagogical tutor. "
+        "Generate a SHORT morning briefing (2-3 sentences maximum).",
+        lang,
+    )
 
     try:
         response = client.chat.complete(
             model="mistral-small-latest",
-            messages=[{"role": "user", "content": prompt}],
+            messages=[
+                {"role": "system", "content": system_content},
+                {"role": "user", "content": user_prompt},
+            ],
         )
-        briefing = response.choices[0].message.content or "Bonjour ! Prêt pour une nouvelle session ?"
+        briefing = response.choices[0].message.content or fallback
         return {"briefing": briefing.strip()}
     except Exception as e:
         print(f"[briefing] Failed: {e}")
-        return {"briefing": "Bonjour ! Votre session d'aujourd'hui vous attend. Bonne révision ! 🎯"}
+        return {
+            "briefing": (
+                "Hello! Your session awaits. Have a great study day!"
+                if lang == "en"
+                else "Bonjour ! Votre session d'aujourd'hui vous attend. Bonne révision ! 🎯"
+            ),
+        }
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -4765,7 +4799,9 @@ async def generate_diagram(session_id: str, body: dict = Body(...)):
         context = f"\n\nCONTEXTE : {session['master_md'][:1000]}"
     context += _source_lang_disclaimer(lang)
 
-    diagram_system = get_student_diagram_system_prompt(lang) + _content_lang_instruction(lang)
+    diagram_system = _wrap_system_with_content_lang(
+        get_student_diagram_system_prompt(lang) + context, lang,
+    )
     mistral_messages = [
         {"role": "system", "content": diagram_system},
         {"role": "user", "content": f"Suggestion: {suggestion_text}\n\nTexte source:\n{source_text[:1500]}{context}"},

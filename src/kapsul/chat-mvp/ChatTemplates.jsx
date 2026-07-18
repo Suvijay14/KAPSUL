@@ -365,7 +365,10 @@ const TemplateExplain = ({ modeObj, onAddDoc, onFlashcard, onTest }) => {
 // ════════════════════════════════════════════════════════════════════════════
 // SOCRATIQUE — thinking placeholder
 // ════════════════════════════════════════════════════════════════════════════
-export const SocraticThinking = ({ label }) => (
+export const SocraticThinking = ({ label }) => {
+  const { lang } = useKapsul();
+  const fallback = lang === 'en' ? 'Kapsul is thinking...' : 'Kapsul réfléchit...';
+  return (
   <div style={{ display:'flex', gap:12, padding:'10px 0' }}>
     <div style={{
       width:36, height:36, borderRadius:'50%', flexShrink:0,
@@ -388,11 +391,12 @@ export const SocraticThinking = ({ label }) => (
         ))}
       </div>
       <span style={{ color:'#7C3AED', fontSize:14, fontWeight:600 }}>
-        {label || 'Kapsul réfléchit...'}
+        {label || fallback}
       </span>
     </div>
   </div>
-);
+  );
+};
 
 // ════════════════════════════════════════════════════════════════════════════
 // TEMPLATE 2 — SOCRATIQUE (live chat card)

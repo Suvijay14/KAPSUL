@@ -221,6 +221,7 @@ export function EditorPanel({
   docMeta,
   sessionId = null,
   fileNames,
+  onRequestEnglishSummary,
 }) {
   const { lang, t } = useKapsul();
   const { demoMode } = useDemoMode();
@@ -452,17 +453,46 @@ export function EditorPanel({
                       data-testid="master-md-lang-note"
                       style={{
                         marginTop: 12,
-                        padding: '10px 12px',
+                        padding: '12px 14px',
                         borderRadius: 8,
                         background: '#EFF6FF',
                         border: '1px solid #BFDBFE',
                         color: '#1E40AF',
                         fontSize: 12,
-                        lineHeight: 1.5,
+                        lineHeight: 1.55,
                       }}
                     >
-                      Course content is in French (original source language). Section headings
-                      have been translated.
+                      <div style={{ fontWeight: 600, marginBottom: 6 }}>
+                        📚 Document content is in French (original SKEMA source material).
+                      </div>
+                      <div style={{ marginBottom: onRequestEnglishSummary ? 10 : 0 }}>
+                        Section headings have been translated to English. The body text stays
+                        in French — it cannot switch without re-synthesis. To read this material
+                        in English, ask for a summary in Explanation mode.
+                      </div>
+                      {onRequestEnglishSummary && (
+                        <button
+                          type="button"
+                          data-testid="master-md-en-summary-btn"
+                          onClick={onRequestEnglishSummary}
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 6,
+                            padding: '6px 12px',
+                            borderRadius: 7,
+                            border: '1px solid #93C5FD',
+                            background: '#fff',
+                            color: '#1D4ED8',
+                            fontSize: 12,
+                            fontWeight: 600,
+                            fontFamily: 'inherit',
+                            cursor: 'pointer',
+                          }}
+                        >
+                          Get English summary
+                        </button>
+                      )}
                     </div>
                   )}
                 </div>

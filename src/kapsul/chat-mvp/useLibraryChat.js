@@ -77,6 +77,18 @@ function isRecallMode(mode) {
   return normalizeModeRoute(mode) === 'revision';
 }
 
+/** Outgoing history for Mistral — excludes client-only dividers and empty bubbles. */
+function historyForApi(messages) {
+  return messages
+    .filter((m) => (
+      !m.langSwitch
+      && (m.role === 'user' || m.role === 'assistant')
+      && typeof m.content === 'string'
+      && m.content.trim()
+    ))
+    .map((m) => ({ role: m.role, content: m.content }));
+}
+
 /**
  * @param {string|null} sessionId
  * @param {boolean} isActive
@@ -87,8 +99,12 @@ function isRecallMode(mode) {
 export function useLibraryChat(sessionId, isActive = true, hooks = {}) {
   const { onSocraticAnswer: onSocraticEvent, hydrate = false } = hooks;
   const { lang } = useAppLanguage();
-  const fr = lang !== 'en';
-  const chatLang = fr ? 'fr' : 'en';
+  // Read fresh on each send — toggle mid-conversation must affect the next API call.
+  const langRef = useRef(lang);
+  langRef.current = lang;
+  const chatLangAtSend = () => (langRef.current === 'en' ? 'en' : 'fr');
+  const frAtSend = () => langRef.current !== 'en';
+  const prevLangRef = useRef(null);
   const [messages, setMessages] = useState([]);
   const [streaming, setStreaming] = useState(false);
   const [loadingChat, setLoadingChat] = useState(false);
@@ -174,6 +190,28 @@ export function useLibraryChat(sessionId, isActive = true, hooks = {}) {
     if (!isActive) abortStream();
   }, [isActive, abortStream]);
 
+  // Client-only divider when UI language changes mid-conversation (never sent to API).
+  useEffect(() => {
+    if (prevLangRef.current === null) {
+      prevLangRef.current = lang;
+      return;
+    }
+    if (prevLangRef.current === lang) return;
+    prevLangRef.current = lang;
+    setMessages((prev) => {
+      if (prev.length === 0) return prev;
+      const content = lang === 'en'
+        ? '🌐 Language switched to English — new responses will be in English.'
+        : '🌐 Langue basculée en français — les prochaines réponses seront en français.';
+      return [...prev, {
+        id: newMsgId(),
+        role: 'system',
+        langSwitch: true,
+        content,
+      }];
+    });
+  }, [lang]);
+
   const handleSocraticAnswer = useCallback(async (answer, currentQuestionNumber) => {
     if (!sessionId || socraticLoading) return;
 
@@ -197,13 +235,13 @@ export function useLibraryChat(sessionId, isActive = true, hooks = {}) {
       role: 'assistant',
       socraticThinking: true,
       thinkingLabel: isSynthesis
-        ? (fr ? 'Kapsul analyse tes 3 réponses...' : 'Kapsul is reviewing your 3 answers...')
-        : (fr ? 'Kapsul réfléchit...' : 'Kapsul is thinking...'),
+        ? (frAtSend() ? 'Kapsul analyse tes 3 réponses...' : 'Kapsul is reviewing your 3 answers...')
+        : (frAtSend() ? 'Kapsul réfléchit...' : 'Kapsul is thinking...'),
       content: '',
     }]);
 
     try {
-      const data = await socraticChat(sessionId, answer, updatedHistory, nextQuestionNumber, chatLang);
+      const data = await socraticChat(sessionId, answer, updatedHistory, nextQuestionNumber, chatLangAtSend());
       if (requestGen !== structuredGenRef.current) return;
 
       setMessages((prev) => prev.map((m) => (
@@ -231,7 +269,7 @@ export function useLibraryChat(sessionId, isActive = true, hooks = {}) {
         setSocraticLoading(false);
       }
     }
-  }, [sessionId, socraticHistory, socraticLoading, onSocraticEvent, fr, chatLang]);
+  }, [sessionId, socraticHistory, socraticLoading, onSocraticEvent]);
 
   const sendMessage = useCallback(async (text, activeMode, enabledSources = [], opts = {}) => {
     // Allow first-message path to pass a freshly minted id before React re-renders.
@@ -273,12 +311,12 @@ export function useLibraryChat(sessionId, isActive = true, hooks = {}) {
         id: thinkingId,
         role: 'assistant',
         socraticThinking: true,
-        thinkingLabel: fr ? 'Kapsul réfléchit...' : 'Kapsul is thinking...',
+        thinkingLabel: frAtSend() ? 'Kapsul réfléchit...' : 'Kapsul is thinking...',
         content: '',
       }]);
 
       try {
-        const data = await socraticChat(activeSessionId, text, [], 1, chatLang);
+        const data = await socraticChat(activeSessionId, text, [], 1, chatLangAtSend());
         if (requestGen !== structuredGenRef.current) return;
         setMessages((prev) => prev.map((m) => (
           m.id === thinkingId
@@ -342,12 +380,12 @@ export function useLibraryChat(sessionId, isActive = true, hooks = {}) {
 
     if (isPracticeMode(activeMode)) {
       await runStructured(
-        fr ? 'Kapsul prépare un exercice...' : 'Kapsul is building an exercise...',
+        frAtSend() ? 'Kapsul prépare un exercice...' : 'Kapsul is building an exercise...',
         () => practiceChat(activeSessionId, text, {
           conceptId: opts.conceptId || null,
           courseId: opts.courseId || null,
           documentIds: opts.documentIds || null,
-          lang: chatLang,
+          lang: chatLangAtSend(),
         }),
         'practiceData',
       );
@@ -355,9 +393,9 @@ export function useLibraryChat(sessionId, isActive = true, hooks = {}) {
     }
 
     if (isVerifyMode(activeMode)) {
-      if (import.meta.env.DEV) console.info('[verify/lang] useLibraryChat →', lang);
-      await runStructured(fr ? 'Kapsul génère le quiz...' : 'Kapsul is generating the quiz...', async () => {
-        const data = await verifyChat(activeSessionId, text, lang);
+      if (import.meta.env.DEV) console.info('[verify/lang] useLibraryChat →', chatLangAtSend());
+      await runStructured(frAtSend() ? 'Kapsul génère le quiz...' : 'Kapsul is generating the quiz...', async () => {
+        const data = await verifyChat(activeSessionId, text, chatLangAtSend());
         if (!Array.isArray(data?.questions)) {
           console.warn(
             '[verifyData] response missing questions array; keys:',
@@ -371,14 +409,14 @@ export function useLibraryChat(sessionId, isActive = true, hooks = {}) {
 
     if (isRecallMode(activeMode)) {
       await runStructured(
-        fr ? 'Kapsul prépare tes flashcards...' : 'Kapsul is building your flashcards...',
-        () => revisionChat(activeSessionId, text, chatLang),
+        frAtSend() ? 'Kapsul prépare tes flashcards...' : 'Kapsul is building your flashcards...',
+        () => revisionChat(activeSessionId, text, chatLangAtSend()),
         'revisionData',
       );
       return;
     }
 
-    const history = messages.map((m) => ({ role: m.role, content: m.content }));
+    const history = historyForApi(messages);
     if (skipUserBubble) {
       history.push({ role: 'user', content: text });
     }
@@ -415,6 +453,8 @@ export function useLibraryChat(sessionId, isActive = true, hooks = {}) {
       v2Signals.retry_count = retryCountRef.current;
     }
 
+    const outboundLang = chatLangAtSend();
+    if (import.meta.env.DEV) console.info('[verify/lang] useLibraryChat stream →', outboundLang);
     const streamHandle = streamLibraryChat(activeSessionId, text, history, {
       onToken: (token) => {
         if (cancelled || !activeRef.current) return;
@@ -474,13 +514,13 @@ export function useLibraryChat(sessionId, isActive = true, hooks = {}) {
         opts.onError?.(errMsg);
         setMessages((m) => appendThreadError(m, errMsg));
       },
-    }, sources, toLibraryStreamMode(activeMode), v2Signals, chatLang);
+    }, sources, toLibraryStreamMode(activeMode), v2Signals, outboundLang);
 
     streamAbortRef.current = () => {
       cancelled = true;
       streamHandle?.abort();
     };
-  }, [sessionId, messages, streaming, socraticHistory, socraticLoading, abortStream, lang, fr, chatLang]);
+  }, [sessionId, messages, streaming, socraticHistory, socraticLoading, abortStream]);
 
   return {
     messages,

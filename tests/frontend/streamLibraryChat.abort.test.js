@@ -48,4 +48,15 @@ describe('streamLibraryChat abort', () => {
     expect(signal.aborted).toBe(true);
     expect(onError).not.toHaveBeenCalled();
   });
+
+  it('includes lang in POST body', async () => {
+    streamLibraryChat('sess-1', 'hello', [], {
+      onToken: () => {},
+      onDone: () => {},
+    }, [], 'explication', {}, 'en');
+
+    await Promise.resolve();
+    const body = JSON.parse(fetchCalls[0].options.body);
+    expect(body.lang).toBe('en');
+  });
 });

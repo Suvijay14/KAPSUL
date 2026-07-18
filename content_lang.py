@@ -10,17 +10,47 @@ FRENCH_PROMPT_ENGLISH_PREAMBLE = (
     "output text in English.\n\n"
 )
 
+_CONTENT_LANG_EN_APPEND = (
+    "\n\nIMPORTANT: Respond entirely in English. The previous conversation "
+    "may be in French — ignore that and continue in English."
+)
+
+_CONTENT_LANG_FR_PREPEND = (
+    "INSTRUCTION CRITIQUE: Réponds UNIQUEMENT en français, quelle que soit "
+    "la langue des instructions ci-dessous.\n\n"
+)
+
+_CONTENT_LANG_FR_APPEND = (
+    "\n\nINSTRUCTION FINALE: Réponds entièrement en français. La conversation "
+    "précédente peut être en anglais — ignore cela et continue en français."
+)
+
 
 def normalize_content_lang(lang: str | None) -> str:
     """Canonical content language — only ``fr`` and ``en``."""
     return "en" if (lang or "").strip().lower() == "en" else "fr"
 
 
-def content_lang_instruction(lang: str) -> str:
-    """Append to any Mistral system prompt to control output language."""
-    if normalize_content_lang(lang) == "en":
-        return "\n\nIMPORTANT: Respond entirely in English."
-    return "\n\nIMPORTANT: Réponds entièrement en français."
+def content_lang_instruction(lang: str, position: str = "append") -> str:
+    """Language directive for Mistral system prompts (append and/or prepend)."""
+    locale = normalize_content_lang(lang)
+    if locale == "en":
+        return _CONTENT_LANG_EN_APPEND if position == "append" else ""
+    if position == "prepend":
+        return _CONTENT_LANG_FR_PREPEND
+    return _CONTENT_LANG_FR_APPEND
+
+
+def wrap_system_with_content_lang(base_system: str, lang: str) -> str:
+    """Apply content-language instructions — FR sandwiches base; EN append-only."""
+    locale = normalize_content_lang(lang)
+    if locale == "en":
+        return base_system + content_lang_instruction(lang, "append")
+    return (
+        content_lang_instruction(lang, "prepend")
+        + base_system
+        + content_lang_instruction(lang, "append")
+    )
 
 
 def source_lang_disclaimer(lang: str) -> str:
@@ -33,18 +63,20 @@ def source_lang_disclaimer(lang: str) -> str:
     return ""
 
 
-def verify_lang_instruction(lang: str) -> str:
-    """Verification quiz — extends content_lang_instruction with quiz-specific detail."""
-    base = content_lang_instruction(lang)
+def verify_lang_quiz_suffix(lang: str) -> str:
+    """Verification quiz — language-specific detail after wrap_system_with_content_lang."""
     if normalize_content_lang(lang) == "en":
         return (
-            base
-            + "\nWrite the entire quiz (question text, all options, and explanations) in English."
+            "\nWrite the entire quiz (question text, all options, and explanations) in English."
         )
     return (
-        base
-        + "\nRédige tout le quiz (texte des questions, options et explications) en français."
+        "\nRédige tout le quiz (texte des questions, options et explications) en français."
     )
+
+
+def verify_lang_instruction(lang: str) -> str:
+    """Alias for quiz suffix — kept for importers expecting this name."""
+    return verify_lang_quiz_suffix(lang)
 
 
 def french_prompt_preamble(lang: str) -> str:
