@@ -416,11 +416,12 @@ export function streamChat(sessionId, message, history, { onToken, onDone, onErr
     });
 }
 
-export async function socraticChat(sessionId, message, history, questionNumber = 1) {
+export async function socraticChat(sessionId, message, history, questionNumber = 1, lang = 'fr') {
+  const payloadLang = lang === 'en' ? 'en' : 'fr';
   const res = await apiFetch(`/api/socratic/${sessionId}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ message, history, question_number: questionNumber }),
+    body: JSON.stringify({ message, history, question_number: questionNumber, lang: payloadLang }),
     timeoutMs: CHAT_CLIENT_TIMEOUT_MS,
   });
   if (!res.ok) {
@@ -496,6 +497,7 @@ export async function practiceChat(sessionId, message, options = 'facile') {
   let conceptId = null;
   let courseId = null;
   let documentIds = null;
+  let lang = 'fr';
   if (typeof options === 'string') {
     difficulty = options;
   } else if (options && typeof options === 'object') {
@@ -504,9 +506,10 @@ export async function practiceChat(sessionId, message, options = 'facile') {
       conceptId = null,
       courseId = null,
       documentIds = null,
+      lang = 'fr',
     } = options);
   }
-  const body = { message, difficulty };
+  const body = { message, difficulty, lang: lang === 'en' ? 'en' : 'fr' };
   if (conceptId) body.concept_id = conceptId;
   if (courseId) body.course_id = courseId;
   if (Array.isArray(documentIds) && documentIds.length) body.document_ids = documentIds;
@@ -539,11 +542,11 @@ export async function verifyChat(sessionId, message, lang) {
   return res.json();
 }
 
-export async function revisionChat(sessionId, message) {
+export async function revisionChat(sessionId, message, lang = 'fr') {
   const res = await apiFetch(`/api/revision/${sessionId}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ message }),
+    body: JSON.stringify({ message, lang: lang === 'en' ? 'en' : 'fr' }),
     timeoutMs: CHAT_CLIENT_TIMEOUT_MS,
   });
   if (!res.ok) throw new Error(`Revision API error ${res.status}`);
@@ -868,7 +871,7 @@ export function requestNewLibraryChat() {
 
 export function streamLibraryChat(sessionId, message, history,
                                    { onToken, onDone, onError, onSources, onLearningEvent, onMiniCheck },
-                                   enabledSources = [], mode = 'explication', v2Signals = {}) {
+                                   enabledSources = [], mode = 'explication', v2Signals = {}, lang = 'fr') {
   let streamFinished = false;
   let userAborted = false;
   let notifiedLearningThisStream = false;
@@ -898,6 +901,7 @@ export function streamLibraryChat(sessionId, message, history,
       history,
       enabled_sources: selectedSources,
       mode,
+      lang: lang === 'en' ? 'en' : 'fr',
       ...(v2Signals.response_time_ms != null
         ? { response_time_ms: v2Signals.response_time_ms }
         : {}),
@@ -999,10 +1003,12 @@ export async function getStorageStats(sessionId) {
   }
 }
 
-export async function fetchSuggestions(sessionId) {
+export async function fetchSuggestions(sessionId, lang = 'fr') {
   try {
     const res = await apiFetch(`/api/session/${sessionId}/suggestions`, {
       method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ lang: lang === 'en' ? 'en' : 'fr' }),
     });
     if (!res.ok) return { suggestions: [] };
     return res.json();
@@ -1039,11 +1045,15 @@ export async function addDocumentBlock(sessionId, blockType, content) {
 }
 
 // Generate a Mermaid diagram from text
-export async function generateDiagram(sessionId, text, suggestion) {
+export async function generateDiagram(sessionId, text, suggestion, lang = 'fr') {
   const res = await apiFetch(`/api/diagram/${sessionId}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
-    body: JSON.stringify({ text, suggestion }),
+    body: JSON.stringify({
+      text,
+      suggestion,
+      lang: lang === 'en' ? 'en' : 'fr',
+    }),
   });
   if (!res.ok) {
     let detail = `generateDiagram failed ${res.status}`;

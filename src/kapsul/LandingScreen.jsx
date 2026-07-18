@@ -158,16 +158,20 @@ export function LandingScreen() {
       }} />
 
       {/* Header */}
-      <header style={{
-        position: 'relative', zIndex: 3, padding: '24px 40px',
-        display: 'flex', alignItems: 'center', gap: 16,
-      }}>
+      <header
+        className="kp-landing-nav"
+        style={{
+          position: 'relative', zIndex: 3, padding: '24px 40px',
+          display: 'flex', alignItems: 'center', gap: 16,
+        }}
+      >
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <KMark size={36} />
           <span style={{ fontWeight: 900, fontSize: 22, letterSpacing: '-0.03em', color: '#0f172a' }}>Kapsul</span>
         </div>
-        <div style={{ flex: 1 }} />
+        <div className="kp-landing-nav-spacer" style={{ flex: 1 }} />
         <div
+          className="kp-landing-nav-decor"
           aria-hidden="true"
           style={{
             display: 'flex', gap: 28, fontSize: 14,
@@ -177,15 +181,18 @@ export function LandingScreen() {
         >
           {navItems.map((item) => <span key={item}>{item}</span>)}
         </div>
-        <div style={{ flex: 1 }} />
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+        <div className="kp-landing-nav-spacer" style={{ flex: 1 }} />
+        <div className="kp-landing-nav-actions" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <LangToggle lang={lang} setLang={setLang} />
-          <span style={{
-            display: 'inline-flex', alignItems: 'center', gap: 6,
-            background: 'rgba(255,255,255,.7)', backdropFilter: 'blur(12px)',
-            border: '1px solid rgba(15,23,42,.08)', padding: '6px 12px',
-            borderRadius: 9999, fontSize: 12, fontWeight: 600, color: '#334155',
-          }}>
+          <span
+            className="kp-landing-nav-badge"
+            style={{
+              display: 'inline-flex', alignItems: 'center', gap: 6,
+              background: 'rgba(255,255,255,.7)', backdropFilter: 'blur(12px)',
+              border: '1px solid rgba(15,23,42,.08)', padding: '6px 12px',
+              borderRadius: 9999, fontSize: 12, fontWeight: 600, color: '#334155',
+            }}
+          >
             <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#10b981' }} />
             SecNumCloud
           </span>
@@ -193,12 +200,12 @@ export function LandingScreen() {
       </header>
 
       {/* Hero */}
-      <main style={{ position: 'relative', zIndex: 3, maxWidth: 1280, margin: '40px auto 0', padding: '0 40px' }}>
-        <div style={{
-          display: 'grid', gridTemplateColumns: '1.15fr 1fr',
-          gap: 60, alignItems: 'center',
-        }}>
-          <div>
+      <main
+        className="kp-landing-hero"
+        style={{ position: 'relative', zIndex: 3, maxWidth: 1280, margin: '40px auto 0', padding: '0 40px' }}
+      >
+        <div className="kp-landing-inner">
+          <div className="kp-landing-hero-col">
             <div style={{
               display: 'inline-flex', alignItems: 'center', gap: 8,
               background: 'rgba(255,255,255,.7)', backdropFilter: 'blur(12px)',
@@ -210,7 +217,7 @@ export function LandingScreen() {
             </div>
 
             <h1 style={{
-              margin: '0 0 22px', fontWeight: 800, fontSize: 72,
+              margin: '0 0 22px', fontWeight: 800, fontSize: 'clamp(32px, 7vw, 72px)',
               lineHeight: 1.02, letterSpacing: '-0.03em', color: '#0f172a',
             }}>
               {t.landingHero1}
@@ -237,14 +244,17 @@ export function LandingScreen() {
             </h1>
 
             <p style={{
-              margin: '0 0 28px', fontSize: 18, color: 'rgba(15,23,42,.7)',
+              margin: '0 0 28px', fontSize: 'clamp(15px, 2.5vw, 18px)', color: 'rgba(15,23,42,.7)',
               lineHeight: 1.6, maxWidth: 540,
             }}>{t.landingSub}</p>
 
-            <div style={{
-              display: 'flex', gap: 24, fontSize: 13,
-              color: 'rgba(15,23,42,.55)', flexWrap: 'wrap',
-            }}>
+            <div
+              className="kp-landing-trust"
+              style={{
+                display: 'flex', gap: 24, fontSize: 13,
+                color: 'rgba(15,23,42,.55)', flexWrap: 'wrap',
+              }}
+            >
               {trustItems.map((b) => (
                 <div key={b} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                   <Icons.Check size={14} style={{ color: '#10b981' }} />
@@ -255,13 +265,16 @@ export function LandingScreen() {
           </div>
 
           {/* Visual collage: plexus card + login card */}
-          <div style={{ position: 'relative' }}>
-            <div style={{
-              position: 'absolute', top: -18, left: -18, right: 18, bottom: 18,
-              background: 'linear-gradient(135deg, rgba(37,99,235,.06), rgba(249,115,22,.06))',
-              border: '1px solid rgba(15,23,42,.06)', borderRadius: 28,
-              backdropFilter: 'blur(8px)', padding: 24, zIndex: 1,
-            }}>
+          <div className="kp-landing-visual" style={{ position: 'relative' }}>
+            <div
+              className="kp-landing-plexus"
+              style={{
+                position: 'absolute', top: -18, left: -18, right: 18, bottom: 18,
+                background: 'linear-gradient(135deg, rgba(37,99,235,.06), rgba(249,115,22,.06))',
+                border: '1px solid rgba(15,23,42,.06)', borderRadius: 28,
+                backdropFilter: 'blur(8px)', padding: 24, zIndex: 1,
+              }}
+            >
               <div style={{
                 display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8,
                 fontSize: 11, fontWeight: 700, textTransform: 'uppercase',
@@ -273,10 +286,7 @@ export function LandingScreen() {
               <Plexus />
             </div>
 
-            <div style={{
-              position: 'relative', zIndex: 2,
-              marginTop: 90, marginLeft: 24,
-            }}>
+            <div className="kp-landing-login-wrap">
               <LoginModal
                 defaultRole={{ student: 'Étudiant', professor: 'Professeur', admin: 'Admin' }[role] || 'Étudiant'}
                 onSuccess={(r) => {
@@ -291,13 +301,16 @@ export function LandingScreen() {
         </div>
 
         {/* Trust strip */}
-        <div style={{
-          marginTop: 80, padding: '24px 0',
-          borderTop: '1px solid rgba(15,23,42,.06)',
-          borderBottom: '1px solid rgba(15,23,42,.06)',
-          display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-          flexWrap: 'wrap', gap: 24,
-        }}>
+        <div
+          className="kp-landing-deployed"
+          style={{
+            marginTop: 80, padding: '24px 0',
+            borderTop: '1px solid rgba(15,23,42,.06)',
+            borderBottom: '1px solid rgba(15,23,42,.06)',
+            display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+            flexWrap: 'wrap', gap: 24,
+          }}
+        >
           <span style={{
             fontSize: 11, fontWeight: 700, textTransform: 'uppercase',
             letterSpacing: '0.12em', color: '#94a3b8',
@@ -310,7 +323,7 @@ export function LandingScreen() {
         </div>
 
         {/* Feature cards */}
-        <div style={{ marginTop: 48, display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 16 }}>
+        <div className="kp-landing-features" style={{ marginTop: 48 }}>
           {features.map(({ i, t: title, d, c, bg, bd }) => {
             const Icon = FEATURE_ICONS[i];
             return (

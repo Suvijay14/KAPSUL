@@ -87,6 +87,8 @@ function isRecallMode(mode) {
 export function useLibraryChat(sessionId, isActive = true, hooks = {}) {
   const { onSocraticAnswer: onSocraticEvent, hydrate = false } = hooks;
   const { lang } = useAppLanguage();
+  const fr = lang !== 'en';
+  const chatLang = fr ? 'fr' : 'en';
   const [messages, setMessages] = useState([]);
   const [streaming, setStreaming] = useState(false);
   const [loadingChat, setLoadingChat] = useState(false);
@@ -195,13 +197,13 @@ export function useLibraryChat(sessionId, isActive = true, hooks = {}) {
       role: 'assistant',
       socraticThinking: true,
       thinkingLabel: isSynthesis
-        ? 'Kapsul analyse tes 3 réponses...'
-        : 'Kapsul réfléchit...',
+        ? (fr ? 'Kapsul analyse tes 3 réponses...' : 'Kapsul is reviewing your 3 answers...')
+        : (fr ? 'Kapsul réfléchit...' : 'Kapsul is thinking...'),
       content: '',
     }]);
 
     try {
-      const data = await socraticChat(sessionId, answer, updatedHistory, nextQuestionNumber);
+      const data = await socraticChat(sessionId, answer, updatedHistory, nextQuestionNumber, chatLang);
       if (requestGen !== structuredGenRef.current) return;
 
       setMessages((prev) => prev.map((m) => (
@@ -229,7 +231,7 @@ export function useLibraryChat(sessionId, isActive = true, hooks = {}) {
         setSocraticLoading(false);
       }
     }
-  }, [sessionId, socraticHistory, socraticLoading, onSocraticEvent]);
+  }, [sessionId, socraticHistory, socraticLoading, onSocraticEvent, fr, chatLang]);
 
   const sendMessage = useCallback(async (text, activeMode, enabledSources = [], opts = {}) => {
     // Allow first-message path to pass a freshly minted id before React re-renders.
@@ -271,12 +273,12 @@ export function useLibraryChat(sessionId, isActive = true, hooks = {}) {
         id: thinkingId,
         role: 'assistant',
         socraticThinking: true,
-        thinkingLabel: 'Kapsul réfléchit...',
+        thinkingLabel: fr ? 'Kapsul réfléchit...' : 'Kapsul is thinking...',
         content: '',
       }]);
 
       try {
-        const data = await socraticChat(activeSessionId, text, [], 1);
+        const data = await socraticChat(activeSessionId, text, [], 1, chatLang);
         if (requestGen !== structuredGenRef.current) return;
         setMessages((prev) => prev.map((m) => (
           m.id === thinkingId
@@ -340,11 +342,12 @@ export function useLibraryChat(sessionId, isActive = true, hooks = {}) {
 
     if (isPracticeMode(activeMode)) {
       await runStructured(
-        'Kapsul prépare un exercice...',
+        fr ? 'Kapsul prépare un exercice...' : 'Kapsul is building an exercise...',
         () => practiceChat(activeSessionId, text, {
           conceptId: opts.conceptId || null,
           courseId: opts.courseId || null,
           documentIds: opts.documentIds || null,
+          lang: chatLang,
         }),
         'practiceData',
       );
@@ -353,7 +356,7 @@ export function useLibraryChat(sessionId, isActive = true, hooks = {}) {
 
     if (isVerifyMode(activeMode)) {
       if (import.meta.env.DEV) console.info('[verify/lang] useLibraryChat →', lang);
-      await runStructured('Kapsul génère le quiz...', async () => {
+      await runStructured(fr ? 'Kapsul génère le quiz...' : 'Kapsul is generating the quiz...', async () => {
         const data = await verifyChat(activeSessionId, text, lang);
         if (!Array.isArray(data?.questions)) {
           console.warn(
@@ -367,7 +370,11 @@ export function useLibraryChat(sessionId, isActive = true, hooks = {}) {
     }
 
     if (isRecallMode(activeMode)) {
-      await runStructured('Kapsul prépare tes flashcards...', () => revisionChat(activeSessionId, text), 'revisionData');
+      await runStructured(
+        fr ? 'Kapsul prépare tes flashcards...' : 'Kapsul is building your flashcards...',
+        () => revisionChat(activeSessionId, text, chatLang),
+        'revisionData',
+      );
       return;
     }
 
@@ -467,13 +474,13 @@ export function useLibraryChat(sessionId, isActive = true, hooks = {}) {
         opts.onError?.(errMsg);
         setMessages((m) => appendThreadError(m, errMsg));
       },
-    }, sources, toLibraryStreamMode(activeMode), v2Signals);
+    }, sources, toLibraryStreamMode(activeMode), v2Signals, chatLang);
 
     streamAbortRef.current = () => {
       cancelled = true;
       streamHandle?.abort();
     };
-  }, [sessionId, messages, streaming, socraticHistory, socraticLoading, abortStream, lang]);
+  }, [sessionId, messages, streaming, socraticHistory, socraticLoading, abortStream, lang, fr, chatLang]);
 
   return {
     messages,

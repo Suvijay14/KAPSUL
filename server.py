@@ -104,6 +104,16 @@ from schedule_intent import (
     detect_schedule_intent,
     confirmation_message as schedule_confirmation_message,
 )
+from content_lang import (
+    content_lang_instruction as _content_lang_instruction,
+    source_lang_disclaimer as _source_lang_disclaimer,
+    verify_lang_instruction as _verify_lang_instruction,
+    wrap_french_prompt as _wrap_french_prompt,
+    normalize_content_lang as _normalize_content_lang,
+    evidence_pack_empty_message as _evidence_pack_empty_message,
+    socratic_synthesis_instruction as _socratic_synthesis_instruction,
+    editor_suggestion_prompt as _editor_suggestion_prompt,
+)
 from weakness_engine import fetch_course_weakness_display, fetch_prior_concept_events
 from learning_event_models import LearningEventCreate, LearningEventResponse
 from learning_event_store import insert_learning_event, fetch_recent_learning_events
@@ -151,6 +161,7 @@ MINI_CHECK_SYSTEM = _prompt_exports["MINI_CHECK_SYSTEM"]
 VERIFY_SYSTEM = _prompt_exports["VERIFY_SYSTEM"]
 get_campaign_mode_prompt = _prompt_exports["get_campaign_mode_prompt"]
 get_agent_prompt = _prompt_exports["get_agent_prompt"]
+get_student_diagram_system_prompt = _prompt_exports["get_student_diagram_system_prompt"]
 
 DEFAULT_MODE_PROMPT = STUDENT_MODE_PROMPTS["explication"]
 
@@ -718,9 +729,10 @@ def find_relevant_chunks(
     return [c for _, c in top]
 
 
-def build_evidence_pack(chunks: list[dict]) -> str:
+def build_evidence_pack(chunks: list[dict], lang: str = "fr") -> str:
     if not chunks:
-        return "SOURCES:\n(aucune source pertinente trouvée)"
+        empty = _evidence_pack_empty_message(lang)
+        return f"SOURCES:\n{empty}"
     lines = ["SOURCES:"]
     for i, c in enumerate(chunks, 1):
         lines.append(f"({i}) doc={c['doc_name']} chunk={c['chunk_index']}")
@@ -786,10 +798,12 @@ def _resolve_mode_prompt(
     cognitive_result: dict,
     *,
     has_telemetry: bool,
+    lang: str = "fr",
 ) -> str:
     """Select full or reduced mode prompt based on cognitive load zone."""
     if _is_high_cognitive_load(cognitive_result, has_telemetry=has_telemetry):
-        return STUDENT_MODE_PROMPTS_REDUCED.get(mode) or STUDENT_MODE_PROMPTS_REDUCED["explication"]
+        prompt = STUDENT_MODE_PROMPTS_REDUCED.get(mode) or STUDENT_MODE_PROMPTS_REDUCED["explication"]
+        return _wrap_french_prompt(prompt, lang)
     return STUDENT_MODE_PROMPTS.get(mode, DEFAULT_MODE_PROMPT)
 
 
@@ -923,7 +937,13 @@ def _run_v2_cognitive(
     return mode, cognitive_result
 
 
-def _cognitive_system_suffix(cognitive_result: dict, message_count: int, *, has_telemetry: bool) -> str:
+def _cognitive_system_suffix(
+    cognitive_result: dict,
+    message_count: int,
+    *,
+    has_telemetry: bool,
+    lang: str = "fr",
+) -> str:
     """Behavioural teaching instructions only — never diagnostic labels for the tutor to repeat."""
     if not has_telemetry:
         return ""
@@ -934,8 +954,9 @@ def _cognitive_system_suffix(cognitive_result: dict, message_count: int, *, has_
     if zone in ("overload", "high_load") or meta.get("overload_gate_fired"):
         return ""
 
+    suffix = ""
     if zone == "low_load":
-        return """
+        suffix = """
 
 INSTRUCTION PÉDAGOGIQUE (à suivre sans en parler à l'élève) :
 - Tu peux aller plus en profondeur sur le sujet.
@@ -943,22 +964,24 @@ INSTRUCTION PÉDAGOGIQUE (à suivre sans en parler à l'élève) :
 - Pose une question d'extension pour approfondir.
 """
 
-    if zone == "boredom":
-        return """
+    elif zone == "boredom":
+        suffix = """
 
 INSTRUCTION PÉDAGOGIQUE (à suivre sans en parler à l'élève) :
 - Propose un défi court ou un exercice pour relancer l'attention.
 """
 
-    if meta.get("dropout_risk"):
-        return """
+    elif meta.get("dropout_risk"):
+        suffix = """
 
 INSTRUCTION PÉDAGOGIQUE (à suivre sans en parler à l'élève) :
 - Sois particulièrement encourageant et valorise chaque progrès.
 - Garde les réponses courtes et structurées.
 """
 
-    return ""
+    if not suffix:
+        return ""
+    return _wrap_french_prompt(suffix, lang)
 
 
 def _cognitive_response_meta(cognitive_result: dict, mode: str) -> dict:
@@ -1140,6 +1163,7 @@ class LibraryChatRequest(BaseModel):
     history: list[dict[str, str]] = []
     enabled_sources: list[str] = []
     mode: str = "explication"  # one of: explication, socratique, entrainement, verification, revision
+    lang: str = "fr"
     response_time_ms: int | None = None
     error_count: int | None = None
     retry_count: int | None = None
@@ -1494,8 +1518,9 @@ async def get_my_sessions(request: Request):
 
 
 @app.post("/api/session/{session_id}/suggestions")
-async def generate_suggestions(session_id: str):
+async def generate_suggestions(session_id: str, body: dict = Body(default={})):
     """Generate Kapsul editorial suggestions for the master reference document."""
+    lang = _normalize_content_lang(body.get("lang"))
     session = get_session_with_fallback(session_id)
     if not session:
         db_session = lib_get_student_session(session_id)
@@ -1529,22 +1554,7 @@ async def generate_suggestions(session_id: str):
                 model="mistral-small-latest",
                 messages=[{
                     "role": "user",
-                    "content": f"""Tu es un assistant pédagogique expert.
-Analyse ce passage académique et génère UNE suggestion d'amélioration concrète et actionnable.
-
-Section: {heading}
-Contenu: {content_preview}
-
-Si une représentation visuelle (schéma, flux, processus, comparaison) aiderait, utilise
-explicitement les mots schéma, flux, processus, structure ou comparaison dans ta suggestion.
-
-Réponds avec UNE seule suggestion courte (max 15 mots) en français, directement sans introduction.
-Exemples de format:
-- "Ajouter un schéma illustrant le cycle de trésorerie"
-- "Ce paragraphe est dense — diviser en 2 sous-sections améliorerait la lisibilité"
-- "Comparer visuellement les coûts fixes et variables"
-
-Ta suggestion:"""
+                    "content": _editor_suggestion_prompt(heading, content_preview, lang),
                 }],
                 max_tokens=60
             )
@@ -2149,12 +2159,15 @@ async def socratic_chat(
     message = body.get("message", "")
     history = body.get("history", [])
     question_number = body.get("question_number", 1)
+    lang = _normalize_content_lang(body.get("lang"))
 
     context = ""
     if session_id in sessions and sessions[session_id].get("master_md"):
         context = f"\n\nCONTEXTE DU COURS :\n{sessions[session_id]['master_md'][:2000]}"
+    context += _source_lang_disclaimer(lang)
 
-    mistral_messages = [{"role": "system", "content": SOCRATIC_SYSTEM + context}]
+    socratic_system = _wrap_french_prompt(SOCRATIC_SYSTEM, lang) + _content_lang_instruction(lang)
+    mistral_messages = [{"role": "system", "content": socratic_system + context}]
     for h in history:
         mistral_messages.append({"role": h["role"], "content": h["content"]})
     mistral_messages.append({
@@ -2165,30 +2178,10 @@ async def socratic_chat(
     is_final = question_number >= 4
 
     if is_final:
-        synthesis_instruction = """
-L'étudiant a maintenant répondu à tes 3 questions de guidage.
-Ton rôle MAINTENANT : synthétiser SON raisonnement en une conclusion pédagogique.
-
-Réponds UNIQUEMENT en JSON valide :
-{
-  "question": "",
-  "hint": "",
-  "questionNumber": 3,
-  "totalQuestions": 3,
-  "isComplete": true,
-  "validationMessage": "Texte de synthèse complet"
-}
-
-Le validationMessage DOIT :
-1. Commencer par féliciter l'étudiant pour son raisonnement (1 phrase, en reprenant SES mots/idées)
-2. Donner la définition formelle complète du concept
-3. Donner la formule mathématique si pertinent (encadrée avec $...$ en ligne ou $$...$$ en bloc — ex. $F = S \\times \\frac{1+i_d}{1+i_f}$)
-4. Donner un exemple chiffré concret tiré du cours
-5. Être structuré, clair, en français, 4-6 phrases max
-
-Tu construis la réponse À PARTIR de ce que l'étudiant a déjà compris à travers tes questions.
-"""
-        mistral_messages.append({"role": "user", "content": synthesis_instruction})
+        mistral_messages.append({
+            "role": "user",
+            "content": _socratic_synthesis_instruction(lang),
+        })
 
     try:
         response = client.chat.complete(
@@ -2209,7 +2202,9 @@ Tu construis la réponse À PARTIR de ce que l'étudiant a déjà compris à tra
             validated["isComplete"] = True
             if not validated.get("validationMessage"):
                 validated["validationMessage"] = (
-                    "Excellent raisonnement ! Tu as reconstruit le concept étape par étape."
+                    "Excellent reasoning! You rebuilt the concept step by step."
+                    if lang == "en"
+                    else "Excellent raisonnement ! Tu as reconstruit le concept étape par étape."
                 )
             token = authorization.replace("Bearer ", "").strip()
             user = verify_token(token) if token else None
@@ -2294,6 +2289,7 @@ def _practice_context_block(
     *,
     concept_id: Optional[str] = None,
     course_id: Optional[str] = None,
+    lang: str = "fr",
 ) -> str:
     """Course context for practice generation — RAG chunks when concept_id set, else master_md."""
     chunks = session.get("chunks") or []
@@ -2309,7 +2305,7 @@ def _practice_context_block(
             )
             question_embedding = q_resp.data[0].embedding
             relevant = find_relevant_chunks(question_embedding, chunks, top_k=5)
-            evidence = build_evidence_pack(relevant)
+            evidence = build_evidence_pack(relevant, lang=lang)
             concept_line = f"\n\nCONCEPT CIBLÉ : {label or concept_id}"
             print(f"[practice] RAG chunks: {len(relevant)} for concept={concept_id!r}")
             return f"{concept_line}\n\nCONTEXTE DU COURS (extraits RAG) :\n{evidence}"
@@ -2642,17 +2638,15 @@ def _generate_mini_check_questions(explanation: str, lang: str = "fr") -> list[d
     if not client or not (explanation or "").strip():
         return []
 
+    locale = _normalize_content_lang(lang)
+    system_content = _wrap_french_prompt(MINI_CHECK_SYSTEM, locale) + _content_lang_instruction(locale)
     user_content = f"EXPLICATION:\n{explanation[:6000]}"
-    if lang == "en":
-        user_content += (
-            "\n\nLANGUAGE: Write all questions, options, and explanations in English."
-        )
 
     try:
         response = client.chat.complete(
             model="mistral-small-latest",
             messages=[
-                {"role": "system", "content": MINI_CHECK_SYSTEM},
+                {"role": "system", "content": system_content},
                 {"role": "user", "content": user_content},
             ],
             max_tokens=400,
@@ -2667,18 +2661,6 @@ def _generate_mini_check_questions(explanation: str, lang: str = "fr") -> list[d
     except Exception as e:
         logger.warning("[mini_check] generation failed: %s", e)
         return []
-
-
-def _verify_lang_instruction(lang: str) -> str:
-    if lang == "en":
-        return (
-            "\n\nLANGUAGE: Write the entire quiz (question text, all options, and explanations) "
-            "in English."
-        )
-    return (
-        "\n\nLANGUE: Rédige tout le quiz (texte des questions, options et explications) "
-        "en français."
-    )
 
 
 @app.post("/api/library/practice/{session_id}/grade")
@@ -2909,6 +2891,7 @@ async def practice_chat(session_id: str, body: dict = Body(...)):
     difficulty = body.get("difficulty", "facile")
     concept_id = (body.get("concept_id") or body.get("conceptId") or "").strip() or None
     course_id = (body.get("course_id") or body.get("courseId") or "").strip() or None
+    lang = _normalize_content_lang(body.get("lang"))
 
     session, _ = _resolve_chat_session(session_id)
     if not session:
@@ -2919,10 +2902,13 @@ async def practice_chat(session_id: str, body: dict = Body(...)):
         message,
         concept_id=concept_id,
         course_id=course_id,
+        lang=lang,
     )
+    course_context += _source_lang_disclaimer(lang)
 
+    practice_system = _wrap_french_prompt(PRACTICE_SYSTEM, lang) + _content_lang_instruction(lang)
     mistral_messages = [
-        {"role": "system", "content": PRACTICE_SYSTEM + course_context},
+        {"role": "system", "content": practice_system + course_context},
         {"role": "user", "content": f"[Difficulté demandée: {difficulty}]\n{message}"},
     ]
 
@@ -2938,20 +2924,21 @@ async def practice_chat(session_id: str, body: dict = Body(...)):
 @app.post("/api/verify/{session_id}")
 async def verify_chat(session_id: str, body: dict = Body(...)):
     message = body.get("message", "")
-    lang = body.get("lang", "fr")
-    if lang not in ("fr", "en"):
-        if lang:
-            logger.warning("[verify/lang] server.py verify_chat: invalid lang=%r, defaulting to fr", lang)
+    lang = _normalize_content_lang(body.get("lang", "fr"))
+    if body.get("lang") and body.get("lang") not in ("fr", "en"):
+        logger.warning("[verify/lang] server.py verify_chat: invalid lang=%r, defaulting to fr", body.get("lang"))
         lang = "fr"
     logger.info("[verify/lang] server.py verify_chat received lang=%s", lang)
 
+    course_context = _socratic_course_context(session_id)
     mistral_messages = [
         {
             "role": "system",
             "content": (
                 VERIFY_SYSTEM
                 + _verify_lang_instruction(lang)
-                + _socratic_course_context(session_id)
+                + _source_lang_disclaimer(lang)
+                + course_context
             ),
         },
         {"role": "user", "content": message},
@@ -2981,9 +2968,16 @@ async def revision_chat(session_id: str, request: Request, body: dict = Body(...
     message = body.get("message", "")
     user_id = _extract_user_id(request) or body.get("user_id") or "anonymous"
     concept_id = body.get("concept_id", "")
+    lang = _normalize_content_lang(body.get("lang"))
 
+    revision_system = (
+        _wrap_french_prompt(REVISION_SYSTEM, lang)
+        + _content_lang_instruction(lang)
+        + _source_lang_disclaimer(lang)
+        + _socratic_course_context(session_id)
+    )
     mistral_messages = [
-        {"role": "system", "content": REVISION_SYSTEM + _socratic_course_context(session_id)},
+        {"role": "system", "content": revision_system},
         {"role": "user", "content": message},
     ]
 
@@ -3913,6 +3907,7 @@ async def library_chat(session_id: str, body: LibraryChatRequest, request: Reque
     course_id = resolve_course_id_from_documents(db_conn, document_ids) if db_conn else None
 
     body_dict = body.model_dump()
+    content_lang = _normalize_content_lang(body.lang)
 
     current_concept = guided_concept_id or "general"
 
@@ -3939,6 +3934,7 @@ async def library_chat(session_id: str, body: LibraryChatRequest, request: Reque
         cognitive_result,
         message_count,
         has_telemetry=has_telemetry,
+        lang=content_lang,
     )
 
     if not client:
@@ -3979,8 +3975,8 @@ async def library_chat(session_id: str, body: LibraryChatRequest, request: Reque
             )
             question_embedding = q_resp.data[0].embedding
             relevant       = find_relevant_chunks(question_embedding, chunks, top_k=5)
-            evidence       = build_evidence_pack(relevant)
-            rag_context    = evidence + external_data_text
+            evidence       = build_evidence_pack(relevant, lang=content_lang)
+            rag_context    = evidence + _source_lang_disclaimer(content_lang) + external_data_text
             if external_data_text:
                 rag_context = (
                     "Contexte RAG et Sources Externes:\n"
@@ -3988,9 +3984,11 @@ async def library_chat(session_id: str, body: LibraryChatRequest, request: Reque
                 )
             mode_prompt    = _resolve_mode_prompt(
                 selected_mode, cognitive_result, has_telemetry=has_telemetry,
+                lang=content_lang,
             )
             system_content = build_system_content(mode_prompt, rag_context, external_data_text)
             system_content += cognitive_suffix
+            system_content += _content_lang_instruction(content_lang)
             print(f"[lib_chat] Mode: {selected_mode} | RAG chunks: {len(relevant)} | reduced={_is_high_cognitive_load(cognitive_result, has_telemetry=has_telemetry)}")
             doc_ids_for_titles = {
                 c.get("document_id")
@@ -4006,8 +4004,13 @@ async def library_chat(session_id: str, body: LibraryChatRequest, request: Reque
     if not use_rag:
         mode_prompt    = _resolve_mode_prompt(
             selected_mode, cognitive_result, has_telemetry=has_telemetry,
+            lang=content_lang,
         )
-        rag_context = f"SOURCES:\n{session['master_md'][:6000]}" + external_data_text
+        rag_context = (
+            f"SOURCES:\n{session['master_md'][:6000]}"
+            + _source_lang_disclaimer(content_lang)
+            + external_data_text
+        )
         if external_data_text:
             rag_context = (
                 "Contexte RAG et Sources Externes:\n"
@@ -4015,6 +4018,7 @@ async def library_chat(session_id: str, body: LibraryChatRequest, request: Reque
             )
         system_content = build_system_content(mode_prompt, rag_context, external_data_text)
         system_content += cognitive_suffix
+        system_content += _content_lang_instruction(content_lang)
 
     messages_to_send = [{"role": "system", "content": system_content}]
     for h in _cap_library_chat_history(body.history):
@@ -4083,7 +4087,7 @@ async def library_chat(session_id: str, body: LibraryChatRequest, request: Reque
                 yield f"data: {json.dumps({'turn': turn_meta})}\n\n"
 
             if selected_mode == "explication" and full_answer.strip():
-                mini_questions = _generate_mini_check_questions(full_answer)
+                mini_questions = _generate_mini_check_questions(full_answer, lang=content_lang)
                 if mini_questions:
                     yield f"data: {json.dumps({'mini_check': {'questions': mini_questions}})}\n\n"
 
@@ -4753,14 +4757,17 @@ async def generate_diagram(session_id: str, body: dict = Body(...)):
 
     source_text = body.get("text", "")
     suggestion_text = body.get("suggestion", "")
+    lang = _normalize_content_lang(body.get("lang"))
 
     context = ""
     session = get_session_with_fallback(session_id)
     if session and session.get("master_md"):
         context = f"\n\nCONTEXTE : {session['master_md'][:1000]}"
+    context += _source_lang_disclaimer(lang)
 
+    diagram_system = get_student_diagram_system_prompt(lang) + _content_lang_instruction(lang)
     mistral_messages = [
-        {"role": "system", "content": STUDENT_DIAGRAM_SYSTEM_PROMPT},
+        {"role": "system", "content": diagram_system},
         {"role": "user", "content": f"Suggestion: {suggestion_text}\n\nTexte source:\n{source_text[:1500]}{context}"},
     ]
 

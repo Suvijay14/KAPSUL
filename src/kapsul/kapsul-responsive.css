@@ -13,8 +13,6 @@
   .kp-prof-grid-4 { grid-template-columns: 1fr !important; }
   .kp-prof-grid-5 { grid-template-columns: repeat(2, 1fr) !important; }
   .kp-store-grid { grid-template-columns: 1fr !important; }
-  .kp-landing-hero { flex-direction: column !important; padding: 24px 20px !important; }
-  .kp-landing-nav { flex-wrap: wrap; gap: 8px !important; }
   .kp-chat-split { flex-direction: column !important; }
   .kp-chat-split > * { max-width: 100% !important; width: 100% !important; }
 

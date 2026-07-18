@@ -8,7 +8,6 @@ import {
 import { KMark } from '../primitives.jsx';
 import { KapsulIcons as Icons } from '../icons.jsx';
 import { useKapsul } from '../shell.jsx';
-import { LanguageSwitcher } from '../LanguageSwitcher.jsx';
 import { STUDENT_MODES, getModeById, getModeSuggestions, getVisibleModeIds } from './studentChatModes.js';
 import { resolveStructuredTemplate } from './structuredMessages.js';
 import { addDocumentBlock } from './api.js';
@@ -592,7 +591,6 @@ export function StudentChatPanel({
             </button>
           )}
           <div style={{ flex: 1, minWidth: 8 }} />
-          <LanguageSwitcher compact />
           <button type="button" onClick={onOpenSources} style={{
             display: 'inline-flex', alignItems: 'center', gap: 6,
             background: '#F0FDFA', color: '#0891B2', border: '1px solid #A5F3FC',

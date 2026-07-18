@@ -371,6 +371,26 @@ AGENT_PROMPTS = {
 }
 
 
+def get_student_diagram_system_prompt(language: str = "fr") -> str:
+    """Student diagram system prompt with output language matching UI locale."""
+    lang = "en" if language == "en" else "fr"
+    if lang == "en":
+        return STUDENT_DIAGRAM_SYSTEM_PROMPT.replace(
+            '  "title": "short diagram title in French",\n',
+            '  "title": "short diagram title in English",\n',
+        ).replace(
+            '  "explanation": "one sentence in French explaining what the diagram shows",\n',
+            '  "explanation": "one sentence in English explaining what the diagram shows",\n',
+        ).replace(
+            "French business/finance course notes",
+            "business/finance course notes",
+        ).replace(
+            "(French allowed, including accents: é, è, à, ç, etc.)",
+            "(English or French labels allowed)",
+        )
+    return STUDENT_DIAGRAM_SYSTEM_PROMPT
+
+
 def get_agent_prompt(mode: str, language: str = "fr") -> str:
     agent = AGENT_PROMPTS.get(mode, AGENT_PROMPTS["explication"])
     return agent.get(language, agent.get("en", ""))

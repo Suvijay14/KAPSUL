@@ -4,6 +4,7 @@ import { KapsulIcons as Icons } from './icons.jsx';
 import { useKapsul, KAPSUL_THEME, MobileMenuButton } from './shell.jsx';
 import { AuthControls } from './auth/AuthControls.jsx';
 import { DemoModeToggle } from '../demo/DemoModeToggle.jsx';
+import { LanguageSwitcher } from './LanguageSwitcher.jsx';
 import { searchStudentCatalog } from './chat-mvp/api.js';
 import { chatPersist } from './chat-mvp/chatPersist.js';
 import { useAuth } from './auth/AuthContext.jsx';
@@ -194,6 +195,7 @@ export function AppHeader({ title, subtitle, right, showSearch = true, k: kProp,
       <div style={{ flex: 1 }} />
       {right}
       <DemoModeToggle k={k} isV2={isV2} />
+      <LanguageSwitcher compact />
       <button type="button" className="kapsul-touch-target" style={{
         width: 44, height: 44, minWidth: 44, minHeight: 44,
         borderRadius: isV2 ? 4 : 8,

@@ -12,7 +12,6 @@ import {
 } from './api.js';
 import { useLibraryChat } from './useLibraryChat.js';
 import { stashLibrarySessionPayload, clearLibrarySessionPayload } from './sessionPayloadBridge.js';
-import { StudentChatHeader } from './StudentChatHeader.jsx';
 import { StudentChatPanel } from './StudentChatPanel.jsx';
 import { EditorPanel } from './EditorPanel.jsx';
 import { LibrarySourcesModal } from './LibrarySourcesModal.jsx';
@@ -1026,7 +1025,6 @@ export function StudentLibrary() {
   if (!uiReady) {
     return (
       <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0, background: '#F8FAFC' }}>
-        <StudentChatHeader title={fr ? 'Chat IA' : 'AI Chat'} fr={fr} />
         <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#94A3B8', fontSize: 14 }}>
           {fr ? 'Chargement…' : 'Loading…'}
         </div>
@@ -1037,7 +1035,6 @@ export function StudentLibrary() {
   if (demoMode) {
     return (
       <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0, minWidth: 0, background: '#F8FAFC' }}>
-        <StudentChatHeader title={fr ? 'Chat IA · démo' : 'AI Chat · demo'} fr={fr} />
         <DemoChatPreview fr={fr} onOpenEditor={() => setEditorOpen(true)} />
       </div>
     );
@@ -1048,8 +1045,6 @@ export function StudentLibrary() {
       flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0, minWidth: 0,
       background: '#F8FAFC',
     }}>
-      <StudentChatHeader title={fr ? 'Chat IA' : 'AI Chat'} fr={fr} />
-
       {bannerError && (
         <div
           role="alert"

@@ -1,9 +1,8 @@
 import { KAPSUL_THEME, useKapsul } from './shell.jsx';
-import { LanguageSwitcher } from './LanguageSwitcher.jsx';
 import { KapsulIcons as Icons } from './icons.jsx';
 
 export function SettingsScreen() {
-  const { version, t } = useKapsul();
+  const { version, lang, t } = useKapsul();
   const k = KAPSUL_THEME[version];
   const isV2 = version === 'v2';
 
@@ -43,10 +42,13 @@ export function SettingsScreen() {
               <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 4 }}>
                 {t.language}
               </div>
-              <p style={{ margin: '0 0 14px', fontSize: 13, color: k.textMuted, lineHeight: 1.5 }}>
+              <p style={{ margin: 0, fontSize: 13, color: k.textMuted, lineHeight: 1.5 }}>
                 {t.languageDesc}
+                {' '}
+                {t.languageHeaderHint || (lang === 'fr'
+                  ? 'Utilise le sélecteur FR | EN en haut à droite.'
+                  : 'Use the FR | EN toggle in the top bar.')}
               </p>
-              <LanguageSwitcher />
             </div>
           </div>
         </section>

@@ -25,6 +25,7 @@ _PROMPT_EXPORTS = (
     "VERIFY_SYSTEM",
     "get_campaign_mode_prompt",
     "get_agent_prompt",
+    "get_student_diagram_system_prompt",
 )
 
 

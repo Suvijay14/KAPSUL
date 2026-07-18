@@ -246,8 +246,10 @@ function AppShell() {
   };
 
   const professorFullBleed = role === 'professor' && ['studio', 'radar', 'analytics'].includes(activeScreen);
-  const showAppHeader = !isV2 && activeScreen !== 'chat' && activeScreen !== 'pulse' && !professorFullBleed;
-  // Chat has its own header with the hamburger; other header-less screens need a mobile bar
+  const showAppHeader = isStudent
+    ? activeScreen !== 'pulse'
+    : (!isV2 && activeScreen !== 'chat' && activeScreen !== 'pulse' && !professorFullBleed);
+  // Global AppHeader includes mobile menu; chat uses it instead of a separate chat header bar
   const showMobileMenuBar = !showAppHeader && activeScreen !== 'chat';
   const screenShellStyle = {
     flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0, minWidth: 0,

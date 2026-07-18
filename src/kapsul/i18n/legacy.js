@@ -24,6 +24,7 @@ export function createLegacyT(instance = i18n) {
  * Swap French master-MD section titles / table headers when UI is English.
  * Body text stays in the source language (French SKEMA synthesis).
  * Full EN document text would require re-synthesis via Mistral — not done here.
+ * Future: optional "Translate document" action (one Mistral call, cache EN variant).
  */
 export function localizeMasterMarkdown(md, lang) {
   if (!md || normalizeAppLang(lang) === 'fr') return md;

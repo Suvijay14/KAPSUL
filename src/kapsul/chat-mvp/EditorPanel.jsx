@@ -264,18 +264,24 @@ export function EditorPanel({
   }, [sessionId]);
 
   useEffect(() => {
+    setSuggestionsLoaded(false);
+    setSuggestions([]);
+    setDismissed(new Set());
+  }, [lang]);
+
+  useEffect(() => {
     if (!sessionId || suggestionsLoaded) return;
     if (!content || content.length < 100) return;
 
     setLoadingSuggestions(true);
-    fetchSuggestions(sessionId)
+    fetchSuggestions(sessionId, lang)
       .then((data) => {
         setSuggestions(data.suggestions || []);
         setSuggestionsLoaded(true);
       })
       .catch(() => setSuggestions([]))
       .finally(() => setLoadingSuggestions(false));
-  }, [sessionId, content, suggestionsLoaded]);
+  }, [sessionId, content, suggestionsLoaded, lang]);
 
   const showStudioTabs = demoMode || (
     STUDENT_SIDEBAR_FLAGS.word !== false
@@ -441,6 +447,24 @@ export function EditorPanel({
                   <div style={{ fontSize: '12px', color: '#94A3B8', marginTop: '4px' }}>
                     {filesLabel || t.analyzedDocuments}
                   </div>
+                  {!fr && (
+                    <div
+                      data-testid="master-md-lang-note"
+                      style={{
+                        marginTop: 12,
+                        padding: '10px 12px',
+                        borderRadius: 8,
+                        background: '#EFF6FF',
+                        border: '1px solid #BFDBFE',
+                        color: '#1E40AF',
+                        fontSize: 12,
+                        lineHeight: 1.5,
+                      }}
+                    >
+                      Course content is in French (original source language). Section headings
+                      have been translated.
+                    </div>
+                  )}
                 </div>
 
                 {loadingSuggestions && (
@@ -582,7 +606,7 @@ export function EditorPanel({
         sessionId={sessionId}
         suggestionText={diagramModal.suggestion?.text || ''}
         sourceText={diagramModal.sourceText}
-        generateDiagram={generateDiagram}
+        generateDiagram={(text, suggestion) => generateDiagram(sessionId, text, suggestion, lang)}
         onInsert={async (block) => {
           setInsertError(null);
           try {
