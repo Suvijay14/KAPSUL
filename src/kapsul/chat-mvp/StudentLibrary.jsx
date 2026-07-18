@@ -43,12 +43,19 @@ import { seedGraphToMapData } from '../../demo/seedData.js';
 import { DemoChatPreview } from '../../demo/DemoChatPreview.jsx';
 import './chat-mvp.css';
 import { useIsMobile } from '../useIsMobile.js';
+import {
+  formatSessionLoadError,
+  reconnectBannerMessage,
+  withReconnectRetry,
+} from './reconnectErrors.js';
 
 const EN_DOC_SUMMARY_PROMPT = 'Give me a comprehensive English summary of this document';
 /** Mode-intent classifier — aligned with api.js MODE_INTENT_TIMEOUT_MS (fail-open on timeout). */
 const SEND_CLASSIFIER_TIMEOUT_MS = MODE_INTENT_TIMEOUT_MS;
 /** Schedule-intent calls Mistral; production p50 ~1.7s, p95 can exceed 5s. */
 const SCHEDULE_INTENT_TIMEOUT_MS = 8000;
+/** Hard wall-clock cap — clear thinking bubble even if fetch never resolves. */
+const SCHEDULE_BUBBLE_MAX_MS = 10000;
 
 function newUserMsgId() {
   return typeof crypto !== 'undefined' && crypto.randomUUID
@@ -471,12 +478,15 @@ export function StudentLibrary() {
       const sid = ev?.detail?.sessionId;
       if (!sid) return;
       setBannerError('');
-      openExistingSession(sid).catch((e) => {
-        setBannerError(
-          e?.status === 401
-            ? (fr ? 'Session expirée — reconnecte-toi pour ouvrir ce chat.' : 'Session expired — sign in again to open this chat.')
-            : (e.message || (fr ? 'Impossible d’ouvrir ce chat' : 'Could not open chat')),
-        );
+      withReconnectRetry(() => openExistingSession(sid), {
+        onReconnecting: () => setBannerError(reconnectBannerMessage(fr)),
+      }).catch((e) => {
+        setBannerError(formatSessionLoadError(e, fr, {
+          auth: fr
+            ? 'Session expirée — reconnecte-toi pour ouvrir ce chat.'
+            : 'Session expired — sign in again to open this chat.',
+          fallback: fr ? 'Impossible d’ouvrir ce chat' : 'Could not open chat',
+        }));
       });
     };
     const onNew = () => {
@@ -515,32 +525,36 @@ export function StudentLibrary() {
     setStartingSession(true);
     setBannerError('');
     try {
-      const data = await prepareLibrarySession(ids);
-      const md = data?.master_md ?? '';
-      setHydrateChat(false);
-      setSessionId(null);
-      setMessages([]);
-      setMasterMD(md);
-      setEditorContent(md);
-      chatPersist.sessionId = null;
-      chatPersist.masterMD = md;
-      chatPersist.editorContent = md;
-      clearLibrarySessionId();
-      setSelected(ids);
-      setChatActive(true);
-      chatPersist.chatActive = true;
-      clearSessionCourseContext();
-      setKnowledgeMap(null);
-      setCourseId(null);
-      graphLoadKeyRef.current = '';
-      // Map needs a persisted session id — defer until first message.
-      return { prepared: true, document_ids: ids, master_md: md };
+      return await withReconnectRetry(async () => {
+        const data = await prepareLibrarySession(ids);
+        const md = data?.master_md ?? '';
+        setHydrateChat(false);
+        setSessionId(null);
+        setMessages([]);
+        setMasterMD(md);
+        setEditorContent(md);
+        chatPersist.sessionId = null;
+        chatPersist.masterMD = md;
+        chatPersist.editorContent = md;
+        clearLibrarySessionId();
+        setSelected(ids);
+        setChatActive(true);
+        chatPersist.chatActive = true;
+        clearSessionCourseContext();
+        setKnowledgeMap(null);
+        setCourseId(null);
+        graphLoadKeyRef.current = '';
+        return { prepared: true, document_ids: ids, master_md: md };
+      }, {
+        onReconnecting: () => setBannerError(reconnectBannerMessage(fr)),
+      });
     } catch (e) {
-      setBannerError(
-        e?.status === 401
-          ? (fr ? 'Session expirée — reconnecte-toi pour démarrer un chat.' : 'Session expired — sign in again to start a chat.')
-          : (e.message || (fr ? 'Impossible de préparer le chat' : 'Could not prepare chat')),
-      );
+      setBannerError(formatSessionLoadError(e, fr, {
+        auth: fr
+          ? 'Session expirée — reconnecte-toi pour démarrer un chat.'
+          : 'Session expired — sign in again to start a chat.',
+        fallback: fr ? 'Impossible de préparer le chat' : 'Could not prepare chat',
+      }));
       throw e;
     } finally {
       setStartingSession(false);
@@ -641,11 +655,12 @@ export function StudentLibrary() {
     setHasDemo(false);
 
     const appendThreadError = (err) => {
-      const raw = err?.status === 401
-        ? (fr
+      const raw = formatSessionLoadError(err, fr, {
+        auth: fr
           ? 'Session expirée — reconnecte-toi pour envoyer un message.'
-          : 'Session expired — sign in again to send a message.')
-        : (err?.message || String(err));
+          : 'Session expired — sign in again to send a message.',
+        fallback: err?.message || String(err),
+      });
       console.error('[send]', err);
       const content = tc('chatSendError', { error: raw, defaultValue: raw });
       setMessages((prev) => [...prev, {
@@ -659,7 +674,10 @@ export function StudentLibrary() {
 
     try {
       console.time('[send] ensureSession');
-      const sid = sessionId || await ensureSession(selected);
+      const sid = sessionId || await withReconnectRetry(
+        () => ensureSession(selected),
+        { onReconnecting: () => setBannerError(reconnectBannerMessage(fr)) },
+      );
       console.timeEnd('[send] ensureSession');
 
       // Await schedule BEFORE tutor/quiz stream — parallel send raced and let
@@ -677,6 +695,10 @@ export function StudentLibrary() {
           }),
         },
       ]);
+      const clearScheduleBubble = () => {
+        setMessages((prev) => prev.filter((m) => m.id !== scheduleThinkingId));
+      };
+      const bubbleWallTimer = setTimeout(clearScheduleBubble, SCHEDULE_BUBBLE_MAX_MS);
       let schedule = null;
       let scheduleTimedOut = false;
       try {
@@ -704,7 +726,8 @@ export function StudentLibrary() {
         }
         schedule = null;
       } finally {
-        setMessages((prev) => prev.filter((m) => m.id !== scheduleThinkingId));
+        clearTimeout(bubbleWallTimer);
+        clearScheduleBubble();
         console.timeEnd('[send] detectScheduleIntent');
       }
 

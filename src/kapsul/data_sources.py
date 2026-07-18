@@ -135,28 +135,59 @@ async def fetch_bodacc(query: str) -> str:
         return ""
 
 
-async def fetch_external_sources(sources: List[str], query: str) -> str:
-    """Fetch from selected external data sources."""
-    results = []
+_ENTREPRISES_GENERIC = {
+    "fr": (
+        "Données Entreprises FR disponibles — demandez des informations "
+        "sur une entreprise française spécifique pour des résultats détaillés."
+    ),
+    "en": (
+        "Entreprises FR data available — ask about a specific French company "
+        "(name or SIREN) for detailed results."
+    ),
+}
+
+
+async def fetch_external_sources(
+    sources: List[str],
+    query: str,
+    lang: str = "fr",
+) -> tuple[str, list[str]]:
+    """Fetch from selected external data sources.
+
+    Returns (prompt_text, source_ids_that_contributed).
+    """
+    results: list[str] = []
+    used: list[str] = []
+    content_lang = "en" if lang == "en" else "fr"
+
+    if "entreprises" in sources:
+        msg = _ENTREPRISES_GENERIC.get(content_lang, _ENTREPRISES_GENERIC["fr"])
+        results.append(f"[Entreprises FR] {msg}")
+        used.append("entreprises")
 
     if "worldbank" in sources:
         wb = await fetch_worldbank(query)
         if wb:
             results.append(f"[World Bank] {wb}")
+            used.append("worldbank")
 
     if "eurostat" in sources:
         es = await fetch_eurostat(query)
         if es:
             results.append(f"[Eurostat] {es}")
+            used.append("eurostat")
 
     if "oecd" in sources:
         oecd = await fetch_oecd(query)
         if oecd:
             results.append(f"[OECD] {oecd}")
+            used.append("oecd")
 
     if "bodacc" in sources:
         bodacc = await fetch_bodacc(query)
         if bodacc:
             results.append(f"[BODACC] {bodacc}")
+            used.append("bodacc")
 
-    return "\n".join(results) if results else ""
+    text = "\n".join(results) if results else ""
+    return text, used

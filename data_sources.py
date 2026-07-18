@@ -388,7 +388,7 @@ def detect_data_needs(question: str, enabled_sources: list[str]) -> list[dict]:
     return tasks
 
 
-async def fetch_all(tasks: list[dict]) -> list[dict]:
+async def fetch_all(tasks: list[dict]) -> tuple[list[dict], list[str]]:
     """Run all data fetch tasks concurrently."""
 
     async def run_task(task: dict) -> dict:
@@ -407,7 +407,13 @@ async def fetch_all(tasks: list[dict]) -> list[dict]:
         return {}
 
     results = await asyncio.gather(*[run_task(t) for t in tasks], return_exceptions=True)
-    return [r for r in results if isinstance(r, dict) and not r.get("error")]
+    out: list[dict] = []
+    used: list[str] = []
+    for task, r in zip(tasks, results):
+        if isinstance(r, dict) and not r.get("error"):
+            out.append(r)
+            used.append(task["source"])
+    return out, used
 
 
 def format_data_for_prompt(results: list[dict]) -> str:

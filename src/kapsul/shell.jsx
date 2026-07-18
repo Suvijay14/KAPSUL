@@ -219,19 +219,13 @@ function NavItem({ item, active, onClick, k, isV2, t, hover, professorNav = fals
         color: profActive ? '#2563eb' : (active ? (isV2 ? k.primary : '#1D4ED8') : (profIdle ? '#64748b' : (isV2 ? k.textMuted : '#4B5563'))),
         fontSize: 14, fontWeight: active ? 600 : 500,
         fontFamily: 'inherit', textAlign: 'left', marginBottom: 2,
-        borderLeft: !isV2 && active && !professorNav ? '3px solid #2563EB' : '3px solid transparent',
+        borderLeft: active && !professorNav ? '3px solid #2563EB' : '3px solid transparent',
         boxShadow: profActive ? '0 1px 2px rgba(15,23,42,0.04)' : 'none',
         position: 'relative', whiteSpace: 'nowrap', transition: 'all 150ms',
       }}
       onMouseEnter={(e) => { if (!active && !isV2 && !professorNav) e.currentTarget.style.background = '#E8EDF4'; }}
       onMouseLeave={(e) => { if (!active && !isV2 && !professorNav) e.currentTarget.style.background = 'transparent'; }}
     >
-      {isV2 && active && (
-        <span style={{
-          position: 'absolute', left: 0, top: 6, bottom: 6, width: 3,
-          background: k.primary, borderRadius: '0 2px 2px 0',
-        }} />
-      )}
       {item.dot ? (
         <span style={{
           width: 18, height: 18, borderRadius: 5, background: item.dot,

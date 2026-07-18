@@ -28,19 +28,21 @@ export function Toast({ message, icon, tone, onDone }) {
 // ── Mode picker ──────────────────────────────────────────────────────────────
 function ModeTab({ m, active, onSelect, size = 'lg' }) {
   const large = size === 'lg';
+  const kitTab = !large;
   return (
     <button type="button" className="kapsul-touch-target" onClick={() => onSelect(m.id)} title={m.sub} style={{
-      display: 'inline-flex', alignItems: 'center', gap: large ? 8 : 6,
-      padding: large ? '11px 16px' : '10px 11px',
-      minHeight: large ? undefined : 44,
-      borderRadius: large ? 10 : 8,
-      background: active ? m.bg : '#fff', color: active ? m.color : '#64748B',
-      border: active ? `1.5px solid ${m.bd}` : '1.5px solid #E2E8F0',
-      boxShadow: active ? '0 2px 8px rgba(15,23,42,.06)' : 'none',
-      fontWeight: 700, fontSize: large ? 14 : 12, fontFamily: 'inherit', cursor: 'pointer',
+      display: 'inline-flex', alignItems: 'center', gap: kitTab ? 6 : (large ? 8 : 6),
+      padding: kitTab ? '6px 11px' : (large ? '11px 16px' : '10px 11px'),
+      minHeight: kitTab ? undefined : (large ? undefined : 44),
+      borderRadius: kitTab ? 8 : (large ? 10 : 8),
+      background: active ? '#fff' : (kitTab ? 'transparent' : '#fff'),
+      color: active ? m.color : (kitTab ? '#6B7280' : '#64748B'),
+      border: active ? (kitTab ? `1px solid ${m.bd}` : `1.5px solid ${m.bd}`) : (kitTab ? '1px solid transparent' : '1.5px solid #E2E8F0'),
+      boxShadow: active ? (kitTab ? '0 1px 2px rgba(15,23,42,.05)' : '0 2px 8px rgba(15,23,42,.06)') : 'none',
+      fontWeight: kitTab ? 600 : 700, fontSize: kitTab ? 12 : (large ? 14 : 12), fontFamily: 'inherit', cursor: 'pointer',
       transition: 'all 180ms', whiteSpace: 'nowrap', flexShrink: 0,
     }}>
-      <StudentChatIcon name={m.icon} size={large ? 16 : 13} color={active ? m.color : '#94A3B8'} />
+      <StudentChatIcon name={m.icon} size={kitTab ? 13 : (large ? 16 : 13)} color={active ? m.color : '#9CA3AF'} />
       {m.label}
     </button>
   );
@@ -169,7 +171,7 @@ export function ModePicker({
           ref={scrollRef}
           className="kp-mode-picker-scroll"
           style={{
-            display: 'flex', gap: 4, padding: compact ? '4px 6px' : '5px 7px',
+            display: 'flex', gap: 4, padding: 3,
             background: '#F8FAFC', borderRadius: 12,
             border: '1px solid #E5E7EB', overflowX: 'auto', overflowY: 'hidden',
             flex: 1, minWidth: 0, touchAction: 'pan-x',

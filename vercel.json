@@ -2,9 +2,15 @@
   "framework": "vite",
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
+  "crons": [
+    {
+      "path": "/api/ping",
+      "schedule": "*/10 * * * *"
+    }
+  ],
   "rewrites": [
     {
-      "source": "/api/(.*)",
+      "source": "/api/((?!ping$).*)",
       "destination": "https://kapsul.onrender.com/api/$1"
     },
     {

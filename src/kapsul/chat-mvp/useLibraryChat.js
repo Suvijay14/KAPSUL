@@ -386,6 +386,7 @@ export function useLibraryChat(sessionId, isActive = true, hooks = {}) {
           courseId: opts.courseId || null,
           documentIds: opts.documentIds || null,
           lang: chatLangAtSend(),
+          enabledSources: sources,
         }),
         'practiceData',
       );
@@ -435,6 +436,7 @@ export function useLibraryChat(sessionId, isActive = true, hooks = {}) {
 
     let assistantText = '';
     let messageSources = [];
+    let externalSourcesUsed = null;
     let tokenFlushScheduled = false;
     let cancelled = false;
 
@@ -474,6 +476,11 @@ export function useLibraryChat(sessionId, isActive = true, hooks = {}) {
         messageSources = srcs;
         setMessages((m) => patchLastAssistant(m, { sources: srcs }));
       },
+      onExternalSources: (payload) => {
+        if (cancelled || !activeRef.current || !payload) return;
+        externalSourcesUsed = payload;
+        setMessages((m) => patchLastAssistant(m, { externalSourcesUsed: payload }));
+      },
       onLearningEvent: (ev) => {
         if (cancelled || !activeRef.current || !ev) return;
         const patch = {};
@@ -495,6 +502,7 @@ export function useLibraryChat(sessionId, isActive = true, hooks = {}) {
           setMessages((m) => patchLastAssistant(m, {
             content: assistantText,
             sources: messageSources.length ? messageSources : undefined,
+            externalSourcesUsed: externalSourcesUsed || undefined,
           }));
         }
         responseTimeStartRef.current = Date.now();

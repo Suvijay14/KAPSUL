@@ -336,55 +336,75 @@ export function Toast({ message, onDone, k }) {
   );
 }
 
-const LOAD_THEME = {
-  low: { label: 'Faible', color: '#059669', pct: 25 },
-  moderate: { label: 'Modérée', color: '#2563EB', pct: 50 },
-  high: { label: 'Élevée', color: '#EA580C', pct: 75 },
-  overload: { label: 'Surcharge', color: '#DC2626', pct: 100 },
-};
+const COG_LEVELS = [
+  { id: 'low', labelFr: 'Faible', labelEn: 'Low', color: '#059669' },
+  { id: 'moderate', labelFr: 'Modérée', labelEn: 'Moderate', color: '#06b6d4' },
+  { id: 'high', labelFr: 'Élevée', labelEn: 'High', color: '#ea580c' },
+  { id: 'overload', labelFr: 'Surcharge', labelEn: 'Overload', color: '#dc2626' },
+];
 
-const ZPD_THEME = {
-  easy: { label: 'Facile', color: '#059669' },
-  optimal: { label: 'Optimal', color: '#2563EB' },
-  hard: { label: 'Difficile', color: '#DC2626' },
-};
+const ZPD_STATES = [
+  { id: 'easy', labelFr: 'Facile', labelEn: 'Easy', color: '#6b7280', bg: '#f9fafb' },
+  { id: 'optimal', labelFr: 'Optimal', labelEn: 'Optimal', color: '#06b6d4', bg: '#ecfeff' },
+  { id: 'hard', labelFr: 'Difficile', labelEn: 'Hard', color: '#ea580c', bg: '#fff7ed' },
+];
 
 export function CognitiveLoadMeter({ level = 'moderate', k, isV2, fr = true }) {
-  const t = LOAD_THEME[level] || LOAD_THEME.moderate;
-  const labels = fr
-    ? { title: 'Charge cognitive', levels: LOAD_THEME }
-    : { title: 'Cognitive load', levels: { low: { label: 'Low' }, moderate: { label: 'Moderate' }, high: { label: 'High' }, overload: { label: 'Overload' } } };
-  const label = fr ? t.label : (labels.levels[level]?.label || level);
+  const idx = Math.max(0, COG_LEVELS.findIndex((l) => l.id === level));
+  const current = COG_LEVELS[idx] || COG_LEVELS[1];
+  const title = fr ? 'Charge cognitive' : 'Cognitive load';
+  const label = fr ? current.labelFr : current.labelEn;
   return (
-    <div style={{ minWidth: 120 }}>
-      <div style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: k.textFaint, marginBottom: 6 }}>
-        {labels.title}
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 5, minWidth: 120 }}>
+      <div style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: '#94a3b8' }}>
+        {title}
       </div>
-      <div style={{ height: 6, borderRadius: 3, background: isV2 ? k.border : '#F1F5F9', overflow: 'hidden', marginBottom: 6 }}>
-        <div style={{ width: `${t.pct}%`, height: '100%', background: t.color, borderRadius: 3, transition: 'width 600ms ease' }} />
+      <div style={{ display: 'flex', gap: 3 }}>
+        {COG_LEVELS.map((l, i) => (
+          <div
+            key={l.id}
+            style={{
+              height: 5, flex: 1, borderRadius: 3,
+              background: i <= idx ? l.color : '#f1f5f9',
+              transition: 'background 400ms',
+            }}
+          />
+        ))}
       </div>
-      <div style={{ fontSize: 12, fontWeight: 700, color: t.color }}>{label}</div>
+      <div style={{ fontSize: 11, fontWeight: 600, color: current.color }}>{label}</div>
     </div>
   );
 }
 
 export function ZPDStatus({ state = 'optimal', k, fr = true }) {
-  const t = ZPD_THEME[state] || ZPD_THEME.optimal;
   const title = fr ? 'Zone ZPD' : 'ZPD zone';
-  const label = fr ? t.label : ({ easy: 'Easy', optimal: 'Optimal', hard: 'Hard' }[state] || state);
   return (
-    <div style={{ minWidth: 100 }}>
-      <div style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: k.textFaint, marginBottom: 6 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 5, minWidth: 140 }}>
+      <div style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: '#94a3b8' }}>
         {title}
       </div>
-      <div style={{
-        display: 'inline-flex', alignItems: 'center', gap: 6,
-        padding: '6px 10px', borderRadius: 8,
-        background: `${t.color}14`, border: `1px solid ${t.color}33`,
-        fontSize: 12, fontWeight: 700, color: t.color,
-      }}>
-        <span style={{ width: 8, height: 8, borderRadius: '50%', background: t.color }} />
-        {label}
+      <div style={{ display: 'flex', gap: 4 }}>
+        {ZPD_STATES.map((z) => {
+          const active = z.id === state;
+          const label = fr ? z.labelFr : z.labelEn;
+          return (
+            <div
+              key={z.id}
+              style={{
+                flex: 1, padding: '5px 6px', borderRadius: 8, textAlign: 'center',
+                background: active ? z.bg : '#f8fafc',
+                border: `1px solid ${active ? z.color + '50' : '#f1f5f9'}`,
+                fontSize: 10,
+                fontWeight: active ? 700 : 500,
+                color: active ? z.color : '#94a3b8',
+                transition: 'all 300ms',
+                lineHeight: 1.25,
+              }}
+            >
+              {label}
+            </div>
+          );
+        })}
       </div>
     </div>
   );

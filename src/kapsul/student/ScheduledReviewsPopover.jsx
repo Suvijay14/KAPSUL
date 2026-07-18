@@ -63,6 +63,7 @@ export function ScheduledReviewsPopover({
           border: `1px solid ${k.border}`,
           boxShadow: '0 8px 40px rgba(15,23,42,.14), 0 0 0 1px rgba(15,23,42,.06)',
           display: 'flex', flexDirection: 'column', overflow: 'hidden',
+          animation: 'calIn 180ms cubic-bezier(.4,0,.2,1)',
         }}
       >
         <div style={{

@@ -9,6 +9,7 @@ import { KMark } from '../primitives.jsx';
 import { KapsulIcons as Icons } from '../icons.jsx';
 import { useKapsul } from '../shell.jsx';
 import { STUDENT_MODES, getModeById, getModeSuggestions, getVisibleModeIds } from './studentChatModes.js';
+import { normalizeModeRoute } from './structuredMessages.js';
 import { resolveStructuredTemplate } from './structuredMessages.js';
 import { addDocumentBlock } from './api.js';
 import {
@@ -37,11 +38,22 @@ const DATA_SOURCES = [
   { id: 'oecd', label: 'OECD', emoji: '📊', group: 'economic', color: '#2563EB' },
 ];
 
-function SourceToggle({ source, active, onToggle }) {
+function liveDataLabel(sourceId) {
+  return DATA_SOURCES.find((s) => s.id === sourceId)?.label || sourceId;
+}
+
+/** Explain + Practice send enabled_sources; other structured modes do not. */
+function isLiveDataModeActive(mode) {
+  const route = normalizeModeRoute(mode);
+  return route === 'explain' || route === 'practice';
+}
+
+function SourceToggle({ source, active, onToggle, disabled = false }) {
   return (
     <button
       type="button"
-      onClick={() => onToggle?.(source.id)}
+      onClick={() => !disabled && onToggle?.(source.id)}
+      disabled={disabled}
       title={active ? `Désactiver ${source.label}` : `Activer ${source.label}`}
       style={{
         display: 'inline-flex',
@@ -51,12 +63,13 @@ function SourceToggle({ source, active, onToggle }) {
         borderRadius: 999,
         fontSize: 11,
         fontWeight: active ? 700 : 500,
-        cursor: 'pointer',
+        cursor: disabled ? 'not-allowed' : 'pointer',
         fontFamily: 'inherit',
         transition: 'all 0.15s',
-        border: `1.5px solid ${active ? source.color : '#E2E8F0'}`,
-        background: active ? '#EFF6FF' : '#FFFFFF',
-        color: active ? source.color : '#64748B',
+        border: `1.5px solid ${active && !disabled ? source.color : '#E2E8F0'}`,
+        background: disabled ? '#F8FAFC' : (active ? '#EFF6FF' : '#FFFFFF'),
+        color: disabled ? '#CBD5E1' : (active ? source.color : '#64748B'),
+        opacity: disabled ? 0.72 : 1,
       }}
     >
       <span style={{ fontSize: 12 }}>{source.emoji}</span>
@@ -72,7 +85,7 @@ function SourceToggle({ source, active, onToggle }) {
 }
 
 function AssistantAnswerCard({
-  content, streaming, sources, modeObj, onAddDoc, onOpenSource, onConceptMastery, fr,
+  content, streaming, sources, externalSourcesUsed, modeObj, onAddDoc, onOpenSource, onConceptMastery, fr, t,
 }) {
   const [activeSourceIdx, setActiveSourceIdx] = useState(null);
 
@@ -351,6 +364,38 @@ function AssistantAnswerCard({
             )}
           </div>
         )}
+        {externalSourcesUsed?.fetched && externalSourcesUsed.sources_used?.length > 0 && (
+          <div style={{ marginTop: sources?.length > 0 ? 8 : 12, display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <div style={{
+              fontSize: 10, fontWeight: 600, color: '#94A3B8',
+              textTransform: 'uppercase', letterSpacing: '0.05em',
+            }}>
+              {t?.('liveDataUsedLabel') || (fr ? 'Données en direct utilisées' : 'Live data used')}
+            </div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+              {externalSourcesUsed.sources_used.map((sourceId) => (
+                <span
+                  key={sourceId}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 4,
+                    padding: '4px 10px',
+                    borderRadius: 999,
+                    fontSize: 11,
+                    fontWeight: 600,
+                    background: '#ECFDF5',
+                    border: '1px solid #BBF7D0',
+                    color: '#15803D',
+                  }}
+                >
+                  {liveDataLabel(sourceId)}
+                  <span aria-hidden="true">✓</span>
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
         {content && !streaming && onAddDoc && (
           <div style={{ display: 'flex', gap: 8, paddingTop: 12, marginTop: 12, borderTop: '1px solid #F1F5F9' }}>
             <button type="button" onClick={onAddDoc} style={{
@@ -413,6 +458,7 @@ export function StudentChatPanel({
   const modeObj = getModeById(mode, fr);
   const visibleModeIds = getVisibleModeIds();
   const slashModes = STUDENT_MODES.filter((m) => visibleModeIds.includes(m.id));
+  const liveDataActive = isLiveDataModeActive(mode);
 
   const showToast = useCallback((msg, icon, tone) => setToast({ msg, icon, tone }), []);
 
@@ -899,8 +945,10 @@ export function StudentChatPanel({
                         content={m.content}
                         streaming={isStreamingThis}
                         sources={m.sources}
+                        externalSourcesUsed={m.externalSourcesUsed}
                         modeObj={getModeById(m.generationModeId || mode, fr)}
                         fr={fr}
+                        t={t}
                         onOpenSource={onOpenSource}
                         onConceptMastery={onConceptMastery}
                         onAddDoc={m.content ? () => {
@@ -999,13 +1047,21 @@ export function StudentChatPanel({
               borderBottom: '1px solid #F1F5F9',
               flexWrap: 'wrap',
               background: '#F8FAFC',
-            }}>
+            }}
+            title={!liveDataActive ? t('liveDataNotUsedInMode') : undefined}
+            >
               <span style={{
                 fontSize: 10, fontWeight: 600, color: '#94A3B8',
                 textTransform: 'uppercase', letterSpacing: '0.05em', marginRight: 4,
                 whiteSpace: 'nowrap',
               }}>
-                {fr ? 'Sources :' : 'Sources:'}
+                {t('liveDataHeader')}
+              </span>
+              <span style={{
+                fontSize: 10, color: '#CBD5E1', fontWeight: 500,
+                flexBasis: '100%', marginTop: -2, marginBottom: 2,
+              }}>
+                {t('liveDataSubtitle')}
               </span>
               <span style={{ fontSize: 9, color: '#94A3B8', fontWeight: 500 }}>
                 {fr ? 'Données FR' : 'French Data'}
@@ -1016,6 +1072,7 @@ export function StudentChatPanel({
                   source={source}
                   active={enabledSources.includes(source.id)}
                   onToggle={onSourceToggle}
+                  disabled={!liveDataActive}
                 />
               ))}
               <span style={{ color: '#E2E8F0', fontSize: 14 }}>|</span>
@@ -1028,8 +1085,14 @@ export function StudentChatPanel({
                   source={source}
                   active={enabledSources.includes(source.id)}
                   onToggle={onSourceToggle}
+                  disabled={!liveDataActive}
                 />
               ))}
+              {!liveDataActive && (
+                <span style={{ fontSize: 10, color: '#94A3B8', fontStyle: 'italic' }}>
+                  {t('liveDataNotUsedInMode')}
+                </span>
+              )}
               {enabledSources.length > 0 && (
                 <span style={{
                   marginLeft: 'auto',

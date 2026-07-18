@@ -785,6 +785,43 @@ def build_system_content(mode_prompt: str, rag_context: str, external_data_text:
     return content
 
 
+async def _resolve_external_enrichment(
+    data_sources: list[str],
+    message: str,
+    *,
+    lang: str = "fr",
+) -> tuple[str, list[str]]:
+    """Fetch live external API data; return (prompt appendix, contributing source ids)."""
+    if not data_sources:
+        return "", []
+
+    external_data_text = ""
+    sources_used: list[str] = []
+    try:
+        external_context, generic_used = await fetch_external_sources(
+            data_sources, message, lang=lang,
+        )
+        if external_context:
+            external_data_text = f"\n\n[EXTERNAL DATA SOURCES]\n{external_context}"
+            sources_used.extend(generic_used)
+            print(f"[external] Fetched from: {', '.join(generic_used)}")
+
+        tasks = detect_data_needs(message, data_sources)
+        if tasks:
+            print(f"[data] Fetching from {[t['source'] for t in tasks]}...")
+            results, task_used = await fetch_all(tasks)
+            for src_id in task_used:
+                if src_id not in sources_used:
+                    sources_used.append(src_id)
+            if results:
+                external_data_text += format_data_for_prompt(results)
+                print(f"[data] Got {len(results)} data source(s)")
+    except Exception as e:
+        print(f"[external] Error fetching sources: {e}")
+
+    return external_data_text, sources_used
+
+
 def _is_high_cognitive_load(cognitive_result: dict, *, has_telemetry: bool) -> bool:
     if not has_telemetry:
         return False
@@ -1964,22 +2001,11 @@ async def chat(session_id: str, body: ChatRequest, request: Request):
             )
 
     # ── EXTERNAL DATA ENRICHMENT ──────────────────────────────────────────────
-    external_data_text = ""
-    if data_sources:
-        try:
-            external_context = await fetch_external_sources(data_sources, body.message)
-            if external_context:
-                external_data_text = f"\n\n[EXTERNAL DATA SOURCES]\n{external_context}"
-                print(f"[external] Fetched from: {', '.join(data_sources)}")
-
-            tasks = detect_data_needs(body.message, data_sources)
-            if tasks:
-                print(f"[data] Fetching from {[t['source'] for t in tasks]}...")
-                results = await fetch_all(tasks)
-                external_data_text += format_data_for_prompt(results)
-                print(f"[data] Got {len(results)} data source(s)")
-        except Exception as e:
-            print(f"[external] Error fetching sources: {e}")
+    external_data_text, _ = await _resolve_external_enrichment(
+        data_sources,
+        body.message,
+        lang=_normalize_content_lang(body.language),
+    )
 
     # ── v2 Cognitive Decision Engine ──────────────────────────────
     db_conn = get_db()
@@ -2896,11 +2922,21 @@ async def practice_chat(session_id: str, body: dict = Body(...)):
     concept_id = (body.get("concept_id") or body.get("conceptId") or "").strip() or None
     course_id = (body.get("course_id") or body.get("courseId") or "").strip() or None
     lang = _normalize_content_lang(body.get("lang"))
+    enabled_sources = [
+        s.strip()
+        for s in (body.get("enabled_sources") or [])
+        if isinstance(s, str) and s.strip()
+    ]
 
     session, _ = _resolve_chat_session(session_id)
     if not session:
         raise HTTPException(status_code=404, detail="Session not found")
 
+    external_data_text, _ = await _resolve_external_enrichment(
+        enabled_sources,
+        message,
+        lang=lang,
+    )
     course_context = _practice_context_block(
         session,
         message,
@@ -2908,6 +2944,8 @@ async def practice_chat(session_id: str, body: dict = Body(...)):
         course_id=course_id,
         lang=lang,
     )
+    if external_data_text:
+        course_context += external_data_text
     course_context += _source_lang_disclaimer(lang)
 
     practice_system = _wrap_system_with_content_lang(
@@ -3951,22 +3989,11 @@ async def library_chat(session_id: str, body: LibraryChatRequest, request: Reque
         if s.strip()
     ]
     data_sources = query_sources or body.enabled_sources
-    external_data_text = ""
-    if data_sources:
-        try:
-            external_context = await fetch_external_sources(data_sources, body.message)
-            if external_context:
-                external_data_text = f"\n\n[EXTERNAL DATA SOURCES]\n{external_context}"
-                print(f"[external] Fetched from: {', '.join(data_sources)}")
-
-            tasks = detect_data_needs(body.message, data_sources)
-            if tasks:
-                print(f"[data] Fetching from {[t['source'] for t in tasks]}...")
-                results = await fetch_all(tasks)
-                external_data_text += format_data_for_prompt(results)
-                print(f"[data] Got {len(results)} data source(s)")
-        except Exception as e:
-            print(f"[external] Error fetching sources: {e}")
+    external_data_text, external_sources_used = await _resolve_external_enrichment(
+        data_sources,
+        body.message,
+        lang=content_lang,
+    )
 
     chunks  = session.get("chunks", [])
     use_rag = any(c.get("embedding") for c in chunks)
@@ -4037,6 +4064,9 @@ async def library_chat(session_id: str, body: LibraryChatRequest, request: Reque
 
             if sources:
                 yield f"data: {json.dumps({'sources': sources})}\n\n"
+
+            if external_sources_used:
+                yield f"data: {json.dumps({'external_sources_used': {'sources_used': external_sources_used, 'fetched': True}})}\n\n"
 
             stream = client.chat.stream(model="mistral-small-latest", messages=messages_to_send)
             for event in stream:

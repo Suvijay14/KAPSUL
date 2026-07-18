@@ -14,12 +14,20 @@ import {
   LIBRARY_SESSIONS_CHANGED,
   readLibrarySessionId,
 } from './api.js';
+import {
+  formatSessionLoadError,
+  isSessionAuthError,
+  isReconnectError,
+  reconnectBannerMessage,
+  withReconnectRetry,
+} from './reconnectErrors.js';
 
 export function ChatThreadList({ fr = true, activeSessionId = null }) {
   const { loading: authLoading, token, user } = useAuth();
   const [sessions, setSessions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [reconnecting, setReconnecting] = useState(false);
   const [unauthorized, setUnauthorized] = useState(false);
   const [renamingId, setRenamingId] = useState(null);
   const [renameDraft, setRenameDraft] = useState('');
@@ -38,16 +46,33 @@ export function ChatThreadList({ fr = true, activeSessionId = null }) {
     }
     setLoading(true);
     setError('');
+    setReconnecting(false);
     setUnauthorized(false);
     try {
-      const data = await listLibrarySessions();
+      const data = await withReconnectRetry(
+        () => listLibrarySessions(),
+        {
+          onReconnecting: () => {
+            setReconnecting(true);
+            setError(reconnectBannerMessage(fr));
+            setLoading(false);
+          },
+        },
+      );
       setSessions(Array.isArray(data?.sessions) ? data.sessions : []);
     } catch (e) {
-      if (e?.unauthorized || e?.status === 401) {
+      if (isSessionAuthError(e) || e?.unauthorized) {
         setUnauthorized(true);
         setSessions([]);
       } else {
-        setError(e.message || (fr ? 'Impossible de charger' : 'Could not load'));
+        const reconnect = isReconnectError(e);
+        setError(formatSessionLoadError(e, fr, {
+          auth: fr
+            ? 'Non connecté — reconnecte-toi pour voir tes chats.'
+            : 'Not signed in — sign in again to see your chats.',
+          fallback: fr ? 'Impossible de charger' : 'Could not load',
+        }));
+        setReconnecting(reconnect);
         setSessions([]);
       }
     } finally {
@@ -164,8 +189,18 @@ export function ChatThreadList({ fr = true, activeSessionId = null }) {
         </div>
       )}
 
-      {!authLoading && !loading && !unauthorized && error && (
-        <div style={{ padding: '6px 8px', fontSize: 11, color: '#B91C1C' }}>{error}</div>
+      {!authLoading && !loading && !unauthorized && (reconnecting || error) && (
+        <div
+          role={reconnecting ? 'status' : undefined}
+          style={{
+            padding: '6px 8px',
+            fontSize: 11,
+            color: reconnecting ? '#64748B' : '#B91C1C',
+            lineHeight: 1.4,
+          }}
+        >
+          {error}
+        </div>
       )}
 
       {actionError && (
@@ -192,7 +227,10 @@ export function ChatThreadList({ fr = true, activeSessionId = null }) {
               marginBottom: 2,
               borderRadius: 6,
               background: active ? '#EFF6FF' : 'transparent',
+              transition: 'padding-left 150ms',
             }}
+            onMouseEnter={(e) => { e.currentTarget.style.paddingLeft = '5px'; }}
+            onMouseLeave={(e) => { e.currentTarget.style.paddingLeft = '0'; }}
           >
             {renaming ? (
               <form

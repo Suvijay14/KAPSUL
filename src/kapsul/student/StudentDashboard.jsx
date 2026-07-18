@@ -252,7 +252,16 @@ export function StudentDashboard({ sessionId, onStartChat, onOpenCalendar, k, is
                 </Pill>
               </div>
               <h1 style={{ margin: '0 0 6px', fontWeight: 800, fontSize: 28, letterSpacing: '-0.02em' }}>
-                {th('helloName', { name: studentName })}
+                {th('helloName', { name: '' }).trim()}{' '}
+                <span style={{
+                  background: 'linear-gradient(90deg,#2563eb,#06b6d4,#f97316)',
+                  WebkitBackgroundClip: 'text',
+                  backgroundClip: 'text',
+                  color: 'transparent',
+                }}
+                >
+                  {studentName}
+                </span>
               </h1>
               <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', marginBottom: 14 }}>
                 {showCognitiveLoad ? (

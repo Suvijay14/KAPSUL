@@ -52,9 +52,32 @@ const REVIEW_TYPE_META = {
   flashcard: { fr: 'Flashcard', en: 'Flashcard', color: '#7C3AED', bg: '#F5F3FF', bd: '#DDD6FE' },
 };
 
-function chipStyle(reviewType) {
+function chipStyle(reviewType, done = false) {
   const meta = REVIEW_TYPE_META[reviewType] || REVIEW_TYPE_META.recall;
-  return { background: meta.bg, color: meta.color, border: `1px solid ${meta.bd}` };
+  if (done) {
+    return {
+      background: '#F1F5F9',
+      color: '#94A3B8',
+      border: '1px solid #E5E7EB',
+      borderLeft: '3px solid #CBD5E1',
+    };
+  }
+  return {
+    background: meta.bg,
+    color: meta.color,
+    border: `1px solid ${meta.bd}`,
+    borderLeft: `3px solid ${meta.color}`,
+  };
+}
+
+function isReviewDone(review) {
+  return Boolean(review?.completed_at || review?.status === 'completed' || review?.done);
+}
+
+function isReviewUrgent(review, dayIso, todayIso) {
+  if (isReviewDone(review)) return false;
+  if (review?.urgent) return true;
+  return dayIso < todayIso;
 }
 
 function filterReviewsByType(reviews, typeFilter) {
@@ -865,6 +888,15 @@ export function StudentCalendarScreen() {
                   const isToday = viewYear === todayY && viewMonth === todayM && day === todayD;
                   const isSelected = day === selectedDay;
                   const isDropTarget = dragOverDay === day;
+                  const dayIso = toIsoDate(viewYear, viewMonth, day);
+                  const isPast = dayIso < todayIso;
+                  const hasUrgent = chips.some((r) => isReviewUrgent(r, dayIso, todayIso));
+                  const cellBorder = isDropTarget
+                    ? '#059669'
+                    : (isSelected ? '#93C5FD' : (isToday ? '#BAE6FD' : '#F1F5F9'));
+                  const cellBackground = isDropTarget
+                    ? '#ECFDF5'
+                    : (isSelected ? '#EFF6FF' : (isToday ? '#F0F9FF' : '#fff'));
                   return (
                     <div
                       key={day}
@@ -884,53 +916,70 @@ export function StudentCalendarScreen() {
                         handleDropOnDay(day, reviewId);
                       } : undefined}
                       style={{
-                        minHeight: 72, padding: 4, borderRadius: 8, textAlign: 'left', cursor: 'pointer',
-                        border: `1px solid ${isDropTarget ? '#059669' : isSelected ? k.primary : isToday ? '#93C5FD' : k.border}`,
-                        background: isDropTarget
-                          ? '#ECFDF5'
-                          : isSelected ? k.primarySoft : (isV2 ? k.surfaceAlt : '#fff'),
+                        minHeight: 82, borderRadius: 9, padding: '6px 6px 5px', cursor: 'pointer',
+                        background: cellBackground,
+                        border: `1.5px solid ${cellBorder}`,
+                        transition: 'all 120ms', position: 'relative',
                         fontFamily: 'inherit',
                       }}
                     >
-                      <div className="kapsul-calendar-day-num" style={{ fontSize: 11, fontWeight: 700, marginBottom: 4 }}>{day}</div>
-                      {chips.slice(0, chipLimit).map((r) => {
-                        const cs = chipStyle(r.review_type || 'recall');
-                        const ChipTag = isMobile && r.id ? 'button' : 'div';
-                        return (
-                          <ChipTag
-                            key={r.id || `${r.concept_id}-${r.scheduled_for}`}
-                            type={ChipTag === 'button' ? 'button' : undefined}
-                            draggable={!isMobile && !!r.id}
-                            data-testid={`cal-chip-${r.id || r.concept_id}`}
-                            onDragStart={!isMobile ? (e) => {
-                              if (!r.id) return;
-                              e.dataTransfer.setData('text/review-id', r.id);
-                              e.dataTransfer.setData('text/plain', r.id);
-                              e.dataTransfer.effectAllowed = 'move';
-                            } : undefined}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              if (isMobile && r.id) openMoveReview(r);
-                            }}
-                            style={{
-                              fontSize: 8, padding: '2px 4px', borderRadius: 4, marginBottom: 2,
-                              overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-                              cursor: r.id ? (isMobile ? 'pointer' : 'grab') : 'default',
-                              width: '100%', textAlign: 'left', fontFamily: 'inherit',
-                              ...cs,
-                              ...(ChipTag === 'button' ? { border: cs.border, display: 'block' } : {}),
-                            }}
-                            title={r.concept_name}
-                          >
-                            {(r.concept_name || r.review_type || 'Review').slice(0, isMobile ? 18 : 14)}
-                          </ChipTag>
-                        );
-                      })}
-                      {chips.length > chipLimit && (
-                        <div className="kapsul-calendar-more" style={{ fontSize: 9, color: k.textMuted }}>
-                          +{chips.length - chipLimit} {fr ? 'de plus' : 'more'}
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }}>
+                        <div style={{
+                          width: 22, height: 22, borderRadius: '50%',
+                          display: 'flex', alignItems: 'center', justifyContent: 'center',
+                          fontSize: 12, fontWeight: isToday ? 800 : 400,
+                          background: isToday ? '#2563EB' : 'transparent',
+                          color: isToday ? '#fff' : (isPast ? '#9CA3AF' : '#374151'),
+                        }}
+                        >
+                          {day}
                         </div>
-                      )}
+                        {hasUrgent && (
+                          <div style={{ width: 6, height: 6, borderRadius: '50%', background: '#EF4444', marginRight: 2 }} />
+                        )}
+                      </div>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                        {chips.slice(0, chipLimit).map((r) => {
+                          const done = isReviewDone(r);
+                          const cs = chipStyle(r.review_type || 'recall', done);
+                          const ChipTag = isMobile && r.id ? 'button' : 'div';
+                          return (
+                            <ChipTag
+                              key={r.id || `${r.concept_id}-${r.scheduled_for}`}
+                              type={ChipTag === 'button' ? 'button' : undefined}
+                              draggable={!isMobile && !!r.id}
+                              data-testid={`cal-chip-${r.id || r.concept_id}`}
+                              onDragStart={!isMobile ? (e) => {
+                                if (!r.id) return;
+                                e.dataTransfer.setData('text/review-id', r.id);
+                                e.dataTransfer.setData('text/plain', r.id);
+                                e.dataTransfer.effectAllowed = 'move';
+                              } : undefined}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                if (isMobile && r.id) openMoveReview(r);
+                              }}
+                              style={{
+                                fontSize: 9, fontWeight: 600, padding: '2px 5px 2px 6px', borderRadius: 4,
+                                overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+                                cursor: r.id ? (isMobile ? 'pointer' : 'grab') : 'default',
+                                width: '100%', textAlign: 'left', fontFamily: 'inherit',
+                                textDecoration: done ? 'line-through' : 'none',
+                                ...cs,
+                                ...(ChipTag === 'button' ? { display: 'block' } : {}),
+                              }}
+                              title={r.concept_name}
+                            >
+                              {(r.concept_name || r.review_type || 'Review').slice(0, isMobile ? 18 : 14)}
+                            </ChipTag>
+                          );
+                        })}
+                        {chips.length > chipLimit && (
+                          <div className="kapsul-calendar-more" style={{ fontSize: 9, color: '#94A3B8', fontWeight: 600, paddingLeft: 2 }}>
+                            +{chips.length - chipLimit} {fr ? 'de plus' : 'more'}
+                          </div>
+                        )}
+                      </div>
                     </div>
                   );
                 })}

@@ -68,7 +68,7 @@ export function AuthProvider({ children }) {
     }
     setApiAuthToken(storedToken);
     const meHeaders = { Authorization: `Bearer ${storedToken}` };
-    fetchJson('/api/v1/auth/me', { headers: meHeaders }, 30000)
+    fetchJson('/api/v1/auth/me', { headers: meHeaders }, 90000)
       .then(async ({ res, data }) => {
         if (cancelled) return;
         if (res.ok) {
@@ -78,7 +78,7 @@ export function AuthProvider({ children }) {
         }
         // Retry once before wiping — Hub fan-out / cold Supabase can flake a single verify.
         if (res.status === 401 || res.status === 403) {
-          const retry = await fetchJson('/api/v1/auth/me', { headers: meHeaders }, 30000);
+          const retry = await fetchJson('/api/v1/auth/me', { headers: meHeaders }, 90000);
           if (cancelled) return;
           if (retry.res.ok) {
             setToken(storedToken);

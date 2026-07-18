@@ -156,9 +156,10 @@ async function apiFetch(url, options = {}) {
     if (err?.name === 'AbortError') {
       // Caller-owned signal (e.g. streamLibraryChat) — preserve AbortError.
       if (fetchOptions.signal) throw err;
-      throw new Error(
-        'Le serveur met trop de temps à répondre (démarrage en cours). Réessayez dans quelques secondes.',
-      );
+      const timeoutErr = new Error('TIMEOUT');
+      timeoutErr.isTimeout = true;
+      timeoutErr.message = 'Le serveur met trop de temps à répondre (démarrage en cours). Réessayez dans quelques secondes.';
+      throw timeoutErr;
     }
     const msg = err?.message || '';
     if (msg.includes('pattern') || msg.includes('valid URL')) {
@@ -244,7 +245,7 @@ export function generateMapAfterUpload(sessionId, { onComplete, onError, onStart
   if (!sessionId) return;
   setTimeout(() => {
     onStart?.();
-    apiFetch(`/api/session/${sessionId}/generate-knowledge-map`, { method: 'POST' })
+    apiFetch(`/api/session/${sessionId}/generate-knowledge-map`, { method: 'POST', timeoutMs: 90000 })
       .then(async (r) => {
         if (!r.ok) throw new Error(`Map generation failed (${r.status})`);
         return r.json();
@@ -254,7 +255,7 @@ export function generateMapAfterUpload(sessionId, { onComplete, onError, onStart
         console.log('[knowledge_map] background generation done');
       })
       .catch((e) => {
-        console.log('Map generation started in background', e);
+        console.log('[knowledge_map] background generation failed', e);
         onError?.(e);
       });
   }, 100);
@@ -498,6 +499,7 @@ export async function practiceChat(sessionId, message, options = 'facile') {
   let courseId = null;
   let documentIds = null;
   let lang = 'fr';
+  let enabledSources = [];
   if (typeof options === 'string') {
     difficulty = options;
   } else if (options && typeof options === 'object') {
@@ -507,13 +509,21 @@ export async function practiceChat(sessionId, message, options = 'facile') {
       courseId = null,
       documentIds = null,
       lang = 'fr',
+      enabledSources = [],
     } = options);
   }
-  const body = { message, difficulty, lang: lang === 'en' ? 'en' : 'fr' };
+  const selectedSources = normalizeEnabledSources(enabledSources);
+  const body = {
+    message,
+    difficulty,
+    lang: lang === 'en' ? 'en' : 'fr',
+    enabled_sources: selectedSources,
+  };
   if (conceptId) body.concept_id = conceptId;
   if (courseId) body.course_id = courseId;
   if (Array.isArray(documentIds) && documentIds.length) body.document_ids = documentIds;
-  const res = await apiFetch(`/api/practice/${sessionId}`, {
+  const practiceUrl = chatPathWithDataSources(`/api/practice/${sessionId}`, selectedSources);
+  const res = await apiFetch(practiceUrl, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
@@ -806,13 +816,13 @@ export async function listLibrarySessions() {
   const cacheKey = `library-sessions:${authCacheScope()}`;
   return getCached(cacheKey, async () => {
     const hadToken = Boolean(getApiAuthToken());
-    const res = await apiFetch('/api/library/sessions');
+    const res = await apiFetch('/api/library/sessions', { timeoutMs: 90000 });
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
       const errObj = new Error(formatApiError(err, 'Could not load chats', res.status));
       errObj.status = res.status;
-      errObj.unauthorized = res.status === 401;
-      if (res.status === 401) {
+      errObj.unauthorized = res.status === 401 || res.status === 403;
+      if (errObj.unauthorized) {
         logAuthFailure('listLibrarySessions', {
           status: res.status,
           url: '/api/library/sessions',
@@ -870,7 +880,7 @@ export function requestNewLibraryChat() {
 }
 
 export function streamLibraryChat(sessionId, message, history,
-                                   { onToken, onDone, onError, onSources, onLearningEvent, onMiniCheck },
+                                   { onToken, onDone, onError, onSources, onExternalSources, onLearningEvent, onMiniCheck },
                                    enabledSources = [], mode = 'explication', v2Signals = {}, lang = 'fr') {
   let streamFinished = false;
   let userAborted = false;
@@ -945,6 +955,9 @@ export function streamLibraryChat(sessionId, message, history,
               const parsed = JSON.parse(data);
               if (parsed.token) onToken(parsed.token);
               if (parsed.sources) onSources?.(parsed.sources);
+              if (parsed.external_sources_used) {
+                onExternalSources?.(parsed.external_sources_used);
+              }
               if (parsed.learning_event) {
                 onLearningEvent?.(parsed.learning_event);
                 if (!notifiedLearningThisStream) {
@@ -1287,18 +1300,24 @@ export async function ingestCourseKnowledgeGraph(courseId, files = []) {
 
 export async function fetchCourseKnowledgeGraph(courseId, { confirmedOnly = false } = {}) {
   const params = confirmedOnly ? '?confirmed_only=true' : '';
-  const res = await apiFetch(
-    `/api/courses/${encodeURIComponent(courseId)}/knowledge-graph${params}`,
-  );
-  if (res.status === 401) {
-    return { data: null, error: 'unauthorized' };
+  try {
+    const res = await apiFetch(
+      `/api/courses/${encodeURIComponent(courseId)}/knowledge-graph${params}`,
+      { timeoutMs: 45000 },
+    );
+    if (res.status === 401) {
+      return { data: null, error: 'unauthorized' };
+    }
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      return { data: null, error: err.detail || `HTTP ${res.status}` };
+    }
+    const data = await res.json();
+    return { data, error: null };
+  } catch (err) {
+    if (err?.isTimeout) return { data: null, error: 'timeout' };
+    return { data: null, error: err?.message || 'fetch failed' };
   }
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    return { data: null, error: err.detail || `HTTP ${res.status}` };
-  }
-  const data = await res.json();
-  return { data, error: null };
 }
 
 export async function fetchRelationMastery(sessionId = '') {

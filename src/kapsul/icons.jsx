@@ -19,7 +19,7 @@ export const KapsulIcons = (() => {
         color: '#fff', fontWeight: v === 'v2' ? 700 : 900, fontSize: size * (v === 'v2' ? 0.5 : 0.55),
         fontFamily: v === 'v2' ? '"Space Grotesk", sans-serif' : 'Inter, sans-serif',
         letterSpacing: v === 'v2' ? 0 : '-0.02em', flexShrink: 0,
-        boxShadow: v === 'v2' ? 'none' : '0 4px 16px rgba(37,99,235,0.18)',
+        boxShadow: v === 'v2' ? 'none' : '0 4px 12px rgba(37,99,235,0.25)',
       }}>K</div>
     ),
     Grid: I(<><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></>),
