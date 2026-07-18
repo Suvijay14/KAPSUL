@@ -147,7 +147,7 @@ SOCRATIC_SYSTEM = _prompt_exports["SOCRATIC_SYSTEM"]
 STUDENT_DIAGRAM_SYSTEM_PROMPT = _prompt_exports["STUDENT_DIAGRAM_SYSTEM_PROMPT"]
 STUDENT_MODE_PROMPTS = _prompt_exports["STUDENT_MODE_PROMPTS"]
 STUDENT_MODE_PROMPTS_REDUCED = _prompt_exports["STUDENT_MODE_PROMPTS_REDUCED"]
-STUDENT_RAG_PROMPT = _prompt_exports["STUDENT_RAG_PROMPT"]
+MINI_CHECK_SYSTEM = _prompt_exports["MINI_CHECK_SYSTEM"]
 VERIFY_SYSTEM = _prompt_exports["VERIFY_SYSTEM"]
 get_campaign_mode_prompt = _prompt_exports["get_campaign_mode_prompt"]
 get_agent_prompt = _prompt_exports["get_agent_prompt"]
@@ -2140,7 +2140,12 @@ async def chat(session_id: str, body: ChatRequest, request: Request):
 
 
 @app.post("/api/socratic/{session_id}")
-async def socratic_chat(session_id: str, body: dict = Body(...)):
+async def socratic_chat(
+    session_id: str,
+    request: Request,
+    body: dict = Body(...),
+    authorization: str = Header(default=""),
+):
     message = body.get("message", "")
     history = body.get("history", [])
     question_number = body.get("question_number", 1)
@@ -2206,6 +2211,35 @@ Tu construis la réponse À PARTIR de ce que l'étudiant a déjà compris à tra
                 validated["validationMessage"] = (
                     "Excellent raisonnement ! Tu as reconstruit le concept étape par étape."
                 )
+            token = authorization.replace("Bearer ", "").strip()
+            user = verify_token(token) if token else None
+            if user and user.get("id"):
+                thread_text = "\n".join(
+                    str(h.get("content") or "").strip()
+                    for h in history
+                    if h.get("content")
+                )
+                synthesis = (validated.get("validationMessage") or "").strip()
+                match_text = f"{thread_text}\n{synthesis}".strip() or message
+                try:
+                    bundle = _record_structured_completion_turn(
+                        user_id=str(user["id"]),
+                        session_id=session_id,
+                        match_text=match_text,
+                        activity_type="socratic_completed",
+                        tutor_mode="socratique",
+                        classification="explained_unassisted",
+                        correct=True,
+                        history=history,
+                    )
+                    if bundle.get("turn_id"):
+                        validated["turn_id"] = bundle["turn_id"]
+                    if bundle.get("concept_id"):
+                        validated["concept_id"] = bundle["concept_id"]
+                except HTTPException:
+                    raise
+                except Exception as e:
+                    print(f"[socratic] completion turn failed: {e}")
 
         return JSONResponse(validated)
     except json.JSONDecodeError as exc:
@@ -2513,6 +2547,128 @@ def _normalize_quiz_payload(raw: dict) -> dict:
     return result
 
 
+def _parse_mistral_json_value(raw: str):
+    """Parse JSON object or array from model output."""
+    text = raw.strip()
+    if text.startswith("```"):
+        text = text.split("```")[1]
+        if text.startswith("json"):
+            text = text[4:]
+        text = text.strip()
+    return json.loads(text)
+
+
+def _normalize_mini_check_questions(raw) -> list[dict]:
+    """Coerce Mistral mini-check JSON to canonical question list (max 3)."""
+    if isinstance(raw, list):
+        items = raw
+    elif isinstance(raw, dict):
+        items = raw.get("questions") or raw.get("items") or raw.get("quiz") or []
+    else:
+        items = []
+    if not isinstance(items, list):
+        items = []
+
+    normalized: list[dict] = []
+    for idx, item in enumerate(items):
+        if len(normalized) >= 3:
+            break
+        if not isinstance(item, dict):
+            continue
+
+        text = (
+            item.get("question")
+            or item.get("text")
+            or item.get("q")
+            or item.get("prompt")
+            or ""
+        )
+        text = str(text).strip()
+
+        options_raw = (
+            item.get("options")
+            or item.get("opts")
+            or item.get("choices")
+            or item.get("answers")
+        )
+        if not isinstance(options_raw, list):
+            options_raw = []
+        options = [str(o).strip() for o in options_raw if str(o).strip()]
+
+        if not text or len(options) < 2:
+            continue
+
+        correct_raw = item.get("correctIndex")
+        if correct_raw is None:
+            correct_raw = item.get("correct")
+        if correct_raw is None:
+            correct_raw = item.get("correct_index")
+        if correct_raw is None:
+            correct_raw = item.get("answerIndex")
+
+        correct_index = None
+        if isinstance(correct_raw, bool):
+            correct_index = 1 if correct_raw else 0
+        elif isinstance(correct_raw, int):
+            correct_index = correct_raw
+        elif isinstance(correct_raw, float) and correct_raw == int(correct_raw):
+            correct_index = int(correct_raw)
+        elif isinstance(correct_raw, str):
+            stripped = correct_raw.strip()
+            if stripped.isdigit():
+                correct_index = int(stripped)
+            else:
+                for i, opt in enumerate(options):
+                    if opt == stripped or opt.lower() == stripped.lower():
+                        correct_index = i
+                        break
+
+        if correct_index is None or correct_index < 0 or correct_index >= len(options):
+            continue
+
+        explanation = item.get("explanation") or item.get("rationale") or item.get("why") or ""
+        normalized.append({
+            "question": text,
+            "options": options[:4],
+            "correctIndex": correct_index,
+            "explanation": str(explanation) if explanation else "",
+        })
+
+    return normalized
+
+
+def _generate_mini_check_questions(explanation: str, lang: str = "fr") -> list[dict]:
+    """Generate 3 comprehension questions from a streamed explanation."""
+    if not client or not (explanation or "").strip():
+        return []
+
+    user_content = f"EXPLICATION:\n{explanation[:6000]}"
+    if lang == "en":
+        user_content += (
+            "\n\nLANGUAGE: Write all questions, options, and explanations in English."
+        )
+
+    try:
+        response = client.chat.complete(
+            model="mistral-small-latest",
+            messages=[
+                {"role": "system", "content": MINI_CHECK_SYSTEM},
+                {"role": "user", "content": user_content},
+            ],
+            max_tokens=400,
+            temperature=0.1,
+        )
+        raw = _mistral_message_content(response)
+        parsed = _parse_mistral_json_value(raw)
+        questions = _normalize_mini_check_questions(parsed)
+        if not questions:
+            logger.warning("[mini_check] generation produced no valid questions")
+        return questions
+    except Exception as e:
+        logger.warning("[mini_check] generation failed: %s", e)
+        return []
+
+
 def _verify_lang_instruction(lang: str) -> str:
     if lang == "en":
         return (
@@ -2591,6 +2747,160 @@ def grade_library_practice_attempt(
     if graded.get("reason"):
         result["reason"] = graded["reason"]
     return result
+
+
+def _library_authed_user(authorization: str = "") -> dict:
+    token = authorization.replace("Bearer ", "").strip()
+    user = verify_token(token) if token else None
+    if not user or not user.get("id"):
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    return user
+
+
+def _record_structured_completion_turn(
+    *,
+    user_id: str,
+    session_id: str,
+    match_text: str,
+    activity_type: str,
+    tutor_mode: str,
+    classification: str,
+    correct: Optional[bool] = None,
+    history: Optional[list] = None,
+) -> dict:
+    """Mint turn_id, resolve concept, write one summary learning_events row."""
+    db = get_db()
+    if not db:
+        raise HTTPException(status_code=503, detail="Database unavailable")
+    if not client:
+        raise HTTPException(status_code=503, detail="MISTRAL_API_KEY not configured")
+
+    db_session = lib_get_student_session(session_id)
+    if not db_session:
+        raise HTTPException(status_code=404, detail="Session not found")
+    if str(db_session.get("user_id") or "") != user_id:
+        raise HTTPException(status_code=403, detail="Forbidden")
+
+    document_ids = db_session.get("document_ids") or []
+    course_id = resolve_course_id_from_documents(db, document_ids)
+    turn_id = str(uuid.uuid4())
+
+    interpretation = interpret_chat_turn(
+        client,
+        db,
+        user_id=user_id,
+        session_id=session_id,
+        course_id=course_id,
+        message=(match_text or "").strip(),
+        tutor_mode=tutor_mode,
+        history=history or [],
+        document_ids=document_ids,
+    )
+
+    concept_id = interpretation.get("concept_id")
+    concept_name = interpretation.get("concept_name")
+
+    payload: dict[str, Any] = {
+        "user_id": user_id,
+        "session_id": session_id,
+        "turn_id": turn_id,
+        "concept_id": concept_id,
+        "concept_name": concept_name,
+        "classification": classification,
+        "activity_type": activity_type,
+        "tutor_mode": tutor_mode,
+        "course_id": course_id or interpretation.get("course_id"),
+        "graph_source": interpretation.get("graph_source"),
+    }
+    if correct is not None:
+        payload["correct"] = correct
+
+    result = record_interpreted_learning_event(db, payload)
+    mastery = result.get("new_mastery_pct")
+    return {
+        "turn_id": turn_id,
+        "concept_id": concept_id,
+        "concept_name": concept_name,
+        "new_mastery_pct": mastery,
+        "mastery_after": mastery,
+        "classification": result.get("classification"),
+    }
+
+
+@app.post("/api/library/verify/{session_id}/complete")
+def complete_library_verify_quiz(
+    session_id: str,
+    body: dict = Body(...),
+    authorization: str = Header(default=""),
+):
+    """Batch quiz completion — one interpreted turn for GuidedActionCard."""
+    user = _library_authed_user(authorization)
+    user_id = str(user["id"])
+
+    questions = body.get("questions") or []
+    if not isinstance(questions, list) or not questions:
+        raise HTTPException(status_code=400, detail="questions required")
+
+    score = int(body.get("score") or 0)
+    total = int(body.get("total") or len(questions))
+    if total <= 0:
+        raise HTTPException(status_code=400, detail="total must be positive")
+
+    match_text = " ".join(
+        str(q.get("text") or q.get("question") or "").strip()
+        for q in questions
+        if isinstance(q, dict)
+    ).strip()
+    if not match_text:
+        match_text = "verification quiz"
+
+    passing = score / total >= 0.6
+    bundle = _record_structured_completion_turn(
+        user_id=user_id,
+        session_id=session_id,
+        match_text=match_text,
+        activity_type="quiz_completed",
+        tutor_mode="verification",
+        classification="correct" if passing else "incorrect",
+        correct=passing,
+    )
+    bundle["score"] = score
+    bundle["total"] = total
+    return bundle
+
+
+@app.post("/api/library/revision/{session_id}/complete")
+def complete_library_revision_deck(
+    session_id: str,
+    body: dict = Body(...),
+    authorization: str = Header(default=""),
+):
+    """Flashcard deck completion — one interpreted turn for GuidedActionCard."""
+    user = _library_authed_user(authorization)
+    user_id = str(user["id"])
+
+    cards_reviewed = int(body.get("cards_reviewed") or 0)
+    cards_known = int(body.get("cards_known") or 0)
+    concept_name = (body.get("concept_name") or body.get("conceptName") or "").strip()
+    if cards_reviewed <= 0:
+        raise HTTPException(status_code=400, detail="cards_reviewed required")
+
+    match_text = concept_name or "flashcard revision session"
+    recall_ratio = cards_known / cards_reviewed if cards_reviewed else 0.0
+    passing = recall_ratio >= 0.6
+
+    bundle = _record_structured_completion_turn(
+        user_id=user_id,
+        session_id=session_id,
+        match_text=match_text,
+        activity_type="flashcard_session_completed",
+        tutor_mode="revision",
+        classification="correct" if passing else "partially_correct",
+        correct=passing,
+    )
+    bundle["cards_reviewed"] = cards_reviewed
+    bundle["cards_known"] = cards_known
+    return bundle
 
 
 @app.post("/api/practice/{session_id}")
@@ -3771,6 +4081,11 @@ async def library_chat(session_id: str, body: LibraryChatRequest, request: Reque
             }
             if turn_meta.get("turn_id"):
                 yield f"data: {json.dumps({'turn': turn_meta})}\n\n"
+
+            if selected_mode == "explication" and full_answer.strip():
+                mini_questions = _generate_mini_check_questions(full_answer)
+                if mini_questions:
+                    yield f"data: {json.dumps({'mini_check': {'questions': mini_questions}})}\n\n"
 
             yield "data: [DONE]\n\n"
         except Exception as e:

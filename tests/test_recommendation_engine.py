@@ -123,6 +123,45 @@ def test_unknown_activity_type_raises_in_normalizer():
         _event_type({"activity_type": "brand_new_mode_xyz", "classification": "correct"})
 
 
+def test_quiz_completed_maps_to_quiz_passed_when_correct():
+    assert _event_type({
+        "activity_type": "quiz_completed",
+        "classification": "correct",
+        "correct": True,
+    }) == "quiz_passed"
+
+
+def test_socratic_completed_maps_to_explained_unassisted():
+    assert _event_type({
+        "activity_type": "socratic_completed",
+        "classification": "explained_unassisted",
+    }) == "explained_unassisted"
+
+
+def test_flashcard_session_completed_activity_type():
+    assert _event_type({
+        "activity_type": "flashcard_session_completed",
+        "classification": "correct",
+        "correct": True,
+    }) == "flashcard_session_completed"
+
+
+def test_mini_check_completed_maps_to_quiz_passed_when_correct():
+    assert _event_type({
+        "activity_type": "mini_check_completed",
+        "classification": "correct",
+        "correct": True,
+    }) == "quiz_passed"
+
+
+def test_mini_check_completed_failed_maps_to_exercise_completed():
+    assert _event_type({
+        "activity_type": "mini_check_completed",
+        "classification": "incorrect",
+        "correct": False,
+    }) == "exercise_completed"
+
+
 def test_unknown_activity_type_recommend_is_conservative_no_evidence():
     r = recommend_next_action(_base(recent_events=[
         {"activity_type": "brand_new_mode_xyz", "classification": "correct"},

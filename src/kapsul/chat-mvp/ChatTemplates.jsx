@@ -678,7 +678,7 @@ const TemplateSocraticDemo = ({ modeObj }) => {
 // ════════════════════════════════════════════════════════════════════════════
 // LIVE — ENTRAÎNEMENT (API-driven)
 // ════════════════════════════════════════════════════════════════════════════
-export const TemplatePractice = ({ data, onAddDoc, onSubmit }) => {
+export const TemplatePractice = ({ data, onAddDoc, onSubmit, messageId }) => {
   const { t } = useKapsul();
   const [attempt, setAttempt] = useState('');
   const [submitted, setSubmitted] = useState(false);
@@ -715,6 +715,7 @@ export const TemplatePractice = ({ data, onAddDoc, onSubmit }) => {
           correction: data.correction,
           difficulty: data.difficulty,
         },
+        messageId,
       });
       setSubmitted(true);
       setGradeResult(result || null);
@@ -882,7 +883,7 @@ export const TemplatePractice = ({ data, onAddDoc, onSubmit }) => {
   );
 };
 
-export const TemplateVerify = ({ data, onAddDoc, onSubmit, fr = true }) => {
+export const TemplateVerify = ({ data, onAddDoc, onSubmit, fr = true, messageId }) => {
   const { t } = useKapsul();
   const { t: tc } = useTranslation('common');
   const verifyMode = getModeById('check', fr);
@@ -903,15 +904,22 @@ export const TemplateVerify = ({ data, onAddDoc, onSubmit, fr = true }) => {
     setAnswers((prev) => ({ ...prev, [qIdx]: optIdx }));
   };
 
-  const handleSubmit = () => {
+  const handleSubmit = async () => {
     if (submitted || answered < total || !hasQuestions) return;
     setSubmitted(true);
     if (onSubmit && data.questions) {
       const results = data.questions.map((q, i) => ({
         question: q.text || `Q${i + 1}`,
+        text: q.text || `Q${i + 1}`,
         correct: answers[i] === q.correctIndex,
+        selectedIndex: answers[i],
+        correctIndex: q.correctIndex,
       }));
-      onSubmit(results);
+      try {
+        await onSubmit({ results, messageId });
+      } catch (e) {
+        console.error('[verify submit]', e);
+      }
     }
   };
 
@@ -1038,22 +1046,47 @@ export const TemplateVerify = ({ data, onAddDoc, onSubmit, fr = true }) => {
   );
 };
 
-export const TemplateRevision = ({ data, onAddDoc, onCardReview }) => {
+export const TemplateRevision = ({ data, onAddDoc, onCardReview, onDeckComplete, messageId }) => {
   const [current, setCurrent] = useState(0);
   const [flipped, setFlipped] = useState(false);
   const [done, setDone] = useState(new Set());
+  const [knownCount, setKnownCount] = useState(0);
+  const [sessionComplete, setSessionComplete] = useState(false);
 
   const cards = data.cards || [];
   const card = cards[current];
   const total = cards.length;
   const progressPct = total ? (done.size / total) * 100 : 0;
 
+  const finishDeck = async (finalKnownCount) => {
+    if (sessionComplete) return;
+    setSessionComplete(true);
+    try {
+      await onDeckComplete?.({
+        cardsReviewed: total,
+        cardsKnown: finalKnownCount,
+        conceptName: data.subject || data.conceptName,
+        messageId,
+      });
+    } catch (e) {
+      console.error('[revision complete]', e);
+    }
+  };
+
   const next = (knewIt = true) => {
+    if (sessionComplete) return;
     if (card && onCardReview) {
       onCardReview(card.recto || card.front || card.concept, knewIt);
     }
+    const nextKnown = knewIt ? knownCount + 1 : knownCount;
+    if (knewIt) setKnownCount(nextKnown);
+    const isLast = current >= total - 1;
     setFlipped(false);
     setDone((prev) => new Set(prev).add(current));
+    if (isLast) {
+      finishDeck(nextKnown);
+      return;
+    }
     setTimeout(() => setCurrent((i) => Math.min(i + 1, total - 1)), 200);
   };
 
@@ -1143,13 +1176,26 @@ export const TemplateRevision = ({ data, onAddDoc, onCardReview }) => {
           </>
         )}
         {current === total - 1 && (
-          <button type="button" onClick={() => { setCurrent(0); setFlipped(false); setDone(new Set()); }} style={{
-            flex:1, background:'#22C55E', border:'none', borderRadius:12,
-            padding:'10px 0', fontSize:13, fontWeight:700, color:'#fff',
-            fontFamily:'inherit', cursor:'pointer',
-          }}>
-            ✓ Session terminée
-          </button>
+          <>
+            <button type="button" onClick={() => next(false)} disabled={sessionComplete} style={{
+              flex:1, display:'flex', alignItems:'center', justifyContent:'center', gap:8,
+              background:'#FEE2E2', border:'1px solid #FECACA', borderRadius:12,
+              padding:'10px 0', fontSize:13, fontWeight:700, color:'#DC2626',
+              fontFamily:'inherit', cursor: sessionComplete ? 'default' : 'pointer',
+              opacity: sessionComplete ? 0.6 : 1,
+            }}>
+              À revoir
+            </button>
+            <button type="button" onClick={() => next(true)} disabled={sessionComplete} style={{
+              flex:1, display:'flex', alignItems:'center', justifyContent:'center', gap:8,
+              background:'#22C55E', border:'none', borderRadius:12,
+              padding:'10px 0', fontSize:13, fontWeight:700, color:'#fff',
+              fontFamily:'inherit', cursor: sessionComplete ? 'default' : 'pointer',
+              opacity: sessionComplete ? 0.6 : 1,
+            }}>
+              {sessionComplete ? '✓ Session terminée' : 'Terminer →'}
+            </button>
+          </>
         )}
       </div>
       {onAddDoc && (

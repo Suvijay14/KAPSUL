@@ -185,7 +185,10 @@ def _map_zpd_zone(zone: Optional[str], success_rate: Optional[float]) -> str:
 
 
 def _compute_recall_rate(concepts: list[dict], events: list[dict]) -> tuple[float, str]:
-    quiz_events = [e for e in events if e.get("activity_type") in ("quiz", "recall", "verification", "mini_check")]
+    quiz_events = [
+        e for e in events
+        if e.get("activity_type") in ("quiz", "recall", "verification", "mini_check", "mini_check_completed")
+    ]
     if quiz_events:
         correct = sum(1 for e in quiz_events if e.get("correct"))
         return round(correct / len(quiz_events), 2), "computed"
@@ -216,7 +219,7 @@ def _subject_recall_from_events(items: list[dict], events: list[dict]) -> Option
         return None
     quiz_events = [
         e for e in events
-        if e.get("activity_type") in ("quiz", "recall", "verification", "mini_check")
+        if e.get("activity_type") in ("quiz", "recall", "verification", "mini_check", "mini_check_completed")
         and (e.get("concept_id") or "").strip() in concept_ids
     ]
     if not quiz_events:
@@ -722,7 +725,10 @@ def compute_learning_state(db, user_id: str) -> dict:
             "recall_rate": recall_rate if concepts or recall_source == "computed" else None,
             "mastered_concepts": mastered,
             "next_deadline_days": next_deadline if concepts else None,
-            "quizzes_done": len([e for e in events if e.get("activity_type") in ("quiz", "verification", "mini_check")]),
+            "quizzes_done": len([
+                e for e in events
+                if e.get("activity_type") in ("quiz", "verification", "mini_check", "mini_check_completed")
+            ]),
             "to_review": sum(1 for c in concepts if _concept_score(c) < 0.60) if concepts else 0,
         },
         "subjects": subjects,

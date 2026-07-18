@@ -33,7 +33,7 @@ import {
   countDefinitionCompleteness,
 } from './courseGraphAdapter.js';
 import { getModeById, isUiModeVisible } from './studentChatModes.js';
-import { classifyModeIntent, warmModeIntentClassifier, gradeLibraryPracticeAttempt, MODE_INTENT_TIMEOUT_MS } from './api.js';
+import { classifyModeIntent, warmModeIntentClassifier, gradeLibraryPracticeAttempt, completeVerifyQuiz, completeRevisionDeck, MODE_INTENT_TIMEOUT_MS } from './api.js';
 import { MODE_PIN_TURNS, resolveModeForOutgoingSend, buildClassifyHistory } from './modeIntentPin.js';
 import { Toast } from './ChatTemplates.jsx';
 import { StudentChatIcon } from './StudentChatIcon.jsx';
@@ -302,6 +302,7 @@ export function StudentLibrary() {
     onQuizAnswer,
     onFlashcardReview,
     onSocraticAnswer: emitSocratic,
+    onMiniCheckComplete,
   } = useLibraryLearningEvents({
     sessionId,
     courseId,
@@ -809,10 +810,37 @@ export function StudentLibrary() {
     handleSend(question, 'explain');
   }, [handleSend]);
 
-  const handleVerifySubmit = useCallback(async (results) => {
+  const patchMessageCompletion = useCallback((messageId, { turn_id: turnId, concept_id: conceptId }) => {
+    if (!messageId || !turnId || !conceptId) return;
+    setMessages((msgs) => msgs.map((m) => (
+      m.id === messageId
+        ? {
+          ...m,
+          turn_id: turnId,
+          concept_id: conceptId,
+          gradeCompleted: true,
+        }
+        : m
+    )));
+  }, [setMessages]);
+
+  const handleVerifySubmit = useCallback(async ({ results, messageId }) => {
     try {
       for (const r of results) {
         await onQuizAnswer(r.question, r.correct);
+      }
+      if (sessionId && results?.length) {
+        const completion = await completeVerifyQuiz(sessionId, {
+          questions: results.map((r) => ({
+            text: r.text || r.question,
+            selected_index: r.selectedIndex,
+            correct_index: r.correctIndex,
+            correct: r.correct,
+          })),
+          score: results.filter((r) => r.correct).length,
+          total: results.length,
+        });
+        patchMessageCompletion(messageId, completion);
       }
       notifyLearningUpdated();
       if (sessionId && selected.length) {
@@ -824,17 +852,40 @@ export function StudentLibrary() {
       );
       throw e;
     }
-  }, [onQuizAnswer, sessionId, selected, loadCourseGraph, fr]);
+  }, [onQuizAnswer, sessionId, selected, loadCourseGraph, fr, patchMessageCompletion]);
 
-  const handlePracticeSubmit = useCallback(async ({ attempt, exercise }) => {
+  const handlePracticeSubmit = useCallback(async ({ attempt, exercise, messageId }) => {
     if (!sessionId) throw new Error('Session required');
     const result = await gradeLibraryPracticeAttempt(sessionId, { attempt, exercise });
+    patchMessageCompletion(messageId, result);
     notifyLearningUpdated();
     if (selected.length) {
       await loadCourseGraph(selected, sessionId);
     }
     return result;
-  }, [sessionId, selected, loadCourseGraph]);
+  }, [sessionId, selected, loadCourseGraph, patchMessageCompletion]);
+
+  const handleRevisionComplete = useCallback(async (payload) => {
+    if (!sessionId) throw new Error('Session required');
+    try {
+      const completion = await completeRevisionDeck(sessionId, {
+        cards_reviewed: payload.cardsReviewed,
+        cards_known: payload.cardsKnown,
+        concept_name: payload.conceptName,
+      });
+      patchMessageCompletion(payload.messageId, completion);
+      notifyLearningUpdated();
+      if (selected.length) {
+        await loadCourseGraph(selected, sessionId);
+      }
+      return completion;
+    } catch (e) {
+      setBannerError(
+        e?.message || (fr ? 'Échec enregistrement de la session flashcards' : 'Failed to record flashcard session'),
+      );
+      throw e;
+    }
+  }, [sessionId, selected, loadCourseGraph, patchMessageCompletion, fr]);
 
   const handleFlashcardReview = useCallback(async (cardText, knewIt) => {
     await onFlashcardReview(cardText, knewIt);
@@ -844,6 +895,32 @@ export function StudentLibrary() {
   const handleConceptMastery = useCallback(async (questionText, correct) => {
     await onQuizAnswer(questionText, correct);
   }, [onQuizAnswer]);
+
+  const handleMiniCheckComplete = useCallback(async ({ score, total, conceptId, messageId }) => {
+    try {
+      await onMiniCheckComplete({ score, total, conceptId, messageId });
+      if (messageId) {
+        setMessages((msgs) => msgs.map((m) => (
+          m.id === messageId
+            ? {
+              ...m,
+              miniCheckCompleted: true,
+              miniCheckScore: score,
+              miniCheckTotal: total,
+            }
+            : m
+        )));
+      }
+      notifyLearningUpdated();
+      if (sessionId && selected.length) {
+        await loadCourseGraph(selected, sessionId);
+      }
+    } catch (e) {
+      setBannerError(
+        e?.message || (fr ? 'Échec enregistrement du mini-check' : 'Failed to record mini-check'),
+      );
+    }
+  }, [onMiniCheckComplete, sessionId, selected, loadCourseGraph, fr, setMessages]);
 
   const handleAddToDoc = useCallback((text) => {
     if (text) {
@@ -1073,8 +1150,10 @@ export function StudentLibrary() {
             onSocraticAnswer={handleSocraticAnswer}
             onVerifySubmit={handleVerifySubmit}
             onPracticeSubmit={handlePracticeSubmit}
+            onRevisionComplete={handleRevisionComplete}
             onFlashcardReview={handleFlashcardReview}
             onConceptMastery={handleConceptMastery}
+            onMiniCheckComplete={handleMiniCheckComplete}
             sourceCount={selected.length}
             onOpenSources={handleChangeSources}
             onBackToDocuments={handleBackToDocuments}

@@ -39,6 +39,18 @@ function dropEmptyAssistantTail(messages) {
   return messages.filter((_, i) => i !== idx);
 }
 
+function applySocraticCompletionFields(msg, data) {
+  if (data?.isComplete && data.turn_id && data.concept_id) {
+    return {
+      ...msg,
+      turn_id: data.turn_id,
+      concept_id: data.concept_id,
+      gradeCompleted: true,
+    };
+  }
+  return msg;
+}
+
 function appendThreadError(messages, errorText) {
   const text = (errorText || '').trim() || 'Unknown error';
   return [...dropEmptyAssistantTail(messages), {
@@ -194,7 +206,10 @@ export function useLibraryChat(sessionId, isActive = true, hooks = {}) {
 
       setMessages((prev) => prev.map((m) => (
         m.id === thinkingId
-          ? createStructuredAssistantMessage('socraticData', data, { id: thinkingId })
+          ? applySocraticCompletionFields(
+            createStructuredAssistantMessage('socraticData', data, { id: thinkingId }),
+            data,
+          )
           : m
       )));
       setSocraticHistory((prev) => [
@@ -265,7 +280,10 @@ export function useLibraryChat(sessionId, isActive = true, hooks = {}) {
         if (requestGen !== structuredGenRef.current) return;
         setMessages((prev) => prev.map((m) => (
           m.id === thinkingId
-            ? createStructuredAssistantMessage('socraticData', data, { id: thinkingId })
+            ? applySocraticCompletionFields(
+              createStructuredAssistantMessage('socraticData', data, { id: thinkingId }),
+              data,
+            )
             : m
         )));
         setSocraticHistory([
@@ -418,6 +436,10 @@ export function useLibraryChat(sessionId, isActive = true, hooks = {}) {
         if (Object.keys(patch).length) {
           setMessages((m) => patchLastAssistant(m, patch));
         }
+      },
+      onMiniCheck: (questions) => {
+        if (cancelled || !activeRef.current || !questions?.length) return;
+        setMessages((m) => patchLastAssistant(m, { miniCheckData: questions }));
       },
       onDone: () => {
         if (cancelled) return;

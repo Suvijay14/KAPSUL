@@ -55,7 +55,9 @@ WEAKNESS_CHAT_ONLY_CAP = 0.75
 WEAKNESS_FLAG_THRESHOLD = 0.55
 
 GRADABLE_MODES = frozenset({"verification", "entrainement"})
-FAILED_CHECK_ACTIVITY_TYPES = frozenset({"mini_check", "verification", "entrainement"})
+FAILED_CHECK_ACTIVITY_TYPES = frozenset({
+    "mini_check", "mini_check_completed", "verification", "entrainement",
+})
 
 
 def _saturating_exp(count: float, unit_max: float, k: float) -> float:
@@ -131,7 +133,7 @@ def is_failed_check_event(event: dict) -> bool:
     mode = (event.get("tutor_mode") or event.get("activity_type") or "").strip().lower()
     activity = (event.get("activity_type") or "").strip().lower()
 
-    if activity == "mini_check" and event.get("correct") is False:
+    if activity in ("mini_check", "mini_check_completed") and event.get("correct") is False:
         return True
     if mode in GRADABLE_MODES and clf == "incorrect":
         return True

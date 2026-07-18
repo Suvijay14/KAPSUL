@@ -18,8 +18,8 @@ import {
 } from './ChatTemplates.jsx';
 import { parseKapsulSections, MiniCheckMCQ } from './ChatMessage.jsx';
 import { StudentChatIcon } from './StudentChatIcon.jsx';
-import { GuidedActionCard } from './GuidedActionCard.jsx';
-import { LearningPathStepper } from './LearningPathStepper.jsx';
+import { PostResponseActions } from './PostResponseActions.jsx';
+import { MiniCheckQuiz } from './MiniCheckQuiz.jsx';
 import { chatPersist } from './chatPersist.js';
 import { CitationRef } from './CitationRef.jsx';
 import {
@@ -390,7 +390,9 @@ export function StudentChatPanel({
   onVerifySubmit,
   onPracticeSubmit,
   onFlashcardReview,
+  onRevisionComplete,
   onConceptMastery,
+  onMiniCheckComplete,
   enabledSources = [],
   onSourceToggle,
   onOpenSource,
@@ -731,6 +733,15 @@ export function StudentChatPanel({
                     isLatest={isLast}
                     superseded={Boolean(m.structuredSuperseded)}
                   />
+                  <PostResponseActions
+                    conceptId={m.concept_id}
+                    turnId={m.turn_id}
+                    visible={Boolean(m.gradeCompleted)}
+                    onInsertPrompt={insertPrompt}
+                    onModeChange={onModeChange}
+                    currentMode={mode}
+                    disabled={disabled || streaming}
+                  />
                 </div>
               );
             }
@@ -741,6 +752,7 @@ export function StudentChatPanel({
                 <div key={rowKey} style={{ width: '100%', position: 'relative', zIndex: 1, marginBottom: isLast ? 8 : 0 }}>
                   <TemplatePractice
                     data={data}
+                    messageId={m.id}
                     onSubmit={onPracticeSubmit}
                     onAddDoc={() => {
                       if (!sessionId) return;
@@ -754,6 +766,15 @@ export function StudentChatPanel({
                       }).catch((e) => console.error('[addDoc]', e));
                     }}
                   />
+                  <PostResponseActions
+                    conceptId={m.concept_id}
+                    turnId={m.turn_id}
+                    visible={Boolean(m.gradeCompleted)}
+                    onInsertPrompt={insertPrompt}
+                    onModeChange={onModeChange}
+                    currentMode={mode}
+                    disabled={disabled || streaming}
+                  />
                 </div>
               );
             }
@@ -764,6 +785,7 @@ export function StudentChatPanel({
                 <div key={rowKey} style={{ width: '100%', position: 'relative', zIndex: 1, marginBottom: isLast ? 8 : 0 }}>
                   <TemplateVerify
                     data={data}
+                    messageId={m.id}
                     fr={fr}
                     onSubmit={onVerifySubmit}
                     onAddDoc={() => {
@@ -776,6 +798,15 @@ export function StudentChatPanel({
                       }).catch((e) => console.error('[addDoc]', e));
                     }}
                   />
+                  <PostResponseActions
+                    conceptId={m.concept_id}
+                    turnId={m.turn_id}
+                    visible={Boolean(m.gradeCompleted)}
+                    onInsertPrompt={insertPrompt}
+                    onModeChange={onModeChange}
+                    currentMode={mode}
+                    disabled={disabled || streaming}
+                  />
                 </div>
               );
             }
@@ -786,7 +817,9 @@ export function StudentChatPanel({
                 <div key={rowKey} style={{ width: '100%', position: 'relative', zIndex: 1, marginBottom: isLast ? 8 : 0 }}>
                   <TemplateRevision
                     data={data}
+                    messageId={m.id}
                     onCardReview={onFlashcardReview}
+                    onDeckComplete={onRevisionComplete}
                     onAddDoc={() => {
                       if (!sessionId) return;
                       addDocumentBlock(sessionId, 'flashcard', {
@@ -797,6 +830,15 @@ export function StudentChatPanel({
                         showToast(fr ? 'Flashcards ajoutées ✓' : 'Flashcards added ✓', 'repeat', 'violet');
                       }).catch((e) => console.error('[addDoc]', e));
                     }}
+                  />
+                  <PostResponseActions
+                    conceptId={m.concept_id}
+                    turnId={m.turn_id}
+                    visible={Boolean(m.gradeCompleted)}
+                    onInsertPrompt={insertPrompt}
+                    onModeChange={onModeChange}
+                    currentMode={mode}
+                    disabled={disabled || streaming}
                   />
                 </div>
               );
@@ -845,18 +887,29 @@ export function StudentChatPanel({
                           onAddToDoc?.(m.content);
                         } : undefined}
                       />
-                      {!isStreamingThis && m.content && m.turn_id && m.concept_id && (
-                        <>
-                          <GuidedActionCard
-                            turnId={m.turn_id}
-                            conceptId={m.concept_id}
-                            onInsertPrompt={insertPrompt}
-                            currentMode={mode}
-                            onModeChange={onModeChange}
-                            disabled={disabled || streaming}
-                          />
-                          <LearningPathStepper conceptId={m.concept_id} />
-                        </>
+                      {!isStreamingThis && m.miniCheckData?.length > 0 && (
+                        <MiniCheckQuiz
+                          questions={m.miniCheckData}
+                          conceptId={m.concept_id}
+                          fr={fr}
+                          onComplete={(results) => onMiniCheckComplete?.({
+                            ...results,
+                            messageId: m.id,
+                          })}
+                        />
+                      )}
+                      {!isStreamingThis && m.content && (
+                        !m.miniCheckData?.length || m.miniCheckCompleted
+                      ) && (
+                        <PostResponseActions
+                          conceptId={m.concept_id}
+                          turnId={m.turn_id}
+                          visible={Boolean(m.content && m.concept_id)}
+                          onInsertPrompt={insertPrompt}
+                          onModeChange={onModeChange}
+                          currentMode={mode}
+                          disabled={disabled || streaming}
+                        />
                       )}
                     </>
                   )}

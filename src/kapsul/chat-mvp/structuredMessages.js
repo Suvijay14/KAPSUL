@@ -62,7 +62,9 @@ const DATA_KEY_TO_TEMPLATE = Object.freeze({
   revisionData: 'revision',
 });
 
-/** Build a clean assistant message carrying exactly one structured payload. */
+/** Build a clean assistant message carrying exactly one structured payload.
+ *  Note: gradeCompleted / turn_id / concept_id are patched client-side after
+ *  grade/completion; structured rows are not persisted server-side (content: ''). */
 export function createStructuredAssistantMessage(dataKey, data, { id, thinkingLabel } = {}) {
   const msg = {
     id: id || (typeof crypto !== 'undefined' && crypto.randomUUID

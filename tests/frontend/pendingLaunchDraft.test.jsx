@@ -23,12 +23,8 @@ vi.mock('../../src/kapsul/chat-mvp/api.js', () => ({
   addDocumentBlock: vi.fn(),
 }));
 
-vi.mock('../../src/kapsul/chat-mvp/GuidedActionCard.jsx', () => ({
-  GuidedActionCard: () => null,
-}));
-
-vi.mock('../../src/kapsul/chat-mvp/LearningPathStepper.jsx', () => ({
-  LearningPathStepper: () => null,
+vi.mock('../../src/kapsul/chat-mvp/PostResponseActions.jsx', () => ({
+  PostResponseActions: () => null,
 }));
 
 function renderPanel(props = {}) {

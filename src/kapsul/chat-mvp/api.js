@@ -453,6 +453,44 @@ export async function gradeLibraryPracticeAttempt(sessionId, { attempt, exercise
   return res.json();
 }
 
+export async function completeVerifyQuiz(sessionId, payload) {
+  const res = await apiFetch(`/api/library/verify/${sessionId}/complete`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    let detail = `Verify complete error ${res.status}`;
+    try {
+      const body = await res.json();
+      detail = body.detail || detail;
+    } catch {
+      /* ignore */
+    }
+    throw new Error(detail);
+  }
+  return res.json();
+}
+
+export async function completeRevisionDeck(sessionId, payload) {
+  const res = await apiFetch(`/api/library/revision/${sessionId}/complete`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    let detail = `Revision complete error ${res.status}`;
+    try {
+      const body = await res.json();
+      detail = body.detail || detail;
+    } catch {
+      /* ignore */
+    }
+    throw new Error(detail);
+  }
+  return res.json();
+}
+
 export async function practiceChat(sessionId, message, options = 'facile') {
   let difficulty = 'facile';
   let conceptId = null;
@@ -829,7 +867,7 @@ export function requestNewLibraryChat() {
 }
 
 export function streamLibraryChat(sessionId, message, history,
-                                   { onToken, onDone, onError, onSources, onLearningEvent },
+                                   { onToken, onDone, onError, onSources, onLearningEvent, onMiniCheck },
                                    enabledSources = [], mode = 'explication', v2Signals = {}) {
   let streamFinished = false;
   let userAborted = false;
@@ -912,6 +950,9 @@ export function streamLibraryChat(sessionId, message, history,
               }
               if (parsed.turn) {
                 onLearningEvent?.(parsed.turn);
+              }
+              if (parsed.mini_check?.questions?.length) {
+                onMiniCheck?.(parsed.mini_check.questions);
               }
               if (parsed.error) {
                 streamFinished = true;

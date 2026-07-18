@@ -115,12 +115,27 @@ export function useLibraryLearningEvents({ sessionId, courseId, subjectLabel, kn
     return Promise.resolve(null);
   }, [markTurnStart]);
 
+  const onMiniCheckComplete = useCallback(async ({
+    score,
+    total,
+    conceptId: eventConceptId,
+    messageId,
+  }) => {
+    await emit({
+      activityType: 'mini_check_completed',
+      textOrConcept: eventConceptId || 'general',
+      correct: total > 0 && score / total >= 0.67,
+    });
+    return { score, total, conceptId: eventConceptId, messageId };
+  }, [emit]);
+
   return {
     emit,
     onChatTurn,
     onQuizAnswer,
     onFlashcardReview,
     onSocraticAnswer,
+    onMiniCheckComplete,
     markTurnStart,
   };
 }

@@ -57,6 +57,7 @@ ACTIVITY_TYPE_CATEGORY: dict[str, str] = {
     "explain": "explain",
     "explanation": "explain",
     "mini_check": "explain",
+    "mini_check_completed": "test",
     "teach_back": "explain",
     "correction": "explain",
     "debat": "explain",
@@ -70,13 +71,16 @@ ACTIVITY_TYPE_CATEGORY: dict[str, str] = {
     # flashcards (apply subtype)
     "flashcard": "flashcard",
     "flashcards": "flashcard",
+    "flashcard_session_completed": "flashcard",
     # independent test / recall
     "verification": "test",
     "verify": "test",
     "check": "test",
     "quiz": "test",
+    "quiz_completed": "test",
     "socratique": "test",
     "socratic": "test",
+    "socratic_completed": "test",
     "rappel_libre": "test",
 }
 
@@ -145,14 +149,14 @@ def _event_type(event: dict) -> Optional[str]:
     if category == "apply":
         return "exercise_completed"
 
+    if classification == "explained_unassisted":
+        return "explained_unassisted"
+
     if category == "test":
         if classification in _MASTERY_CLASSIFICATIONS or correct is True:
             return "quiz_passed"
         # Attempted a test without pass — applied evidence for the ladder
         return "exercise_completed"
-
-    if classification == "explained_unassisted":
-        return "explained_unassisted"
 
     if classification in _MASTERY_CLASSIFICATIONS or correct is True:
         return "correct_answer"

@@ -72,7 +72,19 @@ EXTERNAL_SOURCE_RULES = """
 """
 
 KAPSUL_EXPLICATION_SCHEMA = """
-- Short answer, step-by-step explanation, course example, mini-check.
+- Short answer, step-by-step explanation, course example.
+- Do NOT include a mini-check or verification section — comprehension check is handled separately.
+"""
+
+MINI_CHECK_SYSTEM = """
+Tu es Kapsul. À partir de l'explication ci-dessous, génère exactement
+3 questions de vérification rapide au format JSON.
+Chaque question est soit Vrai/Faux, soit un QCM à 3 options maximum.
+Réponds UNIQUEMENT en JSON valide, sans markdown ni texte autour.
+Format: [{ "question": "...", "options": ["..."], "correctIndex": 0,
+"explanation": "..." }]
+Les questions doivent tester la compréhension, pas la mémorisation
+mot-à-mot. Inclure un distracteur plausible par question.
 """
 
 KAPSUL_REDUCED_FORMAT_RULES = """
