@@ -450,9 +450,11 @@ export function StudentDashboard({ sessionId, onStartChat, onOpenCalendar, k, is
                         </span>
                       </div>
                     </div>
-                    <button type="button" onClick={onStartChat} style={{
-                      width: 28, height: 28, borderRadius: 8, background: isV2 ? k.surface : '#fff',
-                      border: `1px solid ${k.border}`, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer',
+                    <button type="button" onClick={onStartChat} className="kapsul-touch-target" style={{
+                      width: 44, height: 44, minWidth: 44, minHeight: 44,
+                      borderRadius: 8, background: isV2 ? k.surface : '#fff',
+                      border: `1px solid ${k.border}`, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer',
+                      padding: 0,
                     }}>
                       <Icons.Arrow size={14} />
                     </button>

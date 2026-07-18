@@ -187,12 +187,13 @@ export function AppHeader({ title, subtitle, right, showSearch = true, k: kProp,
       <div style={{ flex: 1 }} />
       {right}
       <DemoModeToggle k={k} isV2={isV2} />
-      <button type="button" style={{
-        width: 32, height: 32, minWidth: 32, minHeight: 32,
+      <button type="button" className="kapsul-touch-target" style={{
+        width: 44, height: 44, minWidth: 44, minHeight: 44,
         borderRadius: isV2 ? 4 : 8,
         border: `1px solid ${k.border}`, background: isV2 ? k.surfaceAlt : '#fff',
         cursor: 'pointer', color: k.text,
-        display: 'flex', alignItems: 'center', justifyContent: 'center',
+        display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+        padding: 0,
       }}><Icons.Bell size={15} sw={1.7} /></button>
 
       <AuthControls k={k} isV2={isV2} />

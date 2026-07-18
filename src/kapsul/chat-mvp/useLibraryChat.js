@@ -319,7 +319,15 @@ export function useLibraryChat(sessionId, isActive = true, hooks = {}) {
     };
 
     if (isPracticeMode(activeMode)) {
-      await runStructured('Kapsul prépare un exercice...', () => practiceChat(activeSessionId, text), 'practiceData');
+      await runStructured(
+        'Kapsul prépare un exercice...',
+        () => practiceChat(activeSessionId, text, {
+          conceptId: opts.conceptId || null,
+          courseId: opts.courseId || null,
+          documentIds: opts.documentIds || null,
+        }),
+        'practiceData',
+      );
       return;
     }
 

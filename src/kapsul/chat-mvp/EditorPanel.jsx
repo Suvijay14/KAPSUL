@@ -1,8 +1,12 @@
 import { useState, useEffect } from 'react';
 import ReactMarkdown from 'react-markdown';
-import remarkGfm from 'remark-gfm';
-import { fetchSuggestions, generateDiagram, addDocumentBlock } from './api.js';
+import {
+  MARKDOWN_MATH_REMARK_PLUGINS,
+  MARKDOWN_MATH_REHYPE_PLUGINS,
+} from './markdownMath.js';
+import { fetchSuggestions, generateDiagram, addDocumentBlock, getDocument } from './api.js';
 import { DiagramModal } from './DiagramModal.jsx';
+import { isDiagramWorthySuggestion, blockContentToDiagram } from './diagramUtils.js';
 import { KapsulIcons as Icons } from '../icons.jsx';
 import { useKapsul } from '../shell.jsx';
 import { localizeMasterMarkdown } from '../i18n.js';
@@ -25,6 +29,7 @@ function KapsulSuggestionCard({
   onAdd,
   onTransform,
   onDismiss,
+  showTransform,
 }) {
   return (
     <div style={{
@@ -72,18 +77,20 @@ function KapsulSuggestionCard({
         >
           {labels.addBtn}
         </button>
-        <button
-          type="button"
-          onClick={onTransform}
-          style={{
-            display: 'inline-flex', alignItems: 'center', gap: 5,
-            background: '#CFFAFE', color: '#0E7490', border: '1px solid #A5F3FC',
-            padding: '5px 10px', borderRadius: 7, fontWeight: 600, fontSize: 11,
-            fontFamily: 'inherit', cursor: 'pointer',
-          }}
-        >
-          {labels.transformToDiagram}
-        </button>
+        {showTransform && (
+          <button
+            type="button"
+            onClick={onTransform}
+            style={{
+              display: 'inline-flex', alignItems: 'center', gap: 5,
+              background: '#CFFAFE', color: '#0E7490', border: '1px solid #A5F3FC',
+              padding: '5px 10px', borderRadius: 7, fontWeight: 600, fontSize: 11,
+              fontFamily: 'inherit', cursor: 'pointer',
+            }}
+          >
+            {labels.transformToDiagram}
+          </button>
+        )}
         <button
           type="button"
           onClick={onDismiss}
@@ -111,7 +118,8 @@ function renderDocumentWithSuggestions(content, suggestions, dismissed, onDismis
     return (
       <div key={idx}>
         <ReactMarkdown
-          remarkPlugins={[remarkGfm]}
+          remarkPlugins={MARKDOWN_MATH_REMARK_PLUGINS}
+          rehypePlugins={MARKDOWN_MATH_REHYPE_PLUGINS}
           components={{
             h1: ({ children }) => (
               <h1 style={{
@@ -189,9 +197,10 @@ function renderDocumentWithSuggestions(content, suggestions, dismissed, onDismis
           <KapsulSuggestionCard
             suggestion={suggestion}
             labels={labels}
+            showTransform={isDiagramWorthySuggestion(suggestion)}
             onAdd={() => onAdd?.(suggestion)}
             onTransform={() => {
-              const sourceText = content?.slice(0, 2000) || '';
+              const sourceText = part?.slice(0, 2000) || '';
               onTransform?.({ suggestion, sourceText });
             }}
             onDismiss={() => onDismiss(suggestion.id)}
@@ -228,11 +237,30 @@ export function EditorPanel({
     sourceText: '',
     lastInserted: null,
   });
+  const [savedDiagrams, setSavedDiagrams] = useState([]);
+  const [insertError, setInsertError] = useState(null);
 
   useEffect(() => {
     setSuggestionsLoaded(false);
     setSuggestions([]);
     setDismissed(new Set());
+    setSavedDiagrams([]);
+    setInsertError(null);
+  }, [sessionId]);
+
+  useEffect(() => {
+    if (!sessionId) {
+      setSavedDiagrams([]);
+      return;
+    }
+    getDocument(sessionId)
+      .then((doc) => {
+        const diagrams = (doc?.blocks || [])
+          .filter((b) => b.block_type === 'diagram')
+          .map((b) => blockContentToDiagram({ ...b.content, id: b.id, persisted: true }));
+        setSavedDiagrams(diagrams);
+      })
+      .catch(() => setSavedDiagrams([]));
   }, [sessionId]);
 
   useEffect(() => {
@@ -277,6 +305,21 @@ export function EditorPanel({
     transformToDiagram: t.transformToDiagram,
     ignore: t.ignore,
   };
+
+  const displayedDiagrams = (() => {
+    const byKey = new Map();
+    for (const d of savedDiagrams) {
+      if (d?.svgData) byKey.set(d.id || d.title, d);
+    }
+    if (diagramModal.lastInserted?.svgData) {
+      byKey.set(`last-${diagramModal.lastInserted.title}`, {
+        ...blockContentToDiagram(diagramModal.lastInserted),
+        id: 'last-inserted',
+        persisted: true,
+      });
+    }
+    return [...byKey.values()];
+  })();
 
   return (
     <div style={{
@@ -389,6 +432,21 @@ export function EditorPanel({
                   </div>
                 )}
 
+                {insertError && (
+                  <div style={{
+                    background: '#FEF2F2',
+                    border: '1px solid #FECACA',
+                    borderRadius: 10,
+                    padding: '10px 14px',
+                    color: '#B91C1C',
+                    fontSize: 13,
+                    marginBottom: 16,
+                  }}
+                  >
+                    {insertError}
+                  </div>
+                )}
+
                 {renderDocumentWithSuggestions(
                   displayContent,
                   suggestions,
@@ -410,7 +468,7 @@ export function EditorPanel({
                   suggestionLabels,
                 )}
 
-                {diagramModal.lastInserted && (
+                {displayedDiagrams.length > 0 && (
                   <div style={{ marginTop: 32, padding: '0 16px' }}>
                     <div style={{
                       fontSize: 11, fontWeight: 700, color: '#94A3B8',
@@ -419,27 +477,44 @@ export function EditorPanel({
                     >
                       {t.generatedDiagrams}
                     </div>
-                    <div style={{
-                      border: '1px solid #E5E7EB', borderRadius: 14, padding: 16,
-                      background: '#fff', marginBottom: 16,
-                    }}
-                    >
-                      <div style={{ fontSize: 12, fontWeight: 700, color: '#374151', marginBottom: 12 }}>
-                        ✦ {diagramModal.lastInserted.title}
-                      </div>
+                    {displayedDiagrams.map((diagram) => (
                       <div
-                        style={{ maxWidth: '100%', overflow: 'auto', marginBottom: 12 }}
-                        dangerouslySetInnerHTML={{ __html: diagramModal.lastInserted.svgData }}
-                      />
-                      {diagramModal.lastInserted.explanation && (
+                        key={diagram.id || diagram.title}
+                        style={{
+                          border: '1px solid #E5E7EB', borderRadius: 14, padding: 16,
+                          background: '#fff', marginBottom: 16,
+                        }}
+                      >
                         <div style={{
-                          fontSize: 12, color: '#6B7280', fontStyle: 'italic',
+                          display: 'flex', alignItems: 'center', gap: 8,
+                          fontSize: 12, fontWeight: 700, color: '#374151', marginBottom: 12,
                         }}
                         >
-                          {diagramModal.lastInserted.explanation}
+                          <span>✦ {diagram.title}</span>
+                          {diagram.persisted === false && (
+                            <span style={{
+                              fontSize: 10, fontWeight: 600, color: '#B45309',
+                              background: '#FFFBEB', padding: '2px 8px', borderRadius: 6,
+                            }}
+                            >
+                              {t.diagramNotPersisted}
+                            </span>
+                          )}
                         </div>
-                      )}
-                    </div>
+                        <div
+                          style={{ maxWidth: '100%', overflow: 'auto', marginBottom: 12 }}
+                          dangerouslySetInnerHTML={{ __html: diagram.svgData }}
+                        />
+                        {diagram.explanation && (
+                          <div style={{
+                            fontSize: 12, color: '#6B7280', fontStyle: 'italic',
+                          }}
+                          >
+                            {diagram.explanation}
+                          </div>
+                        )}
+                      </div>
+                    ))}
                   </div>
                 )}
               </div>
@@ -484,15 +559,22 @@ export function EditorPanel({
         sourceText={diagramModal.sourceText}
         generateDiagram={generateDiagram}
         onInsert={async (block) => {
+          setInsertError(null);
           try {
-            await addDocumentBlock(sessionId, block.block_type, block.content);
+            const saved = await addDocumentBlock(sessionId, block.block_type, block.content);
+            const hydrated = blockContentToDiagram({
+              ...block.content,
+              id: saved?.id,
+              persisted: Boolean(saved?.id && saved.id !== 'local'),
+            });
+            setSavedDiagrams((prev) => [...prev, hydrated]);
             setDiagramModal((prev) => ({
               ...prev,
               open: false,
               lastInserted: block.content,
             }));
           } catch (e) {
-            console.error('[insert diagram]', e);
+            setInsertError(e?.message || t.diagramInsertFailed);
           }
         }}
       />

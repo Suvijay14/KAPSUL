@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { StudentChatIcon } from './StudentChatIcon.jsx';
+import { MathText } from './MathText.jsx';
 import { useKapsul } from '../shell.jsx';
 import {
   STUDENT_MODES, getModeById, MODE_PRIMARY, MODE_OVERFLOW, localizeMode, getModeSuggestions,
@@ -27,9 +28,11 @@ export function Toast({ message, icon, tone, onDone }) {
 function ModeTab({ m, active, onSelect, size = 'lg' }) {
   const large = size === 'lg';
   return (
-    <button type="button" onClick={() => onSelect(m.id)} title={m.sub} style={{
+    <button type="button" className="kapsul-touch-target" onClick={() => onSelect(m.id)} title={m.sub} style={{
       display: 'inline-flex', alignItems: 'center', gap: large ? 8 : 6,
-      padding: large ? '11px 16px' : '6px 11px', borderRadius: large ? 10 : 8,
+      padding: large ? '11px 16px' : '10px 11px',
+      minHeight: large ? undefined : 44,
+      borderRadius: large ? 10 : 8,
       background: active ? m.bg : '#fff', color: active ? m.color : '#64748B',
       border: active ? `1.5px solid ${m.bd}` : '1.5px solid #E2E8F0',
       boxShadow: active ? '0 2px 8px rgba(15,23,42,.06)' : 'none',
@@ -420,7 +423,7 @@ export const TemplateSocratic = ({ data, onAnswer, isLatest, superseded = false 
             ✓ {t.conceptMastered}
           </div>
           <p style={{ margin:0, color:'#374151', fontSize:14, lineHeight:1.65 }}>
-            {data.validationMessage}
+            <MathText content={data.validationMessage} />
           </p>
         </div>
       </div>
@@ -473,7 +476,7 @@ export const TemplateSocratic = ({ data, onAnswer, isLatest, superseded = false 
             margin:0, fontSize:16, fontStyle:'italic', fontWeight:500,
             color:'#1E293B', lineHeight:1.6, flex:1,
           }}>
-            « {data.question} »
+            « <MathText content={data.question} /> »
           </p>
         </div>
 
@@ -497,7 +500,7 @@ export const TemplateSocratic = ({ data, onAnswer, isLatest, superseded = false 
             <span style={{ fontSize:16, marginTop:1, flexShrink:0, color:'#7C3AED' }}>💡</span>
             <div style={{ fontSize:14, lineHeight:1.5 }}>
               <span style={{ color:'#7C3AED', fontWeight:700 }}>{t.hintColon} </span>
-              <span style={{ color:'#7C3AED' }}>{data.hint}</span>
+              <span style={{ color:'#7C3AED' }}><MathText content={data.hint} /></span>
             </div>
           </div>
         )}
@@ -693,8 +696,6 @@ export const TemplatePractice = ({ data, onAddDoc, onSubmit }) => {
     difficile: { bg: '#FFF1F2', text: '#E11D48', border: '#FECDD3' },
   };
 
-  const contextHtml = (data.context || '').replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
-
   const handleSubmit = async () => {
     const trimmed = attempt.trim();
     if (!trimmed || submitted || grading || !onSubmit) return;
@@ -755,9 +756,9 @@ export const TemplatePractice = ({ data, onAddDoc, onSubmit }) => {
           letterSpacing:'0.08em', marginBottom:8 }}>
           {t.contextExercise} {data.exerciseNumber}/{data.totalExercises}
         </div>
-        <p style={{ margin:'0 0 14px', fontSize:14, color:'#374151', lineHeight:1.65 }}
-          dangerouslySetInnerHTML={{ __html: contextHtml }}
-        />
+        <p style={{ margin:'0 0 14px', fontSize:14, color:'#374151', lineHeight:1.65 }}>
+          <MathText content={data.context} />
+        </p>
         <div style={{ fontWeight:700, fontSize:13, color:'#111827', marginBottom:8 }}>{t.questions}</div>
         <div style={{ display:'flex', flexDirection:'column', gap:8 }}>
           {(data.questions || []).map((q, i) => (
@@ -767,7 +768,7 @@ export const TemplatePractice = ({ data, onAddDoc, onSubmit }) => {
                 color:'#fff', fontSize:11, fontWeight:700, display:'flex',
                 alignItems:'center', justifyContent:'center', flexShrink:0, marginTop:1,
               }}>{i + 1}</span>
-              <span style={{ fontSize:14, color:'#374151', lineHeight:1.6 }}>{q}</span>
+              <span style={{ fontSize:14, color:'#374151', lineHeight:1.6 }}><MathText content={q} /></span>
             </div>
           ))}
         </div>
@@ -797,7 +798,7 @@ export const TemplatePractice = ({ data, onAddDoc, onSubmit }) => {
             {gradeResult?.new_mastery_pct != null ? ` · Maîtrise ${gradeResult.new_mastery_pct}%` : ''}
           </span>
           {gradeResult?.reason && (
-            <div style={{ marginTop:6, fontSize:13, color:'#374151' }}>{gradeResult.reason}</div>
+            <div style={{ marginTop:6, fontSize:13, color:'#374151' }}><MathText content={gradeResult.reason} /></div>
           )}
         </div>
       )}
@@ -818,7 +819,7 @@ export const TemplatePractice = ({ data, onAddDoc, onSubmit }) => {
                 color:'#fff', fontSize:11, fontWeight:700, display:'flex',
                 alignItems:'center', justifyContent:'center', flexShrink:0, marginTop:1,
               }}>{i + 1}</span>
-              <span style={{ fontSize:14, color:'#374151', lineHeight:1.6 }}>{c}</span>
+              <span style={{ fontSize:14, color:'#374151', lineHeight:1.6 }}><MathText content={c} /></span>
             </div>
           ))}
         </div>
@@ -827,7 +828,7 @@ export const TemplatePractice = ({ data, onAddDoc, onSubmit }) => {
         <div style={{ margin:'0 18px 12px', display:'flex', gap:8,
           background:'#FFFBEB', border:'1px solid #FDE68A', borderRadius:12, padding:'10px 14px' }}>
           <span style={{ fontSize:13 }}>💡</span>
-          <span style={{ fontSize:13, color:'#92400E' }}>{data.hint}</span>
+          <span style={{ fontSize:13, color:'#92400E' }}><MathText content={data.hint} /></span>
         </div>
       )}
       <div style={{ display:'flex', gap:10, padding:'0 18px 16px', flexWrap:'wrap' }}>
@@ -945,7 +946,7 @@ export const TemplateVerify = ({ data, onAddDoc, onSubmit, fr = true }) => {
                 <span style={{ color:'#9CA3AF', marginRight:6 }}>
                   {String(qi + 1).padStart(2, '0')}
                 </span>
-                {q.text}
+                <MathText content={q.text} />
               </div>
               <div style={{ display:'flex', flexDirection:'column', gap:6 }}>
                 {(q.options || []).map((opt, oi) => {
@@ -972,7 +973,7 @@ export const TemplateVerify = ({ data, onAddDoc, onSubmit, fr = true }) => {
                         {showBad && <span style={{ fontSize:10, color:'#E11D48' }}>✕</span>}
                         {isChosen && !submitted && <span style={{ width:8, height:8, borderRadius:'50%', background:'#2563EB' }} />}
                       </span>
-                      {opt}
+                      {opt && <MathText content={opt} />}
                     </button>
                   );
                 })}
@@ -980,7 +981,7 @@ export const TemplateVerify = ({ data, onAddDoc, onSubmit, fr = true }) => {
               {submitted && q.explanation && (
                 <div style={{ marginTop:8, padding:'8px 12px',
                   background:'#F8FAFC', borderRadius:8, borderLeft:'3px solid #2563EB' }}>
-                  <span style={{ fontSize:12, color:'#374151' }}>💬 {q.explanation}</span>
+                  <span style={{ fontSize:12, color:'#374151' }}>💬 <MathText content={q.explanation} /></span>
                 </div>
               )}
             </div>
@@ -1097,13 +1098,13 @@ export const TemplateRevision = ({ data, onAddDoc, onCardReview }) => {
           </div>
           {!flipped ? (
             <>
-              <div style={{ fontSize:22, fontWeight:800, color:'#111827' }}>{card.recto}</div>
+              <div style={{ fontSize:22, fontWeight:800, color:'#111827' }}><MathText content={card.recto} /></div>
               <div style={{ fontSize:12, color:'#9CA3AF', display:'flex', alignItems:'center', gap:4 }}>
                 <span>✦</span> Clique pour retourner
               </div>
             </>
           ) : (
-            <div style={{ fontSize:14, color:'#374151', lineHeight:1.7 }}>{card.verso}</div>
+            <div style={{ fontSize:14, color:'#374151', lineHeight:1.7 }}><MathText content={card.verso} /></div>
           )}
         </div>
       </div>

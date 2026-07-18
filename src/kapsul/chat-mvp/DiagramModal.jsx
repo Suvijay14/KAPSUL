@@ -1,43 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-
-let mermaidReady = false;
-
-async function ensureMermaid() {
-  if (typeof window === 'undefined') return null;
-  if (!window.mermaid) {
-    await new Promise((resolve, reject) => {
-      const existing = document.querySelector('script[data-kapsul-mermaid]');
-      if (existing) {
-        existing.addEventListener('load', resolve, { once: true });
-        existing.addEventListener('error', reject, { once: true });
-        return;
-      }
-      const script = document.createElement('script');
-      script.src = 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js';
-      script.dataset.kapsulMermaid = '1';
-      script.onload = resolve;
-      script.onerror = reject;
-      document.head.appendChild(script);
-    });
-  }
-  if (!mermaidReady) {
-    window.mermaid.initialize({
-      startOnLoad: false,
-      theme: 'neutral',
-      securityLevel: 'loose',
-    });
-    mermaidReady = true;
-  }
-  return window.mermaid;
-}
-
-async function renderMermaidSvg(code) {
-  const mermaid = await ensureMermaid();
-  if (!mermaid || !code) return '';
-  const id = `kapsul-mmd-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-  const { svg } = await mermaid.render(id, code);
-  return svg;
-}
+import { useKapsul } from '../shell.jsx';
+import { renderMermaidSvg } from './mermaidConfig.js';
 
 export function DiagramModal({
   isOpen,
@@ -48,39 +11,61 @@ export function DiagramModal({
   generateDiagram,
   onInsert,
 }) {
+  const { t } = useKapsul();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
+  const [renderWarning, setRenderWarning] = useState(null);
   const [diagram, setDiagram] = useState(null);
   const [svgHtml, setSvgHtml] = useState('');
+
+  const canInsert = Boolean(diagram && svgHtml && !loading);
 
   const loadDiagram = useCallback(async () => {
     if (!sessionId || !generateDiagram) return;
     setLoading(true);
     setError(null);
+    setRenderWarning(null);
     setDiagram(null);
     setSvgHtml('');
     try {
       const result = await generateDiagram(sessionId, sourceText, suggestionText);
       setDiagram(result);
-      const svg = await renderMermaidSvg(result.mermaidSrc);
+
+      const mermaidSrc = result?.mermaidSrc || '';
+      if (!mermaidSrc.trim()) {
+        setError(t.diagramEmptySource);
+        return;
+      }
+
+      const { svg, usedFallback, error: renderErr } = await renderMermaidSvg(mermaidSrc);
+      if (!svg) {
+        setError(t.diagramRenderFailed);
+        return;
+      }
+
       setSvgHtml(svg);
+      if (usedFallback) {
+        setRenderWarning(t.diagramFallbackUsed);
+      } else if (renderErr) {
+        setRenderWarning(t.diagramRenderFailed);
+      }
     } catch (e) {
-      setError(e?.message || 'Impossible de generer le schema');
+      setError(e?.message || t.diagramGenerateFailed);
     } finally {
       setLoading(false);
     }
-  }, [sessionId, sourceText, suggestionText, generateDiagram]);
+  }, [sessionId, sourceText, suggestionText, generateDiagram, t]);
 
   useEffect(() => {
     if (isOpen) loadDiagram();
   }, [isOpen, loadDiagram]);
 
   const handleInsert = () => {
-    if (!diagram) return;
+    if (!canInsert) return;
     onInsert?.({
       block_type: 'diagram',
       content: {
-        title: diagram.title || 'Diagramme',
+        title: diagram.title || t.diagramDefaultTitle,
         explanation: diagram.explanation || '',
         diagramType: diagram.diagramType || 'flowchart',
         mermaidSrc: diagram.mermaidSrc || '',
@@ -133,10 +118,10 @@ export function DiagramModal({
               marginBottom: 4,
             }}
             >
-              Schema Kapsul
+              {t.diagramModalBadge}
             </div>
             <div style={{ fontSize: 18, fontWeight: 800, color: '#0F172A' }}>
-              {diagram?.title || 'Generation du schema...'}
+              {diagram?.title || t.diagramGeneratingTitle}
             </div>
           </div>
           <button
@@ -170,7 +155,7 @@ export function DiagramModal({
               lineHeight: 1.55,
             }}
             >
-              <span style={{ fontWeight: 700 }}>Suggestion : </span>
+              <span style={{ fontWeight: 700 }}>{t.diagramSuggestionLabel}</span>
               {suggestionText}
             </div>
           )}
@@ -193,7 +178,7 @@ export function DiagramModal({
                 background: '#2563EB',
                 opacity: 0.7,
               }} />
-              Generation en cours...
+              {t.diagramLoading}
             </div>
           )}
 
@@ -212,6 +197,21 @@ export function DiagramModal({
             </div>
           )}
 
+          {renderWarning && !loading && svgHtml && (
+            <div style={{
+              background: '#FFFBEB',
+              border: '1px solid #FDE68A',
+              borderRadius: 12,
+              padding: 12,
+              color: '#92400E',
+              fontSize: 12,
+              marginBottom: 16,
+            }}
+            >
+              {renderWarning}
+            </div>
+          )}
+
           {!loading && svgHtml && (
             <div style={{
               border: '1px solid #E5E7EB',
@@ -226,7 +226,22 @@ export function DiagramModal({
             </div>
           )}
 
-          {diagram?.explanation && !loading && (
+          {!loading && !svgHtml && !error && diagram && (
+            <div style={{
+              background: '#FEF2F2',
+              border: '1px solid #FECACA',
+              borderRadius: 12,
+              padding: 14,
+              color: '#B91C1C',
+              fontSize: 13,
+              marginBottom: 16,
+            }}
+            >
+              {t.diagramEmptyPreview}
+            </div>
+          )}
+
+          {diagram?.explanation && !loading && svgHtml && (
             <div style={{
               fontSize: 13,
               color: '#6B7280',
@@ -256,7 +271,7 @@ export function DiagramModal({
                 fontFamily: 'inherit',
               }}
             >
-              Regenerer
+              {t.diagramRegenerate}
             </button>
             <button
               type="button"
@@ -273,26 +288,26 @@ export function DiagramModal({
                 fontFamily: 'inherit',
               }}
             >
-              Annuler
+              {t.diagramCancel}
             </button>
             <button
               type="button"
               onClick={handleInsert}
-              disabled={loading || !diagram}
+              disabled={!canInsert}
               style={{
-                background: loading || !diagram ? '#93C5FD' : '#2563EB',
+                background: !canInsert ? '#93C5FD' : '#2563EB',
                 color: '#fff',
                 border: 'none',
                 borderRadius: 10,
                 padding: '10px 18px',
                 fontSize: 13,
                 fontWeight: 700,
-                cursor: loading || !diagram ? 'default' : 'pointer',
+                cursor: !canInsert ? 'default' : 'pointer',
                 fontFamily: 'inherit',
                 boxShadow: '0 4px 12px -2px rgba(37,99,235,.35)',
               }}
             >
-              Ajouter au document
+              {t.diagramInsert}
             </button>
           </div>
         </div>

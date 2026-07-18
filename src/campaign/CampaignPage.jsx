@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { COURSE_PREVIEWS } from './coursePreviews';
 import { KnowledgeGapMap } from './KnowledgeGapMap.jsx';
+import { renderMermaidSvg, sanitizeMermaidSource } from '../kapsul/chat-mvp/mermaidConfig.js';
 
 const KAPSUL_GRADIENT = 'linear-gradient(135deg, #2563EB 0%, #06B6D4 50%, #F97316 100%)';
 
@@ -97,57 +98,9 @@ function useEventTracker(lang) {
   return { track, sessionId: sessionIdRef.current };
 }
 
-let mermaidReady = false;
-let mermaidPromise = null;
+// Mermaid rendering — shared with Kapsul Editor (see mermaidConfig.js)
 
-function loadMermaid() {
-  if (mermaidReady) return Promise.resolve(window.mermaid);
-  if (mermaidPromise) return mermaidPromise;
-  mermaidPromise = new Promise((resolve, reject) => {
-    const script = document.createElement('script');
-    script.src = 'https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js';
-    script.onload = () => {
-      window.mermaid.initialize({
-        startOnLoad: false,
-        theme: 'base',
-        themeVariables: {
-          primaryColor: '#EFF6FF',
-          primaryTextColor: '#1E293B',
-          primaryBorderColor: '#2563EB',
-          lineColor: '#94A3B8',
-          secondaryColor: '#F8FAFC',
-          tertiaryColor: '#F1F5F9',
-          fontFamily: 'DM Sans, Inter, sans-serif',
-          fontSize: '13px',
-          nodeBorder: '1.5px',
-          clusterBkg: '#F8FAFC',
-          edgeLabelBackground: '#fff',
-          mindmapPadding: '10px',
-        },
-        flowchart: {
-          curve: 'basis',
-          padding: 16,
-          nodeSpacing: 40,
-          rankSpacing: 40,
-          useMaxWidth: true,
-        },
-        mindmap: {
-          padding: 16,
-          useMaxWidth: true,
-        },
-        pie: {
-          useMaxWidth: true,
-        },
-      });
-      mermaidReady = true;
-      resolve(window.mermaid);
-    };
-    script.onerror = reject;
-    document.head.appendChild(script);
-  });
-  return mermaidPromise;
-}
-
+// TODO: Campaign demo uses regex renderMarkdown/mdToHtml below — no KaTeX math pass yet.
 function renderMarkdown(text) {
   if (!text) return '';
   return text
@@ -650,45 +603,24 @@ function DiagramModal({ isOpen, onClose, onAddToDoc, suggestionText, courseId, l
       .then(async (data) => {
         setDiagramData(data);
         try {
-          const mermaid = await loadMermaid();
-          const id = `kapsul-diag-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-
-          let src = data.mermaidSrc || '';
-          src = src
-            .replace(/[àáâãäå]/g, 'a')
-            .replace(/[èéêë]/g, 'e')
-            .replace(/[ìíîï]/g, 'i')
-            .replace(/[òóôõö]/g, 'o')
-            .replace(/[ùúûü]/g, 'u')
-            .replace(/[ç]/g, 'c')
-            .replace(/[ñ]/g, 'n')
-            .replace(/[ÀÁÂÃÄÅ]/g, 'A')
-            .replace(/[ÈÉÊË]/g, 'E')
-            .replace(/[ÌÍÎÏ]/g, 'I')
-            .replace(/[ÒÓÔÕÖ]/g, 'O')
-            .replace(/[ÙÚÛÜ]/g, 'U')
-            .replace(/[Ç]/g, 'C')
-            .replace(/[«»""]/g, '"')
-            .replace(/['']/g, "'");
-
-          await new Promise(resolve => setTimeout(resolve, 100));
-
-          const { svg } = await mermaid.render(id, src);
-          setSvgOutput(svg);
-          onDiagramGenerated?.(data);
-        } catch (renderErr) {
-          console.error('[mermaid render error]', renderErr);
-          try {
-            const mermaid = await loadMermaid();
-            const fallbackId = `kapsul-fallback-${Date.now()}`;
-            const fallbackSrc = 'flowchart TD\n  A[Main Concept] --> B[Key Point 1]\n  A --> C[Key Point 2]\n  B --> D[Detail]\n  C --> E[Detail]';
-            const { svg } = await mermaid.render(fallbackId, fallbackSrc);
-            setSvgOutput(svg);
-          } catch {
+          const src = sanitizeMermaidSource(data.mermaidSrc || '');
+          const { svg, usedFallback } = await renderMermaidSvg(src);
+          if (!svg) {
             setError(lang === 'fr'
               ? 'Rendu du schéma impossible. Cliquez sur Régénérer.'
               : 'Diagram render failed. Click Regenerate.');
+            return;
           }
+          setSvgOutput(svg);
+          if (usedFallback) {
+            console.warn('[mermaid] used fallback diagram');
+          }
+          onDiagramGenerated?.(data);
+        } catch (renderErr) {
+          console.error('[mermaid render error]', renderErr);
+          setError(lang === 'fr'
+            ? 'Rendu du schéma impossible. Cliquez sur Régénérer.'
+            : 'Diagram render failed. Click Regenerate.');
         }
       })
       .catch(() => {

@@ -429,11 +429,29 @@ export async function gradeLibraryPracticeAttempt(sessionId, { attempt, exercise
   return res.json();
 }
 
-export async function practiceChat(sessionId, message, difficulty = 'facile') {
+export async function practiceChat(sessionId, message, options = 'facile') {
+  let difficulty = 'facile';
+  let conceptId = null;
+  let courseId = null;
+  let documentIds = null;
+  if (typeof options === 'string') {
+    difficulty = options;
+  } else if (options && typeof options === 'object') {
+    ({
+      difficulty = 'facile',
+      conceptId = null,
+      courseId = null,
+      documentIds = null,
+    } = options);
+  }
+  const body = { message, difficulty };
+  if (conceptId) body.concept_id = conceptId;
+  if (courseId) body.course_id = courseId;
+  if (Array.isArray(documentIds) && documentIds.length) body.document_ids = documentIds;
   const res = await apiFetch(`/api/practice/${sessionId}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ message, difficulty }),
+    body: JSON.stringify(body),
     timeoutMs: CHAT_CLIENT_TIMEOUT_MS,
   });
   if (!res.ok) throw new Error(`Practice API error ${res.status}`);
@@ -935,7 +953,14 @@ export async function addDocumentBlock(sessionId, blockType, content) {
     headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
     body: JSON.stringify({ block_type: blockType, content }),
   });
-  if (!res.ok) throw new Error(`addDocumentBlock failed ${res.status}`);
+  if (!res.ok) {
+    let detail = `addDocumentBlock failed ${res.status}`;
+    try {
+      const body = await res.json();
+      if (body?.detail) detail = typeof body.detail === 'string' ? body.detail : detail;
+    } catch { /* ignore */ }
+    throw new Error(detail);
+  }
   return res.json();
 }
 
@@ -946,7 +971,14 @@ export async function generateDiagram(sessionId, text, suggestion) {
     headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
     body: JSON.stringify({ text, suggestion }),
   });
-  if (!res.ok) throw new Error(`generateDiagram failed ${res.status}`);
+  if (!res.ok) {
+    let detail = `generateDiagram failed ${res.status}`;
+    try {
+      const body = await res.json();
+      if (body?.detail) detail = typeof body.detail === 'string' ? body.detail : detail;
+    } catch { /* ignore */ }
+    throw new Error(detail);
+  }
   return res.json();
 }
 
@@ -1214,7 +1246,21 @@ export async function postLearningEventLegacy(payload) {
 
 export async function fetchScheduledReviews() {
   const res = await apiFetch('/api/v1/scheduled-reviews', { headers: getAuthHeaders() });
-  if (!res.ok) return { reviews: [] };
+  if (res.status === 401) {
+    const err = new Error('scheduled_reviews: unauthorized');
+    err.status = 401;
+    throw err;
+  }
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    const err = new Error(
+      typeof body?.detail === 'string'
+        ? body.detail
+        : `scheduled_reviews failed (${res.status})`,
+    );
+    err.status = res.status;
+    throw err;
+  }
   return res.json();
 }
 
@@ -1358,6 +1404,25 @@ export async function toggleStudentTodo(todoId, done) {
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
     throw new Error(err.detail || 'Todo update failed');
+  }
+  return res.json();
+}
+
+/** 4-stage learning path for one concept (no turn_id required). */
+export async function fetchLearningPath(conceptId, { lang = 'fr' } = {}) {
+  const params = new URLSearchParams();
+  if (lang) params.set('lang', lang === 'en' ? 'en' : 'fr');
+  const qs = params.toString();
+  const res = await apiFetch(
+    `/api/v1/concepts/${encodeURIComponent(conceptId)}/learning-path${qs ? `?${qs}` : ''}`,
+    {
+      headers: getAuthHeaders(),
+      timeoutMs: 15000,
+    },
+  );
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(formatApiError(err, `Learning path failed (${res.status})`, res.status));
   }
   return res.json();
 }

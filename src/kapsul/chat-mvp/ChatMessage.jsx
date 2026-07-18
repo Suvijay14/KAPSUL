@@ -1,6 +1,9 @@
 import React from 'react';
 import ReactMarkdown from 'react-markdown';
-import remarkGfm from 'remark-gfm';
+import {
+  MARKDOWN_MATH_REMARK_PLUGINS,
+  MARKDOWN_MATH_REHYPE_PLUGINS,
+} from './markdownMath.js';
 import {
   TemplateSocratic, SocraticThinking, TemplatePractice, TemplateVerify, TemplateRevision,
 } from './ChatTemplates.jsx';
@@ -556,7 +559,7 @@ function AssistantBody({ content, streaming, textColor, onConceptMastery, source
                       />
                     )
                     : (
-                      <ReactMarkdown remarkPlugins={[remarkGfm]} components={mdComponents}>
+                      <ReactMarkdown remarkPlugins={MARKDOWN_MATH_REMARK_PLUGINS} rehypePlugins={MARKDOWN_MATH_REHYPE_PLUGINS} components={mdComponents}>
                         {rewriteCitationTagsToLinks(section.content, sources)}
                       </ReactMarkdown>
                     )}
@@ -566,7 +569,7 @@ function AssistantBody({ content, streaming, textColor, onConceptMastery, source
           </div>
         ) : (
           <div style={{ fontSize: 14, lineHeight: 1.65 }}>
-            <ReactMarkdown remarkPlugins={[remarkGfm]} components={mdComponents}>{displayContent}</ReactMarkdown>
+            <ReactMarkdown remarkPlugins={MARKDOWN_MATH_REMARK_PLUGINS} rehypePlugins={MARKDOWN_MATH_REHYPE_PLUGINS} components={mdComponents}>{displayContent}</ReactMarkdown>
             {streaming && (
               <span
                 style={{
@@ -777,3 +780,5 @@ export function TypingIndicator({ k, isV2 }) {
     </div>
   );
 }
+
+export { parseKapsulSections, MiniCheckMCQ };

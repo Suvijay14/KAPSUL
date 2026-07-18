@@ -42,6 +42,13 @@ export function useLibraryLearningEvents({ sessionId, courseId, subjectLabel, kn
     misconception,
   }) => {
     if (demoMode || !user?.id || !sessionId) return null;
+    if (!getApiAuthToken()) {
+      console.warn('[v1/learning-event] skipping emit — no auth token', {
+        activityType,
+        sessionId,
+      });
+      return null;
+    }
     const { concept_id, concept_name } = resolveConcept(textOrConcept);
     const payload = {
       session_id: sessionId,
@@ -60,6 +67,14 @@ export function useLibraryLearningEvents({ sessionId, courseId, subjectLabel, kn
       return result;
     } catch (e) {
       const msg = e?.message || String(e);
+      const status = e?.status;
+      if (status === 401 || /unauthorized|401/i.test(msg)) {
+        console.warn('[v1/learning-event] unauthorized — session may have expired', {
+          activityType: payload.activity_type,
+          concept_name,
+        });
+        return null;
+      }
       console.error('[v1/learning-event]', msg, payload.activity_type, concept_name);
       if (e?.name === 'AbortError' || /temps|timeout|abort/i.test(msg)) {
         throw new Error(msg);

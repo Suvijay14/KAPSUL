@@ -4,6 +4,7 @@ import { Analytics } from '@vercel/analytics/react';
 import './index.css';
 import './kapsul/design-tokens.css';
 import './kapsul/kapsul-responsive.css';
+import 'katex/dist/katex.min.css';
 import { initI18n } from './kapsul/i18n/index.js';
 import App from './App.jsx';
 

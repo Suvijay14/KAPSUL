@@ -34,14 +34,15 @@ export function ConceptRow({ concept, stateLabel, onOpenChat, k }) {
       {onOpenChat && (
         <button
           type="button"
+          className="kapsul-touch-target"
           onClick={(e) => { e.stopPropagation(); onOpenChat(); }}
           aria-label="Open chat"
           style={{
-            width: 22, height: 22, borderRadius: 6,
+            width: 44, height: 44, minWidth: 44, minHeight: 44, borderRadius: 6,
             background: k.surfaceAlt || '#F8FAFC',
             border: `1px solid ${k.border}`,
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            cursor: 'pointer', flexShrink: 0, color: k.textFaint,
+            display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+            cursor: 'pointer', flexShrink: 0, color: k.textFaint, padding: 0,
           }}
         >
           <Icons.Arrow size={10} />

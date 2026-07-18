@@ -43,10 +43,13 @@ import { useDemoMode } from '../../demo/demoMode.jsx';
 import { seedGraphToMapData } from '../../demo/seedData.js';
 import { DemoChatPreview } from '../../demo/DemoChatPreview.jsx';
 import './chat-mvp.css';
+import { useIsMobile } from '../useIsMobile.js';
 
 const LIBRARY_CACHE_KEY = 'kapsul_library_docs_v2';
-/** Max wait for background classifiers — send is not blocked beyond ensureSession. */
+/** Mode-intent classifier — lightweight, fail-open. */
 const SEND_CLASSIFIER_TIMEOUT_MS = 1500;
+/** Schedule-intent calls Mistral; production p50 ~1.7s, p95 can exceed 5s. */
+const SCHEDULE_INTENT_TIMEOUT_MS = 8000;
 
 function newUserMsgId() {
   return typeof crypto !== 'undefined' && crypto.randomUUID
@@ -61,12 +64,56 @@ function subjectLabelFromSelection(docIds, documents) {
   return '';
 }
 
+/** Resolve concept/course targeting for practice mode from available library context. */
+function resolvePracticeTargeting({ text, knowledgeMap, courseId, selected, pendingLaunch }) {
+  const documentIds = selected?.length ? [...selected] : null;
+
+  if (pendingLaunch?.conceptLabel && knowledgeMap?.concepts?.length) {
+    const needle = pendingLaunch.conceptLabel.toLowerCase();
+    const launchMatch = knowledgeMap.concepts.find((c) => {
+      const name = (c.name || c.label || '').toLowerCase();
+      return name && (name === needle || name.includes(needle) || needle.includes(name));
+    });
+    if (launchMatch) {
+      return {
+        conceptId: launchMatch.id || launchMatch.concept_id || null,
+        courseId: courseId || null,
+        documentIds,
+      };
+    }
+  }
+
+  if (knowledgeMap?.concepts?.length && text) {
+    const lower = text.toLowerCase();
+    const matched = knowledgeMap.concepts
+      .filter((c) => {
+        const name = (c.name || c.label || '').trim();
+        return name && lower.includes(name.toLowerCase());
+      })
+      .sort((a, b) => (b.name || b.label || '').length - (a.name || a.label || '').length)[0];
+    if (matched) {
+      return {
+        conceptId: matched.id || matched.concept_id || null,
+        courseId: courseId || null,
+        documentIds,
+      };
+    }
+  }
+
+  return {
+    conceptId: courseId || null,
+    courseId: courseId || null,
+    documentIds,
+  };
+}
+
 export function StudentLibrary() {
   const { lang } = useKapsul();
   const { t: tc } = useTranslation('common');
   const { demoMode } = useDemoMode();
   const { user } = useAuth();
   const fr = lang === 'fr';
+  const isMobile = useIsMobile();
 
   const [documents, setDocuments] = useState(() => [...(chatPersist.documents ?? [])]);
   const [selected, setSelected] = useState(() => [...(chatPersist.selected ?? [])]);
@@ -578,29 +625,45 @@ export function StudentLibrary() {
       // Await schedule BEFORE tutor/quiz stream — parallel send raced and let
       // Verification mode start a quiz while schedule-intent 401'd fail-open.
       console.time('[send] detectScheduleIntent');
+      const scheduleThinkingId = newUserMsgId();
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: scheduleThinkingId,
+          role: 'assistant',
+          socraticThinking: true,
+          thinkingLabel: tc('scheduleIntentChecking', {
+            defaultValue: fr ? 'Kapsul vérifie ton calendrier…' : 'Kapsul is checking your calendar…',
+          }),
+        },
+      ]);
       let schedule = null;
+      let scheduleTimedOut = false;
       try {
         schedule = await detectScheduleIntent(text, {
           lang: chatLang,
           create: true,
           sessionId: sid,
           courseId,
-          timeoutMs: SEND_CLASSIFIER_TIMEOUT_MS,
+          timeoutMs: SCHEDULE_INTENT_TIMEOUT_MS,
         });
       } catch (err) {
         const status = err?.status;
-        const aborted = err?.name === 'AbortError' || status === 408;
-        if (!aborted) {
+        const aborted = err?.name === 'AbortError' || status === 408
+          || /temps|timeout|abort/i.test(err?.message || '');
+        if (aborted) {
+          scheduleTimedOut = true;
+          console.warn('[send] detectScheduleIntent timeout (fail-open):', err?.message);
+        } else {
           console.error('[send] detectScheduleIntent non-timeout failure', {
             status: status ?? null,
             hadToken: err?.hadToken ?? null,
             message: err?.message,
           });
-        } else {
-          console.warn('[send] detectScheduleIntent timeout (fail-open):', err?.message);
         }
         schedule = null;
       } finally {
+        setMessages((prev) => prev.filter((m) => m.id !== scheduleThinkingId));
         console.timeEnd('[send] detectScheduleIntent');
       }
 
@@ -631,6 +694,22 @@ export function StudentLibrary() {
         }
       }
 
+      if (scheduleTimedOut) {
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `sched-notice-${Date.now()}`,
+            role: 'assistant',
+            isScheduleNotice: true,
+            content: tc('scheduleIntentTimeout', {
+              defaultValue: fr
+                ? "Je n'ai pas pu confirmer l'ajout au calendrier à temps — je réponds normalement. Tu peux réessayer ou utiliser + Session dans le Calendrier."
+                : "I couldn't confirm a calendar entry in time — I'll answer normally. You can retry scheduling or use + Session on the Calendar.",
+            }),
+          },
+        ]);
+      }
+
       console.time('[send] classifyModeIntent');
       const classifyPromise = classifyModeIntent(
         text,
@@ -640,10 +719,20 @@ export function StudentLibrary() {
       ).finally(() => console.timeEnd('[send] classifyModeIntent'));
 
       console.time('[send] sendMessage');
+      const practiceTarget = currentApiMode === 'entrainement'
+        ? resolvePracticeTargeting({
+          text,
+          knowledgeMap,
+          courseId,
+          selected,
+          pendingLaunch: chatPersist.pendingLaunch,
+        })
+        : {};
       await sendMessage(text, currentApiMode, sources, {
         sessionId: sid,
         skipUserBubble: true,
         onError: (msg) => appendThreadError(new Error(msg)),
+        ...practiceTarget,
       });
       console.timeEnd('[send] sendMessage');
 
@@ -671,7 +760,7 @@ export function StudentLibrary() {
       appendThreadError(e);
     }
   }, [
-    sessionId, selected, ensureSession, sendMessage, fr, setMessages, courseId, tc,
+    sessionId, selected, ensureSession, sendMessage, fr, setMessages, courseId, tc, knowledgeMap,
   ]);
 
   const handleExplainFromGraph = useCallback((question) => {
@@ -710,6 +799,10 @@ export function StudentLibrary() {
     await onFlashcardReview(cardText, knewIt);
     notifyLearningUpdated();
   }, [onFlashcardReview]);
+
+  const handleConceptMastery = useCallback(async (questionText, correct) => {
+    await onQuizAnswer(questionText, correct);
+  }, [onQuizAnswer]);
 
   const handleAddToDoc = useCallback((text) => {
     if (text) {
@@ -924,7 +1017,7 @@ export function StudentLibrary() {
         </div>
         )
       ) : (
-        <div style={{ flex: 1, display: 'flex', minHeight: 0, minWidth: 0 }}>
+        <div style={{ flex: 1, display: 'flex', minHeight: 0, minWidth: 0, position: 'relative' }}>
           <StudentChatPanel
             key={sessionId ?? 'no-session'}
             mode={mode}
@@ -941,6 +1034,7 @@ export function StudentLibrary() {
             onVerifySubmit={handleVerifySubmit}
             onPracticeSubmit={handlePracticeSubmit}
             onFlashcardReview={handleFlashcardReview}
+            onConceptMastery={handleConceptMastery}
             sourceCount={selected.length}
             onOpenSources={handleChangeSources}
             onBackToDocuments={handleBackToDocuments}
@@ -959,7 +1053,21 @@ export function StudentLibrary() {
             seedPrompt={seedPrompt}
           />
 
-          {mapOpen ? (
+          {mapOpen && isMobile ? (
+            <div className="kapsul-chat-mobile-overlay" data-testid="chat-map-mobile-overlay">
+              <GraphErrorBoundary fr={fr}>
+                <KnowledgeMap
+                  key={sessionId ?? 'none'}
+                  mapData={knowledgeMap}
+                  courseId={courseId}
+                  sessionId={sessionId}
+                  fr={fr}
+                  onClose={() => setMapOpen(false)}
+                  onExplainConcept={handleExplainFromGraph}
+                />
+              </GraphErrorBoundary>
+            </div>
+          ) : mapOpen ? (
             <div style={{
               width: 360, flexShrink: 0, borderLeft: '1px solid #E5E7EB',
               background: '#fff', display: 'flex', flexDirection: 'column', minHeight: 0,
@@ -977,6 +1085,19 @@ export function StudentLibrary() {
                 />
               </GraphErrorBoundary>
             </div>
+          ) : editorOpen && isMobile ? (
+            <div className="kapsul-chat-mobile-overlay" data-testid="chat-editor-mobile-overlay">
+              <EditorPanel
+                highlight={editorHighlight}
+                onClose={() => setEditorOpen(false)}
+                content={editorContent || masterMD}
+                onContentChange={setEditorContent}
+                docTitle={docTitle}
+                docMeta={docMeta}
+                sessionId={sessionId}
+                fileNames={selectedDocs.map((d) => d?.display_name || d?.filename).filter(Boolean).join(' · ')}
+              />
+            </div>
           ) : editorOpen ? (
             <EditorPanel
               highlight={editorHighlight}
@@ -988,7 +1109,7 @@ export function StudentLibrary() {
               sessionId={sessionId}
               fileNames={selectedDocs.map((d) => d?.display_name || d?.filename).filter(Boolean).join(' · ')}
             />
-          ) : (
+          ) : !isMobile ? (
             <button type="button" onClick={() => setEditorOpen(true)} style={{
               width: 36, alignSelf: 'center', margin: '0 8px', flexShrink: 0,
               background: '#F1F5F9', border: '1px solid #E5E7EB', borderRadius: 10,
@@ -998,6 +1119,35 @@ export function StudentLibrary() {
             }}>
               <StudentChatIcon name="panel-right" size={16} color="#6B7280" />
               Doc
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="kapsul-touch-target"
+              onClick={() => setEditorOpen(true)}
+              title={fr ? 'Document' : 'Document'}
+              style={{
+                position: 'fixed',
+                right: 12,
+                bottom: 'calc(88px + env(safe-area-inset-bottom, 0px))',
+                width: 44,
+                height: 44,
+                minWidth: 44,
+                minHeight: 44,
+                borderRadius: 999,
+                background: '#fff',
+                border: '1px solid #E5E7EB',
+                boxShadow: '0 4px 16px rgba(15,23,42,0.12)',
+                cursor: 'pointer',
+                color: '#6B7280',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                zIndex: 6,
+                padding: 0,
+              }}
+            >
+              <StudentChatIcon name="panel-right" size={18} color="#6B7280" />
             </button>
           )}
         </div>

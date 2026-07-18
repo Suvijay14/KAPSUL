@@ -116,6 +116,7 @@ from recommendation_engine import (
     recommend_next_action,
     resolve_static_copy,
     ESTIMATED_MINUTES,
+    build_concept_learning_path,
 )
 from recommendation_copy import (
     generate_recommendation_copy,
@@ -455,38 +456,58 @@ def get_session_with_fallback(session_id: str) -> Optional[dict]:
     return db_session
 
 
+def _warm_library_session(session_id: str, lib_row: dict) -> dict:
+    """Build in-memory session dict from a library student_sessions row."""
+    doc_ids = lib_row.get("document_ids") or []
+    knowledge_map = lib_row.get("knowledge_map")
+    if isinstance(knowledge_map, str):
+        try:
+            knowledge_map = json.loads(knowledge_map)
+        except Exception:
+            knowledge_map = None
+    sess = {
+        "master_md": lib_get_master_mds_for_documents(doc_ids),
+        "files": doc_ids,
+        "chunks": lib_get_chunks_for_documents(doc_ids),
+        "messages": lib_get_student_messages(session_id),
+        "is_library": True,
+    }
+    if knowledge_map:
+        sess["knowledge_map"] = knowledge_map
+    sessions[session_id] = sess
+    print(
+        f"[session] Re-warmed library session {session_id}: "
+        f"{len(sess.get('chunks', []))} chunks, master_md={len(sess.get('master_md') or '')} chars"
+    )
+    return sess
+
+
+def _resolve_chat_session(session_id: str) -> tuple[Optional[dict], Optional[dict]]:
+    """
+    Resolve session for chat endpoints (library + upload), re-warming library
+    sessions from Supabase when in-memory cache is cold (e.g. after restart).
+    Returns (session_dict, library_db_row_or_none).
+    """
+    session = sessions.get(session_id)
+    if session:
+        lib_row = lib_get_student_session(session_id) if session.get("is_library") else None
+        return session, lib_row
+
+    upload_session = get_session_with_fallback(session_id)
+    if upload_session:
+        return upload_session, None
+
+    lib_row = lib_get_student_session(session_id)
+    if lib_row:
+        return _warm_library_session(session_id, lib_row), lib_row
+
+    return None, None
+
+
 def _resolve_session_for_knowledge_map(session_id: str) -> Optional[dict]:
     """Load session from memory, Supabase upload sessions, or library sessions."""
-    if session_id in sessions:
-        return sessions[session_id]
-
-    db_session = get_session_with_fallback(session_id)
-    if db_session:
-        return db_session
-
-    lib_sess = lib_get_student_session(session_id)
-    if lib_sess:
-        doc_ids = lib_sess.get("document_ids") or []
-        combined_master_md = lib_get_master_mds_for_documents(doc_ids)
-        knowledge_map = lib_sess.get("knowledge_map")
-        if isinstance(knowledge_map, str):
-            try:
-                knowledge_map = json.loads(knowledge_map)
-            except Exception:
-                knowledge_map = None
-        sess = {
-            "master_md": combined_master_md,
-            "files": doc_ids,
-            "chunks": lib_get_chunks_for_documents(doc_ids),
-            "messages": lib_get_student_messages(session_id),
-            "is_library": True,
-        }
-        if knowledge_map:
-            sess["knowledge_map"] = knowledge_map
-        sessions[session_id] = sess
-        return sess
-
-    return None
+    session, _ = _resolve_chat_session(session_id)
+    return session
 
 
 def _persist_knowledge_map(session_id: str, graph: dict, session: dict) -> None:
@@ -1514,11 +1535,14 @@ Analyse ce passage académique et génère UNE suggestion d'amélioration concr�
 Section: {heading}
 Contenu: {content_preview}
 
+Si une représentation visuelle (schéma, flux, processus, comparaison) aiderait, utilise
+explicitement les mots schéma, flux, processus, structure ou comparaison dans ta suggestion.
+
 Réponds avec UNE seule suggestion courte (max 15 mots) en français, directement sans introduction.
 Exemples de format:
-- "Ajouter une figure illustrant les 3 types de charge cognitive"
+- "Ajouter un schéma illustrant le cycle de trésorerie"
 - "Ce paragraphe est dense — diviser en 2 sous-sections améliorerait la lisibilité"
-- "Citer une étude récente (post-2020) renforcerait cet argument"
+- "Comparer visuellement les coûts fixes et variables"
 
 Ta suggestion:"""
                 }],
@@ -1528,11 +1552,14 @@ Ta suggestion:"""
             suggestion_text = suggestion_text.lstrip('- "\'').rstrip('"\'')
 
             if suggestion_text and len(suggestion_text) > 10:
+                from diagram_validation import is_diagram_worthy_suggestion
+
                 suggestions.append({
                     "id": f"sug_{session_id}_{i}",
                     "section": heading,
                     "section_index": i,
-                    "text": suggestion_text
+                    "text": suggestion_text,
+                    "diagram_worthy": is_diagram_worthy_suggestion(suggestion_text),
                 })
         except Exception as e:
             print(f"[suggestions] Error for section {i}: {e}")
@@ -1833,6 +1860,49 @@ async def select_action_recommendation(
     return {"ok": True, "id": rec_id}
 
 
+@app.get("/api/v1/concepts/{concept_id}/learning-path")
+def v1_concept_learning_path(
+    concept_id: str,
+    lang: str = "fr",
+    authorization: str = Header(default=""),
+):
+    """
+    Read-only 4-stage learning ladder for one concept (no turn_id required).
+    Fetches recent learning_events and derives Understand → Apply → Test → Memorize progress.
+    """
+    token = authorization.replace("Bearer ", "").strip()
+    user = verify_token(token)
+    if not user:
+        raise HTTPException(status_code=401, detail="Unauthorized")
+
+    cid = (concept_id or "").strip()
+    if not cid:
+        raise HTTPException(status_code=400, detail="concept_id is required")
+
+    db = get_db()
+    if not db:
+        raise HTTPException(status_code=503, detail="Database unavailable")
+
+    concept = _load_concept_for_recommend(db, cid)
+    if not concept:
+        concept = {
+            "id": cid,
+            "name": cid,
+            "label": cid,
+            "is_exam_relevant": True,
+        }
+
+    recent_events = _load_concept_events(db, user["id"], cid)
+    concept_name = concept.get("name") or concept.get("label") or cid
+
+    return build_concept_learning_path(
+        events=recent_events,
+        concept_name=concept_name,
+        is_exam_relevant=bool(concept.get("is_exam_relevant")),
+        lang=lang or "fr",
+    )
+
+
 @app.post("/api/chat/{session_id}")
 async def chat(session_id: str, body: ChatRequest, request: Request):
     session = get_session_with_fallback(session_id)
@@ -2107,7 +2177,7 @@ Réponds UNIQUEMENT en JSON valide :
 Le validationMessage DOIT :
 1. Commencer par féliciter l'étudiant pour son raisonnement (1 phrase, en reprenant SES mots/idées)
 2. Donner la définition formelle complète du concept
-3. Donner la formule mathématique si pertinent
+3. Donner la formule mathématique si pertinent (encadrée avec $...$ en ligne ou $$...$$ en bloc — ex. $F = S \\times \\frac{1+i_d}{1+i_f}$)
 4. Donner un exemple chiffré concret tiré du cours
 5. Être structuré, clair, en français, 4-6 phrases max
 
@@ -2146,8 +2216,80 @@ Tu construis la réponse À PARTIR de ce que l'étudiant a déjà compris à tra
         raise HTTPException(status_code=500, detail=str(e))
 
 
-def _socratic_course_context(session_id: str) -> str:
-    session = get_session_with_fallback(session_id)
+def _resolve_concept_label(
+    session: dict,
+    concept_id: str,
+    course_id: Optional[str] = None,
+) -> str:
+    """Human-readable concept label for RAG query scoping."""
+    cid = (concept_id or "").strip()
+    if not cid:
+        return ""
+
+    km = session.get("knowledge_map") or {}
+    if isinstance(km, str):
+        try:
+            km = json.loads(km)
+        except Exception:
+            km = {}
+    for c in km.get("concepts") or []:
+        node_id = str(c.get("id") or c.get("concept_id") or "")
+        label = (c.get("name") or c.get("label") or "").strip()
+        if node_id == cid:
+            return label or cid
+        if label.lower() == cid.lower():
+            return label
+
+    if course_id:
+        db = get_db()
+        if db:
+            try:
+                graph = get_course_graph(db, course_id)
+                for node in (graph.concepts or []):
+                    if node.id == cid:
+                        return node.label or cid
+            except Exception:
+                pass
+
+    return cid
+
+
+def _practice_context_block(
+    session: dict,
+    message: str,
+    *,
+    concept_id: Optional[str] = None,
+    course_id: Optional[str] = None,
+) -> str:
+    """Course context for practice generation — RAG chunks when concept_id set, else master_md."""
+    chunks = session.get("chunks") or []
+    use_rag = bool((concept_id or "").strip()) and any(c.get("embedding") for c in chunks)
+
+    if use_rag and client:
+        try:
+            label = _resolve_concept_label(session, concept_id, course_id)
+            rag_query = f"{label}. {message}".strip() if label else message
+            q_resp = client.embeddings.create(
+                model="mistral-embed",
+                inputs=[rag_query],
+            )
+            question_embedding = q_resp.data[0].embedding
+            relevant = find_relevant_chunks(question_embedding, chunks, top_k=5)
+            evidence = build_evidence_pack(relevant)
+            concept_line = f"\n\nCONCEPT CIBLÉ : {label or concept_id}"
+            print(f"[practice] RAG chunks: {len(relevant)} for concept={concept_id!r}")
+            return f"{concept_line}\n\nCONTEXTE DU COURS (extraits RAG) :\n{evidence}"
+        except Exception as e:
+            print(f"[practice] RAG failed ({e}) — falling back to master_md")
+
+    master_md = (session.get("master_md") or "").strip()
+    if master_md:
+        return f"\n\nCONTEXTE DU COURS :\n{master_md[:2000]}"
+    return ""
+
+
+def _socratic_course_context(session_id: str, session: Optional[dict] = None) -> str:
+    session = session or _resolve_chat_session(session_id)[0]
     if session and session.get("master_md"):
         return f"\n\nCONTEXTE DU COURS :\n{session['master_md'][:2000]}"
     return ""
@@ -2402,9 +2544,22 @@ def grade_library_practice_attempt(
 async def practice_chat(session_id: str, body: dict = Body(...)):
     message = body.get("message", "")
     difficulty = body.get("difficulty", "facile")
+    concept_id = (body.get("concept_id") or body.get("conceptId") or "").strip() or None
+    course_id = (body.get("course_id") or body.get("courseId") or "").strip() or None
+
+    session, _ = _resolve_chat_session(session_id)
+    if not session:
+        raise HTTPException(status_code=404, detail="Session not found")
+
+    course_context = _practice_context_block(
+        session,
+        message,
+        concept_id=concept_id,
+        course_id=course_id,
+    )
 
     mistral_messages = [
-        {"role": "system", "content": PRACTICE_SYSTEM + _socratic_course_context(session_id)},
+        {"role": "system", "content": PRACTICE_SYSTEM + course_context},
         {"role": "user", "content": f"[Difficulté demandée: {difficulty}]\n{message}"},
     ]
 
@@ -3376,24 +3531,9 @@ async def library_chat(session_id: str, body: LibraryChatRequest, request: Reque
     Student chat against library documents.
     Same RAG pipeline as personal chat but uses library chunks.
     """
-    session = sessions.get(session_id)
-    db_session = None
+    session, db_session = _resolve_chat_session(session_id)
     if not session:
-        db_session = lib_get_student_session(session_id)
-        if not db_session:
-            raise HTTPException(status_code=404, detail="Session not found")
-        chunks = lib_get_chunks_for_documents(db_session["document_ids"])
-        combined_master_md = lib_get_master_mds_for_documents(db_session["document_ids"])
-        session = {
-            "master_md":  combined_master_md,
-            "files":      db_session["document_ids"],
-            "chunks":     chunks,
-            "messages":   lib_get_student_messages(session_id),
-            "is_library": True,
-        }
-        sessions[session_id] = session
-    elif not db_session:
-        db_session = lib_get_student_session(session_id)
+        raise HTTPException(status_code=404, detail="Session not found")
 
     # Interpretation runs BEFORE Mistral — concept match uses student message + history only.
     # Turn identity is always minted; learning_result may be None (no evidence row).
@@ -4181,7 +4321,10 @@ async def add_document_block(session_id: str, request: Request, body: dict = Bod
     db = get_db()
 
     if not db:
-        return {"id": "local", "block_type": block_type, "content": content}
+        raise HTTPException(
+            status_code=503,
+            detail="Document storage unavailable — diagram was not saved",
+        )
 
     try:
         doc_result = db.table("user_documents")\
@@ -4214,14 +4357,35 @@ async def add_document_block(session_id: str, request: Request, body: dict = Bod
         }).execute()
 
         return block.data[0] if block.data else {}
+    except HTTPException:
+        raise
     except Exception as e:
-        print(f"[add_document_block] error: {e}")
-        return {"id": "local", "block_type": block_type, "content": content}
+        logger.error("[add_document_block] error: %s", e, exc_info=e)
+        raise HTTPException(status_code=500, detail=f"add_document_block failed: {e}") from e
+
+
+def _mistral_diagram_from_messages(messages: list[dict]) -> dict:
+    if not client:
+        raise RuntimeError("Mistral not configured")
+    response = client.chat.complete(
+        model="mistral-small-latest",
+        messages=messages,
+        max_tokens=600,
+    )
+    raw = response.choices[0].message.content.strip()
+    from diagram_validation import parse_diagram_json_raw
+
+    return parse_diagram_json_raw(raw)
 
 
 @app.post("/api/diagram/{session_id}")
 async def generate_diagram(session_id: str, body: dict = Body(...)):
     """Generate a Mermaid diagram using Mistral to pick the right type."""
+    from diagram_validation import (
+        normalize_diagram_response,
+        validate_diagram_response,
+    )
+
     source_text = body.get("text", "")
     suggestion_text = body.get("suggestion", "")
 
@@ -4236,24 +4400,33 @@ async def generate_diagram(session_id: str, body: dict = Body(...)):
     ]
 
     try:
-        if not client:
-            raise RuntimeError("Mistral not configured")
-        response = client.chat.complete(
-            model="mistral-small-latest",
-            messages=mistral_messages,
-            max_tokens=600,
-        )
-        raw = response.choices[0].message.content.strip()
-        if raw.startswith("```"):
-            raw = raw.split("```")[1]
-            if raw.startswith("json"):
-                raw = raw[4:]
-        raw = raw.strip()
-        parsed = json.loads(raw)
-        return JSONResponse(parsed)
+        parsed = _mistral_diagram_from_messages(mistral_messages)
+        ok, err = validate_diagram_response(parsed)
+        if not ok:
+            retry_messages = [
+                *mistral_messages,
+                {"role": "assistant", "content": json.dumps(parsed, ensure_ascii=False)},
+                {
+                    "role": "user",
+                    "content": (
+                        f"Previous output failed validation: {err}. "
+                        "Return corrected JSON only, matching the required schema."
+                    ),
+                },
+            ]
+            parsed = _mistral_diagram_from_messages(retry_messages)
+            ok, err = validate_diagram_response(parsed)
+            if not ok:
+                raise HTTPException(
+                    status_code=502,
+                    detail=f"generate_diagram: invalid Mermaid after retry: {err}",
+                )
+        return JSONResponse(normalize_diagram_response(parsed))
     except json.JSONDecodeError as exc:
         logger.error("[generate_diagram] Mistral returned malformed JSON: %s", exc, exc_info=exc)
         raise HTTPException(status_code=502, detail="generate_diagram: model returned invalid JSON") from exc
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error("[generate_diagram] error: %s", e, exc_info=e)
         raise HTTPException(status_code=502, detail=f"generate_diagram failed: {e}") from e

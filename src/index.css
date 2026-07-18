@@ -11,11 +11,13 @@ body {
 
 #root {
   min-height: 100vh;
+  min-height: 100dvh;
 }
 
 /* Main app routes: lock viewport, scroll inside panes */
 #root:has(.kapsul-app-shell) {
   height: 100vh;
+  height: 100dvh;
   overflow: hidden;
 }
 

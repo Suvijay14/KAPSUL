@@ -26,6 +26,7 @@ export function LearningStateProvider({ children }) {
   const { demoMode } = useDemoMode();
   const [learningState, setLearningState] = useState(null);
   const [reviews, setReviews] = useState([]);
+  const [reviewsFetchFailed, setReviewsFetchFailed] = useState(false);
   const [loading, setLoading] = useState(true);
 
   const reload = useCallback(async () => {
@@ -39,6 +40,7 @@ export function LearningStateProvider({ children }) {
     if (!user?.id) {
       setLearningState(null);
       setReviews([]);
+      setReviewsFetchFailed(false);
       setLoading(false);
       return;
     }
@@ -46,6 +48,7 @@ export function LearningStateProvider({ children }) {
       console.warn('[kapsul] useLearningState: skipping fetch — no auth token yet', {
         userId: user.id,
       });
+      setReviewsFetchFailed(true);
       setLoading(false);
       return;
     }
@@ -67,7 +70,16 @@ export function LearningStateProvider({ children }) {
         });
       }
       setLearningState((prev) => mergeLearningFetchResult(prev, result));
-      if (result.ok) setReviews(rev?.reviews || []);
+      setReviews(rev?.reviews || []);
+      setReviewsFetchFailed(false);
+    } catch (e) {
+      if (e?.status === 401 || /unauthorized/i.test(e?.message || '')) {
+        console.warn('[kapsul] useLearningState: scheduled reviews unauthorized');
+      } else {
+        console.warn('[kapsul] useLearningState: scheduled reviews fetch failed', e?.message);
+      }
+      setReviews([]);
+      setReviewsFetchFailed(true);
     } finally {
       setLoading(false);
     }
@@ -134,6 +146,7 @@ export function LearningStateProvider({ children }) {
   const value = useMemo(() => ({
     state,
     reviews: activeReviews,
+    reviewsFetchFailed,
     loading: demoMode ? false : (authLoading || loading),
     reload,
     masteryPct,
@@ -147,7 +160,7 @@ export function LearningStateProvider({ children }) {
     isFetchFailed,
     isStale,
     conceptMastery: state.concept_mastery || [],
-  }), [state, activeReviews, loading, authLoading, reload, masteryPct, loadPct, reviewHint, demoMode, isFetchFailed, isStale]);
+  }), [state, activeReviews, reviewsFetchFailed, loading, authLoading, reload, masteryPct, loadPct, reviewHint, demoMode, isFetchFailed, isStale]);
 
   return (
     <LearningStateCtx.Provider value={value}>{children}</LearningStateCtx.Provider>
@@ -160,6 +173,7 @@ export function useLearningState() {
     return {
       state: EMPTY_LEARNING_STATE,
       reviews: [],
+      reviewsFetchFailed: false,
       loading: false,
       reload: async () => {},
       masteryPct: null,

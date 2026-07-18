@@ -215,6 +215,213 @@ def _scan_evidence(events: list[dict]) -> dict[str, bool]:
     }
 
 
+def _apply_event_to_flags(
+    et: str,
+    *,
+    has_explanation: bool,
+    has_applied: bool,
+    has_tested: bool,
+) -> tuple[bool, bool, bool, bool, bool, bool]:
+    """
+    Mirror _scan_evidence transitions for one event.
+    Returns (has_explanation, has_applied, has_tested, new_expl, new_appl, new_test).
+    """
+    new_expl = new_appl = new_test = False
+    if et == "explanation_received":
+        if not has_explanation:
+            new_expl = True
+        has_explanation = True
+    elif et in ("exercise_completed", "flashcard_session_completed"):
+        if not has_explanation:
+            new_expl = True
+        if not has_applied:
+            new_appl = True
+        has_explanation = True
+        has_applied = True
+    elif et == "correct_answer":
+        if not has_explanation:
+            new_expl = True
+        if not has_applied:
+            new_appl = True
+        if not has_tested:
+            new_test = True
+        has_explanation = True
+        has_applied = True
+        has_tested = True
+    elif et in ("quiz_passed", "explained_unassisted"):
+        if not has_explanation:
+            new_expl = True
+        if not has_applied:
+            new_appl = True
+        if not has_tested:
+            new_test = True
+        has_explanation = True
+        has_applied = True
+        has_tested = True
+    return has_explanation, has_applied, has_tested, new_expl, new_appl, new_test
+
+
+def _timestamp_is_after(candidate: Optional[str], reference: Optional[str]) -> bool:
+    """True when candidate is strictly after reference (ISO timestamps)."""
+    if not candidate or not reference:
+        return False
+    return str(candidate) > str(reference)
+
+
+def _derive_stage_timestamps(events: list[dict]) -> dict[str, Optional[str]]:
+    """
+    First qualifying created_at per stage — scan oldest-first within the window.
+    Memorize: flashcard_session_completed strictly after the first test event.
+    """
+    ordered = list(reversed(events))
+    has_explanation = has_applied = has_tested = False
+    timestamps: dict[str, Optional[str]] = {
+        "understand": None,
+        "apply": None,
+        "test": None,
+        "memorize": None,
+    }
+    earliest_test_at: Optional[str] = None
+
+    for ev in ordered:
+        try:
+            et = _event_type(ev)
+        except UnrecognizedLearningSignalError:
+            continue
+        if et is None:
+            continue
+        ts = ev.get("created_at")
+        (
+            has_explanation,
+            has_applied,
+            has_tested,
+            new_expl,
+            new_appl,
+            new_test,
+        ) = _apply_event_to_flags(
+            et,
+            has_explanation=has_explanation,
+            has_applied=has_applied,
+            has_tested=has_tested,
+        )
+        if new_expl and timestamps["understand"] is None:
+            timestamps["understand"] = ts
+        if new_appl and timestamps["apply"] is None:
+            timestamps["apply"] = ts
+        if new_test and timestamps["test"] is None:
+            timestamps["test"] = ts
+            earliest_test_at = ts
+        if (
+            et == "flashcard_session_completed"
+            and earliest_test_at is not None
+            and timestamps["memorize"] is None
+            and _timestamp_is_after(ts, earliest_test_at)
+        ):
+            timestamps["memorize"] = ts
+
+    return timestamps
+
+
+def _reason_code_for_progress(
+    *,
+    current_stage: str,
+    flags: dict[str, bool],
+    is_exam_relevant: bool,
+) -> str:
+    if current_stage == "understand":
+        return "no_evidence"
+    if current_stage == "apply":
+        return "explanation_only"
+    if current_stage == "test":
+        if flags["has_applied"] and not flags["has_tested"]:
+            return "applied_untested"
+        return "continue_gate_downgrade"
+    if current_stage == "memorize":
+        return "tested_exam_relevant"
+    if current_stage == "continue":
+        return "tested_continue"
+    return "no_evidence"
+
+
+def derive_concept_stage_progress(
+    events: list[dict],
+    is_exam_relevant: bool,
+) -> dict[str, Any]:
+    """
+    Full 4-stage ladder progress for one concept (pure, no I/O).
+
+    events: learning_events[] newest-first (same window as recommend-next-action).
+    is_exam_relevant: when False, has_memorized is None (not applicable).
+
+    Returns has_* flags, per-stage completed_at timestamps, and current_stage
+    (understand | apply | test | memorize | continue).
+    """
+    recent_events = list(events or [])
+    empty = {
+        "has_explanation": False,
+        "has_applied": False,
+        "has_tested": False,
+        "has_memorized": None if not is_exam_relevant else False,
+        "completed_at": {
+            "understand": None,
+            "apply": None,
+            "test": None,
+            "memorize": None,
+        },
+        "current_stage": "understand",
+    }
+    if not recent_events:
+        return empty
+
+    try:
+        flags = _scan_evidence(recent_events)
+    except UnrecognizedLearningSignalError as exc:
+        logger.error(
+            "recommendation_engine: unrecognized learning signal in stage progress — "
+            "returning empty ladder. %s",
+            exc,
+        )
+        return empty
+
+    completed_at = _derive_stage_timestamps(recent_events)
+    has_memorized: Optional[bool]
+    if not is_exam_relevant:
+        has_memorized = None
+    else:
+        has_memorized = completed_at["memorize"] is not None
+
+    if not flags["has_explanation"]:
+        current_stage = "understand"
+    elif not flags["has_applied"]:
+        current_stage = "apply"
+    elif not flags["has_tested"]:
+        current_stage = "test"
+    elif is_exam_relevant and not has_memorized:
+        current_stage = "memorize"
+    else:
+        try:
+            if _has_real_mastery_evidence(recent_events):
+                current_stage = "continue"
+            else:
+                current_stage = "test"
+        except UnrecognizedLearningSignalError as exc:
+            logger.error(
+                "recommendation_engine: unrecognized signal during continue gate — "
+                "defaulting current_stage=test. %s",
+                exc,
+            )
+            current_stage = "test"
+
+    return {
+        "has_explanation": flags["has_explanation"],
+        "has_applied": flags["has_applied"],
+        "has_tested": flags["has_tested"],
+        "has_memorized": has_memorized,
+        "completed_at": completed_at,
+        "current_stage": current_stage,
+    }
+
+
 def _no_evidence_result(reason: str = "no_evidence") -> dict[str, Any]:
     return {
         "recommended_action": "understand",
@@ -367,6 +574,12 @@ _STATIC_COPY = {
             "memorize": "Mémoriser",
             "continue": "Continuer",
         },
+        "task_description": {
+            "understand": "Commence par une explication claire de ce concept.",
+            "apply": "Complète un exercice guidé sur ce concept.",
+            "test": "Réponds à un mini-quiz sans aide.",
+            "memorize": "Fais une session de mémorisation (flashcards) sur ce concept.",
+        },
     },
     "en": {
         "rationale": {
@@ -401,7 +614,23 @@ _STATIC_COPY = {
             "memorize": "Memorize",
             "continue": "Continue",
         },
+        "task_description": {
+            "understand": "Start with a clear explanation of this concept.",
+            "apply": "Complete a guided exercise on this concept.",
+            "test": "Answer a short quiz without help.",
+            "memorize": "Do a memorization (flashcard) session on this concept.",
+        },
     },
+}
+
+
+_STAGE_ACTIONS = ("understand", "apply", "test", "memorize")
+
+_STAGE_FLAG_KEYS = {
+    "understand": "has_explanation",
+    "apply": "has_applied",
+    "test": "has_tested",
+    "memorize": "has_memorized",
 }
 
 
@@ -437,3 +666,61 @@ def build_recommendation_payload(input_data: dict, lang: str = "fr") -> dict[str
         lang=lang,
     )
     return {**decision, **copy}
+
+
+def build_concept_learning_path(
+    *,
+    events: list[dict],
+    concept_name: str,
+    is_exam_relevant: bool,
+    lang: str = "fr",
+) -> dict[str, Any]:
+    """
+    API-shaped learning-path payload for GET /api/v1/concepts/{id}/learning-path.
+    Static task descriptions and tip (rationale_text) — no LLM.
+    """
+    progress = derive_concept_stage_progress(events, is_exam_relevant)
+    locale = "en" if (lang or "").lower().startswith("en") else "fr"
+    pack = _STATIC_COPY[locale]
+    current_stage = progress["current_stage"]
+    tip_action = current_stage if current_stage in ACTIONS else "understand"
+    reason_code = _reason_code_for_progress(
+        current_stage=current_stage,
+        flags={
+            "has_explanation": progress["has_explanation"],
+            "has_applied": progress["has_applied"],
+            "has_tested": progress["has_tested"],
+        },
+        is_exam_relevant=is_exam_relevant,
+    )
+    copy = resolve_static_copy(
+        action=tip_action,
+        reason_code=reason_code,
+        concept_name=concept_name,
+        lang=lang,
+    )
+
+    stages: list[dict[str, Any]] = []
+    for action in _STAGE_ACTIONS:
+        flag_key = _STAGE_FLAG_KEYS[action]
+        completed = progress[flag_key]
+        stage: dict[str, Any] = {
+            "action": action,
+            "label": pack["action_label"][action],
+            "task_description": pack["task_description"][action],
+            "estimated_minutes": ESTIMATED_MINUTES[action],
+            "completed": completed,
+            "completed_at": progress["completed_at"][action],
+        }
+        if action == "memorize":
+            stage["applicable"] = is_exam_relevant
+            if not is_exam_relevant:
+                stage["completed"] = None
+                stage["completed_at"] = None
+        stages.append(stage)
+
+    return {
+        "stages": stages,
+        "current_stage": current_stage,
+        "tip": copy["rationale_text"],
+    }

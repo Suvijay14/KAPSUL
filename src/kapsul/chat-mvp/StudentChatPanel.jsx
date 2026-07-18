@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useVisualViewportInset } from '../useVisualViewportInset.js';
 import ReactMarkdown from 'react-markdown';
+import {
+  MARKDOWN_MATH_REMARK_PLUGINS,
+  MARKDOWN_MATH_REHYPE_PLUGINS,
+} from './markdownMath.js';
 import { KMark } from '../primitives.jsx';
 import { KapsulIcons as Icons } from '../icons.jsx';
 import { useKapsul } from '../shell.jsx';
@@ -11,8 +16,10 @@ import {
   ModePicker, AIResponse, Toast, TemplateSocratic, SocraticThinking,
   TemplatePractice, TemplateVerify, TemplateRevision,
 } from './ChatTemplates.jsx';
+import { parseKapsulSections, MiniCheckMCQ } from './ChatMessage.jsx';
 import { StudentChatIcon } from './StudentChatIcon.jsx';
 import { GuidedActionCard } from './GuidedActionCard.jsx';
+import { LearningPathStepper } from './LearningPathStepper.jsx';
 import { CitationRef } from './CitationRef.jsx';
 import {
   isCitationHref,
@@ -64,7 +71,9 @@ function SourceToggle({ source, active, onToggle }) {
   );
 }
 
-function AssistantAnswerCard({ content, streaming, sources, modeObj, onAddDoc, onOpenSource, fr }) {
+function AssistantAnswerCard({
+  content, streaming, sources, modeObj, onAddDoc, onOpenSource, onConceptMastery, fr,
+}) {
   const [activeSourceIdx, setActiveSourceIdx] = useState(null);
 
   const activateSource = useCallback((source, idx) => {
@@ -144,6 +153,7 @@ function AssistantAnswerCard({ content, streaming, sources, modeObj, onAddDoc, o
   };
 
   const displayContent = rewriteCitationTagsToLinks(content || '', sources);
+  const sections = onConceptMastery ? parseKapsulSections(displayContent) : null;
 
   const active = activeSourceIdx != null ? sources?.[activeSourceIdx] : null;
 
@@ -195,10 +205,67 @@ function AssistantAnswerCard({ content, streaming, sources, modeObj, onAddDoc, o
                   animation: 'none',
                 }} />
               </span>
+            ) : sections ? (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                {sections.map((section, i) => (
+                  <div key={i}>
+                    {section.label && (
+                      <div style={{
+                        fontSize: 10, fontWeight: 700, letterSpacing: '0.09em',
+                        color: section.color, marginBottom: 5, textTransform: 'uppercase',
+                      }}
+                      >
+                        {section.label}
+                      </div>
+                    )}
+                    <div style={{
+                      background: section.bg || 'transparent',
+                      borderLeft: (section.key !== 'intro' && section.key !== 'sources')
+                        ? `3px solid ${section.color}` : 'none',
+                      borderRadius: section.key !== 'intro' ? '0 8px 8px 0' : 0,
+                      padding: section.key !== 'intro' ? '10px 14px' : '0',
+                      fontSize: 14, lineHeight: 1.65,
+                    }}
+                    >
+                      {section.key === 'minicheck' ? (
+                        <MiniCheckMCQ
+                          content={section.content}
+                          onMasteryCheck={(correct, q) => onConceptMastery?.(q, correct)}
+                        />
+                      ) : (
+                        <ReactMarkdown
+                          remarkPlugins={MARKDOWN_MATH_REMARK_PLUGINS}
+                          rehypePlugins={MARKDOWN_MATH_REHYPE_PLUGINS}
+                          components={mdComponents}
+                        >
+                          {section.content}
+                        </ReactMarkdown>
+                      )}
+                    </div>
+                  </div>
+                ))}
+                {streaming && (
+                  <span
+                    style={{
+                      display: 'inline-block',
+                      width: 2,
+                      height: '1em',
+                      background: '#2563EB',
+                      marginLeft: 2,
+                      verticalAlign: 'text-bottom',
+                    }}
+                    aria-hidden="true"
+                  />
+                )}
+              </div>
             ) : (
               /* Has content — render it. Cursor is INSIDE this div, never outside. */
               <span style={{ display: 'block' }}>
-                <ReactMarkdown components={mdComponents}>
+                <ReactMarkdown
+                  remarkPlugins={MARKDOWN_MATH_REMARK_PLUGINS}
+                  rehypePlugins={MARKDOWN_MATH_REHYPE_PLUGINS}
+                  components={mdComponents}
+                >
                   {displayContent}
                 </ReactMarkdown>
                 {/* Cursor INLINE at the end of this same span, never a sibling of markdown output */}
@@ -322,6 +389,7 @@ export function StudentChatPanel({
   onVerifySubmit,
   onPracticeSubmit,
   onFlashcardReview,
+  onConceptMastery,
   enabledSources = [],
   onSourceToggle,
   onOpenSource,
@@ -329,6 +397,7 @@ export function StudentChatPanel({
   seedPrompt = '',
 }) {
   const { t } = useKapsul();
+  const keyboardInset = useVisualViewportInset();
   const [val, setVal] = useState('');
   const [showSlash, setShowSlash] = useState(false);
   const [toast, setToast] = useState(null);
@@ -358,6 +427,22 @@ export function StudentChatPanel({
   useEffect(() => {
     if (seedPrompt) insertPrompt(seedPrompt);
   }, [seedPrompt, insertPrompt]);
+
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!el) return undefined;
+    const onFocus = () => {
+      requestAnimationFrame(() => {
+        try {
+          el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        } catch {
+          /* ignore */
+        }
+      });
+    };
+    el.addEventListener('focus', onFocus);
+    return () => el.removeEventListener('focus', onFocus);
+  }, []);
 
   const submit = useCallback((override) => {
     const text = (override ?? val).trim();
@@ -585,6 +670,22 @@ export function StudentChatPanel({
               );
             }
 
+            if (!isUser && m.isScheduleNotice) {
+              return (
+                <div key={rowKey} style={{ display: 'flex', gap: 11 }}>
+                  <KMark size={28} />
+                  <div style={{
+                    maxWidth: '92%', flex: 1, minWidth: 0,
+                    padding: '10px 14px', borderRadius: 12,
+                    background: '#FFFBEB', border: '1px solid #FDE68A',
+                    color: '#92400E', fontSize: 13, lineHeight: 1.55,
+                  }}>
+                    {m.content}
+                  </div>
+                </div>
+              );
+            }
+
             if (!isUser && resolveStructuredTemplate(m) === 'thinking') {
               return (
                 <div key={rowKey} style={{ width: '100%', position: 'relative', zIndex: 1 }}>
@@ -703,6 +804,7 @@ export function StudentChatPanel({
                         modeObj={modeObj}
                         fr={fr}
                         onOpenSource={onOpenSource}
+                        onConceptMastery={onConceptMastery}
                         onAddDoc={m.content ? () => {
                           if (sessionId) {
                             addDocumentBlock(sessionId, 'explanation', {
@@ -716,14 +818,17 @@ export function StudentChatPanel({
                         } : undefined}
                       />
                       {!isStreamingThis && m.content && m.turn_id && m.concept_id && (
-                        <GuidedActionCard
-                          turnId={m.turn_id}
-                          conceptId={m.concept_id}
-                          onInsertPrompt={insertPrompt}
-                          currentMode={mode}
-                          onModeChange={onModeChange}
-                          disabled={disabled || streaming}
-                        />
+                        <>
+                          <GuidedActionCard
+                            turnId={m.turn_id}
+                            conceptId={m.concept_id}
+                            onInsertPrompt={insertPrompt}
+                            currentMode={mode}
+                            onModeChange={onModeChange}
+                            disabled={disabled || streaming}
+                          />
+                          <LearningPathStepper conceptId={m.concept_id} />
+                        </>
                       )}
                     </>
                   )}
@@ -734,8 +839,13 @@ export function StudentChatPanel({
         </div>
       </div>
 
-      <div style={{
+      <div
+        className="kapsul-chat-composer"
+        style={{
         padding: '0 28px 22px',
+        paddingBottom: keyboardInset > 0
+          ? `${22 + keyboardInset}px`
+          : undefined,
         flexShrink: 0,
         position: 'sticky',
         bottom: 0,
@@ -841,9 +951,11 @@ export function StudentChatPanel({
               />
             </div>
             <div style={{ padding: '8px 14px 14px', display: 'flex', alignItems: 'center', gap: 7 }}>
-              <button type="button" title={fr ? 'Joindre un fichier' : 'Attach file'} style={{
-                width: 32, height: 32, display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+              <button type="button" title={fr ? 'Joindre un fichier' : 'Attach file'} className="kapsul-touch-target" style={{
+                width: 44, height: 44, minWidth: 44, minHeight: 44,
+                display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
                 background: 'transparent', border: 'none', borderRadius: 8, cursor: 'pointer', color: '#6B7280',
+                padding: 0,
               }}>
                 <Icons.Upload size={18} />
               </button>

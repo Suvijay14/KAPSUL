@@ -121,6 +121,32 @@ def test_detect_quiz_on_calendar_with_concept_creates_ready():
     assert result["concept_id"] == "c-ppp"
 
 
+def test_detect_generate_verb_heuristic():
+    """'generate' must hit the fast heuristic path (no LLM required)."""
+    result = detect_schedule_intent(
+        "generate a review session for balance of payments on 7th of August",
+        known_concepts=GRAPH,
+        mistral_client=None,
+        lang="en",
+        today=date(2026, 7, 17),
+    )
+    assert result["is_schedule_intent"] is True
+
+
+def test_en_topic_synonym_matches_fr_graph():
+    result = detect_schedule_intent(
+        "add a review on balance of payments for August 7",
+        known_concepts=GRAPH,
+        mistral_client=None,
+        lang="en",
+        today=date(2026, 7, 17),
+    )
+    assert result["is_schedule_intent"] is True
+    assert result["needs_clarification"] is False
+    assert result["concept_id"] == "c-bop"
+    assert result["scheduled_for"] == "2026-08-07"
+
+
 def test_topic_extract_strips_date_and_calendar_tail():
     from schedule_intent import _extract_topic_heuristic
     assert (

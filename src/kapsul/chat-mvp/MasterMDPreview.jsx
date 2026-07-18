@@ -1,7 +1,10 @@
 import ReactMarkdown from 'react-markdown';
-import remarkGfm from 'remark-gfm';
 import { KapsulIcons as Ic } from '../icons.jsx';
 import { KAPSUL_I18N, localizeMasterMarkdown } from '../i18n.js';
+import {
+  MARKDOWN_MATH_REMARK_PLUGINS,
+  MARKDOWN_MATH_REHYPE_PLUGINS,
+} from './markdownMath.js';
 
 const MD_COMPONENTS = {
   h1: ({ children }) => (
@@ -137,7 +140,7 @@ export function MasterMDPreview({ k, isV2, masterMD, onClose, mobile, lang = 'fr
           {/* Formatted markdown body */}
           <div style={{ padding: '16px 20px', fontFamily: "'Inter', -apple-system, sans-serif", fontSize: 14, lineHeight: 1.7, color: '#1E293B' }}>
             {displayMD ? (
-              <ReactMarkdown remarkPlugins={[remarkGfm]} components={MD_COMPONENTS}>{displayMD}</ReactMarkdown>
+              <ReactMarkdown remarkPlugins={MARKDOWN_MATH_REMARK_PLUGINS} rehypePlugins={MARKDOWN_MATH_REHYPE_PLUGINS} components={MD_COMPONENTS}>{displayMD}</ReactMarkdown>
             ) : (
               <div style={{ textAlign: 'center', padding: '32px 0', color: '#94A3B8', fontSize: 13 }}>
                 {fr ? 'Démarrez une session pour charger la référence.' : 'Start a session to load the reference.'}

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { KapsulIcons as Icons } from '../icons.jsx';
 import { Card, SectionHeader } from '../primitives.jsx';
 import { useKapsul, KAPSUL_THEME } from '../shell.jsx';
@@ -12,6 +13,7 @@ import {
 } from '../chat-mvp/api.js';
 import { notifyLearningUpdated } from '../learningNotify.js';
 import { seed } from '../../demo/seedData.js';
+import { useIsMobile } from '../useIsMobile.js';
 
 function buildMonthDays(year, month) {
   const first = new Date(year, month, 1);
@@ -60,18 +62,234 @@ function NavButton({ onClick, children, k, isV2, title }) {
   return (
     <button
       type="button"
+      className="kapsul-touch-target"
       onClick={onClick}
       title={title}
       style={{
-        width: 28, height: 28, borderRadius: 7,
+        width: 44, height: 44, minWidth: 44, minHeight: 44, borderRadius: 7,
         background: isV2 ? k.surfaceAlt : '#F8FAFC',
         border: `1px solid ${k.border}`,
-        display: 'flex', alignItems: 'center', justifyContent: 'center',
-        cursor: 'pointer', fontFamily: 'inherit', color: k.textMuted,
+        display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+        cursor: 'pointer', fontFamily: 'inherit', color: k.textMuted, padding: 0,
       }}
     >
       {children}
     </button>
+  );
+}
+
+/** Mobile-only: pick a day in the current month to reschedule a review (reuses handleDropOnDay). */
+function MoveReviewSheet({
+  open, review, viewYear, viewMonth, dayMap, fr, k, isV2, onClose, onPickDay,
+}) {
+  if (!open || !review) return null;
+
+  const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
+  const monthShort = new Date(viewYear, viewMonth, 1).toLocaleDateString(
+    fr ? 'fr-FR' : 'en-US',
+    { month: 'long' },
+  );
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      data-testid="move-review-sheet"
+      className="kapsul-move-review-sheet-backdrop"
+      onClick={onClose}
+    >
+      <div
+        className="kapsul-move-review-sheet"
+        onClick={(e) => e.stopPropagation()}
+        style={{
+          background: isV2 ? k.surface : '#fff',
+          border: `1px solid ${k.border}`,
+          color: k.text,
+          fontFamily: 'inherit',
+        }}
+      >
+        <div style={{ fontSize: 16, fontWeight: 800, marginBottom: 4 }}>
+          {fr ? 'Déplacer vers…' : 'Move to…'}
+        </div>
+        <div style={{ fontSize: 13, color: k.textMuted, marginBottom: 14, lineHeight: 1.4 }}>
+          {review.concept_name || review.concept_id}
+        </div>
+        <div style={{
+          fontSize: 10, fontWeight: 700, textTransform: 'uppercase',
+          letterSpacing: '0.07em', color: k.textFaint, marginBottom: 8,
+        }}>
+          {monthShort} {viewYear}
+        </div>
+        <div className="kapsul-move-review-day-grid">
+          {Array.from({ length: daysInMonth }, (_, i) => i + 1).map((day) => {
+            const iso = toIsoDate(viewYear, viewMonth, day);
+            const isCurrent = review.scheduled_for === iso;
+            const count = (dayMap[day] || []).length;
+            return (
+              <button
+                key={day}
+                type="button"
+                data-testid={`move-review-day-${day}`}
+                disabled={isCurrent}
+                onClick={() => onPickDay(day)}
+                style={{
+                  padding: '10px 4px', borderRadius: 8, border: `1px solid ${isCurrent ? k.primary : k.border}`,
+                  background: isCurrent ? k.primarySoft : (isV2 ? k.surfaceAlt : '#F8FAFC'),
+                  fontFamily: 'inherit', cursor: isCurrent ? 'default' : 'pointer',
+                  opacity: isCurrent ? 0.65 : 1,
+                }}
+              >
+                <div style={{ fontSize: 14, fontWeight: 700 }}>{day}</div>
+                {count > 0 && (
+                  <div style={{ fontSize: 9, color: k.textMuted, marginTop: 2 }}>{count}</div>
+                )}
+              </button>
+            );
+          })}
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          style={{
+            marginTop: 14, width: '100%', padding: '10px', borderRadius: 8,
+            border: `1px solid ${k.border}`, background: 'transparent',
+            fontFamily: 'inherit', fontSize: 13, fontWeight: 600, cursor: 'pointer',
+          }}
+        >
+          {fr ? 'Annuler' : 'Cancel'}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function CalendarDayDetail({
+  selectedDay, monthShort, viewYear, selectedReviews,
+  fr, k, isV2, onClose, onAddSession, onReviewNow, onMoveReview, isMobile,
+}) {
+  return (
+    <div
+      className="kapsul-calendar-detail"
+      data-testid="calendar-day-detail"
+      style={{
+        width: 280, flexShrink: 0, borderLeft: `1px solid ${k.border}`,
+        background: isV2 ? k.surface : '#fff',
+        display: 'flex', flexDirection: 'column', overflow: 'hidden',
+      }}
+    >
+      <div style={{
+        padding: '14px 16px', borderBottom: `1px solid ${k.border}`, flexShrink: 0,
+        display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8,
+      }}>
+        <div>
+          <div style={{
+            fontSize: 10, fontWeight: 700, textTransform: 'uppercase',
+            letterSpacing: '0.08em', color: k.textFaint, marginBottom: 4,
+          }}>
+            {fr ? 'Jour sélectionné' : 'Selected day'}
+          </div>
+          <div style={{ fontSize: 16, fontWeight: 800 }}>
+            {selectedDay} {monthShort} {viewYear}
+          </div>
+        </div>
+        {isMobile && onClose && (
+          <button
+            type="button"
+            className="kapsul-touch-target"
+            aria-label={fr ? 'Fermer' : 'Close'}
+            onClick={onClose}
+            style={{
+              width: 44, height: 44, minWidth: 44, minHeight: 44, borderRadius: 8,
+              background: isV2 ? k.surfaceAlt : '#F8FAFC',
+              border: `1px solid ${k.border}`, display: 'inline-flex',
+              alignItems: 'center', justifyContent: 'center',
+              cursor: 'pointer', fontFamily: 'inherit', color: k.textMuted, padding: 0,
+            }}
+          >
+            <Icons.X size={16} />
+          </button>
+        )}
+      </div>
+
+      <div style={{ flex: 1, overflowY: 'auto', padding: '12px 16px' }}>
+        {selectedReviews.length === 0 ? (
+          <div style={{ fontSize: 13, color: k.textMuted, fontStyle: 'italic', lineHeight: 1.5 }}>
+            {fr ? 'Aucun rappel ce jour-là.' : 'No reviews on this day.'}
+          </div>
+        ) : (
+          selectedReviews.map((r) => {
+            const typeMeta = REVIEW_TYPE_META[r.review_type] || REVIEW_TYPE_META.recall;
+            return (
+              <div
+                key={r.id || `${r.concept_id}-${r.scheduled_for}`}
+                draggable={!isMobile && !!r.id}
+                onDragStart={(e) => {
+                  if (isMobile || !r.id) return;
+                  e.dataTransfer.setData('text/review-id', r.id);
+                  e.dataTransfer.setData('text/plain', r.id);
+                  e.dataTransfer.effectAllowed = 'move';
+                }}
+                style={{
+                  padding: '10px 0', borderBottom: `1px solid ${k.border}`,
+                  cursor: !isMobile && r.id ? 'grab' : 'default',
+                }}
+              >
+                <div style={{ fontWeight: 600, fontSize: 13 }}>{r.concept_name || r.concept_id}</div>
+                <div style={{ fontSize: 11, color: typeMeta.color, marginTop: 4, fontWeight: 600 }}>
+                  {fr ? typeMeta.fr : typeMeta.en} · {r.scheduled_for}
+                </div>
+                {isMobile && r.id && onMoveReview && (
+                  <button
+                    type="button"
+                    data-testid={`move-review-btn-${r.id}`}
+                    onClick={() => onMoveReview(r)}
+                    style={{
+                      marginTop: 8, padding: '6px 12px', borderRadius: 7,
+                      border: `1px solid ${k.border}`, background: isV2 ? k.surfaceAlt : '#F8FAFC',
+                      fontSize: 12, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit',
+                    }}
+                  >
+                    {fr ? 'Déplacer…' : 'Move…'}
+                  </button>
+                )}
+              </div>
+            );
+          })
+        )}
+      </div>
+
+      <div style={{
+        padding: '12px 16px', borderTop: `1px solid ${k.border}`, flexShrink: 0,
+        display: 'flex', flexDirection: 'column', gap: 8,
+      }}>
+        <button
+          type="button"
+          onClick={onAddSession}
+          style={{
+            width: '100%', padding: '10px', borderRadius: 8,
+            border: `1px solid ${k.border}`,
+            background: isV2 ? k.surfaceAlt : '#F8FAFC',
+            color: k.text, fontWeight: 600, cursor: 'pointer',
+            fontFamily: 'inherit', fontSize: 13,
+          }}
+        >
+          {fr ? `+ Session le ${selectedDay}` : `+ Session on ${selectedDay}`}
+        </button>
+        {selectedReviews.length > 0 && (
+          <button
+            type="button"
+            onClick={onReviewNow}
+            style={{
+              width: '100%', padding: '10px', borderRadius: 8, border: 'none',
+              background: k.primary, color: '#fff', fontWeight: 600, cursor: 'pointer',
+              fontFamily: 'inherit', fontSize: 13,
+            }}
+          >
+            {fr ? 'Réviser maintenant →' : 'Review now →'}
+          </button>
+        )}
+      </div>
+    </div>
   );
 }
 
@@ -234,9 +452,15 @@ function AddSessionModal({
 
 export function StudentCalendarScreen() {
   const { version, lang, setScreen } = useKapsul();
+  const { t: tc } = useTranslation('common');
   const { demoMode } = useDemoMode();
   const { user } = useAuth();
-  const { reviews: ctxReviews, state: learningState, reload } = useLearningState();
+  const {
+    reviews: ctxReviews,
+    state: learningState,
+    reviewsFetchFailed: ctxReviewsFetchFailed,
+    reload,
+  } = useLearningState();
   const k = KAPSUL_THEME[version];
   const isV2 = version === 'v2';
   const fr = lang === 'fr';
@@ -249,14 +473,21 @@ export function StudentCalendarScreen() {
 
   const [viewYear, setViewYear] = useState(todayY);
   const [viewMonth, setViewMonth] = useState(todayM);
-  const [selectedDay, setSelectedDay] = useState(todayD);
+  const [selectedDay, setSelectedDay] = useState(null);
   const [typeFilter, setTypeFilter] = useState('all');
   const [liveReviews, setLiveReviews] = useState([]);
+  const [reviewsLoadFailed, setReviewsLoadFailed] = useState(false);
   const [dragOverDay, setDragOverDay] = useState(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [modalError, setModalError] = useState('');
   const [moveError, setMoveError] = useState('');
+  const [moveReviewTarget, setMoveReviewTarget] = useState(null);
+  const isMobile = useIsMobile();
+
+  useEffect(() => {
+    if (!isMobile) setSelectedDay(todayD);
+  }, [isMobile, todayD]);
 
   const conceptOptions = useMemo(() => {
     const priorities = learningState?.daily_priorities || [];
@@ -267,16 +498,38 @@ export function StudentCalendarScreen() {
   useEffect(() => {
     if (demoMode || !user?.id) {
       setLiveReviews([]);
+      setReviewsLoadFailed(false);
       return undefined;
     }
     let cancelled = false;
     fetchScheduledReviews()
       .then((data) => {
-        if (!cancelled) setLiveReviews(data?.reviews || ctxReviews || []);
+        if (!cancelled) {
+          setLiveReviews(data?.reviews || ctxReviews || []);
+          setReviewsLoadFailed(false);
+        }
       })
-      .catch(() => { if (!cancelled) setLiveReviews(ctxReviews || []); });
+      .catch(() => {
+        if (!cancelled) {
+          setLiveReviews([]);
+          setReviewsLoadFailed(true);
+        }
+      });
     return () => { cancelled = true; };
   }, [demoMode, user?.id, ctxReviews]);
+
+  const showReviewsFetchError = !demoMode && (reviewsLoadFailed || ctxReviewsFetchFailed);
+
+  const handleRetryReviews = useCallback(() => {
+    reload?.();
+    if (!user?.id || demoMode) return;
+    fetchScheduledReviews()
+      .then((data) => {
+        setLiveReviews(data?.reviews || []);
+        setReviewsLoadFailed(false);
+      })
+      .catch(() => setReviewsLoadFailed(true));
+  }, [reload, user?.id, demoMode]);
 
   const cells = useMemo(() => buildMonthDays(viewYear, viewMonth), [viewYear, viewMonth]);
   const monthLabel = new Date(viewYear, viewMonth, 1).toLocaleDateString(
@@ -340,6 +593,7 @@ export function StudentCalendarScreen() {
     )));
     setSelectedDay(day);
     setMoveError('');
+    setMoveReviewTarget(null);
     try {
       await updateScheduledReview(reviewId, { scheduledFor: nextDate });
       notifyLearningUpdated();
@@ -349,6 +603,14 @@ export function StudentCalendarScreen() {
       setMoveError(e.message || (fr ? 'Déplacement impossible' : 'Could not move session'));
     }
   }, [viewYear, viewMonth, liveReviews, reload, fr]);
+
+  const openMoveReview = useCallback((review) => {
+    if (!review?.id) return;
+    setMoveReviewTarget(review);
+  }, []);
+
+  const chipLimit = isMobile ? 1 : 2;
+  const showDayDetail = !isMobile || selectedDay != null;
 
   const handleCreate = useCallback(async ({ conceptId, conceptName, scheduledFor, reviewType }) => {
     setSaving(true);
@@ -407,7 +669,9 @@ export function StudentCalendarScreen() {
     );
   }
 
-  const selectedIso = toIsoDate(viewYear, viewMonth, selectedDay);
+  const selectedIso = selectedDay != null
+    ? toIsoDate(viewYear, viewMonth, selectedDay)
+    : todayIso;
 
   return (
     <div data-screen-label="Calendrier · live" style={{
@@ -512,7 +776,7 @@ export function StudentCalendarScreen() {
           ))}
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+        <div className="kapsul-calendar-drag-hint" style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
           <span style={{
             fontSize: 10, fontWeight: 700, color: k.textFaint,
             textTransform: 'uppercase', letterSpacing: '0.07em',
@@ -531,17 +795,25 @@ export function StudentCalendarScreen() {
             );
           })}
         </div>
+        <div className="kapsul-calendar-tap-hint" style={{ display: 'none', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+          <span style={{
+            fontSize: 10, fontWeight: 700, color: k.textFaint,
+            textTransform: 'uppercase', letterSpacing: '0.07em',
+          }}>
+            {fr ? 'Toucher une session pour la déplacer' : 'Tap a session to reschedule'}
+          </span>
+        </div>
       </div>
 
-      <div style={{ flex: 1, display: 'flex', minHeight: 0, overflow: 'hidden' }}>
+      <div className="kapsul-calendar-layout" style={{ flex: 1, display: 'flex', minHeight: 0, overflow: 'hidden' }}>
         {!user?.id ? (
           <div style={{ flex: 1, padding: 32, color: k.textMuted }}>
             {fr ? 'Connectez-vous pour voir vos rappels.' : 'Sign in to see your reviews.'}
           </div>
         ) : (
           <>
-            <div style={{ flex: 1, overflowY: 'auto', padding: '16px 20px' }}>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7,1fr)', gap: 4, marginBottom: 8 }}>
+            <div className="kapsul-calendar-main" style={{ flex: 1, overflowY: 'auto', padding: '16px 20px' }}>
+              <div className="kapsul-calendar-weekdays" style={{ display: 'grid', gridTemplateColumns: 'repeat(7,1fr)', gap: 4, marginBottom: 8 }}>
                 {weekDays.map((d) => (
                   <div key={d} style={{
                     textAlign: 'center', fontSize: 10, fontWeight: 700,
@@ -552,7 +824,7 @@ export function StudentCalendarScreen() {
                   </div>
                 ))}
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7,1fr)', gap: 4 }}>
+              <div className="kapsul-calendar-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(7,1fr)', gap: 4 }}>
                 {cells.map((day, i) => {
                   if (day == null) return <div key={`e-${i}`} />;
                   const chips = dayMap[day] || [];
@@ -563,19 +835,20 @@ export function StudentCalendarScreen() {
                     <div
                       key={day}
                       data-testid={`cal-day-${day}`}
+                      className="kapsul-calendar-day-cell"
                       onClick={() => setSelectedDay(day)}
-                      onDragOver={(e) => {
+                      onDragOver={!isMobile ? (e) => {
                         e.preventDefault();
                         setDragOverDay(day);
-                      }}
-                      onDragLeave={() => setDragOverDay((d) => (d === day ? null : d))}
-                      onDrop={(e) => {
+                      } : undefined}
+                      onDragLeave={!isMobile ? () => setDragOverDay((d) => (d === day ? null : d)) : undefined}
+                      onDrop={!isMobile ? (e) => {
                         e.preventDefault();
                         setDragOverDay(null);
                         const reviewId = e.dataTransfer.getData('text/review-id')
                           || e.dataTransfer.getData('text/plain');
                         handleDropOnDay(day, reviewId);
-                      }}
+                      } : undefined}
                       style={{
                         minHeight: 72, padding: 4, borderRadius: 8, textAlign: 'left', cursor: 'pointer',
                         border: `1px solid ${isDropTarget ? '#059669' : isSelected ? k.primary : isToday ? '#93C5FD' : k.border}`,
@@ -585,42 +858,73 @@ export function StudentCalendarScreen() {
                         fontFamily: 'inherit',
                       }}
                     >
-                      <div style={{ fontSize: 11, fontWeight: 700, marginBottom: 4 }}>{day}</div>
-                      {chips.slice(0, 2).map((r) => {
+                      <div className="kapsul-calendar-day-num" style={{ fontSize: 11, fontWeight: 700, marginBottom: 4 }}>{day}</div>
+                      {chips.slice(0, chipLimit).map((r) => {
                         const cs = chipStyle(r.review_type || 'recall');
+                        const ChipTag = isMobile && r.id ? 'button' : 'div';
                         return (
-                          <div
+                          <ChipTag
                             key={r.id || `${r.concept_id}-${r.scheduled_for}`}
-                            draggable={!!r.id}
+                            type={ChipTag === 'button' ? 'button' : undefined}
+                            draggable={!isMobile && !!r.id}
                             data-testid={`cal-chip-${r.id || r.concept_id}`}
-                            onDragStart={(e) => {
+                            onDragStart={!isMobile ? (e) => {
                               if (!r.id) return;
                               e.dataTransfer.setData('text/review-id', r.id);
                               e.dataTransfer.setData('text/plain', r.id);
                               e.dataTransfer.effectAllowed = 'move';
+                            } : undefined}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              if (isMobile && r.id) openMoveReview(r);
                             }}
-                            onClick={(e) => e.stopPropagation()}
                             style={{
                               fontSize: 8, padding: '2px 4px', borderRadius: 4, marginBottom: 2,
                               overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-                              cursor: r.id ? 'grab' : 'default',
+                              cursor: r.id ? (isMobile ? 'pointer' : 'grab') : 'default',
+                              width: '100%', textAlign: 'left', fontFamily: 'inherit',
                               ...cs,
+                              ...(ChipTag === 'button' ? { border: cs.border, display: 'block' } : {}),
                             }}
                             title={r.concept_name}
                           >
-                            {(r.concept_name || r.review_type || 'Review').slice(0, 14)}
-                          </div>
+                            {(r.concept_name || r.review_type || 'Review').slice(0, isMobile ? 18 : 14)}
+                          </ChipTag>
                         );
                       })}
-                      {chips.length > 2 && (
-                        <div style={{ fontSize: 9, color: k.textMuted }}>+{chips.length - 2}</div>
+                      {chips.length > chipLimit && (
+                        <div className="kapsul-calendar-more" style={{ fontSize: 9, color: k.textMuted }}>
+                          +{chips.length - chipLimit} {fr ? 'de plus' : 'more'}
+                        </div>
                       )}
                     </div>
                   );
                 })}
               </div>
 
-              {liveReviews.length === 0 && (
+              {showReviewsFetchError ? (
+                <div style={{ marginTop: 16, display: 'flex', flexDirection: 'column', gap: 10, alignItems: 'flex-start' }}>
+                  <p style={{ color: '#B45309', fontSize: 13, lineHeight: 1.5, margin: 0 }}>
+                    {tc('calendarReviewsLoadFailed', {
+                      defaultValue: fr
+                        ? 'Impossible de charger tes rappels programmés.'
+                        : "Couldn't load your scheduled reviews.",
+                    })}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={handleRetryReviews}
+                    style={{
+                      padding: '6px 12px', borderRadius: 8,
+                      background: isV2 ? k.primarySoft : '#EFF6FF',
+                      color: k.primary, border: `1px solid ${k.border}`,
+                      fontSize: 12, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit',
+                    }}
+                  >
+                    {tc('calendarReviewsRetry', { defaultValue: fr ? 'Réessayer' : 'Retry' })}
+                  </button>
+                </div>
+              ) : liveReviews.length === 0 && (
                 <p style={{ marginTop: 16, color: k.textMuted, fontSize: 13, lineHeight: 1.5 }}>
                   {fr
                     ? 'Aucun rappel — ajoute une session ou réponds à un quiz dans le chat.'
@@ -629,89 +933,50 @@ export function StudentCalendarScreen() {
               )}
             </div>
 
-            <div style={{
-              width: 280, flexShrink: 0, borderLeft: `1px solid ${k.border}`,
-              background: isV2 ? k.surface : '#fff',
-              display: 'flex', flexDirection: 'column', overflow: 'hidden',
-            }}>
-              <div style={{
-                padding: '14px 16px', borderBottom: `1px solid ${k.border}`, flexShrink: 0,
-              }}>
-                <div style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: k.textFaint, marginBottom: 4 }}>
-                  {fr ? 'Jour sélectionné' : 'Selected day'}
-                </div>
-                <div style={{ fontSize: 16, fontWeight: 800 }}>
-                  {selectedDay} {monthShort} {viewYear}
-                </div>
-              </div>
-
-              <div style={{ flex: 1, overflowY: 'auto', padding: '12px 16px' }}>
-                {selectedReviews.length === 0 ? (
-                  <div style={{ fontSize: 13, color: k.textMuted, fontStyle: 'italic', lineHeight: 1.5 }}>
-                    {fr
-                      ? 'Aucun rappel ce jour-là.'
-                      : 'No reviews on this day.'}
-                  </div>
-                ) : (
-                  selectedReviews.map((r) => {
-                    const typeMeta = REVIEW_TYPE_META[r.review_type] || REVIEW_TYPE_META.recall;
-                    return (
-                      <div
-                        key={r.id || `${r.concept_id}-${r.scheduled_for}`}
-                        draggable={!!r.id}
-                        onDragStart={(e) => {
-                          if (!r.id) return;
-                          e.dataTransfer.setData('text/review-id', r.id);
-                          e.dataTransfer.setData('text/plain', r.id);
-                          e.dataTransfer.effectAllowed = 'move';
-                        }}
-                        style={{
-                          padding: '10px 0', borderBottom: `1px solid ${k.border}`,
-                          cursor: r.id ? 'grab' : 'default',
-                        }}
-                      >
-                        <div style={{ fontWeight: 600, fontSize: 13 }}>{r.concept_name || r.concept_id}</div>
-                        <div style={{ fontSize: 11, color: typeMeta.color, marginTop: 4, fontWeight: 600 }}>
-                          {fr ? typeMeta.fr : typeMeta.en} · {r.scheduled_for}
-                        </div>
-                      </div>
-                    );
-                  })
-                )}
-              </div>
-
-              <div style={{ padding: '12px 16px', borderTop: `1px solid ${k.border}`, flexShrink: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
-                <button
-                  type="button"
-                  onClick={() => setModalOpen(true)}
-                  style={{
-                    width: '100%', padding: '10px', borderRadius: 8,
-                    border: `1px solid ${k.border}`,
-                    background: isV2 ? k.surfaceAlt : '#F8FAFC',
-                    color: k.text, fontWeight: 600, cursor: 'pointer',
-                    fontFamily: 'inherit', fontSize: 13,
-                  }}
-                >
-                  {fr ? `+ Session le ${selectedDay}` : `+ Session on ${selectedDay}`}
-                </button>
-                {selectedReviews.length > 0 && (
+            {showDayDetail && (
+              <>
+                {isMobile && (
                   <button
                     type="button"
-                    onClick={() => { reload(); setScreen('chat'); }}
-                    style={{
-                      width: '100%', padding: '10px', borderRadius: 8, border: 'none',
-                      background: k.primary, color: '#fff', fontWeight: 600, cursor: 'pointer',
-                      fontFamily: 'inherit', fontSize: 13,
-                    }}
-                  >
-                    {fr ? 'Réviser maintenant →' : 'Review now →'}
-                  </button>
+                    className="kapsul-calendar-detail-backdrop"
+                    aria-label={fr ? 'Fermer' : 'Close'}
+                    onClick={() => setSelectedDay(null)}
+                  />
                 )}
-              </div>
-            </div>
+                <CalendarDayDetail
+                  selectedDay={selectedDay}
+                  monthShort={monthShort}
+                  viewYear={viewYear}
+                  selectedReviews={selectedReviews}
+                  fr={fr}
+                  k={k}
+                  isV2={isV2}
+                  isMobile={isMobile}
+                  onClose={isMobile ? () => setSelectedDay(null) : undefined}
+                  onAddSession={() => setModalOpen(true)}
+                  onReviewNow={() => { reload(); setScreen('chat'); }}
+                  onMoveReview={openMoveReview}
+                />
+              </>
+            )}
           </>
         )}
       </div>
+
+      <MoveReviewSheet
+        open={Boolean(moveReviewTarget)}
+        review={moveReviewTarget}
+        viewYear={viewYear}
+        viewMonth={viewMonth}
+        dayMap={dayMap}
+        fr={fr}
+        k={k}
+        isV2={isV2}
+        onClose={() => setMoveReviewTarget(null)}
+        onPickDay={(day) => {
+          if (moveReviewTarget?.id) handleDropOnDay(day, moveReviewTarget.id);
+        }}
+      />
 
       <AddSessionModal
         open={modalOpen}

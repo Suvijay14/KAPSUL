@@ -96,6 +96,110 @@
     border-top: none !important;
     box-shadow: 0 -8px 32px rgba(15, 23, 42, 0.12);
   }
+
+  /* Calendar: full-width grid + bottom day-detail sheet */
+  .kapsul-calendar-layout {
+    flex-direction: column !important;
+    position: relative;
+  }
+  .kapsul-calendar-detail-backdrop {
+    display: block !important;
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+    background: rgba(15, 23, 42, 0.35);
+    border: none;
+    padding: 0;
+    cursor: pointer;
+  }
+  .kapsul-calendar-detail {
+    position: fixed !important;
+    left: 0 !important;
+    right: 0 !important;
+    bottom: 0 !important;
+    top: auto !important;
+    width: 100% !important;
+    max-height: min(58vh, 520px) !important;
+    z-index: 50;
+    border-left: none !important;
+    border-top: 1px solid #E2E8F0 !important;
+    box-shadow: 0 -8px 32px rgba(15, 23, 42, 0.12);
+  }
+  .kapsul-calendar-drag-hint {
+    display: none !important;
+  }
+  .kapsul-calendar-tap-hint {
+    display: flex !important;
+  }
+  .kapsul-calendar-day-cell {
+    min-height: 56px !important;
+    padding: 6px 4px !important;
+  }
+  .kapsul-calendar-day-num {
+    font-size: 12px !important;
+  }
+  .kapsul-calendar-grid .kapsul-calendar-day-cell button,
+  .kapsul-calendar-grid .kapsul-calendar-day-cell div[data-testid^="cal-chip"] {
+    font-size: 10px !important;
+    padding: 3px 5px !important;
+  }
+  .kapsul-calendar-more {
+    font-size: 10px !important;
+    font-weight: 600;
+  }
+  .kapsul-calendar-weekdays {
+    font-size: 11px !important;
+  }
+
+  /* Move review bottom sheet */
+  .kapsul-move-review-sheet-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 85;
+    background: rgba(15, 23, 42, 0.42);
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    padding: 0;
+    border: none;
+    cursor: pointer;
+  }
+  .kapsul-move-review-sheet {
+    width: 100%;
+    max-height: 75vh;
+    overflow-y: auto;
+    border-radius: 16px 16px 0 0;
+    padding: 18px 16px calc(18px + env(safe-area-inset-bottom, 0px));
+    box-shadow: 0 -12px 40px rgba(15, 23, 42, 0.18);
+  }
+  .kapsul-move-review-day-grid {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 6px;
+  }
+
+  /* Chat: map / editor full-screen takeover */
+  .kapsul-chat-mobile-overlay {
+    position: fixed !important;
+    inset: 0 !important;
+    z-index: 70 !important;
+    width: 100% !important;
+    max-width: none !important;
+    background: #fff;
+    display: flex !important;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  /* Safe area on sticky chrome */
+  .kapsul-app-header,
+  .kapsul-chat-header,
+  .kapsul-mobile-menu-bar {
+    padding-top: env(safe-area-inset-top, 0px);
+  }
+  .kapsul-chat-composer {
+    padding-bottom: calc(22px + env(safe-area-inset-bottom, 0px));
+  }
 }
 
 /* Subjects grid — 2 cols desktop, 1 col mobile (via media query above) */
@@ -107,7 +211,11 @@
   margin: 0 auto;
 }
 
-.kapsul-subjects-sheet-backdrop {
+.kapsul-calendar-detail-backdrop {
+  display: none;
+}
+
+.kapsul-move-review-sheet-backdrop {
   display: none;
 }
 
@@ -124,6 +232,9 @@
     display: none !important;
   }
   .kapsul-mobile-menu-bar {
+    display: none !important;
+  }
+  .kapsul-move-review-sheet-backdrop {
     display: none !important;
   }
 }

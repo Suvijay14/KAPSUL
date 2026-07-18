@@ -17,10 +17,10 @@ from interpretation_layer import _parse_json_object
 
 SCHEDULE_VERBS_RE = re.compile(
     r"\b("
-    r"add|schedule|book|plan|put|create|"
+    r"add|schedule|book|plan|put|create|generate|setup|set\s+up|make|organize|organise|"
     r"ajoute|ajouter|programme|programmer|planifie|planifier|"
-    r"crée|creer|créer|"
-    r"mets|mettre|prévois|prevois|prévoir|prevoir"
+    r"crée|creer|créer|génère|genere|générer|generer|"
+    r"mets|mettre|prévois|prevois|prévoir|prevoir|organise|organiser"
     r")\b",
     re.I,
 )
@@ -49,6 +49,36 @@ AMBIGUOUS_DATE_RE = re.compile(
 
 MATCH_ACCEPT = 0.72
 MATCH_SUGGEST = 0.40
+
+# Minimal EN→FR finance synonyms — graph labels are often French while UI may be English.
+TOPIC_SYNONYMS_EN_TO_FR: dict[str, str] = {
+    "balance of payments": "balance des paiements",
+    "balance-of-payments": "balance des paiements",
+    "purchasing power parity": "purchasing power parity",
+    "fixed exchange rate": "régime de change fixe",
+    "fixed exchange regime": "régime de change fixe",
+    "floating exchange rate": "régime de change flexible",
+    "floating exchange regime": "régime de change flexible",
+    "exchange rate": "taux de change",
+    "current account": "compte courant",
+    "capital account": "compte de capital",
+    "financial account": "compte financier",
+}
+
+
+def _normalize_topic_for_match(topic: str) -> str:
+    """Map common EN finance phrases to FR graph labels before fuzzy match."""
+    raw = (topic or "").strip()
+    if not raw:
+        return raw
+    lower = raw.lower()
+    if lower in TOPIC_SYNONYMS_EN_TO_FR:
+        return TOPIC_SYNONYMS_EN_TO_FR[lower]
+    normalized = lower
+    for en, fr in sorted(TOPIC_SYNONYMS_EN_TO_FR.items(), key=lambda kv: -len(kv[0])):
+        if en in normalized:
+            normalized = normalized.replace(en, fr)
+    return normalized.strip() or raw
 
 
 def _today() -> date:
@@ -194,7 +224,9 @@ def _looks_like_schedule_request(message: str) -> bool:
     if SCHEDULE_VERBS_RE.search(text) and QUIZ_NOUN_RE.search(text) and CALENDAR_SURFACE_RE.search(text):
         return True
     if re.search(
-        r"\b(add|schedule|create|ajoute|programme|planifie|crée|creer).{0,50}\b"
+        r"\b(add|schedule|create|generate|setup|set\s+up|make|organize|organise|"
+        r"ajoute|programme|planifie|crée|creer|génère|genere|"
+        r"mets|mettre|prévois|prevois).{0,50}\b"
         r"(tomorrow|demain|today|aujourd|friday|vendredi|monday|lundi|"
         r"flashcard|review|révision|session|quiz|calendar|calendrier)",
         text,
@@ -485,7 +517,8 @@ def detect_schedule_intent(
     topic = _extract_topic_heuristic(text) or llm_topic
 
     concept_id, concept_name, match_score, close_matches = _match_concept(
-        topic or "", known_concepts or [],
+        _normalize_topic_for_match(topic or "") or topic or "",
+        known_concepts or [],
     )
 
     missing: list[str] = []
