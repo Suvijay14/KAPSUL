@@ -1404,7 +1404,7 @@ export async function deleteScheduledReview(reviewId) {
 
 /** Chat → calendar: detect schedule intent; optionally create the review. */
 export async function detectScheduleIntent(message, {
-  lang = 'fr', create = true, sessionId, courseId, timeoutMs = CHAT_CLIENT_TIMEOUT_MS,
+  lang = 'fr', create = true, sessionId, courseId, currentMode, timeoutMs = CHAT_CLIENT_TIMEOUT_MS,
 } = {}) {
   const hadToken = Boolean(getApiAuthToken());
   if (!hadToken) {
@@ -1426,6 +1426,7 @@ export async function detectScheduleIntent(message, {
       create,
       session_id: sessionId || undefined,
       course_id: courseId || undefined,
+      current_mode: currentMode || undefined,
     }),
     timeoutMs,
   });

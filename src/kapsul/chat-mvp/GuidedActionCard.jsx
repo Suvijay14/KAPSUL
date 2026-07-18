@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useKapsul } from '../shell.jsx';
 import {
   fetchNextActionRecommendation,
@@ -53,7 +54,7 @@ function ModeSwitchModal({
 
   if (!open) return null;
 
-  return (
+  const modal = (
     <div
       role="dialog"
       aria-modal="true"
@@ -61,7 +62,7 @@ function ModeSwitchModal({
       style={{
         position: 'fixed',
         inset: 0,
-        zIndex: 90,
+        zIndex: 1000,
         background: 'rgba(15,23,42,0.35)',
         display: 'flex',
         alignItems: 'center',
@@ -133,6 +134,8 @@ function ModeSwitchModal({
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(modal, document.body) : modal;
 }
 
 /**

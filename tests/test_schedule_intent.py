@@ -8,6 +8,7 @@ from schedule_intent import (
     resolve_relative_date,
     confirmation_message,
     infer_review_type,
+    _looks_like_schedule_request,
 )
 
 
@@ -168,3 +169,60 @@ def test_confirmation_message_includes_type():
     assert "PPP" in msg
     assert "Flashcard" in msg
     assert "calendar" in msg.lower()
+
+
+def test_flashcard_request_without_date_is_not_schedule():
+    """Immediate flashcard/revision requests must NOT be schedule intent."""
+    negatives = [
+        "Create a short memorization (flashcard) session on « Multinationales (MNC) »",
+        "Crée des flashcards sur la balance des paiements",
+        "Lance une session de révision sur les taux de change",
+        "Start a flashcard review on exchange rates",
+        "Fais-moi des flashcards sur le chapitre 2",
+        "Do a revision session on Multinationales",
+    ]
+    for msg in negatives:
+        result = _looks_like_schedule_request(msg)
+        assert not result, f"False positive on: {msg}"
+
+
+def test_calendar_request_with_date_is_schedule():
+    """Calendar scheduling with dates must still be detected."""
+    positives = [
+        "Ajoute une session demain sur les taux de change",
+        "Schedule a flashcard session for next Monday on PPP",
+        "Crée une session de révision pour vendredi",
+        "Add a review to my calendar for July 25",
+        "Planifie des flashcards pour la semaine prochaine",
+    ]
+    for msg in positives:
+        result = _looks_like_schedule_request(msg)
+        assert result, f"False negative on: {msg}"
+
+
+def test_revision_mode_suppresses_heuristic_without_temporal():
+    """Defense-in-depth: revision tab blocks schedule heuristic without date/calendar."""
+    result = detect_schedule_intent(
+        "Create a flashcard session on Régime de change fixe",
+        known_concepts=GRAPH,
+        mistral_client=None,
+        lang="en",
+        current_mode="revision",
+    )
+    assert result["is_schedule_intent"] is False
+
+
+def test_missing_date_uses_simple_clarify_not_ambiguous():
+    """Missing date entirely should ask 'which day', not 'not precise enough'."""
+    result = detect_schedule_intent(
+        "Add a flashcard session on Régime de change fixe to my calendar",
+        known_concepts=GRAPH,
+        mistral_client=None,
+        lang="en",
+    )
+    assert result["is_schedule_intent"] is True
+    assert result["needs_clarification"] is True
+    assert "date" in result["missing"]
+    assert result["clarifying_question"]
+    assert "precise enough" not in result["clarifying_question"].lower()
+    assert "which date" in result["clarifying_question"].lower()

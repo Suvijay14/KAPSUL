@@ -1,4 +1,6 @@
 import { i18n } from './setup.js';
+import enCommon from './locales/en/common.json';
+import { normalizeAppLang } from './useAppLanguage.js';
 
 /**
  * Backward-compatible flat `t.key` proxy for unmigrated screens.
@@ -18,14 +20,19 @@ export function createLegacyT(instance = i18n) {
   });
 }
 
-/** Replace common French master-MD headings when UI is English (API content may stay FR). */
+/**
+ * Swap French master-MD section titles / table headers when UI is English.
+ * Body text stays in the source language (French SKEMA synthesis).
+ * Full EN document text would require re-synthesis via Mistral — not done here.
+ */
 export function localizeMasterMarkdown(md, lang) {
-  if (!md || lang === 'fr') return md;
-  const t = createLegacyT();
+  if (!md || normalizeAppLang(lang) === 'fr') return md;
+  const t = enCommon;
   return md
-    .replace(/Résumé Exécutif/g, t.executiveSummary)
-    .replace(/Concepts Clés/g, t.keyConcepts)
-    .replace(/\|\s*CONCEPT\s*\|\s*DÉFINITION\s*\|/g, `| ${t.conceptCol} | ${t.definitionCol} |`);
+    .replace(/Référence Maître/gi, 'Master Reference')
+    .replace(/Résumé Exécutif/gi, t.executiveSummary)
+    .replace(/Concepts Clés/gi, t.keyConcepts)
+    .replace(/\|\s*CONCEPT\s*\|\s*D[ÉE]FINITION\s*\|/gi, `| ${t.conceptCol} | ${t.definitionCol} |`);
 }
 
 export function formatSelectedCourses(n, lang) {

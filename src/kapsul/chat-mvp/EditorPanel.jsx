@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import ReactMarkdown from 'react-markdown';
 import {
   MARKDOWN_MATH_REMARK_PLUGINS,
@@ -298,7 +298,10 @@ export function EditorPanel({
   const title = docTitle || t.sessionDocument;
   const meta  = docMeta  || t.aggregatedCourses;
   const filesLabel = fileNames || meta;
-  const displayContent = localizeMasterMarkdown(content, lang);
+  const displayContent = useMemo(
+    () => localizeMasterMarkdown(content, lang),
+    [content, lang],
+  );
   const suggestionLabels = {
     kapsulSuggestion: t.kapsulSuggestion,
     addBtn: t.addBtn,
@@ -366,10 +369,32 @@ export function EditorPanel({
         )}
         <span style={{ fontSize: 11, color: '#22C55E', fontWeight: 600, marginLeft: 6 }}>{t.autoSaved}</span>
         {onClose && (
-          <button type="button" onClick={onClose} title={fr ? 'Fermer' : 'Close'} style={{
-            width: 32, height: 32, border: 'none', background: 'transparent',
-            cursor: 'pointer', color: '#9CA3AF', fontSize: 18, fontFamily: 'inherit',
-          }}>×</button>
+          <button
+            type="button"
+            data-testid="editor-panel-collapse"
+            onClick={onClose}
+            title={fr ? 'Masquer le document' : 'Hide document'}
+            aria-label={fr ? 'Masquer le document' : 'Hide document'}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+              marginLeft: 8,
+              padding: '5px 10px',
+              borderRadius: 8,
+              border: '1px solid #E2E8F0',
+              background: '#fff',
+              cursor: 'pointer',
+              color: '#64748B',
+              fontSize: 11,
+              fontWeight: 600,
+              fontFamily: 'inherit',
+              flexShrink: 0,
+            }}
+          >
+            <Icons.X size={14} color="#94A3B8" />
+            {fr ? 'Masquer' : 'Hide'}
+          </button>
         )}
       </div>
 

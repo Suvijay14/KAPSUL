@@ -34,7 +34,46 @@ SESSION_NOUN_RE = re.compile(
     re.I,
 )
 FLASHCARD_RE = re.compile(r"\b(flashcard|flashcards|cartes?\s+m[ée]moire)\b", re.I)
-CALENDAR_SURFACE_RE = re.compile(r"\b(calendar|calendrier|agenda)\b", re.I)
+CALENDAR_SURFACE_RE = re.compile(
+    r"\b("
+    r"calendar|calendrier|agenda|"
+    r"rappelle[- ]moi|remind\s+me|"
+    r"note[- ]le|"
+    r"set\s+a\s+reminder|"
+    r"add\s+to\s+(?:my\s+)?schedule|"
+    r"on\s+(?:my\s+)?calendar|"
+    r"to\s+my\s+calendar|"
+    r"sur\s+(?:mon\s+)?(?:calendrier|agenda)"
+    r")\b",
+    re.I,
+)
+TEMPORAL_RE = re.compile(
+    r"\b("
+    r"tomorrow|demain|après[- ]demain|apres[- ]demain|"
+    r"today|aujourd['']?hui|"
+    r"tonight|ce\s+soir|"
+    r"monday|tuesday|wednesday|thursday|friday|saturday|sunday|"
+    r"lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|"
+    r"next\s+week|semaine\s+prochaine|"
+    r"this\s+weekend|ce\s+week[- ]?end|"
+    r"la\s+semaine|"
+    r"plus\s+tard|later|"
+    r"prochain[e]?|next|"
+    r"january|february|march|april|may|june|july|august|september|october|november|december|"
+    r"janvier|f[ée]vrier|fevrier|mars|avril|mai|juin|juillet|ao[ûu]t|aout|septembre|octobre|novembre|d[ée]cembre|decembre"
+    r")\b|"
+    r"\bin\s+\d+\s+days?\b|"
+    r"\bdans\s+\d+\s+jours?\b|"
+    r"\b(?:this|ce|cet|cette|next|prochain[e]?)\s+"
+    r"(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|"
+    r"lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)\b|"
+    r"\b(?:the\s+|le\s+)?\d{1,2}(?:st|nd|rd|th)?\b|"
+    r"\b\d{1,2}[/.]\d{1,2}(?:[/.]\d{2,4})?\b|"
+    r"\b20\d{2}-\d{2}-\d{2}\b|"
+    r"\b(?:on\s+the\s+)?\d{1,2}\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\b",
+    re.I,
+)
+REVISION_LEARNING_MODES = frozenset({"revision", "rappel_libre", "recall"})
 QUIZ_NOUN_RE = re.compile(r"\b(quiz|quizzes|qcm)\b", re.I)
 # Phrases that look like dates but are too vague to resolve confidently
 AMBIGUOUS_DATE_RE = re.compile(
@@ -218,20 +257,17 @@ def resolve_relative_date(text: str, *, today: Optional[date] = None) -> Optiona
 
 def _looks_like_schedule_request(message: str) -> bool:
     text = message or ""
-    if SCHEDULE_VERBS_RE.search(text) and SESSION_NOUN_RE.search(text):
+    has_verb = bool(SCHEDULE_VERBS_RE.search(text))
+    has_noun = bool(SESSION_NOUN_RE.search(text))
+    has_temporal = bool(TEMPORAL_RE.search(text))
+    has_calendar_surface = bool(CALENDAR_SURFACE_RE.search(text))
+
+    if has_verb and has_noun and (has_temporal or has_calendar_surface):
+        return True
+    if has_calendar_surface and has_noun:
         return True
     # "add a quiz … on the calendar" — quiz + calendar surface without "session/review"
-    if SCHEDULE_VERBS_RE.search(text) and QUIZ_NOUN_RE.search(text) and CALENDAR_SURFACE_RE.search(text):
-        return True
-    if re.search(
-        r"\b(add|schedule|create|generate|setup|set\s+up|make|organize|organise|"
-        r"ajoute|programme|planifie|crée|creer|génère|genere|"
-        r"mets|mettre|prévois|prevois).{0,50}\b"
-        r"(tomorrow|demain|today|aujourd|friday|vendredi|monday|lundi|"
-        r"flashcard|review|révision|session|quiz|calendar|calendrier)",
-        text,
-        re.I,
-    ):
+    if has_verb and QUIZ_NOUN_RE.search(text) and has_calendar_surface:
         return True
     return False
 
@@ -428,6 +464,7 @@ def detect_schedule_intent(
     mistral_client=None,
     lang: str = "fr",
     today: Optional[date] = None,
+    current_mode: Optional[str] = None,
 ) -> dict[str, Any]:
     """
     Detect schedule intent without creating a calendar row.
@@ -454,6 +491,21 @@ def detect_schedule_intent(
 
     origin_id = str(uuid.uuid4())
     heuristic_hit = _looks_like_schedule_request(text)
+    has_temporal = bool(TEMPORAL_RE.search(text))
+    has_calendar_surface = bool(CALENDAR_SURFACE_RE.search(text))
+    mode_key = (current_mode or "").strip().lower()
+    if (
+        heuristic_hit
+        and mode_key in REVISION_LEARNING_MODES
+        and not has_temporal
+        and not has_calendar_surface
+    ):
+        print(
+            f"[schedule_intent] suppressed heuristic in {mode_key!r} mode "
+            f"(no temporal/calendar surface): {text[:120]!r}"
+        )
+        return empty
+
     llm_hit = False
     llm_topic = None
     llm_date = None
@@ -485,8 +537,16 @@ def detect_schedule_intent(
                             '  "wants_flashcard": true|false,\n'
                             '  "confidence": "high"|"medium"|"low"\n'
                             "}\n"
-                            "Rules: is_schedule_intent true only if they ask to schedule/add a "
-                            "session/review/flashcards. topic null if unspecified. "
+                            "Rules: is_schedule_intent true ONLY if the user wants to ADD something to "
+                            "their CALENDAR or SCHEDULE it for a SPECIFIC FUTURE DATE/TIME. "
+                            "If the user wants to START an activity RIGHT NOW (e.g. 'create flashcards on X', "
+                            "'do a revision session', 'test me on X'), is_schedule_intent must be false — "
+                            "these are immediate learning requests, not calendar scheduling. "
+                            "Key distinction: 'crée des flashcards sur X' = immediate (false). "
+                            "'crée des flashcards sur X pour demain' = scheduled (true). "
+                            "When in doubt, return false — it is better to miss a calendar request than to "
+                            "block a learning request. "
+                            "topic null if unspecified. "
                             "date_ambiguous true for vague phrases like 'sometime next week'."
                         ),
                     },
@@ -545,7 +605,7 @@ def detect_schedule_intent(
             "clarifying_question": _clarifying_question(
                 missing_date="date" in missing,
                 missing_topic="topic" in missing,
-                ambiguous_date=ambiguous_date or ("date" in missing and not scheduled_for),
+                ambiguous_date=ambiguous_date,
                 close_matches=close_matches if use_close else None,
                 lang=lang,
             ),

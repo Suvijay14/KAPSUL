@@ -5294,6 +5294,7 @@ class ScheduleIntentRequest(BaseModel):
     create: bool = True
     session_id: Optional[str] = None
     course_id: Optional[str] = None
+    current_mode: Optional[str] = None
     history: list[dict[str, str]] = []
 
 
@@ -5353,6 +5354,7 @@ def v1_schedule_intent(body: ScheduleIntentRequest, authorization: str = Header(
         known_concepts=known,
         mistral_client=client,
         lang=body.lang or "fr",
+        current_mode=body.current_mode,
     )
     if not detected.get("is_schedule_intent"):
         return {**detected, "created": False, "review": None, "confirmation": None,

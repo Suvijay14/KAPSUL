@@ -686,6 +686,7 @@ export function StudentLibrary() {
           create: true,
           sessionId: sid,
           courseId,
+          currentMode: modeId,
           timeoutMs: SCHEDULE_INTENT_TIMEOUT_MS,
         });
       } catch (err) {
@@ -708,7 +709,7 @@ export function StudentLibrary() {
         console.timeEnd('[send] detectScheduleIntent');
       }
 
-      if (schedule?.is_schedule_intent) {
+      if (schedule?.is_schedule_intent && schedule?.confidence === 'high') {
         if (schedule.needs_clarification && schedule.clarifying_question) {
           setMessages((prev) => [
             ...prev,
@@ -1232,7 +1233,7 @@ export function StudentLibrary() {
               fileNames={selectedDocs.map((d) => d?.display_name || d?.filename).filter(Boolean).join(' · ')}
             />
           ) : !isMobile ? (
-            <button type="button" onClick={() => setEditorOpen(true)} style={{
+            <button type="button" onClick={() => setEditorOpen(true)} data-testid="editor-panel-expand" style={{
               width: 36, alignSelf: 'center', margin: '0 8px', flexShrink: 0,
               background: '#F1F5F9', border: '1px solid #E5E7EB', borderRadius: 10,
               padding: '12px 6px', cursor: 'pointer', color: '#6B7280',

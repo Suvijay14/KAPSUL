@@ -568,7 +568,7 @@ _STATIC_COPY = {
             "understand": "Explique-moi clairement « {concept} » avec un exemple simple.",
             "apply": "Propose-moi un exercice guidé progressif sur « {concept} ».",
             "test": "Vérifie ma compréhension de « {concept} » avec trois questions progressives.",
-            "memorize": "Crée une mini-session de mémorisation (flashcards) sur « {concept} ».",
+            "memorize": "Lance une session de flashcards sur « {concept} » pour renforcer ta mémorisation.",
             "continue": "Quelle est la prochaine notion après « {concept} » et comment y entrer ?",
         },
         "action_label": {
@@ -582,7 +582,7 @@ _STATIC_COPY = {
             "understand": "Commence par une explication claire de ce concept.",
             "apply": "Complète un exercice guidé sur ce concept.",
             "test": "Réponds à un mini-quiz sans aide.",
-            "memorize": "Fais une session de mémorisation (flashcards) sur ce concept.",
+            "memorize": "Lance une session de flashcards sur ce concept pour renforcer ta mémorisation.",
         },
     },
     "en": {
@@ -608,7 +608,7 @@ _STATIC_COPY = {
             "understand": "Explain « {concept} » clearly with a simple example.",
             "apply": "Give me a guided progressive exercise on « {concept} ».",
             "test": "Check your understanding of « {concept} » with three progressive questions.",
-            "memorize": "Create a short memorization (flashcard) session on « {concept} ».",
+            "memorize": "Start a flashcard review on « {concept} » to reinforce your memory.",
             "continue": "What’s the next concept after « {concept} » and how should I start it?",
         },
         "action_label": {
@@ -622,7 +622,7 @@ _STATIC_COPY = {
             "understand": "Start with a clear explanation of this concept.",
             "apply": "Complete a guided exercise on this concept.",
             "test": "Answer a short quiz without help.",
-            "memorize": "Do a memorization (flashcard) session on this concept.",
+            "memorize": "Start a flashcard review on this concept to reinforce your memory.",
         },
     },
 }
