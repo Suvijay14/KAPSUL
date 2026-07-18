@@ -4,7 +4,8 @@ import { StudentChatIcon } from './StudentChatIcon.jsx';
 import { MathText } from './MathText.jsx';
 import { useKapsul } from '../shell.jsx';
 import {
-  STUDENT_MODES, getModeById, MODE_PRIMARY, MODE_OVERFLOW, localizeMode, getModeSuggestions,
+  STUDENT_MODES, getModeById, MODE_PRIMARY, MODE_OVERFLOW_VISIBLE, localizeMode,
+  getModeSuggestions, getVisibleModeCount,
 } from './studentChatModes.js';
 
 // ── Toast ────────────────────────────────────────────────────────────────────
@@ -93,7 +94,9 @@ export function ModeDescription({ modeObj, fr = true, compact = false, hideWhenC
       {expanded && (
         <>
           <span style={{ fontSize: 11, color: '#64748B', fontWeight: 600 }}>
-            {fr ? '11 modes d\'apprentissage' : '11 learning modes'}
+            {fr
+              ? `${getVisibleModeCount()} modes d'apprentissage`
+              : `${getVisibleModeCount()} learning modes`}
           </span>
           <div style={{ fontSize: 12, color: '#64748B', fontStyle: 'italic', lineHeight: 1.5 }}>
             {fr ? 'Exemple :' : 'Example:'} « {modeObj.demoQ} »
@@ -123,13 +126,13 @@ export function ModePicker({
   const scrollRef = useRef(null);
   const modeScrollInitialized = useRef(false);
   const activeMode = getModeById(mode, fr);
-  const overflowActive = MODE_OVERFLOW.includes(mode);
-
-  const primaryModes = MODE_PRIMARY.map((id) => localizeMode(
+  const overflowModes = MODE_OVERFLOW_VISIBLE.map((id) => localizeMode(
     STUDENT_MODES.find((m) => m.id === id),
     fr,
   ));
-  const overflowModes = MODE_OVERFLOW.map((id) => localizeMode(
+  const overflowActive = overflowModes.some((m) => m.id === mode);
+
+  const primaryModes = MODE_PRIMARY.map((id) => localizeMode(
     STUDENT_MODES.find((m) => m.id === id),
     fr,
   ));
@@ -184,51 +187,53 @@ export function ModePicker({
             </span>
           ))}
         </div>
-        <div ref={moreRef} style={{ position: 'relative', flexShrink: 0 }}>
-          <button
-            type="button"
-            onClick={() => setMoreOpen((o) => !o)}
-            style={{
-              display: 'inline-flex', alignItems: 'center', gap: 5,
-              padding: compact ? '6px 10px' : '6px 11px', borderRadius: 8,
-              background: overflowActive ? (activeOverflow?.bg || '#fff') : '#fff',
-              color: overflowActive ? (activeOverflow?.color || '#2563EB') : '#64748B',
-              border: overflowActive
-                ? `1.5px solid ${activeOverflow?.bd || '#DBEAFE'}`
-                : '1.5px solid #E2E8F0',
-              boxShadow: overflowActive ? '0 1px 2px rgba(15,23,42,.05)' : 'none',
-              fontWeight: 700, fontSize: 12, fontFamily: 'inherit', cursor: 'pointer', whiteSpace: 'nowrap',
-            }}
-          >
-            {overflowActive && activeOverflow
-              ? activeOverflow.label
-              : t.chatMoreModes}
-            <span style={{ fontSize: 10, opacity: 0.7 }}>{moreOpen ? '▴' : '▾'}</span>
-          </button>
-          {moreOpen && (
-            <div style={{
-              position: 'absolute', top: '100%', right: 0, marginTop: 6, zIndex: 30,
-              background: '#fff', border: '1px solid #E5E7EB', borderRadius: 12,
-              boxShadow: '0 8px 24px rgba(15,23,42,.12)', padding: 6, minWidth: 200,
-            }}>
-              {overflowModes.map((m) => (
-                <button
-                  key={m.id}
-                  type="button"
-                  onClick={() => { setMode(m.id); setMoreOpen(false); }}
-                  style={{
-                    display: 'flex', alignItems: 'center', gap: 8, width: '100%', textAlign: 'left',
-                    padding: '8px 10px', borderRadius: 8, cursor: 'pointer', border: 'none',
-                    background: mode === m.id ? m.bg : 'transparent', fontFamily: 'inherit',
-                  }}
-                >
-                  <StudentChatIcon name={m.icon} size={13} color={m.color} />
-                  <span style={{ fontWeight: 600, fontSize: 12, color: m.color }}>{m.label}</span>
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
+        {overflowModes.length > 0 && (
+          <div ref={moreRef} style={{ position: 'relative', flexShrink: 0 }}>
+            <button
+              type="button"
+              onClick={() => setMoreOpen((o) => !o)}
+              style={{
+                display: 'inline-flex', alignItems: 'center', gap: 5,
+                padding: compact ? '6px 10px' : '6px 11px', borderRadius: 8,
+                background: overflowActive ? (activeOverflow?.bg || '#fff') : '#fff',
+                color: overflowActive ? (activeOverflow?.color || '#2563EB') : '#64748B',
+                border: overflowActive
+                  ? `1.5px solid ${activeOverflow?.bd || '#DBEAFE'}`
+                  : '1.5px solid #E2E8F0',
+                boxShadow: overflowActive ? '0 1px 2px rgba(15,23,42,.05)' : 'none',
+                fontWeight: 700, fontSize: 12, fontFamily: 'inherit', cursor: 'pointer', whiteSpace: 'nowrap',
+              }}
+            >
+              {overflowActive && activeOverflow
+                ? activeOverflow.label
+                : t.chatMoreModes}
+              <span style={{ fontSize: 10, opacity: 0.7 }}>{moreOpen ? '▴' : '▾'}</span>
+            </button>
+            {moreOpen && (
+              <div style={{
+                position: 'absolute', top: '100%', right: 0, marginTop: 6, zIndex: 30,
+                background: '#fff', border: '1px solid #E5E7EB', borderRadius: 12,
+                boxShadow: '0 8px 24px rgba(15,23,42,.12)', padding: 6, minWidth: 200,
+              }}>
+                {overflowModes.map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => { setMode(m.id); setMoreOpen(false); }}
+                    style={{
+                      display: 'flex', alignItems: 'center', gap: 8, width: '100%', textAlign: 'left',
+                      padding: '8px 10px', borderRadius: 8, cursor: 'pointer', border: 'none',
+                      background: mode === m.id ? m.bg : 'transparent', fontFamily: 'inherit',
+                    }}
+                  >
+                    <StudentChatIcon name={m.icon} size={13} color={m.color} />
+                    <span style={{ fontWeight: 600, fontSize: 12, color: m.color }}>{m.label}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
       </div>
       {showDescription && (
         <ModeDescription

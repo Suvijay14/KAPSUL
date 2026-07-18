@@ -24,6 +24,8 @@ export function normalizeModeRoute(mode) {
   return MODE_ROUTE[mode] || 'explain';
 }
 
+/** Part D — known gap: overflow UI modes (teach_back, metacog, …) fall through to explication stream. */
+
 /** Backend mode string for streamLibraryChat /api/library/chat. */
 export function toLibraryStreamMode(mode) {
   const route = normalizeModeRoute(mode);

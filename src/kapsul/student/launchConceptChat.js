@@ -58,6 +58,12 @@ export function launchConceptChat(setScreen, opts = {}) {
     conceptLabel,
     conceptId,
   };
+  if (draftPrompt) chatPersist.pendingDraftPrompt = draftPrompt;
+  if (mode) chatPersist.mode = mode;
+  chatPersist.pendingLaunchMeta = {
+    conceptLabel: conceptLabel || '',
+    conceptId: conceptId || null,
+  };
 
   setScreen?.('chat');
   window.dispatchEvent(new CustomEvent('kapsul:pending-launch'));

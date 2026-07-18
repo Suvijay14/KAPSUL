@@ -72,7 +72,12 @@ export function StudentChatHeader({ title, fr = true }) {
         conceptLabel: item.label,
         conceptId: item.concept_id || item.id,
       };
-      // Already on chat — seed via pendingLaunch; remount not needed if we dispatch event
+      chatPersist.pendingDraftPrompt = chatPersist.pendingLaunch.draftPrompt;
+      chatPersist.mode = 'explain';
+      chatPersist.pendingLaunchMeta = {
+        conceptLabel: item.label,
+        conceptId: item.concept_id || item.id || null,
+      };
       window.dispatchEvent(new CustomEvent('kapsul:pending-launch'));
       return;
     }

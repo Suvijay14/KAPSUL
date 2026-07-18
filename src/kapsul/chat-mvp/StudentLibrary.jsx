@@ -32,9 +32,9 @@ import {
   enrichMapWithSessionDefinitions,
   countDefinitionCompleteness,
 } from './courseGraphAdapter.js';
-import { MODE_TO_API, getModeById } from './studentChatModes.js';
-import { classifyModeIntent, warmModeIntentClassifier, gradeLibraryPracticeAttempt } from './api.js';
-import { MODE_PIN_TURNS, resolveModeFromIntent } from './modeIntentPin.js';
+import { getModeById, isUiModeVisible } from './studentChatModes.js';
+import { classifyModeIntent, warmModeIntentClassifier, gradeLibraryPracticeAttempt, MODE_INTENT_TIMEOUT_MS } from './api.js';
+import { MODE_PIN_TURNS, resolveModeForOutgoingSend, buildClassifyHistory } from './modeIntentPin.js';
 import { Toast } from './ChatTemplates.jsx';
 import { StudentChatIcon } from './StudentChatIcon.jsx';
 import { chatPersist } from './chatPersist.js';
@@ -46,8 +46,8 @@ import './chat-mvp.css';
 import { useIsMobile } from '../useIsMobile.js';
 
 const LIBRARY_CACHE_KEY = 'kapsul_library_docs_v2';
-/** Mode-intent classifier — lightweight, fail-open. */
-const SEND_CLASSIFIER_TIMEOUT_MS = 1500;
+/** Mode-intent classifier — aligned with api.js MODE_INTENT_TIMEOUT_MS (fail-open on timeout). */
+const SEND_CLASSIFIER_TIMEOUT_MS = MODE_INTENT_TIMEOUT_MS;
 /** Schedule-intent calls Mistral; production p50 ~1.7s, p95 can exceed 5s. */
 const SCHEDULE_INTENT_TIMEOUT_MS = 8000;
 
@@ -160,6 +160,12 @@ export function StudentLibrary() {
     chatPersist.selected = selected;
     chatPersist.editorOpen = editorOpen;
   }, [sessionId, chatActive, masterMD, editorContent, mode, hasDemo, selected, editorOpen]);
+
+  useEffect(() => {
+    if (!isUiModeVisible(mode)) {
+      setMode('explain');
+    }
+  }, [mode]);
 
   useEffect(() => {
     if (!demoMode) {
@@ -317,20 +323,41 @@ export function StudentLibrary() {
     hydrate: hydrateChat,
   });
 
-  const [seedPrompt, setSeedPrompt] = useState('');
+  const [seedPrompt, setSeedPrompt] = useState(() => chatPersist.pendingDraftPrompt || '');
+  const [seedPromptKey, setSeedPromptKey] = useState(0);
 
-  // Dashboard / search one-shot launch into chat mode + draft prompt
-  useEffect(() => {
-    const applyLaunch = () => {
-      const launch = chatPersist.pendingLaunch;
-      if (!launch) return;
+  const applyPendingLaunch = useCallback(() => {
+    const launch = chatPersist.pendingLaunch;
+    const draftFromPersist = chatPersist.pendingDraftPrompt;
+    if (!launch && !draftFromPersist) return;
+
+    if (launch) {
+      chatPersist.pendingLaunchMeta = {
+        conceptLabel: launch.conceptLabel || '',
+        conceptId: launch.conceptId || null,
+      };
       chatPersist.pendingLaunch = null;
-      if (launch.mode) setMode(launch.mode);
-      if (launch.draftPrompt) setSeedPrompt(`${launch.draftPrompt}`);
-    };
-    applyLaunch();
-    window.addEventListener('kapsul:pending-launch', applyLaunch);
-    return () => window.removeEventListener('kapsul:pending-launch', applyLaunch);
+      if (launch.mode) {
+        chatPersist.mode = launch.mode;
+        setMode(launch.mode);
+      }
+      if (launch.draftPrompt) {
+        chatPersist.pendingDraftPrompt = launch.draftPrompt;
+        setSeedPrompt(launch.draftPrompt);
+        setSeedPromptKey((k) => k + 1);
+      }
+      return;
+    }
+
+    if (draftFromPersist && chatPersist.pendingDraftPrompt) {
+      setSeedPrompt(draftFromPersist);
+      setSeedPromptKey((k) => k + 1);
+    }
+  }, []);
+
+  const handleSeedPromptApplied = useCallback(() => {
+    chatPersist.pendingDraftPrompt = '';
+    setSeedPrompt('');
   }, []);
 
   useEffect(() => {
@@ -520,6 +547,21 @@ export function StudentLibrary() {
     }
   }, [selected, setMessages, fr]);
 
+  // Calendar / subjects / dashboard → seed composer (populate only, never auto-send)
+  useEffect(() => {
+    applyPendingLaunch();
+    const onLaunch = () => applyPendingLaunch();
+    window.addEventListener('kapsul:pending-launch', onLaunch);
+    return () => window.removeEventListener('kapsul:pending-launch', onLaunch);
+  }, [applyPendingLaunch]);
+
+  useEffect(() => {
+    if (chatActive || !selected.length || loadingDocs) return undefined;
+    if (!chatPersist.pendingDraftPrompt && !chatPersist.pendingLaunch) return undefined;
+    prepareSession(selected).catch(() => {});
+    return undefined;
+  }, [chatActive, selected, loadingDocs, prepareSession]);
+
   /** Create the DB row on first send. Returns session_id. */
   const ensureSession = useCallback(async (docIds) => {
     if (sessionId) return sessionId;
@@ -620,8 +662,6 @@ export function StudentLibrary() {
       const sid = sessionId || await ensureSession(selected);
       console.timeEnd('[send] ensureSession');
 
-      const currentApiMode = MODE_TO_API[modeId] || 'explication';
-
       // Await schedule BEFORE tutor/quiz stream — parallel send raced and let
       // Verification mode start a quiz while schedule-intent 401'd fail-open.
       console.time('[send] detectScheduleIntent');
@@ -711,56 +751,57 @@ export function StudentLibrary() {
       }
 
       console.time('[send] classifyModeIntent');
-      const classifyPromise = classifyModeIntent(
-        text,
-        currentApiMode,
-        [],
-        { timeoutMs: SEND_CLASSIFIER_TIMEOUT_MS },
-      ).finally(() => console.timeEnd('[send] classifyModeIntent'));
+      const classifyHistory = buildClassifyHistory(messages, text);
+      const sendMode = await resolveModeForOutgoingSend({
+        modeId,
+        message: text,
+        history: classifyHistory,
+        pinTurnsRemaining: modePinTurnsRef.current,
+        classifyModeIntent,
+        timeoutMs: SEND_CLASSIFIER_TIMEOUT_MS,
+      });
+      console.timeEnd('[send] classifyModeIntent');
+
+      modePinTurnsRef.current = sendMode.nextPinTurns;
+      const effectiveModeId = sendMode.effectiveModeId;
+      const effectiveApiMode = sendMode.apiMode;
+
+      if (sendMode.switched) {
+        modePinTurnsRef.current = MODE_PIN_TURNS;
+        setMode(effectiveModeId);
+        const label = getModeById(effectiveModeId, fr).label;
+        setModeSwitchToast({
+          msg: fr ? `Mode basculé → ${label}` : `Switched to ${label}`,
+          icon: 'sparkles',
+          tone: 'green',
+        });
+      }
 
       console.time('[send] sendMessage');
-      const practiceTarget = currentApiMode === 'entrainement'
+      const practiceTarget = effectiveApiMode === 'entrainement'
         ? resolvePracticeTargeting({
           text,
           knowledgeMap,
           courseId,
           selected,
-          pendingLaunch: chatPersist.pendingLaunch,
+          pendingLaunch: chatPersist.pendingLaunchMeta,
         })
         : {};
-      await sendMessage(text, currentApiMode, sources, {
+      await sendMessage(text, effectiveApiMode, sources, {
         sessionId: sid,
         skipUserBubble: true,
+        generationModeId: effectiveModeId,
         onError: (msg) => appendThreadError(new Error(msg)),
         ...practiceTarget,
       });
       console.timeEnd('[send] sendMessage');
 
       notifyLibrarySessionsChanged();
-
-      classifyPromise.then((intent) => {
-        const resolved = resolveModeFromIntent({
-          modeId,
-          intent,
-          pinTurnsRemaining: modePinTurnsRef.current,
-        });
-        modePinTurnsRef.current = resolved.nextPinTurns;
-        if (resolved.switched) {
-          modePinTurnsRef.current = MODE_PIN_TURNS;
-          setMode(resolved.effectiveModeId);
-          const label = getModeById(resolved.effectiveModeId, fr).label;
-          setModeSwitchToast({
-            msg: fr ? `Mode basculé → ${label}` : `Switched to ${label}`,
-            icon: 'sparkles',
-            tone: 'green',
-          });
-        }
-      });
     } catch (e) {
       appendThreadError(e);
     }
   }, [
-    sessionId, selected, ensureSession, sendMessage, fr, setMessages, courseId, tc, knowledgeMap,
+    sessionId, selected, ensureSession, sendMessage, fr, setMessages, courseId, tc, knowledgeMap, messages,
   ]);
 
   const handleExplainFromGraph = useCallback((question) => {
@@ -1019,7 +1060,6 @@ export function StudentLibrary() {
       ) : (
         <div style={{ flex: 1, display: 'flex', minHeight: 0, minWidth: 0, position: 'relative' }}>
           <StudentChatPanel
-            key={sessionId ?? 'no-session'}
             mode={mode}
             onModeChange={handleModeChange}
             onSend={handleSend}
@@ -1051,6 +1091,9 @@ export function StudentLibrary() {
             }}
             fr={fr}
             seedPrompt={seedPrompt}
+            seedPromptKey={seedPromptKey}
+            onSeedPromptApplied={handleSeedPromptApplied}
+            sessionKey={sessionId ?? 'no-session'}
           />
 
           {mapOpen && isMobile ? (

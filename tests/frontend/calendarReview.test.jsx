@@ -64,6 +64,8 @@ describe('StudentCalendarScreen review navigation', () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2026-07-18T12:00:00Z'));
     chatPersist.pendingLaunch = null;
+    chatPersist.pendingDraftPrompt = '';
+    chatPersist.pendingLaunchMeta = null;
     setScreen.mockClear();
   });
 
@@ -99,5 +101,6 @@ describe('StudentCalendarScreen review navigation', () => {
     expect(chatPersist.pendingLaunch.conceptId).toBe('c1');
     expect(chatPersist.pendingLaunch.draftPrompt).toMatch(/BoP Identity/);
     expect(chatPersist.pendingLaunch.draftPrompt).not.toMatch(/Flexible exchange/);
+    expect(chatPersist.pendingDraftPrompt).toMatch(/BoP Identity/);
   });
 });

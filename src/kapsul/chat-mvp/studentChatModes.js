@@ -4,6 +4,40 @@ export const MODE_PRIMARY = ['explain', 'socratic', 'practice', 'check', 'recall
 /** Less-frequent modes — grouped in the overflow menu. */
 export const MODE_OVERFLOW = ['teach_back', 'metacog', 'rappel_libre', 'correction', 'entrelace', 'debat'];
 
+/**
+ * Demo: set to `false` after Eric's demo to restore the overflow "Plus" menu (one-line revert).
+ * Env override: VITE_SHOW_OVERFLOW_MODES=true|false takes precedence when set.
+ */
+export const DEMO_HIDE_OVERFLOW_MODES = true;
+
+const envShowOverflow = import.meta.env.VITE_SHOW_OVERFLOW_MODES;
+export const SHOW_OVERFLOW_MODES_IN_UI = envShowOverflow === 'true'
+  ? true
+  : envShowOverflow === 'false'
+    ? false
+    : !DEMO_HIDE_OVERFLOW_MODES;
+
+/** Overflow ids shown in ModePicker / slash menu — empty when demo toggle is off. */
+export const MODE_OVERFLOW_VISIBLE = SHOW_OVERFLOW_MODES_IN_UI ? MODE_OVERFLOW : [];
+
+/** All UI-visible mode ids (primary bar + optional overflow). */
+export function getVisibleModeIds() {
+  return [...MODE_PRIMARY, ...MODE_OVERFLOW_VISIBLE];
+}
+
+export function getVisibleModeCount() {
+  return getVisibleModeIds().length;
+}
+
+export function isUiModeVisible(modeId) {
+  return getVisibleModeIds().includes(modeId);
+}
+
+/**
+ * Known gap (Part D): overflow tabs not in MODE_ROUTE stream as explication until dedicated routes exist.
+ * See structuredMessages.js normalizeModeRoute / toLibraryStreamMode.
+ */
+
 export const STUDENT_MODES = [
   {
     id: 'explain',

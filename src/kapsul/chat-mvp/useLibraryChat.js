@@ -11,6 +11,7 @@ import {
   patchLastPlainAssistant,
   toLibraryStreamMode,
 } from './structuredMessages.js';
+import { API_TO_MODE } from './studentChatModes.js';
 import { consumeLibrarySessionPayload } from './sessionPayloadBridge.js';
 import { useAppLanguage } from '../i18n/useAppLanguage.js';
 
@@ -219,6 +220,7 @@ export function useLibraryChat(sessionId, isActive = true, hooks = {}) {
     // Allow first-message path to pass a freshly minted id before React re-renders.
     const activeSessionId = opts.sessionId || sessionId;
     const skipUserBubble = Boolean(opts.skipUserBubble);
+    const generationModeId = opts.generationModeId || API_TO_MODE[activeMode] || 'explain';
     if (!activeSessionId) {
       const msg = 'No active session';
       console.error('[sendMessage]', msg);
@@ -357,9 +359,9 @@ export function useLibraryChat(sessionId, isActive = true, hooks = {}) {
     }
     if (!skipUserBubble) {
       const userMsg = { id: newMsgId(), role: 'user', content: text };
-      setMessages((m) => [...m, userMsg, { id: newMsgId(), role: 'assistant', content: '' }]);
+      setMessages((m) => [...m, userMsg, { id: newMsgId(), role: 'assistant', content: '', generationModeId }]);
     } else {
-      setMessages((m) => [...m, { id: newMsgId(), role: 'assistant', content: '' }]);
+      setMessages((m) => [...m, { id: newMsgId(), role: 'assistant', content: '', generationModeId }]);
     }
     setStreaming(true);
     setLoadingChat(true);

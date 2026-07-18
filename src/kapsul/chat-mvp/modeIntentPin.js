@@ -1,4 +1,4 @@
-import { API_TO_MODE } from './studentChatModes.js';
+import { API_TO_MODE, MODE_TO_API } from './studentChatModes.js';
 
 /** Manual tab click honors the chosen mode for this many sends (incl. first send after click). */
 export const MODE_PIN_TURNS = 3;
@@ -57,4 +57,47 @@ export function resolveModeFromIntent({ modeId, intent, pinTurnsRemaining }) {
   };
 }
 
+/**
+ * Await classifier then resolve send mode for the current turn (not the next one).
+ * Fail-open: on timeout/error, intent is null and current tab mode is used.
+ */
+export async function resolveModeForOutgoingSend({
+  modeId,
+  message,
+  history,
+  pinTurnsRemaining,
+  classifyModeIntent,
+  timeoutMs,
+}) {
+  const currentApiMode = MODE_TO_API[modeId] || 'explication';
+  const intent = await classifyModeIntent(message, currentApiMode, history, { timeoutMs });
+  const resolved = resolveModeFromIntent({ modeId, intent, pinTurnsRemaining });
+  return {
+    intent,
+    currentApiMode,
+    effectiveModeId: resolved.effectiveModeId,
+    apiMode: MODE_TO_API[resolved.effectiveModeId] || 'explication',
+    nextPinTurns: resolved.nextPinTurns,
+    switched: resolved.switched,
+    pinHonored: resolved.pinHonored,
+    contradictionOverride: resolved.contradictionOverride,
+  };
+}
+
 export { NO_SIGNAL };
+
+/** Recent turns for mode-intent classifier (excludes thinking/error bubbles). */
+export function buildClassifyHistory(messages, currentText, { maxTurns = 6 } = {}) {
+  const prior = (messages || [])
+    .filter((m) => (
+      m?.role
+      && typeof m.content === 'string'
+      && m.content.trim()
+      && !m.socraticThinking
+      && !m.isError
+      && !m.isScheduleNotice
+    ))
+    .slice(-Math.max(0, maxTurns - 1))
+    .map((m) => ({ role: m.role, content: m.content }));
+  return [...prior, { role: 'user', content: currentText }];
+}

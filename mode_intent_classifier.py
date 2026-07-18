@@ -28,7 +28,8 @@ VALID_MODES = frozenset({
 
 MODE_INTENT_GUIDE = """
 verification — student explicitly asks to be quizzed or tested on knowledge
-  (e.g. "quiz me", "test me", "check what I know", "fais-moi un quiz", "vérifie ma compréhension")
+  (e.g. "quiz me", "test me", "check what I know", "fais-moi un quiz", "fais moi un quizz",
+  "quizz", "quiz", "teste-moi", "teste moi", "vérifie ma compréhension", "contrôle mes connaissances")
 explication — student asks for an explanation or definition without practicing/testing
   (e.g. "explain X", "what is X", "help me understand", "explique-moi", "c'est quoi")
 entrainement — student asks for exercises or guided practice

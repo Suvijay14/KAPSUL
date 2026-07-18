@@ -12,6 +12,8 @@ import {
 describe('launchConceptChat', () => {
   beforeEach(() => {
     chatPersist.pendingLaunch = null;
+    chatPersist.pendingDraftPrompt = '';
+    chatPersist.pendingLaunchMeta = null;
   });
 
   it('maps concept state to chat mode', () => {
@@ -44,6 +46,7 @@ describe('launchConceptChat', () => {
       conceptLabel: 'BoP',
       conceptId: 'c-bop',
     });
+    expect(chatPersist.pendingDraftPrompt).toBe('Review BoP');
     expect(setScreen).toHaveBeenCalledWith('chat');
   });
 

@@ -72,11 +72,18 @@ export function AppHeader({ title, subtitle, right, showSearch = true, k: kProp,
     setOpen(false);
     setQuery('');
     if (item.type === 'concept') {
+      const draftPrompt = tn('explainConceptPrompt', { label: item.label });
       chatPersist.pendingLaunch = {
         mode: 'explain',
-        draftPrompt: tn('explainConceptPrompt', { label: item.label }),
+        draftPrompt,
         conceptLabel: item.label,
         conceptId: item.concept_id || item.id,
+      };
+      chatPersist.pendingDraftPrompt = draftPrompt;
+      chatPersist.mode = 'explain';
+      chatPersist.pendingLaunchMeta = {
+        conceptLabel: item.label,
+        conceptId: item.concept_id || item.id || null,
       };
       setScreen('chat');
       return;

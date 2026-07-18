@@ -709,9 +709,16 @@ export function StudentDashboardScreen() {
 
   const launchChat = (opts) => {
     if (opts && typeof opts === 'object') {
+      const draftPrompt = opts.draftPrompt || '';
       chatPersist.pendingLaunch = {
         mode: opts.mode || 'explain',
-        draftPrompt: opts.draftPrompt || '',
+        draftPrompt,
+        conceptLabel: opts.conceptLabel || '',
+        conceptId: opts.conceptId || null,
+      };
+      if (draftPrompt) chatPersist.pendingDraftPrompt = draftPrompt;
+      if (opts.mode) chatPersist.mode = opts.mode;
+      chatPersist.pendingLaunchMeta = {
         conceptLabel: opts.conceptLabel || '',
         conceptId: opts.conceptId || null,
       };

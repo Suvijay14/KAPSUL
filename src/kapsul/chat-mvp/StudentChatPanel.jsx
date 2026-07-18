@@ -9,7 +9,7 @@ import { KMark } from '../primitives.jsx';
 import { KapsulIcons as Icons } from '../icons.jsx';
 import { useKapsul } from '../shell.jsx';
 import { LanguageSwitcher } from '../LanguageSwitcher.jsx';
-import { STUDENT_MODES, getModeById, getModeSuggestions } from './studentChatModes.js';
+import { STUDENT_MODES, getModeById, getModeSuggestions, getVisibleModeIds } from './studentChatModes.js';
 import { resolveStructuredTemplate } from './structuredMessages.js';
 import { addDocumentBlock } from './api.js';
 import {
@@ -20,6 +20,7 @@ import { parseKapsulSections, MiniCheckMCQ } from './ChatMessage.jsx';
 import { StudentChatIcon } from './StudentChatIcon.jsx';
 import { GuidedActionCard } from './GuidedActionCard.jsx';
 import { LearningPathStepper } from './LearningPathStepper.jsx';
+import { chatPersist } from './chatPersist.js';
 import { CitationRef } from './CitationRef.jsx';
 import {
   isCitationHref,
@@ -395,6 +396,9 @@ export function StudentChatPanel({
   onOpenSource,
   fr = true,
   seedPrompt = '',
+  seedPromptKey = 0,
+  onSeedPromptApplied,
+  sessionKey = 'no-session',
 }) {
   const { t } = useKapsul();
   const keyboardInset = useVisualViewportInset();
@@ -403,7 +407,11 @@ export function StudentChatPanel({
   const [toast, setToast] = useState(null);
   const inputRef = useRef(null);
   const scrollRef = useRef(null);
+  const lastSeedKeyRef = useRef(-1);
+  const prevSessionKeyRef = useRef(sessionKey);
   const modeObj = getModeById(mode, fr);
+  const visibleModeIds = getVisibleModeIds();
+  const slashModes = STUDENT_MODES.filter((m) => visibleModeIds.includes(m.id));
 
   const showToast = useCallback((msg, icon, tone) => setToast({ msg, icon, tone }), []);
 
@@ -425,8 +433,28 @@ export function StudentChatPanel({
   }, []);
 
   useEffect(() => {
-    if (seedPrompt) insertPrompt(seedPrompt);
-  }, [seedPrompt, insertPrompt]);
+    const pending = (seedPrompt || chatPersist.pendingDraftPrompt || '').trim();
+    if (!pending) return;
+    if (seedPromptKey <= lastSeedKeyRef.current && !chatPersist.pendingDraftPrompt) return;
+    lastSeedKeyRef.current = seedPromptKey;
+    insertPrompt(pending);
+    chatPersist.pendingDraftPrompt = '';
+    onSeedPromptApplied?.();
+  }, [seedPrompt, seedPromptKey, insertPrompt, onSeedPromptApplied]);
+
+  useEffect(() => {
+    if (prevSessionKeyRef.current === sessionKey) return;
+    prevSessionKeyRef.current = sessionKey;
+    const pending = (chatPersist.pendingDraftPrompt || seedPrompt || '').trim();
+    if (pending) {
+      insertPrompt(pending);
+      chatPersist.pendingDraftPrompt = '';
+      onSeedPromptApplied?.();
+      return;
+    }
+    setVal('');
+    setShowSlash(false);
+  }, [sessionKey, seedPrompt, insertPrompt, onSeedPromptApplied]);
 
   useEffect(() => {
     const el = inputRef.current;
@@ -801,7 +829,7 @@ export function StudentChatPanel({
                         content={m.content}
                         streaming={isStreamingThis}
                         sources={m.sources}
-                        modeObj={modeObj}
+                        modeObj={getModeById(m.generationModeId || mode, fr)}
                         fr={fr}
                         onOpenSource={onOpenSource}
                         onConceptMastery={onConceptMastery}
@@ -866,7 +894,7 @@ export function StudentChatPanel({
               }}>
                 {fr ? 'Modes pédagogiques' : 'Pedagogical modes'}
               </div>
-              {STUDENT_MODES.map((m) => (
+              {slashModes.map((m) => (
                 <button key={m.id} type="button" onClick={() => { onModeChange(m.id); setVal(''); inputRef.current?.focus(); }} style={{
                   display: 'flex', alignItems: 'center', gap: 10, padding: '8px 10px', borderRadius: 8,
                   cursor: 'pointer', width: '100%', border: 'none', background: 'transparent', fontFamily: 'inherit', textAlign: 'left',

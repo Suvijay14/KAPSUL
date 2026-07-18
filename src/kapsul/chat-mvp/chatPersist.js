@@ -12,6 +12,10 @@ export const chatPersist = {
   documentsLoaded: false,
   courseId: null,
   subjectLabel: null,
-  /** One-shot launch from dashboard / search: { mode, draftPrompt, conceptLabel } */
+  /** One-shot launch from dashboard / search: { mode, draftPrompt, conceptLabel, conceptId } */
   pendingLaunch: null,
+  /** Draft prompt survives StudentLibrary remount until composer applies it (GuidedActionCard-style seed). */
+  pendingDraftPrompt: '',
+  /** Concept metadata kept until first send after a concept launch (practice targeting). */
+  pendingLaunchMeta: null,
 };
