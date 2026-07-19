@@ -1,9 +1,10 @@
 import { useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import { KMark } from '../primitives.jsx';
 import { KapsulIcons as Icons } from '../icons.jsx';
 import { useIsMobile } from '../useIsMobile.js';
 import { useAuth } from '../auth/AuthContext.jsx';
-import { patchProfile } from './onboardingApi.js';
+import { dismissTipForUser } from './onboardingApi.js';
 
 const TIP_STYLES = `
 @keyframes tipSlideIn {
@@ -11,9 +12,23 @@ const TIP_STYLES = `
   to { opacity: 1; transform: translateY(0); }
 }`;
 
-export function HelperTip({ tipId, text, onDismiss }) {
+export const TIP_KEYS = {
+  tip_chat_first_open: 'helperTip.chatFirstOpen',
+  tip_practice_mode: 'helperTip.practiceMode',
+  tip_mini_check: 'helperTip.miniCheck',
+  tip_editor_diagram: 'helperTip.editorDiagram',
+  tip_calendar_open: 'helperTip.calendarOpen',
+  tip_live_data_toggle: 'helperTip.liveDataToggle',
+  tip_learning_path_stepper: 'helperTip.learningPathStepper',
+  tip_hub_first_visit: 'helperTip.hubFirstVisit',
+  tip_subjects_first_visit: 'helperTip.subjectsFirstVisit',
+};
+
+export function HelperTip({ tipId, onDismiss }) {
+  const { t } = useTranslation('common');
   const isMobile = useIsMobile();
   const { user, token, profile, setProfile } = useAuth();
+  const text = t(TIP_KEYS[tipId] || tipId);
 
   useEffect(() => {
     if (!document.getElementById('helper-tip-styles')) {
@@ -27,18 +42,10 @@ export function HelperTip({ tipId, text, onDismiss }) {
   const handleDismiss = async () => {
     onDismiss?.();
     if (!user?.id || !token) return;
-    const current = profile?.dismissed_tips || [];
-    if (current.includes(tipId)) return;
-    const nextTips = [...current, tipId];
-    setProfile((prev) => ({ ...prev, dismissed_tips: nextTips }));
-    const { ok } = await patchProfile(user.id, token, { dismissed_tips: nextTips });
-    if (!ok) {
-      setProfile((prev) => ({
-        ...prev,
-        dismissed_tips: (prev?.dismissed_tips || []).filter((id) => id !== tipId),
-      }));
-    }
+    await dismissTipForUser(user.id, token, profile, setProfile, tipId);
   };
+
+  const dismissLabel = t('helperTip.dismiss');
 
   return (
     <div
@@ -65,8 +72,8 @@ export function HelperTip({ tipId, text, onDismiss }) {
         <button
           type="button"
           onClick={handleDismiss}
-          title="Dismiss"
-          aria-label="Dismiss tip"
+          title={dismissLabel}
+          aria-label={dismissLabel}
           style={{
             width: 28, height: 28, display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
             background: 'transparent', color: '#94A3B8', border: 'none', borderRadius: 8,

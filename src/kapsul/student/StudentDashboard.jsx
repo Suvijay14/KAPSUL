@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { KapsulIcons as Icons } from '../icons.jsx';
 import {
@@ -11,7 +11,7 @@ import { useAuth } from '../auth/AuthContext.jsx';
 import { useLearningState, FALLBACK_LEARNING_STATE } from './useLearningState.jsx';
 import { useDemoMode } from '../../demo/demoMode.jsx';
 import { DemoHubView } from '../../demo/DemoHubView.jsx';
-import { getStudentLibrary } from '../chat-mvp/api.js';
+import { getStudentLibrary, listLibrarySessions, selectLibrarySession } from '../chat-mvp/api.js';
 import { groupDocumentsBySubject, UNCategorized_SUBJECT_KEY } from '../chat-mvp/librarySubjects.js';
 import { resolveCourseId, DEFAULT_COURSE_ID } from '../chat-mvp/courseGraphAdapter.js';
 import { buildRealSubjectCards } from './subjectCourses.js';
@@ -22,13 +22,13 @@ import {
   deriveMasteryDisplayState,
   DISPLAY_MIN_MASTERY_EVENTS,
 } from './masteryDisplayPolicy.js';
-import { ScheduledReviewsPopover } from './ScheduledReviewsPopover.jsx';
 import { useOrchestratorRecommendation } from './useOrchestratorRecommendation.jsx';
 import { OrchestratorRecommendationCard } from './OrchestratorRecommendationCard.jsx';
-import { useWeaknessEvidence } from './useWeaknessEvidence.jsx';
-import { WeaknessConceptsPanel } from './WeaknessConceptsPanel.jsx';
 import { MemoryTimelineGrid } from './MemoryTimelineGrid.jsx';
 import { formatDate } from '../i18n/formatters.js';
+import { formatUpcomingReview } from '../i18n/relativeDates.js';
+import { useHelperTips } from '../onboarding/HelperTipsContext.jsx';
+import { HubFirstRunGuide } from './HubFirstRunGuide.jsx';
 
 const PRIORITY_THEME_KEYS = {
   high: { bg: '#fef2f2', bd: '#fca5a5', fg: '#dc2626', labelKey: 'priorityHigh' },
@@ -51,10 +51,49 @@ async function fetchBriefing(sessionId, lang = 'fr') {
   } catch { return null; }
 }
 
+function formatSessionDate(iso, locale) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const now = new Date();
+  const sameDay = d.toDateString() === now.toDateString();
+  if (sameDay) {
+    return formatDate(d, locale, { hour: '2-digit', minute: '2-digit' });
+  }
+  return formatDate(d, locale, { weekday: 'short', day: 'numeric', month: 'short' });
+}
+
+function HubMiniStat({ icon: IconComp, value, label, color, bg, k, isV2 }) {
+  return (
+    <div style={{
+      padding: '10px 12px',
+      background: isV2 ? k.surfaceAlt : bg,
+      borderRadius: 10,
+      border: `1px solid ${color}20`,
+      textAlign: 'center',
+    }}>
+      <IconComp size={14} style={{ color }} />
+      <div style={{
+        fontWeight: 900, fontSize: 17, letterSpacing: '-0.02em',
+        color: k.text, lineHeight: 1.2, marginTop: 3,
+      }}>
+        {value}
+      </div>
+      <div style={{
+        fontSize: 9, fontWeight: 600, color: k.textMuted,
+        lineHeight: 1.3, marginTop: 1,
+      }}>
+        {label}
+      </div>
+    </div>
+  );
+}
+
 export function StudentDashboard({ sessionId, onStartChat, onOpenCalendar, k, isV2 }) {
-  const { lang, t } = useKapsul();
+  const { lang, t, setScreen } = useKapsul();
   const { t: th } = useTranslation('hub');
   const { user } = useAuth();
+  const { showTip } = useHelperTips();
   const { demoMode } = useDemoMode();
   const {
     state: learningState,
@@ -74,8 +113,14 @@ export function StudentDashboard({ sessionId, onStartChat, onOpenCalendar, k, is
 
   const [briefing, setBriefing] = useState('');
   const [libraryDocs, setLibraryDocs] = useState([]);
+  const [recentSessions, setRecentSessions] = useState([]);
+  const [sessionsLoading, setSessionsLoading] = useState(true);
   const [loading, setLoading] = useState(true);
-  const [reviewsPopoverOpen, setReviewsPopoverOpen] = useState(false);
+  const [briefingLoaded, setBriefingLoaded] = useState(false);
+
+  useEffect(() => {
+    showTip('tip_hub_first_visit');
+  }, [showTip]);
 
   useEffect(() => {
     let cancelled = false;
@@ -87,18 +132,36 @@ export function StudentDashboard({ sessionId, onStartChat, onOpenCalendar, k, is
 
   useEffect(() => {
     let cancelled = false;
+    setSessionsLoading(true);
+    listLibrarySessions()
+      .then((data) => {
+        if (!cancelled) {
+          setRecentSessions(Array.isArray(data?.sessions) ? data.sessions.slice(0, 5) : []);
+        }
+      })
+      .catch(() => { if (!cancelled) setRecentSessions([]); })
+      .finally(() => { if (!cancelled) setSessionsLoading(false); });
+    return () => { cancelled = true; };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
     if (!sessionId) {
+      setBriefing('');
+      setBriefingLoaded(!learningLoading);
       setLoading(learningLoading);
       return () => { cancelled = true; };
     }
     setLoading(true);
+    setBriefingLoaded(false);
     fetchBriefing(sessionId, lang).then((brief) => {
       if (cancelled) return;
       if (brief) setBriefing(brief.briefing || '');
+      setBriefingLoaded(true);
       setLoading(false);
     });
     return () => { cancelled = true; };
-  }, [sessionId, lang]);
+  }, [sessionId, lang, learningLoading]);
 
   useEffect(() => {
     if (!sessionId) setLoading(learningLoading);
@@ -147,8 +210,24 @@ export function StudentDashboard({ sessionId, onStartChat, onOpenCalendar, k, is
   const { recommendation: orchestratorRec, loading: orchestratorLoading } =
     useOrchestratorRecommendation(dashboardCourseId);
 
-  const { concepts: weaknessConcepts, loading: weaknessLoading } =
-    useWeaknessEvidence(dashboardCourseId);
+  const hasAnySubjectMastery = useMemo(() => {
+    const fromState = (state.subjects || []).some((s) => {
+      const m = s.mastery ?? s.mastery_pct;
+      return m != null && Number(m) > 0;
+    });
+    const fromCards = realSubjects.some((s) => {
+      const pct = s.masteryDisplay?.masteryPct;
+      return pct != null && pct > 0;
+    });
+    return fromState || fromCards;
+  }, [state.subjects, realSubjects]);
+
+  const showHubFirstRunGuide = !loading && !learningLoading
+    && globalEventCount === 0
+    && !hasMasteryData
+    && !hasAnySubjectMastery
+    && globalMasteryDisplay.phase === 'no_events'
+    && (reviews || []).length === 0;
 
   const displayPriorities = (state.daily_priorities || []).slice(0, 5).map((c, i) => ({
     notion: c.notion || c.concept,
@@ -156,7 +235,7 @@ export function StudentDashboard({ sessionId, onStartChat, onOpenCalendar, k, is
     priority: c.priority || (c.priority_score >= 5 ? 'high' : c.priority_score >= 2 ? 'medium' : 'low'),
     time: c.time || 10 + i * 2,
     errors: c.errors || 0,
-    examIn: c.examIn || 7 - i,
+    examIn: c.examIn ?? c.exam_in ?? null,
   }));
 
   const interleaved = state.interleaved_recommendation;
@@ -184,6 +263,91 @@ export function StudentDashboard({ sessionId, onStartChat, onOpenCalendar, k, is
   const locale = lang === 'fr' ? 'fr' : 'en';
   const studentName = user?.full_name?.split(' ')[0] || th('helloFallbackName');
 
+  const recallPct = kpis.recall_rate != null
+    ? Math.round(kpis.recall_rate * (kpis.recall_rate <= 1 ? 100 : 1))
+    : null;
+
+  const miniStats = useMemo(() => {
+    const items = [];
+    if (recallPct != null) {
+      items.push({
+        key: 'recall',
+        v: `${recallPct}%`,
+        l: th('kpiRecallRate'),
+        ic: Icons.Pulse,
+        c: '#06b6d4',
+        bg: '#ecfeff',
+      });
+    }
+    if (kpis.next_deadline_days != null) {
+      items.push({
+        key: 'deadline',
+        v: fr ? `${kpis.next_deadline_days}j` : `${kpis.next_deadline_days}d`,
+        l: th('kpiNextDeadline'),
+        ic: Icons.Calendar,
+        c: '#dc2626',
+        bg: '#fef2f2',
+      });
+    }
+    if (kpis.mastered_concepts != null) {
+      items.push({
+        key: 'mastered',
+        v: String(kpis.mastered_concepts),
+        l: th('kpiMasteredCount'),
+        ic: Icons.Check,
+        c: '#059669',
+        bg: '#ecfdf5',
+      });
+    }
+    return items;
+  }, [recallPct, kpis.next_deadline_days, kpis.mastered_concepts, fr, th]);
+
+  const hubReminders = useMemo(() => {
+    const items = [];
+    const today = new Date().toISOString().slice(0, 10);
+    const upcoming = [...(reviews || [])]
+      .filter((r) => (r.scheduled_for || '').slice(0, 10) >= today)
+      .sort((a, b) => String(a.scheduled_for).localeCompare(String(b.scheduled_for)))
+      .slice(0, 3);
+
+    for (const r of upcoming) {
+      const when = formatUpcomingReview(r.scheduled_for, locale);
+      const concept = r.concept_name || r.concept_id || '';
+      items.push({
+        id: `review-${r.id || concept}`,
+        icon: Icons.Calendar,
+        color: '#9333ea',
+        bg: isV2 ? k.surfaceAlt : '#faf5ff',
+        bd: '#e9d5ff',
+        text: concept
+          ? `${concept} — ${when?.label || ''}`
+          : (when?.label || th('scheduledReviews')),
+        onAction: onStartChat,
+        actionLabel: th('reviewCta'),
+      });
+    }
+
+    if (interleaved?.label) {
+      items.push({
+        id: 'interleaved',
+        icon: Icons.Pulse,
+        color: '#2563eb',
+        bg: isV2 ? k.surfaceAlt : '#eff6ff',
+        bd: '#bfdbfe',
+        text: interleaved.label,
+        onAction: onStartChat,
+        actionLabel: th('startSession'),
+      });
+    }
+
+    return items.slice(0, 3);
+  }, [reviews, interleaved, locale, th, onStartChat, isV2, k.surfaceAlt]);
+
+  const openConversation = useCallback((sessionIdToOpen) => {
+    selectLibrarySession(sessionIdToOpen);
+    setScreen('chat');
+  }, [setScreen]);
+
   if (loading || learningLoading) {
     return (
       <div className="kp-hub-pad" style={{ flex: 1, padding: 32, background: isV2 ? k.bg : '#fafafa', fontFamily: k.fontUI }}>
@@ -200,154 +364,210 @@ export function StudentDashboard({ sessionId, onStartChat, onOpenCalendar, k, is
 
   return (
     <div data-screen-label="02 Hub" className="kp-hub-pad" style={{
-      flex: 1, overflowY: 'auto', padding: '28px 36px', ...bgStyle,
+      flex: 1, overflowY: 'auto', padding: '24px 20px', ...bgStyle,
       fontFamily: k.fontUI, color: k.text,
     }}>
-      <div style={{ maxWidth: 1200, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 20 }}>
+      <div style={{ maxWidth: 1200, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 18 }}>
 
-        {/* Block A */}
-        <Card k={k} isV2={isV2} style={{ position: 'relative', overflow: 'hidden', borderRadius: 20 }}>
+        <HubFirstRunGuide
+          visible={showHubFirstRunGuide}
+          k={k}
+          isV2={isV2}
+          onOpenChat={onStartChat}
+          onOpenSubjects={() => setScreen('matieres')}
+        />
+
+        {/* ROW 1 — Greeting cockpit */}
+        <Card k={k} isV2={isV2} style={{ position: 'relative', overflow: 'hidden', borderRadius: 20, padding: '22px 26px' }}>
           {!isV2 && (
-            <>
-              <div style={{ position: 'absolute', top: -60, right: -60, width: 280, height: 280, background: 'radial-gradient(circle,rgba(37,99,235,0.07),transparent 65%)', pointerEvents: 'none' }} />
-              <div style={{ position: 'absolute', bottom: -40, left: '40%', width: 200, height: 200, background: 'radial-gradient(circle,rgba(249,115,22,0.06),transparent 65%)', pointerEvents: 'none' }} />
-            </>
+            <div style={{
+              position: 'absolute', top: -60, right: -60, width: 260, height: 260,
+              background: 'radial-gradient(circle,rgba(37,99,235,0.07),transparent 65%)', pointerEvents: 'none',
+            }} />
           )}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 28, flexWrap: 'wrap', position: 'relative', zIndex: 1 }}>
-            <div data-tour="mastery-ring">
-              {globalMasteryDisplay.phase === 'fetch_failed' && ringPct == null ? (
-                <div style={{
-                  width: 120, height: 120, borderRadius: '50%',
-                  border: `2px dashed ${k.border}`,
-                  display: 'flex', flexDirection: 'column', alignItems: 'center',
-                  justifyContent: 'center', gap: 6, padding: 8, textAlign: 'center',
-                }}>
-                  <span style={{ fontSize: 10, color: k.textMuted, lineHeight: 1.3 }}>
-                    {t.learningFetchFailed}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => reload()}
-                    style={{
-                      fontSize: 11, fontWeight: 700, color: k.primary, background: 'none',
-                      border: 'none', cursor: 'pointer', fontFamily: 'inherit',
-                    }}
-                  >
-                    {t.learningFetchFailedRetry}
-                  </button>
-                </div>
-              ) : (
-                <ScoreRing pct={ringPct} size={120} k={k} isV2={isV2} emptyLabel={ringEmptyLabel} />
-              )}
-            </div>
-            <div style={{ flex: 1, minWidth: 260 }}>
-              <div className="kp-eyebrow" style={{ marginBottom: 6, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                <span>{formatDate(new Date(), locale, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</span>
-                <Pill
-                  tone={state.source === 'computed' ? 'green' : (isFetchFailed ? 'amber' : 'slate')}
-                  k={k}
-                  isV2={isV2}
-                >
-                  {sourceLabel}
-                </Pill>
-              </div>
-              <h1 style={{ margin: '0 0 6px', fontWeight: 800, fontSize: 28, letterSpacing: '-0.02em' }}>
-                {th('helloName', { name: '' }).trim()}{' '}
-                <span style={{
-                  background: 'linear-gradient(90deg,#2563eb,#06b6d4,#f97316)',
-                  WebkitBackgroundClip: 'text',
-                  backgroundClip: 'text',
-                  color: 'transparent',
-                }}
-                >
-                  {studentName}
-                </span>
-              </h1>
-              <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', marginBottom: 14 }}>
-                {showCognitiveLoad ? (
-                  <CognitiveLoadMeter level={state.cognitive_load} k={k} isV2={isV2} fr={fr} />
-                ) : isFetchFailed && !isStale ? (
-                  <div style={{ fontSize: 11, color: k.textMuted }}>
-                    {t.learningFetchFailed}
+          <div style={{
+            display: 'grid',
+            gridTemplateColumns: miniStats.length ? 'auto 1fr auto' : 'auto 1fr',
+            gap: 24,
+            alignItems: 'center',
+            position: 'relative',
+            zIndex: 1,
+          }}>
+            {/* Left: ring + greeting + CTAs */}
+            <div style={{ display: 'flex', gap: 16, alignItems: 'center' }}>
+              <div data-tour="mastery-ring">
+                {globalMasteryDisplay.phase === 'fetch_failed' && ringPct == null ? (
+                  <div style={{
+                    width: 100, height: 100, borderRadius: '50%',
+                    border: `2px dashed ${k.border}`,
+                    display: 'flex', flexDirection: 'column', alignItems: 'center',
+                    justifyContent: 'center', gap: 6, padding: 8, textAlign: 'center',
+                  }}>
+                    <span style={{ fontSize: 10, color: k.textMuted, lineHeight: 1.3 }}>
+                      {t.learningFetchFailed}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => reload()}
+                      style={{
+                        fontSize: 11, fontWeight: 700, color: k.primary, background: 'none',
+                        border: 'none', cursor: 'pointer', fontFamily: 'inherit',
+                      }}
+                    >
+                      {t.learningFetchFailedRetry}
+                    </button>
                   </div>
                 ) : (
-                  <div style={{ fontSize: 11, color: k.textFaint, fontStyle: 'italic' }}>
-                    {th('cognitiveLoadLabel', { status: t.learningNoActivityYet.toLowerCase() })}
-                  </div>
-                )}
-                {showZpd ? (
-                  <ZPDStatus state={state.zpd_state} k={k} fr={fr} />
-                ) : isFetchFailed && !isStale ? null : (
-                  <div style={{ fontSize: 11, color: k.textFaint, fontStyle: 'italic' }}>
-                    {th('zpdLabel', { status: t.learningNoActivityYet.toLowerCase() })}
-                  </div>
+                  <ScoreRing pct={ringPct} size={100} k={k} isV2={isV2} emptyLabel={ringEmptyLabel} />
                 )}
               </div>
-              {briefing ? (
-                <div style={{
-                  display: 'inline-flex', alignItems: 'flex-start', gap: 10,
-                  background: isV2 ? k.surfaceAlt : '#f8faff',
-                  border: `1px solid ${isV2 ? k.border : '#dbeafe'}`,
-                  borderRadius: 12, padding: '10px 14px', marginBottom: 14, maxWidth: 680,
-                }}>
-                  <Icons.Sparkle size={16} style={{ color: k.primary, flexShrink: 0, marginTop: 2 }} />
-                  <span style={{ fontSize: 13, color: k.textMuted, lineHeight: 1.55 }}
+              <div>
+                <div className="kp-eyebrow" style={{ marginBottom: 3, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  <span style={{
+                    fontSize: 10, fontWeight: 700, textTransform: 'uppercase',
+                    letterSpacing: '0.08em', color: k.textFaint,
+                  }}>
+                    {formatDate(new Date(), locale, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
+                  </span>
+                  <Pill
+                    tone={state.source === 'computed' ? 'green' : (isFetchFailed ? 'amber' : 'slate')}
+                    k={k}
+                    isV2={isV2}
+                  >
+                    {sourceLabel}
+                  </Pill>
+                </div>
+                <h1 style={{ margin: '0 0 10px', fontWeight: 800, fontSize: 21, letterSpacing: '-0.02em' }}>
+                  {th('helloName', { name: '' }).trim()}{' '}
+                  <span style={{
+                    background: 'linear-gradient(90deg,#2563eb,#06b6d4,#f97316)',
+                    WebkitBackgroundClip: 'text',
+                    backgroundClip: 'text',
+                    color: 'transparent',
+                  }}>
+                    {studentName}
+                  </span>
+                </h1>
+                {briefing ? (
+                  <p
+                    style={{ margin: '0 0 10px', fontSize: 12, color: k.textMuted, lineHeight: 1.5, maxWidth: 420 }}
                     dangerouslySetInnerHTML={{ __html: briefing }}
                   />
-                </div>
-              ) : (
-                <p style={{ margin: '0 0 14px', fontSize: 13, color: k.textMuted, lineHeight: 1.55, fontStyle: 'italic' }}>
-                  {th('briefingEmpty')}
-                </p>
-              )}
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                <span data-tour="revision-cta" style={{ display: 'inline-flex' }}>
-                  <Button variant="dark" icon={Icons.Play} onClick={onStartChat} k={k} isV2={isV2}>
-                    {th('startRevisionSession')}
+                ) : sessionId && briefingLoaded ? (
+                  <p style={{ margin: '0 0 10px', fontSize: 12, color: k.textMuted, lineHeight: 1.5, maxWidth: 420 }}>
+                    {th('briefingEmpty')}
+                  </p>
+                ) : null}
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  <span data-tour="revision-cta" style={{ display: 'inline-flex' }}>
+                    <Button variant="dark" icon={Icons.Play} onClick={onStartChat} k={k} isV2={isV2}>
+                      {th('startMySession')}
+                    </Button>
+                  </span>
+                  <Button
+                    variant="secondary"
+                    icon={Icons.Pulse}
+                    onClick={() => setScreen('analytics')}
+                    k={k}
+                    isV2={isV2}
+                  >
+                    {th('progressBtn')}
                   </Button>
-                </span>
+                </div>
               </div>
             </div>
-            <div className="kp-hub-kpis" style={{ display: 'flex', gap: 12, flexShrink: 0 }}>
-              {[
-                { v: String(kpis.quizzes_done ?? 0), l: th('kpiQuizzesDone'), ic: Icons.Check, c: '#2563eb', bg: '#eff6ff' },
-                { v: String(kpis.mastered_concepts ?? 0), l: th('kpiConceptsMastered'), ic: Icons.Check, c: '#059669', bg: '#ecfdf5' },
-                { v: String(kpis.to_review ?? 0), l: th('kpiToReview'), ic: Icons.Bell, c: '#ea580c', bg: '#fff7ed' },
-                kpis.next_deadline_days != null
-                  ? { v: String(kpis.next_deadline_days), l: th('kpiDaysToDeadline'), ic: Icons.Clock, c: '#9333ea', bg: '#faf5ff' }
-                  : null,
-              ].filter(Boolean).map((item) => (
-                <div key={item.l} className="kp-hub-kpi-item" style={{
-                  display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6,
-                  padding: '14px 16px', background: isV2 ? k.surfaceAlt : item.bg,
-                  borderRadius: 14, border: `1px solid ${item.c}20`, minWidth: 80,
-                }}>
-                  <item.ic size={18} style={{ color: item.c }} />
-                  <span style={{ fontWeight: 900, fontSize: 22, color: k.text, lineHeight: 1 }}>{item.v}</span>
-                  <span style={{ fontSize: 10, fontWeight: 600, color: k.textMuted, textAlign: 'center', lineHeight: 1.3 }}>{item.l}</span>
+
+            {/* Center: cognitive load + ZPD */}
+            <div style={{
+              display: 'flex', flexDirection: 'column', gap: 9,
+              padding: '0 20px',
+              borderLeft: `1px solid ${k.border}`,
+              borderRight: miniStats.length ? `1px solid ${k.border}` : 'none',
+            }}>
+              {showCognitiveLoad ? (
+                <CognitiveLoadMeter level={state.cognitive_load} k={k} isV2={isV2} fr={fr} />
+              ) : (
+                <div style={{ fontSize: 11, color: k.textFaint, fontStyle: 'italic' }}>
+                  {isFetchFailed && !isStale
+                    ? t.learningFetchFailed
+                    : th('cognitiveLoadLabel', { status: t.learningNoActivityYet.toLowerCase() })}
                 </div>
-              ))}
+              )}
+              {showZpd ? (
+                <ZPDStatus state={state.zpd_state} k={k} fr={fr} />
+              ) : !(isFetchFailed && !isStale) && (
+                <div style={{ fontSize: 11, color: k.textFaint, fontStyle: 'italic' }}>
+                  {th('zpdLabel', { status: t.learningNoActivityYet.toLowerCase() })}
+                </div>
+              )}
             </div>
+
+            {/* Right: 2×2 mini stats (max 3 — no flow metric) */}
+            {miniStats.length > 0 && (
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, minWidth: 180 }}>
+                {miniStats.map((item) => (
+                  <HubMiniStat
+                    key={item.key}
+                    icon={item.ic}
+                    value={item.v}
+                    label={item.l}
+                    color={item.c}
+                    bg={item.bg}
+                    k={k}
+                    isV2={isV2}
+                  />
+                ))}
+              </div>
+            )}
           </div>
         </Card>
 
-        {/* Blocks B — courses only (weekly goals hidden: no goal backend) */}
-        <div className="kp-hub-grid-2-1" style={{ display: 'grid', gridTemplateColumns: '1fr', gap: 20 }}>
+        {/* ROW 2 — Upcoming reviews timeline */}
+        <Card k={k} isV2={isV2} padding={18}>
+          <SectionHeader
+            icon={Icons.Calendar}
+            title={th('upcomingReviewsTitle')}
+            k={k}
+            isV2={isV2}
+          />
+          <MemoryTimelineGrid
+            reviews={reviews}
+            k={k}
+            isV2={isV2}
+            fr={fr}
+            onOpenCalendar={onOpenCalendar}
+            onStartChat={onStartChat}
+          />
+        </Card>
+
+        {/* ROW 3 — Subjects + priorities */}
+        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.5fr) minmax(260px, 1fr)', gap: 16 }}>
           <Card k={k} isV2={isV2}>
-            <SectionHeader icon={Icons.Pulse} title={th('myCourses')}
+            <SectionHeader
+              icon={Icons.Pulse}
+              title={th('mySubjects')}
               badge={realSubjects.length ? th('activeCourses', { count: realSubjects.length }) : undefined}
-              k={k} isV2={isV2}
+              k={k}
+              isV2={isV2}
+              right={realSubjects.length > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => setScreen('matieres')}
+                  style={{
+                    fontSize: 12, color: k.primary, fontWeight: 600,
+                    background: 'none', border: 'none', cursor: 'pointer', fontFamily: 'inherit',
+                  }}
+                >
+                  {th('viewAll')} →
+                </button>
+              ) : null}
             />
             {!realSubjects.length ? (
               <div style={{ fontSize: 13, color: k.textMuted, padding: '12px 0', lineHeight: 1.5 }}>
                 {th('noCoursesYet')}
               </div>
             ) : (
-              <div style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))',
-                gap: 10,
-              }}>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
                 {realSubjects.map((subject) => (
                   <HubSubjectCard
                     key={subject.courseId || subject.name}
@@ -362,176 +582,248 @@ export function StudentDashboard({ sessionId, onStartChat, onOpenCalendar, k, is
               </div>
             )}
           </Card>
-        </div>
 
-        {/* Blocks C + D + E */}
-        <div className="kp-hub-grid-2-1" style={{ display: 'grid', gridTemplateColumns: '1fr 320px', gap: 20 }}>
-          <WeaknessConceptsPanel
-            concepts={weaknessConcepts}
-            loading={weaknessLoading}
-            k={k}
-            isV2={isV2}
-            fr={fr}
-            title={th('gapsToWorkOn')}
-          />
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            <Card k={k} isV2={isV2}>
+              <SectionHeader icon={Icons.Sparkle} title={th('todayPriorities')} k={k} isV2={isV2} />
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-            <OrchestratorRecommendationCard
-              recommendation={orchestratorRec}
-              loading={orchestratorLoading}
-              priorities={displayPriorities}
-              onStartChat={onStartChat}
-              k={k}
-              isV2={isV2}
-              fr={fr}
-            />
+              <OrchestratorRecommendationCard
+                recommendation={orchestratorRec}
+                loading={orchestratorLoading}
+                priorities={displayPriorities}
+                onStartChat={onStartChat}
+                k={k}
+                isV2={isV2}
+                fr={fr}
+                embedded
+              />
 
-            {interleaved?.label && (
-              <Card k={k} isV2={isV2}>
-                <SectionHeader icon={Icons.Pulse} title={th('interleavedSession')} k={k} isV2={isV2} />
+              {interleaved?.label && (
                 <div style={{
-                  padding: '12px 14px', borderRadius: 12,
-                  background: isV2 ? k.surfaceAlt : '#F5F3FF',
-                  border: `1px solid ${isV2 ? k.border : '#DDD6FE'}`,
+                  padding: '10px 12px', borderRadius: 11, marginBottom: 8,
+                  background: isV2 ? k.surfaceAlt : 'linear-gradient(135deg,#EFF6FF,#F0FDF4)',
+                  border: `1px solid ${isV2 ? k.border : '#BFDBFE'}`,
                 }}>
-                  <div style={{ fontSize: 14, fontWeight: 700, marginBottom: 4 }}>{interleaved.label}</div>
-                  <div style={{ fontSize: 12, color: k.textMuted, marginBottom: 10 }}>
-                    {th('weakLinkHint')}
-                    {interleaved.mastery != null && th('interleavedMasterySuffix', { pct: Math.round(interleaved.mastery * 100) })}
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 5 }}>
+                    <Icons.Pulse size={13} style={{ color: k.primary }} />
+                    <span style={{ fontSize: 11, fontWeight: 700, color: k.primary }}>
+                      {th('interleavedSession')}
+                    </span>
+                  </div>
+                  <div style={{ fontSize: 12, color: k.textMuted, marginBottom: 8, lineHeight: 1.45 }}>
+                    {interleaved.label}
                   </div>
                   <Button variant="primary" size="sm" icon={Icons.Play} onClick={onStartChat} k={k} isV2={isV2}>
                     {th('startSession')}
                   </Button>
                 </div>
-              </Card>
-            )}
+              )}
 
-            <Card k={k} isV2={isV2}>
-              <SectionHeader
-                icon={Icons.Clock}
-                title={th('scheduledReviews')}
-                k={k}
-                isV2={isV2}
-                right={reviews.length > 0 ? (
-                  <button
-                    type="button"
-                    onClick={() => setReviewsPopoverOpen(true)}
-                    style={{
-                      fontSize: 12, color: k.primary, fontWeight: 600,
-                      background: 'none', border: 'none', cursor: 'pointer',
-                      fontFamily: 'inherit', display: 'flex', alignItems: 'center', gap: 4,
-                    }}
-                  >
-                    {th('viewAll')}
-                    <Icons.Arrow size={11} />
-                  </button>
-                ) : null}
-              />
-              <MemoryTimelineGrid
-                reviews={reviews}
-                k={k}
-                isV2={isV2}
-                fr={fr}
-                onOpenCalendar={onOpenCalendar}
-                onStartChat={onStartChat}
-              />
-            </Card>
-
-            <Card k={k} isV2={isV2}>
-              <SectionHeader icon={Icons.Sparkle} title={th('todayPriorities')} k={k} isV2={isV2} />
               {!displayPriorities.length ? (
                 <div style={{ fontSize: 13, color: k.textMuted, padding: '8px 0' }}>
                   {th('noPrioritiesYet')}
                 </div>
-              ) : displayPriorities.slice(0, 3).map((p, i) => {
-                const pt = PRIORITY_THEME_KEYS[p.priority] || PRIORITY_THEME_KEYS.medium;
-                return (
-                  <div key={p.notion} style={{
-                    display: 'flex', gap: 12, padding: '11px 12px', borderRadius: 12,
-                    background: isV2 ? k.surfaceAlt : '#fafafa', border: `1px solid ${k.border}`,
-                    alignItems: 'flex-start', marginBottom: 8,
-                  }}>
-                    <div style={{
-                      width: 28, height: 28, borderRadius: 8, background: pt.bg, border: `1px solid ${pt.bd}`,
-                      display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 900, fontSize: 12, color: pt.fg,
-                    }}>{i + 1}</div>
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 3 }}>{p.notion}</div>
-                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-                        <span style={{ fontSize: 10, fontWeight: 600, color: pt.fg, background: pt.bg, padding: '2px 6px', borderRadius: 5, border: `1px solid ${pt.bd}` }}>{th(pt.labelKey)}</span>
-                        <span style={{ fontSize: 11, color: k.textFaint, display: 'flex', alignItems: 'center', gap: 3 }}>
-                          <Icons.Clock size={11} />{p.time} min
-                        </span>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
+                  {displayPriorities.slice(0, 5).map((p, i) => {
+                    const pt = PRIORITY_THEME_KEYS[p.priority] || PRIORITY_THEME_KEYS.medium;
+                    return (
+                      <div key={p.notion} style={{
+                        display: 'flex', gap: 10, padding: '10px 11px', borderRadius: 11,
+                        background: isV2 ? k.surfaceAlt : '#fafafa',
+                        border: `1px solid ${k.border}`, alignItems: 'center',
+                      }}>
+                        <div style={{
+                          width: 24, height: 24, borderRadius: 7,
+                          background: pt.bg, border: `1px solid ${pt.bd}`,
+                          display: 'flex', alignItems: 'center', justifyContent: 'center',
+                          fontWeight: 900, fontSize: 11, color: pt.fg, flexShrink: 0,
+                        }}>
+                          {i + 1}
+                        </div>
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          <div style={{
+                            fontSize: 12, fontWeight: 600, color: k.text,
+                            lineHeight: 1.3, marginBottom: 2,
+                            overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+                          }}>
+                            {p.notion}
+                          </div>
+                          <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+                            <span style={{
+                              fontSize: 10, color: k.textFaint,
+                              display: 'flex', alignItems: 'center', gap: 3,
+                            }}>
+                              <Icons.Clock size={10} />
+                              {p.time} min
+                            </span>
+                            {p.examIn != null && p.examIn <= 7 && (
+                              <span style={{
+                                fontSize: 10, color: '#9333ea', fontWeight: 600,
+                                background: '#faf5ff', padding: '1px 6px', borderRadius: 5,
+                              }}>
+                                {th('quizExamBadge', { days: p.examIn })}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={onStartChat}
+                          className="kapsul-touch-target"
+                          style={{
+                            width: 26, height: 26, borderRadius: 7,
+                            background: isV2 ? k.surface : '#fff',
+                            border: `1px solid ${k.border}`,
+                            display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+                            cursor: 'pointer', padding: 0, flexShrink: 0,
+                          }}
+                        >
+                          <Icons.Arrow size={13} />
+                        </button>
                       </div>
-                    </div>
-                    <button type="button" onClick={onStartChat} className="kapsul-touch-target" style={{
-                      width: 44, height: 44, minWidth: 44, minHeight: 44,
-                      borderRadius: 8, background: isV2 ? k.surface : '#fff',
-                      border: `1px solid ${k.border}`, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer',
-                      padding: 0,
-                    }}>
-                      <Icons.Arrow size={14} />
-                    </button>
-                  </div>
-                );
-              })}
+                    );
+                  })}
+                </div>
+              )}
             </Card>
+
+            {/* TODO: weekly progress card omitted — needs GET /api/student/weekly-progress endpoint */}
           </div>
         </div>
 
-        {/* Row 4: Notions only — chat history hidden (no hub history API) */}
-        <div className="kp-hub-grid-1-1" style={{ display: 'grid', gridTemplateColumns: '1fr', gap: 20 }}>
+        {/* ROW 4 — Reminders + recent conversations */}
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 16 }}>
           <Card k={k} isV2={isV2}>
-            <SectionHeader icon={Icons.Sheet} title={th('priorityConceptsTitle')}
-              badge={displayPriorities.length ? th('priorityConcepts', { count: displayPriorities.length }) : undefined}
-              k={k} isV2={isV2} />
-            {!displayPriorities.length ? (
-              <div style={{ fontSize: 13, color: k.textMuted, padding: '8px 0' }}>
-                {th('noPriorityConceptsYet')}
+            <SectionHeader
+              icon={Icons.Bell}
+              title={th('remindersTitle')}
+              badge={hubReminders.length ? String(hubReminders.length) : undefined}
+              k={k}
+              isV2={isV2}
+            />
+            {!hubReminders.length ? (
+              <div style={{ fontSize: 13, color: k.textMuted, padding: '8px 0', fontStyle: 'italic' }}>
+                {th('noRemindersYet')}
               </div>
-            ) : displayPriorities.map((p, i) => {
-              const pt = PRIORITY_THEME_KEYS[p.priority] || PRIORITY_THEME_KEYS.medium;
-              return (
-                <div key={p.notion} style={{
-                  display: 'flex', alignItems: 'center', gap: 14, padding: '11px 0',
-                  borderTop: i ? `1px solid ${k.border}` : 'none',
-                }}>
-                  <span style={{
-                    width: 22, height: 22, borderRadius: 7, background: pt.bg, border: `1px solid ${pt.bd}`,
-                    display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: 11, color: pt.fg,
-                  }}>{i + 1}</span>
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontSize: 13, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.notion}</div>
-                    <div style={{ fontSize: 11, color: k.textMuted }}>{p.course} · {th('errorsCount', { count: p.errors })}</div>
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <span style={{ fontSize: 11, color: k.textMuted, display: 'flex', alignItems: 'center', gap: 4 }}>
-                      <Icons.Clock size={12} />{p.time} min
-                    </span>
-                    <button type="button" onClick={onStartChat} style={{
-                      fontSize: 11, fontWeight: 600, color: k.primary, background: k.primarySoft,
-                      border: `1px solid ${k.border}`, padding: '4px 9px', borderRadius: 7, cursor: 'pointer', fontFamily: 'inherit',
-                    }}>{th('reviewCta')}</button>
-                  </div>
-                </div>
-              );
-            })}
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                {hubReminders.map((n) => {
+                  const IconC = n.icon;
+                  return (
+                    <div
+                      key={n.id}
+                      style={{
+                        display: 'flex', alignItems: 'center', gap: 10,
+                        padding: '10px 12px', borderRadius: 10,
+                        background: n.bg, border: `1px solid ${n.bd}`,
+                      }}
+                    >
+                      <div style={{
+                        width: 28, height: 28, borderRadius: 8,
+                        background: isV2 ? k.surface : '#fff',
+                        display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
+                      }}>
+                        <IconC size={14} style={{ color: n.color }} />
+                      </div>
+                      <span style={{ flex: 1, fontSize: 12, color: k.text, lineHeight: 1.4 }}>{n.text}</span>
+                      {n.actionLabel && n.onAction && (
+                        <button
+                          type="button"
+                          onClick={n.onAction}
+                          style={{
+                            fontSize: 11, fontWeight: 600, color: n.color,
+                            background: isV2 ? k.surface : '#fff',
+                            border: `1px solid ${n.bd}`,
+                            padding: '4px 10px', borderRadius: 7,
+                            fontFamily: 'inherit', cursor: 'pointer', flexShrink: 0,
+                          }}
+                        >
+                          {n.actionLabel}
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </Card>
+
+          <Card k={k} isV2={isV2}>
+            <SectionHeader icon={Icons.Sheet} title={th('recentConversationsTitle')} k={k} isV2={isV2} />
+            {sessionsLoading ? (
+              <div style={{ fontSize: 12, color: k.textMuted, padding: '8px 0' }}>{th('orchestratorLoading')}</div>
+            ) : !recentSessions.length ? (
+              <div style={{ fontSize: 13, color: k.textMuted, padding: '8px 0', fontStyle: 'italic' }}>
+                {th('noRecentConversations')}
+              </div>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column' }}>
+                {recentSessions.map((s, i) => {
+                  const title = s.display_name || s.title || 'Chat';
+                  const dateLabel = formatSessionDate(s.last_message_at || s.updated_at, locale);
+                  return (
+                    <button
+                      key={s.id}
+                      type="button"
+                      onClick={() => openConversation(s.id)}
+                      style={{
+                        display: 'flex', gap: 10, padding: '11px 0',
+                        cursor: 'pointer', background: 'none', border: 'none',
+                        borderTop: i ? `1px solid ${k.border}` : 'none',
+                        fontFamily: 'inherit', textAlign: 'left', width: '100%',
+                        transition: 'padding-left 150ms',
+                      }}
+                      onMouseEnter={(e) => { e.currentTarget.style.paddingLeft = '5px'; }}
+                      onMouseLeave={(e) => { e.currentTarget.style.paddingLeft = '0'; }}
+                    >
+                      <div style={{
+                        width: 32, height: 32, borderRadius: 9, flexShrink: 0,
+                        background: isV2 ? k.surfaceAlt : '#f8faff',
+                        border: `1px solid ${isV2 ? k.border : '#dbeafe'}`,
+                        display: 'flex', alignItems: 'center', justifyContent: 'center',
+                      }}>
+                        <Icons.Sheet size={14} style={{ color: k.primary }} />
+                      </div>
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{
+                          display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                          marginBottom: 2, gap: 8,
+                        }}>
+                          <span style={{
+                            fontSize: 13, fontWeight: 600, color: k.text,
+                            overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+                          }}>
+                            {title}
+                          </span>
+                          {dateLabel && (
+                            <span style={{ fontSize: 10, color: k.textFaint, flexShrink: 0 }}>{dateLabel}</span>
+                          )}
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })}
+                <button
+                  type="button"
+                  onClick={() => setScreen('chat')}
+                  style={{
+                    marginTop: 10, width: '100%', padding: '9px', borderRadius: 10,
+                    border: `1px dashed ${k.border}`, background: 'transparent', color: k.primary,
+                    fontWeight: 600, fontSize: 13, fontFamily: 'inherit', cursor: 'pointer',
+                    display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6,
+                  }}
+                >
+                  <Icons.Plus size={14} />
+                  {th('newConversation')}
+                </button>
+              </div>
+            )}
           </Card>
         </div>
 
-        <div style={{ height: 20 }} />
+        <div style={{ height: 16 }} />
       </div>
-
-      <ScheduledReviewsPopover
-        open={reviewsPopoverOpen}
-        onClose={() => setReviewsPopoverOpen(false)}
-        reviews={reviews}
-        fr={fr}
-        k={k}
-        isV2={isV2}
-        onStartChat={onStartChat}
-        onOpenCalendar={onOpenCalendar}
-      />
     </div>
   );
 }

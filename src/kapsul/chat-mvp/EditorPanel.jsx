@@ -1,5 +1,4 @@
 import { useState, useEffect, useMemo } from 'react';
-import { useTranslation } from 'react-i18next';
 import ReactMarkdown from 'react-markdown';
 import {
   MARKDOWN_MATH_REMARK_PLUGINS,
@@ -13,7 +12,6 @@ import { useKapsul } from '../shell.jsx';
 import { localizeMasterMarkdown } from '../i18n.js';
 import { useDemoMode } from '../../demo/demoMode.jsx';
 import { STUDENT_SIDEBAR_FLAGS } from '../student/sidebarFeatureFlags.js';
-import { useHelperTips } from '../onboarding/HelperTipsContext.jsx';
 
 function applySuggestionToContent(content, suggestion) {
   if (!content || !suggestion) return content;
@@ -226,8 +224,6 @@ export function EditorPanel({
   onRequestEnglishSummary,
 }) {
   const { lang, t } = useKapsul();
-  const { t: tc } = useTranslation('common');
-  const { showTip } = useHelperTips();
   const { demoMode } = useDemoMode();
   const fr = lang === 'fr';
   const [tab, setTab] = useState('kapsul');
@@ -244,10 +240,6 @@ export function EditorPanel({
   });
   const [savedDiagrams, setSavedDiagrams] = useState([]);
   const [insertError, setInsertError] = useState(null);
-
-  useEffect(() => {
-    showTip('tip_editor_diagram', tc('helperTipEditorDiagram'));
-  }, [showTip, tc]);
 
   useEffect(() => {
     setSuggestionsLoaded(false);

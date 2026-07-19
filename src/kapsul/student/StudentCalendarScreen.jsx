@@ -523,8 +523,8 @@ export function StudentCalendarScreen() {
   const todayIso = now.toISOString().slice(0, 10);
 
   useEffect(() => {
-    showTip('tip_calendar_open', tc('helperTipCalendarOpen'));
-  }, [showTip, tc]);
+    showTip('tip_calendar_open');
+  }, [showTip]);
 
   const [viewYear, setViewYear] = useState(todayY);
   const [viewMonth, setViewMonth] = useState(todayM);

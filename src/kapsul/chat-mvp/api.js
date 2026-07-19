@@ -880,7 +880,7 @@ export function requestNewLibraryChat() {
 }
 
 export function streamLibraryChat(sessionId, message, history,
-                                   { onToken, onDone, onError, onSources, onExternalSources, onLearningEvent, onMiniCheck },
+                                   { onToken, onDone, onError, onSources, onExternalSources, onLearningEvent, onMiniCheck, onEmbeddedExercise },
                                    enabledSources = [], mode = 'explication', v2Signals = {}, lang = 'fr') {
   let streamFinished = false;
   let userAborted = false;
@@ -968,8 +968,14 @@ export function streamLibraryChat(sessionId, message, history,
               if (parsed.turn) {
                 onLearningEvent?.(parsed.turn);
               }
+              if (parsed.turn_update) {
+                onLearningEvent?.(parsed.turn_update);
+              }
               if (parsed.mini_check?.questions?.length) {
                 onMiniCheck?.(parsed.mini_check.questions);
+              }
+              if (parsed.embedded_exercise && !parsed.embedded_exercise.skip) {
+                onEmbeddedExercise?.(parsed.embedded_exercise);
               }
               if (parsed.error) {
                 streamFinished = true;

@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useTranslation } from 'react-i18next';
 import { MathText } from './MathText.jsx';
 import { useHelperTips } from '../onboarding/HelperTipsContext.jsx';
 
@@ -8,7 +7,6 @@ import { useHelperTips } from '../onboarding/HelperTipsContext.jsx';
  * Questions are generated server-side; each answer locks immediately with feedback.
  */
 export function MiniCheckQuiz({ questions = [], onComplete, conceptId, fr = true }) {
-  const { t } = useTranslation('common');
   const { showTip } = useHelperTips();
   const [answers, setAnswers] = useState({});
   const [summaryShown, setSummaryShown] = useState(false);
@@ -16,9 +14,9 @@ export function MiniCheckQuiz({ questions = [], onComplete, conceptId, fr = true
 
   useEffect(() => {
     if (questions.length > 0) {
-      showTip('tip_mini_check', t('helperTipMiniCheck'));
+      showTip('tip_mini_check');
     }
-  }, [questions.length, showTip, t]);
+  }, [questions.length, showTip]);
 
   const total = questions.length;
   const answeredCount = Object.keys(answers).length;

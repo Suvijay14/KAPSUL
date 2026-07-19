@@ -684,7 +684,7 @@ const TemplateSocraticDemo = ({ modeObj }) => {
 // ════════════════════════════════════════════════════════════════════════════
 // LIVE — ENTRAÎNEMENT (API-driven)
 // ════════════════════════════════════════════════════════════════════════════
-export const TemplatePractice = ({ data, onAddDoc, onSubmit, messageId }) => {
+export const TemplatePractice = ({ data, onAddDoc, onSubmit, messageId, isEmbedded = false }) => {
   const { t } = useKapsul();
   const [attempt, setAttempt] = useState('');
   const [submitted, setSubmitted] = useState(false);
@@ -743,15 +743,21 @@ export const TemplatePractice = ({ data, onAddDoc, onSubmit, messageId }) => {
     : null;
 
   return (
-    <div style={{ background:'#fff', border:'1px solid #E5E7EB', borderRadius:20,
-      boxShadow:'0 1px 3px rgba(15,23,42,.05)', overflow:'hidden' }}>
+    <div
+      data-testid={isEmbedded ? 'embedded-practice-card' : 'practice-card'}
+      style={{ background:'#fff', border:'1px solid #E5E7EB', borderRadius: isEmbedded ? 16 : 20,
+      boxShadow:'0 1px 3px rgba(15,23,42,.05)', overflow:'hidden', marginTop: isEmbedded ? 14 : 0 }}>
       <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between',
-        padding:'10px 16px', borderBottom:'1px solid #FFF7ED' }}>
+        padding: isEmbedded ? '8px 14px' : '10px 16px', borderBottom: '1px solid #FFF7ED' }}>
         <div style={{ display:'inline-flex', alignItems:'center', gap:6,
-          background:'#FFF7ED', border:'1px solid #FED7AA', borderRadius:9999, padding:'3px 10px' }}>
-          <span style={{ fontSize:11 }}>🏋</span>
-          <span style={{ color:'#F97316', fontWeight:700, fontSize:12 }}>{t.practiceMode}</span>
+          background:'#FFF7ED', border:'1px solid #FED7AA', borderRadius:9999,
+          padding: isEmbedded ? '2px 8px' : '3px 10px' }}>
+          <span style={{ fontSize: isEmbedded ? 10 : 11 }}>🏋</span>
+          <span style={{ color:'#F97316', fontWeight:700, fontSize: isEmbedded ? 11 : 12 }}>
+            {isEmbedded ? (t.embeddedPracticeLabel || t.practiceMode) : t.practiceMode}
+          </span>
         </div>
+        {!isEmbedded && (
         <div style={{ display:'flex', gap:4 }}>
           {['facile', 'moyen', 'difficile'].map((d) => (
             <span key={d} style={{
@@ -762,6 +768,7 @@ export const TemplatePractice = ({ data, onAddDoc, onSubmit, messageId }) => {
             }}>{diffLabels[d]}</span>
           ))}
         </div>
+        )}
       </div>
       <div style={{ padding:'14px 18px' }}>
         <div style={{ fontSize:11, fontWeight:700, color:'#F97316',

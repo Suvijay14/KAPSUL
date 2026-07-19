@@ -74,6 +74,7 @@ EXTERNAL_SOURCE_RULES = """
 KAPSUL_EXPLICATION_SCHEMA = """
 - Short answer, step-by-step explanation, course example.
 - Do NOT include a mini-check or verification section — comprehension check is handled separately.
+- Do NOT include a "Questions:", "Exercices:", "Réponses attendues:", "Corrigé:", "Solution:", or any similar Q&A block in your response. If the student needs practice, tell them to switch to Entraînement mode — do not embed an exercise inline.
 """
 
 MINI_CHECK_SYSTEM = """
@@ -85,6 +86,35 @@ Format: [{ "question": "...", "options": ["..."], "correctIndex": 0,
 "explanation": "..." }]
 Les questions doivent tester la compréhension, pas la mémorisation
 mot-à-mot. Inclure un distracteur plausible par question.
+"""
+
+EMBEDDED_EXERCISE_SYSTEM = """
+Tu es Kapsul. À partir de l'explication ci-dessous, décide si le sujet
+appelle une pratique appliquée (calcul, cas chiffré, problème quantitatif,
+application numérique). Si NON (concept pur, définition, comparaison sans
+calcul), réponds UNIQUEMENT: {"skip": true}
+
+Si OUI, génère UN seul exercice structuré en JSON valide, sans markdown:
+{
+  "exerciseNumber": 1,
+  "totalExercises": 1,
+  "difficulty": "facile",
+  "context": "Texte de contexte avec données chiffrées (2-4 phrases)",
+  "questions": [
+    "Question 1 (calcul ou analyse)"
+  ],
+  "hint": "Indice court pour débloquer l'étudiant",
+  "correction": [
+    "Correction détaillée étape par étape pour Q1"
+  ]
+}
+
+RÈGLES :
+- Un seul exercice, 1 à 3 questions maximum.
+- difficulty: "facile", "moyen" ou "difficile".
+- Ne mets PAS la correction dans le contexte — uniquement dans "correction"
+  (masquée jusqu'à la soumission de l'étudiant).
+- JSON strict uniquement, rien d'autre.
 """
 
 KAPSUL_REDUCED_FORMAT_RULES = """

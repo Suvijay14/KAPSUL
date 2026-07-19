@@ -24,6 +24,7 @@ import { pingApi } from '../api-base.js';
 import { useLibraryLearningEvents } from '../useLibraryLearningEvents.js';
 import { notifyLearningUpdated } from '../student/useLearningState.jsx';
 import { useAuth } from '../auth/AuthContext.jsx';
+import { useHelperTips } from '../onboarding/HelperTipsContext.jsx';
 import {
   resolveCourseId,
   enrichMapWithRelationMastery,
@@ -120,6 +121,7 @@ export function StudentLibrary() {
   const { t: tc } = useTranslation('common');
   const { demoMode } = useDemoMode();
   const { user } = useAuth();
+  const { showTip } = useHelperTips();
   const fr = lang === 'fr';
   const isMobile = useIsMobile();
 
@@ -157,6 +159,17 @@ export function StudentLibrary() {
   const modePinTurnsRef = useRef(0);
   /** Dedupe concurrent ensureSession calls before sessionId state commits. */
   const ensureSessionPromiseRef = useRef(null);
+
+  useEffect(() => {
+    if (!demoMode) {
+      showTip('tip_chat_first_open');
+    }
+  }, [demoMode, showTip]);
+
+  useEffect(() => {
+    if (demoMode || !chatActive || editorOpen) return;
+    showTip('tip_editor_diagram');
+  }, [demoMode, chatActive, editorOpen, showTip]);
 
   useEffect(() => {
     chatPersist.sessionId = sessionId;

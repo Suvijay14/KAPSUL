@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useState } from 'react';
-import { useTranslation } from 'react-i18next';
 import { KapsulIcons as Icons } from '../icons.jsx';
 import { useKapsul } from '../shell.jsx';
 import { fetchLearningPath } from './api.js';
@@ -180,7 +179,6 @@ function StageCard({
  */
 export function LearningPathStepper({ conceptId }) {
   const { t, lang } = useKapsul();
-  const { t: tc } = useTranslation('common');
   const { showTip } = useHelperTips();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -237,9 +235,9 @@ export function LearningPathStepper({ conceptId }) {
 
   useEffect(() => {
     if (data?.stages?.length) {
-      showTip('tip_learning_path_stepper', tc('helperTipLearningPathStepper'));
+      showTip('tip_learning_path_stepper');
     }
-  }, [data?.stages?.length, showTip, tc]);
+  }, [data?.stages?.length, showTip]);
 
   if (!conceptId) return null;
   if (failed) return null;

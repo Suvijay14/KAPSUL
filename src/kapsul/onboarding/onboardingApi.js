@@ -60,3 +60,20 @@ export function isOnboardingComplete(profile) {
   if (profile.onboarding_completed_at) return true;
   return profile.onboarding_completed === true || profile.onboarding_skipped === true;
 }
+
+/** Persist a dismissed tip id (shared by HelperTip and HubFirstRunGuide). */
+export async function dismissTipForUser(userId, token, profile, setProfile, tipId) {
+  if (!userId || !token || !tipId) return { ok: false };
+  const current = profile?.dismissed_tips || [];
+  if (current.includes(tipId)) return { ok: true };
+  const nextTips = [...current, tipId];
+  setProfile((prev) => ({ ...prev, dismissed_tips: nextTips }));
+  const { ok } = await patchProfile(userId, token, { dismissed_tips: nextTips });
+  if (!ok) {
+    setProfile((prev) => ({
+      ...prev,
+      dismissed_tips: (prev?.dismissed_tips || []).filter((id) => id !== tipId),
+    }));
+  }
+  return { ok };
+}

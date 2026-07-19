@@ -24,30 +24,42 @@ export function OrchestratorRecommendationCard({
   k,
   isV2,
   fr,
+  embedded = false,
 }) {
   const { t } = useTranslation('hub');
+  const wrap = (content, testId) => (
+    embedded ? (
+      <div data-testid={testId}>{content}</div>
+    ) : (
+      <Card k={k} isV2={isV2} data-testid={testId}>{content}</Card>
+    )
+  );
+
   if (loading) {
-    return (
-      <Card k={k} isV2={isV2} data-testid="orchestrator-card-loading">
-        <SectionHeader
-          icon={Icons.Sparkle}
-          title={t('orchestratorTitle')}
-          k={k}
-          isV2={isV2}
-        />
+    return wrap((
+      <>
+        {!embedded && (
+          <SectionHeader
+            icon={Icons.Sparkle}
+            title={t('orchestratorTitle')}
+            k={k}
+            isV2={isV2}
+          />
+        )}
         <div style={{ fontSize: 12, color: k.textMuted, fontStyle: 'italic' }}>
           {t('orchestratorLoading')}
         </div>
-      </Card>
-    );
+      </>
+    ), 'orchestrator-card-loading');
   }
 
   const rec = recommendation?.recommendation;
   const source = recommendation?.source;
 
   if (!recommendation || source === 'no_data_yet' || rec === 'no_recommendation') {
-    return (
-      <Card k={k} isV2={isV2} data-testid="orchestrator-card-empty">
+    if (embedded) return null;
+    return wrap((
+      <>
         <SectionHeader
           icon={Icons.Sparkle}
           title={t('orchestratorTitle')}
@@ -57,8 +69,8 @@ export function OrchestratorRecommendationCard({
         <div style={{ fontSize: 13, color: k.textMuted, lineHeight: 1.5 }}>
           {t('orchestratorEmpty')}
         </div>
-      </Card>
-    );
+      </>
+    ), 'orchestrator-card-empty');
   }
 
   const label = resolveConceptLabel(
@@ -121,47 +133,56 @@ export function OrchestratorRecommendationCard({
     });
   };
 
-  return (
-    <Card k={k} isV2={isV2} data-testid="orchestrator-card">
+  const body = (
+    <div style={{
+      display: 'flex',
+      flexDirection: 'column',
+      gap: 10,
+      padding: '12px 14px',
+      borderRadius: 12,
+      background: isV2 ? k.surfaceAlt : '#F5F3FF',
+      border: `1px solid ${isV2 ? k.border : '#DDD6FE'}`,
+      marginBottom: embedded ? 10 : 0,
+    }}>
+      <div style={{ fontSize: 14, fontWeight: 600, lineHeight: 1.45 }}>{message}</div>
+      {chip}
+      {onStartChat && (
+        <button
+          type="button"
+          data-testid="orchestrator-cta"
+          onClick={handleClick}
+          style={{
+            alignSelf: 'flex-start',
+            fontSize: 12,
+            fontWeight: 600,
+            color: k.primary,
+            background: k.primarySoft,
+            border: `1px solid ${k.border}`,
+            padding: '6px 12px',
+            borderRadius: 8,
+            cursor: 'pointer',
+            fontFamily: 'inherit',
+          }}
+        >
+          {fr ? 'Lancer ce plan →' : 'Start this plan →'}
+        </button>
+      )}
+    </div>
+  );
+
+  if (embedded) {
+    return <div data-testid="orchestrator-card">{body}</div>;
+  }
+
+  return wrap((
+    <>
       <SectionHeader
         icon={Icons.Sparkle}
         title={fr ? 'Prochaine action recommandée' : 'Recommended next action'}
         k={k}
         isV2={isV2}
       />
-      <div style={{
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 10,
-        padding: '12px 14px',
-        borderRadius: 12,
-        background: isV2 ? k.surfaceAlt : '#F5F3FF',
-        border: `1px solid ${isV2 ? k.border : '#DDD6FE'}`,
-      }}>
-        <div style={{ fontSize: 14, fontWeight: 600, lineHeight: 1.45 }}>{message}</div>
-        {chip}
-        {onStartChat && (
-          <button
-            type="button"
-            data-testid="orchestrator-cta"
-            onClick={handleClick}
-            style={{
-              alignSelf: 'flex-start',
-              fontSize: 12,
-              fontWeight: 600,
-              color: k.primary,
-              background: k.primarySoft,
-              border: `1px solid ${k.border}`,
-              padding: '6px 12px',
-              borderRadius: 8,
-              cursor: 'pointer',
-              fontFamily: 'inherit',
-            }}
-          >
-            {fr ? 'Lancer ce plan →' : 'Start this plan →'}
-          </button>
-        )}
-      </div>
-    </Card>
-  );
+      {body}
+    </>
+  ), 'orchestrator-card');
 }

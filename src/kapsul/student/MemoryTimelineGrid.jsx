@@ -82,7 +82,23 @@ export function MemoryTimelineGrid({
     <div>
       {!weekCount && (
         <div style={{ fontSize: 12, color: k.textMuted, marginBottom: 10, lineHeight: 1.45 }}>
-          {t('memoryTimelineEmpty')}
+          <div style={{ marginBottom: onOpenCalendar ? 8 : 0 }}>{t('timelineEmptyWeek')}</div>
+          {onOpenCalendar && (
+            <button
+              type="button"
+              onClick={onOpenCalendar}
+              style={{
+                display: 'inline-flex', alignItems: 'center', gap: 5,
+                fontSize: 12, fontWeight: 600, color: k.primary,
+                background: isV2 ? k.primarySoft : '#EFF6FF',
+                border: `1px solid ${isV2 ? k.border : '#BFDBFE'}`,
+                padding: '5px 10px', borderRadius: 7, cursor: 'pointer', fontFamily: 'inherit',
+              }}
+            >
+              <Icons.Calendar size={11} />
+              {t('timelineScheduleCta')}
+            </button>
+          )}
         </div>
       )}
       <div style={{

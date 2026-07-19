@@ -20,6 +20,7 @@ import {
   buildBulkReviewPrompt,
   reviewModeForState,
 } from './launchConceptChat.js';
+import { useHelperTips } from '../onboarding/HelperTipsContext.jsx';
 
 function plural(n, one, other) {
   return n === 1 ? one : other;
@@ -54,6 +55,7 @@ function DemoSubjectCard({ subject, k, isV2, fr }) {
 function RealSubjectsView({ k, isV2, fr }) {
   const { user } = useAuth();
   const { setScreen, t: shellT } = useKapsul();
+  const { showTip } = useHelperTips();
   const t = KAPSUL_I18N[fr ? 'fr' : 'en'] || KAPSUL_I18N.fr;
   const {
     state: learningState,
@@ -68,6 +70,10 @@ function RealSubjectsView({ k, isV2, fr }) {
   const [libraryLoading, setLibraryLoading] = useState(true);
   const [selectedId, setSelectedId] = useState(null);
   const [graphByCourse, setGraphByCourse] = useState({});
+
+  useEffect(() => {
+    showTip('tip_subjects_first_visit');
+  }, [showTip]);
 
   useEffect(() => {
     let cancelled = false;

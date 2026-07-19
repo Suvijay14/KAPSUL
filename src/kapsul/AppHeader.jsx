@@ -20,6 +20,7 @@ function typeLabel(type, tn) {
 export function AppHeader({ title, subtitle, right, showSearch = true, k: kProp, isV2: isV2Prop }) {
   const { version, lang, setScreen } = useKapsul();
   const { t: tn } = useTranslation('nav');
+  const { t: tc } = useTranslation('common');
   const { user, profile, setProfile, token } = useAuth();
   const k = kProp || KAPSUL_THEME[version];
   const isV2 = isV2Prop ?? version === 'v2';
@@ -211,30 +212,39 @@ export function AppHeader({ title, subtitle, right, showSearch = true, k: kProp,
       <DemoModeToggle k={k} isV2={isV2} />
       <LanguageSwitcher compact />
       {user?.role === 'student' && (
-        <button
-          type="button"
-          className="kapsul-touch-target"
-          onClick={toggleHelperMode}
-          title={helperOn
-            ? (fr ? 'Mode aide — ACTIVÉ' : 'Helper mode — ON')
-            : (fr ? 'Mode aide — DÉSACTIVÉ' : 'Helper mode — OFF')}
-          style={{
-            width: 32, height: 32, minWidth: 32, minHeight: 32,
-            borderRadius: 8,
-            background: helperOn ? '#EFF6FF' : 'transparent',
-            color: helperOn ? '#2563EB' : '#94A3B8',
-            border: helperOn ? '1px solid #BFDBFE' : '1px solid transparent',
-            cursor: 'pointer', transition: 'all 200ms',
-            display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-            padding: 0, flexShrink: 0,
-          }}
-        >
-          {helperOn ? (
-            <Icons.Play size={14} style={{ color: '#2563EB' }} />
-          ) : (
-            <Icons.Pause size={14} style={{ color: '#94A3B8' }} />
+        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+          {!helperOn && (
+            <span style={{
+              fontSize: 10, fontWeight: 600, color: '#94A3B8',
+              whiteSpace: 'nowrap',
+            }}
+            >
+              {tc('helperMode.labelOff')}
+            </span>
           )}
-        </button>
+          <button
+            type="button"
+            className="kapsul-touch-target"
+            onClick={toggleHelperMode}
+            title={helperOn ? tc('helperMode.tooltipOn') : tc('helperMode.tooltipOff')}
+            style={{
+              width: 32, height: 32, minWidth: 32, minHeight: 32,
+              borderRadius: 8,
+              background: helperOn ? '#EFF6FF' : 'transparent',
+              color: helperOn ? '#2563EB' : '#94A3B8',
+              border: helperOn ? '1px solid #BFDBFE' : '1px solid transparent',
+              cursor: 'pointer', transition: 'all 200ms',
+              display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+              padding: 0, flexShrink: 0,
+            }}
+          >
+            {helperOn ? (
+              <Icons.Play size={14} style={{ color: '#2563EB' }} />
+            ) : (
+              <Icons.Pause size={14} style={{ color: '#94A3B8' }} />
+            )}
+          </button>
+        </div>
       )}
       <button type="button" className="kapsul-touch-target" style={{
         width: 44, height: 44, minWidth: 44, minHeight: 44,

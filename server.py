@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import concurrent.futures
 import json
 import logging
 import unicodedata
@@ -97,6 +98,8 @@ from learning_engine import (
 from interpretation_layer import (
     interpret_chat_turn,
     grade_practice_attempt,
+    load_graph_context,
+    match_concepts,
     resolve_course_id_from_documents,
 )
 from weakness_signal_classifier import classify_weakness_turn_signals
@@ -159,6 +162,7 @@ STUDENT_DIAGRAM_SYSTEM_PROMPT = _prompt_exports["STUDENT_DIAGRAM_SYSTEM_PROMPT"]
 STUDENT_MODE_PROMPTS = _prompt_exports["STUDENT_MODE_PROMPTS"]
 STUDENT_MODE_PROMPTS_REDUCED = _prompt_exports["STUDENT_MODE_PROMPTS_REDUCED"]
 MINI_CHECK_SYSTEM = _prompt_exports["MINI_CHECK_SYSTEM"]
+EMBEDDED_EXERCISE_SYSTEM = _prompt_exports["EMBEDDED_EXERCISE_SYSTEM"]
 VERIFY_SYSTEM = _prompt_exports["VERIFY_SYSTEM"]
 get_campaign_mode_prompt = _prompt_exports["get_campaign_mode_prompt"]
 get_agent_prompt = _prompt_exports["get_agent_prompt"]
@@ -1006,7 +1010,7 @@ INSTRUCTION PÉDAGOGIQUE (à suivre sans en parler à l'élève) :
         suffix = """
 
 INSTRUCTION PÉDAGOGIQUE (à suivre sans en parler à l'élève) :
-- Propose un défi court ou un exercice pour relancer l'attention.
+- Suggère à l'élève de passer en mode Entraînement pour un exercice, ou pose une question ouverte courte pour relancer l'attention. Ne propose PAS d'exercice avec correction inline.
 """
 
     elif meta.get("dropout_risk"):
@@ -2694,6 +2698,106 @@ def _generate_mini_check_questions(explanation: str, lang: str = "fr") -> list[d
         return []
 
 
+_EMBEDDED_EXERCISE_TIMEOUT_S = 30
+
+
+def _normalize_embedded_exercise(raw) -> dict | None:
+    """Coerce embedded-exercise JSON to TemplatePractice schema, or None if skip."""
+    if not isinstance(raw, dict):
+        return None
+    if raw.get("skip") is True:
+        return None
+    context = str(raw.get("context") or "").strip()
+    questions_raw = raw.get("questions") or []
+    correction_raw = raw.get("correction") or []
+    if not isinstance(questions_raw, list):
+        questions_raw = []
+    if not isinstance(correction_raw, list):
+        correction_raw = []
+    questions = [str(q).strip() for q in questions_raw if str(q).strip()]
+    correction = [str(c).strip() for c in correction_raw if str(c).strip()]
+    if not context or not questions or not correction:
+        return None
+    diff = str(raw.get("difficulty") or "facile").lower()
+    if diff not in ("facile", "moyen", "difficile"):
+        diff = "facile"
+    hint = str(raw.get("hint") or "").strip()
+    return {
+        "exerciseNumber": int(raw.get("exerciseNumber") or 1),
+        "totalExercises": int(raw.get("totalExercises") or 1),
+        "difficulty": diff,
+        "context": context,
+        "questions": questions[:3],
+        "hint": hint or "Relis l'explication ci-dessus et identifie les données utiles.",
+        "correction": correction[:3],
+    }
+
+
+def _embedded_exercise_mistral_call(system_content: str, user_content: str) -> dict:
+    response = client.chat.complete(
+        model="mistral-small-latest",
+        messages=[
+            {"role": "system", "content": system_content},
+            {"role": "user", "content": user_content},
+        ],
+        max_tokens=800,
+        temperature=0.1,
+    )
+    raw = _mistral_message_content(response)
+    return _parse_mistral_json_value(raw)
+
+
+def _generate_embedded_exercise(explanation: str, lang: str = "fr") -> dict | None:
+    """Generate one structured exercise after an explanation stream, or None."""
+    if not client or not (explanation or "").strip():
+        return None
+
+    locale = _normalize_content_lang(lang)
+    system_content = _wrap_system_with_content_lang(
+        _wrap_french_prompt(EMBEDDED_EXERCISE_SYSTEM, locale), locale,
+    )
+    user_content = f"EXPLICATION:\n{explanation[:6000]}"
+
+    try:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+            fut = pool.submit(_embedded_exercise_mistral_call, system_content, user_content)
+            parsed = fut.result(timeout=_EMBEDDED_EXERCISE_TIMEOUT_S)
+    except concurrent.futures.TimeoutError:
+        logger.warning(
+            "[embedded_exercise] generation timed out after %ss",
+            _EMBEDDED_EXERCISE_TIMEOUT_S,
+        )
+        return None
+    except Exception as e:
+        logger.warning("[embedded_exercise] generation failed: %s", e)
+        return None
+
+    exercise = _normalize_embedded_exercise(parsed)
+    if not exercise:
+        logger.info("[embedded_exercise] skipped (no applicable exercise)")
+    return exercise
+
+
+def _retry_concept_from_answer(
+    mistral_client,
+    answer: str,
+    concepts: list[dict],
+) -> tuple[str | None, str | None, str]:
+    """Second-pass concept match using assistant answer text."""
+    if not answer or len(answer) <= 200 or not concepts:
+        return None, None, "low"
+    ids, conf = match_concepts(mistral_client, answer[:2000], concepts, history=[])
+    if not ids or conf == "low":
+        return None, None, conf
+    cid = ids[0]
+    label = ""
+    for c in concepts:
+        if c.get("id") == cid:
+            label = c.get("label") or ""
+            break
+    return cid, label or None, conf
+
+
 @app.post("/api/library/practice/{session_id}/grade")
 def grade_library_practice_attempt(
     session_id: str,
@@ -3893,6 +3997,11 @@ def _record_library_turn_interpretation(
             f"src={interpretation.get('graph_source')} "
             f"mastery={result.get('new_mastery_pct')}",
         )
+        logger.info(
+            "[interpret] concept_id=%s pass=1 confidence=%s",
+            concept_id,
+            interpretation.get("match_confidence"),
+        )
         return _library_turn_bundle(
             turn_id=turn_id,
             concept_id=concept_id,
@@ -3949,6 +4058,10 @@ async def library_chat(session_id: str, body: LibraryChatRequest, request: Reque
     student_id = str(library_user["id"]) if library_user else None
     document_ids = (db_session or {}).get("document_ids") or []
     course_id = resolve_course_id_from_documents(db_conn, document_ids) if db_conn else None
+
+    graph_concepts: list[dict] = []
+    if db_conn:
+        graph_concepts, _ = load_graph_context(db_conn, session_id, course_id)
 
     body_dict = body.model_dump()
     content_lang = _normalize_content_lang(body.lang)
@@ -4059,6 +4172,7 @@ async def library_chat(session_id: str, body: LibraryChatRequest, request: Reque
     messages_to_send.append({"role": "user", "content": body.message})
 
     def generate():
+        nonlocal guided_concept_id, guided_concept_name
         full_answer = ""
         try:
             yield f"data: {json.dumps(cognitive_meta)}\n\n"
@@ -4126,6 +4240,28 @@ async def library_chat(session_id: str, body: LibraryChatRequest, request: Reque
                 mini_questions = _generate_mini_check_questions(full_answer, lang=content_lang)
                 if mini_questions:
                     yield f"data: {json.dumps({'mini_check': {'questions': mini_questions}})}\n\n"
+
+                embedded = _generate_embedded_exercise(full_answer, lang=content_lang)
+                if embedded:
+                    yield f"data: {json.dumps({'embedded_exercise': embedded})}\n\n"
+
+                if guided_concept_id is None and len(full_answer) > 200 and client:
+                    retry_id, retry_name, retry_conf = _retry_concept_from_answer(
+                        client, full_answer, graph_concepts,
+                    )
+                    if retry_id and retry_conf != "low":
+                        guided_concept_id = retry_id
+                        guided_concept_name = retry_name
+                        logger.info(
+                            "[interpret] concept_id=%s pass=2 confidence=%s",
+                            retry_id,
+                            retry_conf,
+                        )
+                        yield f"data: {json.dumps({'turn_update': {
+                            'turn_id': turn_id,
+                            'concept_id': retry_id,
+                            'concept_name': retry_name,
+                        }})}\n\n"
 
             yield "data: [DONE]\n\n"
         except Exception as e:

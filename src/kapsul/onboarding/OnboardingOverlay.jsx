@@ -24,10 +24,10 @@ const GOAL_IDS = ['exam', 'understand', 'review'];
 const LEVEL_IDS = ['practice', 'partial', 'basics'];
 
 const FEATURES = [
-  { icon: Icons.Sparkle, titleKey: 'onboarding.featureChatTitle', descKey: 'onboarding.featureChatDesc' },
-  { icon: Icons.Check, titleKey: 'onboarding.featurePracticeTitle', descKey: 'onboarding.featurePracticeDesc' },
-  { icon: Icons.Calendar, titleKey: 'onboarding.featureCalendarTitle', descKey: 'onboarding.featureCalendarDesc' },
-  { icon: Icons.Brain, titleKey: 'onboarding.featureMapTitle', descKey: 'onboarding.featureMapDesc' },
+  { icon: Icons.Sparkle, titleKey: 'onboarding.featureChat', descKey: 'onboarding.featureChatDesc' },
+  { icon: Icons.Check, titleKey: 'onboarding.featurePractice', descKey: 'onboarding.featurePracticeDesc' },
+  { icon: Icons.Calendar, titleKey: 'onboarding.featureCalendar', descKey: 'onboarding.featureCalendarDesc' },
+  { icon: Icons.Brain, titleKey: 'onboarding.featureMap', descKey: 'onboarding.featureMapDesc' },
 ];
 
 function ProgressDots({ step, total = 3 }) {
@@ -341,7 +341,7 @@ export function OnboardingOverlay() {
                     padding: '2px 7px', borderRadius: 9999, marginBottom: 6,
                   }}
                   >
-                    {t('onboarding.recommended')}
+                    {t('onboarding.helperRecommended')}
                   </span>
                   <button
                     type="button"
@@ -377,7 +377,7 @@ export function OnboardingOverlay() {
                 </button>
               </div>
               <p style={{ fontSize: 11, color: '#94A3B8', textAlign: 'center', marginTop: 8 }}>
-                {t('onboarding.helperHint')}
+                {t('onboarding.helperNote')}
               </p>
             </div>
 
@@ -419,7 +419,7 @@ export function OnboardingOverlay() {
                   }} />
                   {t('onboarding.saving')}
                 </>
-              ) : t('onboarding.start')}
+              ) : t('onboarding.startLearning')}
             </button>
             {error && (
               <p style={{ color: '#DC2626', fontSize: 13, textAlign: 'center', marginTop: 10 }}>

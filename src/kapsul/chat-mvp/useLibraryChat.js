@@ -495,6 +495,10 @@ export function useLibraryChat(sessionId, isActive = true, hooks = {}) {
         if (cancelled || !activeRef.current || !questions?.length) return;
         setMessages((m) => patchLastAssistant(m, { miniCheckData: questions }));
       },
+      onEmbeddedExercise: (exerciseData) => {
+        if (cancelled || !activeRef.current || !exerciseData || exerciseData.skip) return;
+        setMessages((m) => patchLastAssistant(m, { embeddedExerciseData: exerciseData }));
+      },
       onDone: () => {
         if (cancelled) return;
         tokenFlushScheduled = false;

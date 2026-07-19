@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useTranslation } from 'react-i18next';
 import { useVisualViewportInset } from '../useVisualViewportInset.js';
 import ReactMarkdown from 'react-markdown';
 import {
@@ -449,7 +448,6 @@ export function StudentChatPanel({
   sessionKey = 'no-session',
 }) {
   const { t } = useKapsul();
-  const { t: tc } = useTranslation('common');
   const { showTip } = useHelperTips();
   const keyboardInset = useVisualViewportInset();
   const [val, setVal] = useState('');
@@ -465,22 +463,18 @@ export function StudentChatPanel({
   const liveDataActive = isLiveDataModeActive(mode);
 
   useEffect(() => {
-    showTip('tip_chat_first_open', tc('helperTipChatFirstOpen'));
-  }, [showTip, tc]);
-
-  useEffect(() => {
     if (mode === 'practice') {
-      showTip('tip_practice_mode', tc('helperTipPracticeMode'));
+      showTip('tip_practice_mode');
     }
-  }, [mode, showTip, tc]);
+  }, [mode, showTip]);
 
   const handleSourceToggle = useCallback((sourceId) => {
     const wasEnabled = enabledSources.includes(sourceId);
     onSourceToggle?.(sourceId);
     if (!wasEnabled) {
-      showTip('tip_live_data_toggle', tc('helperTipLiveDataToggle'));
+      showTip('tip_live_data_toggle');
     }
-  }, [enabledSources, onSourceToggle, showTip, tc]);
+  }, [enabledSources, onSourceToggle, showTip]);
 
   const showToast = useCallback((msg, icon, tone) => setToast({ msg, icon, tone }), []);
 
@@ -978,6 +972,16 @@ export function StudentChatPanel({
                             ...results,
                             messageId: m.id,
                           })}
+                        />
+                      )}
+                      {!isStreamingThis && m.embeddedExerciseData && (
+                        !m.miniCheckData?.length || m.miniCheckCompleted
+                      ) && (
+                        <TemplatePractice
+                          data={m.embeddedExerciseData}
+                          messageId={m.id}
+                          onSubmit={onPracticeSubmit}
+                          isEmbedded
                         />
                       )}
                       {!isStreamingThis && m.content && (
