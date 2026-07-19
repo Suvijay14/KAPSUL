@@ -56,6 +56,8 @@ const SEND_CLASSIFIER_TIMEOUT_MS = MODE_INTENT_TIMEOUT_MS;
 const SCHEDULE_INTENT_TIMEOUT_MS = 8000;
 /** Hard wall-clock cap — clear thinking bubble even if fetch never resolves. */
 const SCHEDULE_BUBBLE_MAX_MS = 10000;
+/** Fast client gate — skip schedule-intent API when message has no scheduling vocabulary. */
+const SCHEDULE_KEYWORDS_RE = /\b(demain|tomorrow|après[- ]demain|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|monday|tuesday|wednesday|thursday|friday|saturday|sunday|semaine\s+prochaine|next\s+week|ce\s+soir|tonight|calendrier|calendar|agenda|rappelle[- ]moi|remind\s+me|planifie|schedule|programme|add\s+.*(?:session|review|revision)|ajoute\s+.*(?:session|révision|review))\b/i;
 
 function newUserMsgId() {
   return typeof crypto !== 'undefined' && crypto.randomUUID
@@ -682,96 +684,81 @@ export function StudentLibrary() {
 
       // Await schedule BEFORE tutor/quiz stream — parallel send raced and let
       // Verification mode start a quiz while schedule-intent 401'd fail-open.
-      console.time('[send] detectScheduleIntent');
-      const scheduleThinkingId = newUserMsgId();
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: scheduleThinkingId,
-          role: 'assistant',
-          socraticThinking: true,
-          thinkingLabel: tc('scheduleIntentChecking', {
-            defaultValue: fr ? 'Kapsul vérifie ton calendrier…' : 'Kapsul is checking your calendar…',
-          }),
-        },
-      ]);
-      const clearScheduleBubble = () => {
-        setMessages((prev) => prev.filter((m) => m.id !== scheduleThinkingId));
-      };
-      const bubbleWallTimer = setTimeout(clearScheduleBubble, SCHEDULE_BUBBLE_MAX_MS);
-      let schedule = null;
-      let scheduleTimedOut = false;
-      try {
-        schedule = await detectScheduleIntent(text, {
-          lang: chatLang,
-          create: true,
-          sessionId: sid,
-          courseId,
-          currentMode: modeId,
-          timeoutMs: SCHEDULE_INTENT_TIMEOUT_MS,
-        });
-      } catch (err) {
-        const status = err?.status;
-        const aborted = err?.name === 'AbortError' || status === 408
-          || /temps|timeout|abort/i.test(err?.message || '');
-        if (aborted) {
-          scheduleTimedOut = true;
-          console.warn('[send] detectScheduleIntent timeout (fail-open):', err?.message);
-        } else {
-          console.error('[send] detectScheduleIntent non-timeout failure', {
-            status: status ?? null,
-            hadToken: err?.hadToken ?? null,
-            message: err?.message,
-          });
-        }
-        schedule = null;
-      } finally {
-        clearTimeout(bubbleWallTimer);
-        clearScheduleBubble();
-        console.timeEnd('[send] detectScheduleIntent');
-      }
-
-      if (schedule?.is_schedule_intent && schedule?.confidence === 'high') {
-        if (schedule.needs_clarification && schedule.clarifying_question) {
-          setMessages((prev) => [
-            ...prev,
-            {
-              id: `a-${Date.now()}`,
-              role: 'assistant',
-              content: schedule.clarifying_question,
-            },
-          ]);
-          return;
-        }
-        if ((schedule.created || schedule.already_exists) && schedule.confirmation) {
-          setMessages((prev) => [
-            ...prev,
-            {
-              id: `a-${Date.now()}`,
-              role: 'assistant',
-              content: schedule.confirmation,
-            },
-          ]);
-          notifyLearningUpdated();
-          notifyLibrarySessionsChanged();
-          return;
-        }
-      }
-
-      if (scheduleTimedOut) {
+      const shouldCheckSchedule = SCHEDULE_KEYWORDS_RE.test(text);
+      if (shouldCheckSchedule) {
+        console.time('[send] detectScheduleIntent');
+        const scheduleThinkingId = newUserMsgId();
         setMessages((prev) => [
           ...prev,
           {
-            id: `sched-notice-${Date.now()}`,
+            id: scheduleThinkingId,
             role: 'assistant',
-            isScheduleNotice: true,
-            content: tc('scheduleIntentTimeout', {
-              defaultValue: fr
-                ? "Je n'ai pas pu confirmer l'ajout au calendrier à temps — je réponds normalement. Tu peux réessayer ou utiliser + Session dans le Calendrier."
-                : "I couldn't confirm a calendar entry in time — I'll answer normally. You can retry scheduling or use + Session on the Calendar.",
+            socraticThinking: true,
+            thinkingLabel: tc('scheduleIntentChecking', {
+              defaultValue: fr ? 'Kapsul vérifie ton calendrier…' : 'Kapsul is checking your calendar…',
             }),
           },
         ]);
+        const clearScheduleBubble = () => {
+          setMessages((prev) => prev.filter((m) => m.id !== scheduleThinkingId));
+        };
+        const bubbleWallTimer = setTimeout(clearScheduleBubble, SCHEDULE_BUBBLE_MAX_MS);
+        let schedule = null;
+        try {
+          schedule = await detectScheduleIntent(text, {
+            lang: chatLang,
+            create: true,
+            sessionId: sid,
+            courseId,
+            currentMode: modeId,
+            timeoutMs: SCHEDULE_INTENT_TIMEOUT_MS,
+          });
+        } catch (err) {
+          const status = err?.status;
+          const aborted = err?.name === 'AbortError' || status === 408
+            || /temps|timeout|abort/i.test(err?.message || '');
+          if (aborted) {
+            console.warn('[send] detectScheduleIntent timeout (fail-open):', err?.message);
+          } else {
+            console.error('[send] detectScheduleIntent non-timeout failure', {
+              status: status ?? null,
+              hadToken: err?.hadToken ?? null,
+              message: err?.message,
+            });
+          }
+          schedule = null;
+        } finally {
+          clearTimeout(bubbleWallTimer);
+          clearScheduleBubble();
+          console.timeEnd('[send] detectScheduleIntent');
+        }
+
+        if (schedule?.is_schedule_intent && schedule?.confidence === 'high') {
+          if (schedule.needs_clarification && schedule.clarifying_question) {
+            setMessages((prev) => [
+              ...prev,
+              {
+                id: `a-${Date.now()}`,
+                role: 'assistant',
+                content: schedule.clarifying_question,
+              },
+            ]);
+            return;
+          }
+          if ((schedule.created || schedule.already_exists) && schedule.confirmation) {
+            setMessages((prev) => [
+              ...prev,
+              {
+                id: `a-${Date.now()}`,
+                role: 'assistant',
+                content: schedule.confirmation,
+              },
+            ]);
+            notifyLearningUpdated();
+            notifyLibrarySessionsChanged();
+            return;
+          }
+        }
       }
 
       console.time('[send] classifyModeIntent');

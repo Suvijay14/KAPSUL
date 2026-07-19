@@ -42,7 +42,8 @@ from pydantic import BaseModel
 from auth import (
     register_user, login_user, verify_token,
     logout_token, get_all_students,
-    get_onboarding_status, update_onboarding,
+    get_onboarding_status, get_student_profile, update_onboarding,
+    update_student_profile,
 )
 from data_sources import detect_data_needs, fetch_all, format_data_for_prompt
 from src.kapsul.data_sources import fetch_external_sources
@@ -4382,10 +4383,18 @@ def auth_me(authorization: str = Header(default="")):
 
 class OnboardingPatchRequest(BaseModel):
     declared_goal: Optional[str] = None
+    onboarding_goal: Optional[str] = None
     preferred_learning_mode: Optional[str] = None
     initial_confidence: Optional[str] = None
+    onboarding_level: Optional[str] = None
+    helper_mode_enabled: Optional[bool] = None
     skipped: bool = False
     reset_completed: bool = False
+
+
+class ProfilePatchRequest(BaseModel):
+    helper_mode_enabled: Optional[bool] = None
+    dismissed_tips: Optional[list] = None
 
 
 def _require_self_or_401(user_id: str, authorization: str) -> dict:
@@ -4405,10 +4414,35 @@ def student_onboarding_status(user_id: str, authorization: str = Header(default=
     status = get_onboarding_status(user_id)
     if status is None:
         raise HTTPException(404, "Student not found")
-    return {
-        "onboarding_completed": bool(status.get("onboarding_completed")),
-        "onboarding_skipped": bool(status.get("onboarding_skipped")),
-    }
+    return status
+
+
+@app.get("/api/v1/students/{user_id}/profile")
+def student_profile_get(user_id: str, authorization: str = Header(default="")):
+    """Full onboarding + helper profile for client bootstrap."""
+    _require_self_or_401(user_id, authorization)
+    profile = get_student_profile(user_id)
+    if profile is None:
+        raise HTTPException(404, "Student not found")
+    return profile
+
+
+@app.patch("/api/v1/students/{user_id}/profile")
+def student_profile_patch(
+    user_id: str,
+    body: ProfilePatchRequest,
+    authorization: str = Header(default=""),
+):
+    """Update helper mode or dismissed tip IDs."""
+    _require_self_or_401(user_id, authorization)
+    result = update_student_profile(
+        user_id,
+        helper_mode_enabled=body.helper_mode_enabled,
+        dismissed_tips=body.dismissed_tips,
+    )
+    if not result.get("success"):
+        raise HTTPException(500, result.get("error", "Update failed"))
+    return {"success": True}
 
 
 @app.patch("/api/v1/students/{user_id}/onboarding")
@@ -4417,14 +4451,17 @@ def student_onboarding_patch(
     body: OnboardingPatchRequest,
     authorization: str = Header(default=""),
 ):
-    """Complete or skip onboarding; optionally reset for tour replay."""
+    """Complete onboarding (single write at end of cold-start flow)."""
     _require_self_or_401(user_id, authorization)
     result = update_onboarding(
         user_id,
         skipped=body.skipped,
         declared_goal=body.declared_goal,
+        onboarding_goal=body.onboarding_goal,
         preferred_learning_mode=body.preferred_learning_mode,
         initial_confidence=body.initial_confidence,
+        onboarding_level=body.onboarding_level,
+        helper_mode_enabled=body.helper_mode_enabled,
         reset_completed=body.reset_completed,
     )
     if not result.get("success"):

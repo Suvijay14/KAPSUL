@@ -8,6 +8,7 @@ import { LanguageSwitcher } from './LanguageSwitcher.jsx';
 import { searchStudentCatalog } from './chat-mvp/api.js';
 import { chatPersist } from './chat-mvp/chatPersist.js';
 import { useAuth } from './auth/AuthContext.jsx';
+import { patchProfile } from './onboarding/onboardingApi.js';
 
 function typeLabel(type, tn) {
   if (type === 'course') return tn('typeCourse');
@@ -19,7 +20,7 @@ function typeLabel(type, tn) {
 export function AppHeader({ title, subtitle, right, showSearch = true, k: kProp, isV2: isV2Prop }) {
   const { version, lang, setScreen } = useKapsul();
   const { t: tn } = useTranslation('nav');
-  const { user } = useAuth();
+  const { user, profile, setProfile, token } = useAuth();
   const k = kProp || KAPSUL_THEME[version];
   const isV2 = isV2Prop ?? version === 'v2';
   const fr = lang === 'fr';
@@ -68,6 +69,19 @@ export function AppHeader({ title, subtitle, right, showSearch = true, k: kProp,
     document.addEventListener('mousedown', onDoc);
     return () => document.removeEventListener('mousedown', onDoc);
   }, []);
+
+  const helperOn = profile?.helper_mode_enabled !== false;
+
+  const toggleHelperMode = () => {
+    if (!user?.id || !token) return;
+    const newValue = !helperOn;
+    setProfile((prev) => ({ ...prev, helper_mode_enabled: newValue }));
+    patchProfile(user.id, token, { helper_mode_enabled: newValue }).then(({ ok }) => {
+      if (!ok) {
+        setProfile((prev) => ({ ...prev, helper_mode_enabled: !newValue }));
+      }
+    });
+  };
 
   const onPick = (item) => {
     setOpen(false);
@@ -196,6 +210,32 @@ export function AppHeader({ title, subtitle, right, showSearch = true, k: kProp,
       {right}
       <DemoModeToggle k={k} isV2={isV2} />
       <LanguageSwitcher compact />
+      {user?.role === 'student' && (
+        <button
+          type="button"
+          className="kapsul-touch-target"
+          onClick={toggleHelperMode}
+          title={helperOn
+            ? (fr ? 'Mode aide — ACTIVÉ' : 'Helper mode — ON')
+            : (fr ? 'Mode aide — DÉSACTIVÉ' : 'Helper mode — OFF')}
+          style={{
+            width: 32, height: 32, minWidth: 32, minHeight: 32,
+            borderRadius: 8,
+            background: helperOn ? '#EFF6FF' : 'transparent',
+            color: helperOn ? '#2563EB' : '#94A3B8',
+            border: helperOn ? '1px solid #BFDBFE' : '1px solid transparent',
+            cursor: 'pointer', transition: 'all 200ms',
+            display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+            padding: 0, flexShrink: 0,
+          }}
+        >
+          {helperOn ? (
+            <Icons.Play size={14} style={{ color: '#2563EB' }} />
+          ) : (
+            <Icons.Pause size={14} style={{ color: '#94A3B8' }} />
+          )}
+        </button>
+      )}
       <button type="button" className="kapsul-touch-target" style={{
         width: 44, height: 44, minWidth: 44, minHeight: 44,
         borderRadius: isV2 ? 4 : 8,

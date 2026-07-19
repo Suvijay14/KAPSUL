@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useVisualViewportInset } from '../useVisualViewportInset.js';
 import ReactMarkdown from 'react-markdown';
 import {
@@ -29,6 +30,7 @@ import {
   rewriteCitationTagsToLinks,
   sourceDisplayTitle,
 } from './citationUtils.js';
+import { useHelperTips } from '../onboarding/HelperTipsContext.jsx';
 
 const DATA_SOURCES = [
   { id: 'entreprises', label: 'Entreprises FR', emoji: '🏢', group: 'french', color: '#003F7D' },
@@ -447,6 +449,8 @@ export function StudentChatPanel({
   sessionKey = 'no-session',
 }) {
   const { t } = useKapsul();
+  const { t: tc } = useTranslation('common');
+  const { showTip } = useHelperTips();
   const keyboardInset = useVisualViewportInset();
   const [val, setVal] = useState('');
   const [showSlash, setShowSlash] = useState(false);
@@ -459,6 +463,24 @@ export function StudentChatPanel({
   const visibleModeIds = getVisibleModeIds();
   const slashModes = STUDENT_MODES.filter((m) => visibleModeIds.includes(m.id));
   const liveDataActive = isLiveDataModeActive(mode);
+
+  useEffect(() => {
+    showTip('tip_chat_first_open', tc('helperTipChatFirstOpen'));
+  }, [showTip, tc]);
+
+  useEffect(() => {
+    if (mode === 'practice') {
+      showTip('tip_practice_mode', tc('helperTipPracticeMode'));
+    }
+  }, [mode, showTip, tc]);
+
+  const handleSourceToggle = useCallback((sourceId) => {
+    const wasEnabled = enabledSources.includes(sourceId);
+    onSourceToggle?.(sourceId);
+    if (!wasEnabled) {
+      showTip('tip_live_data_toggle', tc('helperTipLiveDataToggle'));
+    }
+  }, [enabledSources, onSourceToggle, showTip, tc]);
 
   const showToast = useCallback((msg, icon, tone) => setToast({ msg, icon, tone }), []);
 
@@ -774,22 +796,6 @@ export function StudentChatPanel({
               );
             }
 
-            if (!isUser && m.isScheduleNotice) {
-              return (
-                <div key={rowKey} style={{ display: 'flex', gap: 11 }}>
-                  <KMark size={28} />
-                  <div style={{
-                    maxWidth: '92%', flex: 1, minWidth: 0,
-                    padding: '10px 14px', borderRadius: 12,
-                    background: '#FFFBEB', border: '1px solid #FDE68A',
-                    color: '#92400E', fontSize: 13, lineHeight: 1.55,
-                  }}>
-                    {m.content}
-                  </div>
-                </div>
-              );
-            }
-
             if (!isUser && resolveStructuredTemplate(m) === 'thinking') {
               return (
                 <div key={rowKey} style={{ width: '100%', position: 'relative', zIndex: 1 }}>
@@ -1071,7 +1077,7 @@ export function StudentChatPanel({
                   key={source.id}
                   source={source}
                   active={enabledSources.includes(source.id)}
-                  onToggle={onSourceToggle}
+                  onToggle={handleSourceToggle}
                   disabled={!liveDataActive}
                 />
               ))}
@@ -1084,7 +1090,7 @@ export function StudentChatPanel({
                   key={source.id}
                   source={source}
                   active={enabledSources.includes(source.id)}
-                  onToggle={onSourceToggle}
+                  onToggle={handleSourceToggle}
                   disabled={!liveDataActive}
                 />
               ))}

@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { KapsulIcons as Icons } from '../icons.jsx';
 import { useKapsul } from '../shell.jsx';
 import { fetchLearningPath } from './api.js';
 import { StudentChatIcon } from './StudentChatIcon.jsx';
+import { useHelperTips } from '../onboarding/HelperTipsContext.jsx';
 
 const STAGE_LABEL_KEYS = {
   understand: 'guidedActionUnderstand',
@@ -178,6 +180,8 @@ function StageCard({
  */
 export function LearningPathStepper({ conceptId }) {
   const { t, lang } = useKapsul();
+  const { t: tc } = useTranslation('common');
+  const { showTip } = useHelperTips();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -230,6 +234,12 @@ export function LearningPathStepper({ conceptId }) {
     window.addEventListener('kapsul:learning-updated', onUpdate);
     return () => window.removeEventListener('kapsul:learning-updated', onUpdate);
   }, [load]);
+
+  useEffect(() => {
+    if (data?.stages?.length) {
+      showTip('tip_learning_path_stepper', tc('helperTipLearningPathStepper'));
+    }
+  }, [data?.stages?.length, showTip, tc]);
 
   if (!conceptId) return null;
   if (failed) return null;

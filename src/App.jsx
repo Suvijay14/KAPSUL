@@ -1,4 +1,4 @@
-import { Component, useEffect, useState } from 'react';
+import { Component, useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { KapsulProvider, useKapsul, SidebarV1, SidebarV2, KAPSUL_THEME, StudentDashboardScreen, MobileMenuButton } from './kapsul/shell.jsx';
 import { AppHeader } from './kapsul/AppHeader.jsx';
@@ -28,7 +28,8 @@ import { AdminPanel } from './kapsul/admin/AdminPanel.jsx';
 import CampaignPage from './campaign/CampaignPage.jsx';
 import { FounderAnalytics } from './campaign/FounderAnalytics.jsx';
 import { SettingsScreen } from './kapsul/SettingsScreen.jsx';
-import { StudentOnboardingGate } from './kapsul/student/StudentOnboardingGate.jsx';
+import { OnboardingGate } from './kapsul/onboarding/OnboardingGate.jsx';
+import { HelperTipsProvider } from './kapsul/onboarding/HelperTipsContext.jsx';
 import { useDemoMode } from './demo/demoMode.jsx';
 import { isStudentScreenAllowed } from './kapsul/student/sidebarFeatureFlags.js';
 import { StudentHiddenScreen } from './kapsul/student/StudentHiddenScreen.jsx';
@@ -156,7 +157,6 @@ function AppShell() {
   const { user } = useAuth();
   const k = KAPSUL_THEME[version];
   const isV2 = version === 'v2';
-  const [tourReplayToken, setTourReplayToken] = useState(0);
 
   useEffect(() => {
     if (!user?.id) return;
@@ -168,11 +168,6 @@ function AppShell() {
           : 'dashboard',
     );
   }, [user?.id, user?.role, role, screen, setRole, setScreen]);
-
-  const handleReplayTour = () => {
-    setScreen('dashboard');
-    setTourReplayToken((n) => n + 1);
-  };
 
   useEffect(() => {
     if (role === 'professor' && screen === 'chat') {
@@ -271,7 +266,7 @@ function AppShell() {
           onClick={() => setMobileNavOpen(false)}
         />
       )}
-      <Sidebar onReplayTour={isStudent ? handleReplayTour : undefined} />
+      <Sidebar />
       <main style={{
         flex: 1, display: 'flex', flexDirection: 'column',
         minWidth: 0, minHeight: 0, position: 'relative',
@@ -289,17 +284,19 @@ function AppShell() {
         )}
         {isStudent ? (
           Object.keys(studentScreens).includes(activeScreen) ? (
-            <StudentOnboardingGate tourReplayToken={tourReplayToken}>
-              <div className="kapsul-screen" style={screenShellStyle}>
-                <ScreenErrorBoundary key={`${version}-student-${activeScreen}`} active>
-                  {isStudentScreenAllowed(activeScreen, { demoMode }) ? (
-                    <StudentScreen />
-                  ) : (
-                    <StudentHiddenScreen screenId={activeScreen} />
-                  )}
-                </ScreenErrorBoundary>
-              </div>
-            </StudentOnboardingGate>
+            <HelperTipsProvider>
+              <OnboardingGate>
+                <div className="kapsul-screen" style={screenShellStyle}>
+                  <ScreenErrorBoundary key={`${version}-student-${activeScreen}`} active>
+                    {isStudentScreenAllowed(activeScreen, { demoMode }) ? (
+                      <StudentScreen />
+                    ) : (
+                      <StudentHiddenScreen screenId={activeScreen} />
+                    )}
+                  </ScreenErrorBoundary>
+                </div>
+              </OnboardingGate>
+            </HelperTipsProvider>
           ) : (
             <ScreenErrorBoundary key={`${version}-${role}-${activeScreen}`} active>
               <div className="kapsul-screen" style={screenShellStyle}>

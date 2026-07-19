@@ -166,19 +166,67 @@ def login_user(email: str, password: str) -> dict:
         return {"success": False, "error": str(e)}
 
 
+_PROFILE_SELECT = (
+    "onboarding_completed, onboarding_completed_at, onboarding_skipped, "
+    "declared_goal, initial_confidence, helper_mode_enabled, dismissed_tips"
+)
+
+
 def _onboarding_defaults() -> dict:
-    return {"onboarding_completed": False, "onboarding_skipped": False}
+    return {
+        "onboarding_completed": False,
+        "onboarding_skipped": False,
+        "onboarding_completed_at": None,
+        "declared_goal": None,
+        "initial_confidence": None,
+        "helper_mode_enabled": True,
+        "dismissed_tips": [],
+    }
+
+
+def _normalize_profile_row(row: Optional[dict]) -> dict:
+    """Map kapsul_users columns to frontend profile shape."""
+    base = _onboarding_defaults()
+    if not row:
+        return base
+    dismissed = row.get("dismissed_tips")
+    if dismissed is None:
+        dismissed = []
+    elif not isinstance(dismissed, list):
+        dismissed = list(dismissed)
+    completed_at = row.get("onboarding_completed_at")
+    completed = bool(row.get("onboarding_completed"))
+    return {
+        "onboarding_completed": completed,
+        "onboarding_skipped": bool(row.get("onboarding_skipped")),
+        "onboarding_completed_at": completed_at,
+        "onboarding_goal": row.get("declared_goal"),
+        "onboarding_level": row.get("initial_confidence"),
+        "declared_goal": row.get("declared_goal"),
+        "initial_confidence": row.get("initial_confidence"),
+        "helper_mode_enabled": row.get("helper_mode_enabled", True) is not False,
+        "dismissed_tips": dismissed,
+    }
+
+
+def _attach_profile(user: dict) -> dict:
+    """Merge server-side profile onto a user dict."""
+    if not user or not user.get("id"):
+        return user
+    profile = get_student_profile(str(user["id"]))
+    flags = profile if profile is not None else _onboarding_defaults()
+    user["onboarding_completed"] = bool(flags.get("onboarding_completed"))
+    user["onboarding_skipped"] = bool(flags.get("onboarding_skipped"))
+    user["onboarding_completed_at"] = flags.get("onboarding_completed_at")
+    user["onboarding_goal"] = flags.get("onboarding_goal")
+    user["onboarding_level"] = flags.get("onboarding_level")
+    user["helper_mode_enabled"] = flags.get("helper_mode_enabled", True) is not False
+    user["dismissed_tips"] = flags.get("dismissed_tips") or []
+    return user
 
 
 def _attach_onboarding(user: dict) -> dict:
-    """Merge onboarding flags onto a user row; default false if columns missing."""
-    if not user or not user.get("id"):
-        return user
-    status = get_onboarding_status(str(user["id"]))
-    flags = status if status is not None else _onboarding_defaults()
-    user["onboarding_completed"] = bool(flags.get("onboarding_completed"))
-    user["onboarding_skipped"] = bool(flags.get("onboarding_skipped"))
-    return user
+    return _attach_profile(user)
 
 
 def verify_token(token: str) -> Optional[dict]:
@@ -206,16 +254,13 @@ def verify_token(token: str) -> Optional[dict]:
             return None
 
         user_res = db.table("kapsul_users")\
-                     .select("id, email, full_name, role, institution, onboarding_completed, onboarding_skipped")\
+                     .select(f"id, email, full_name, role, institution, {_PROFILE_SELECT}")\
                      .eq("id", row["user_id"])\
                      .limit(1)\
                      .execute()
         if not user_res.data:
             return None
-        user = user_res.data[0]
-        user["onboarding_completed"] = bool(user.get("onboarding_completed"))
-        user["onboarding_skipped"] = bool(user.get("onboarding_skipped"))
-        return user
+        return _attach_profile(user_res.data[0])
     except Exception:
         # Columns may not exist yet — fall back to base profile + default flags
         try:
@@ -245,21 +290,25 @@ def logout_token(token: str) -> bool:
 
 def get_onboarding_status(user_id: str) -> Optional[dict]:
     """Lightweight onboarding gate check for Hub render."""
+    return get_student_profile(user_id)
+
+
+def get_student_profile(user_id: str) -> Optional[dict]:
+    """Fetch onboarding + helper profile fields for a student."""
     db = get_db()
     if not db:
         return None
     try:
         res = db.table("kapsul_users")\
-                .select("onboarding_completed, onboarding_skipped")\
+                .select(_PROFILE_SELECT)\
                 .eq("id", user_id)\
                 .limit(1)\
                 .execute()
         if res.data:
-            return res.data[0]
+            return _normalize_profile_row(res.data[0])
         return None
     except Exception as e:
-        print(f"[auth] get_onboarding_status failed: {e}")
-        # User row exists but columns missing — treat as not completed
+        print(f"[auth] get_student_profile failed: {e}")
         try:
             exists = db.table("kapsul_users").select("id").eq("id", user_id).limit(1).execute()
             if exists.data:
@@ -274,14 +323,19 @@ def update_onboarding(
     *,
     skipped: bool = False,
     declared_goal: Optional[str] = None,
+    onboarding_goal: Optional[str] = None,
     preferred_learning_mode: Optional[str] = None,
     initial_confidence: Optional[str] = None,
+    onboarding_level: Optional[str] = None,
+    helper_mode_enabled: Optional[bool] = None,
     reset_completed: bool = False,
 ) -> dict:
-    """Persist onboarding completion or reset for tour replay."""
+    """Persist onboarding completion (single write at end of flow)."""
     db = get_db()
     if not db:
         return {"success": False, "error": "Database not available"}
+    goal = onboarding_goal if onboarding_goal is not None else declared_goal
+    level = onboarding_level if onboarding_level is not None else initial_confidence
     try:
         updates: dict = {}
         if reset_completed:
@@ -291,13 +345,39 @@ def update_onboarding(
             updates["onboarding_completed"] = True
             updates["onboarding_completed_at"] = "now()"
             updates["onboarding_skipped"] = skipped
-            if declared_goal is not None:
-                updates["declared_goal"] = declared_goal
+            if goal is not None:
+                updates["declared_goal"] = goal
+            if level is not None:
+                updates["initial_confidence"] = level
             if preferred_learning_mode is not None:
                 updates["preferred_learning_mode"] = preferred_learning_mode
-            if initial_confidence is not None:
-                updates["initial_confidence"] = initial_confidence
+            if helper_mode_enabled is not None:
+                updates["helper_mode_enabled"] = helper_mode_enabled
 
+        db.table("kapsul_users").update(updates).eq("id", user_id).execute()
+        return {"success": True}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+def update_student_profile(
+    user_id: str,
+    *,
+    helper_mode_enabled: Optional[bool] = None,
+    dismissed_tips: Optional[list] = None,
+) -> dict:
+    """Persist helper-mode toggle or dismissed tip IDs."""
+    db = get_db()
+    if not db:
+        return {"success": False, "error": "Database not available"}
+    try:
+        updates: dict = {}
+        if helper_mode_enabled is not None:
+            updates["helper_mode_enabled"] = helper_mode_enabled
+        if dismissed_tips is not None:
+            updates["dismissed_tips"] = dismissed_tips
+        if not updates:
+            return {"success": True}
         db.table("kapsul_users").update(updates).eq("id", user_id).execute()
         return {"success": True}
     except Exception as e:

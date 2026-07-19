@@ -12,6 +12,7 @@ import {
   updateScheduledReview,
 } from '../chat-mvp/api.js';
 import { notifyLearningUpdated } from '../learningNotify.js';
+import { useHelperTips } from '../onboarding/HelperTipsContext.jsx';
 import { seed } from '../../demo/seedData.js';
 import { useIsMobile } from '../useIsMobile.js';
 import {
@@ -502,6 +503,7 @@ function AddSessionModal({
 export function StudentCalendarScreen() {
   const { version, lang, setScreen } = useKapsul();
   const { t: tc } = useTranslation('common');
+  const { showTip } = useHelperTips();
   const { demoMode } = useDemoMode();
   const { user } = useAuth();
   const {
@@ -519,6 +521,10 @@ export function StudentCalendarScreen() {
   const todayM = now.getMonth();
   const todayD = now.getDate();
   const todayIso = now.toISOString().slice(0, 10);
+
+  useEffect(() => {
+    showTip('tip_calendar_open', tc('helperTipCalendarOpen'));
+  }, [showTip, tc]);
 
   const [viewYear, setViewYear] = useState(todayY);
   const [viewMonth, setViewMonth] = useState(todayM);
