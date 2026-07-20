@@ -1,5 +1,6 @@
 import { useAuth } from '../../auth/AuthContext.jsx';
 import { AdminIcon } from './adminPrimitives.jsx';
+import { legacyAdminHash } from '../adminRoutes.js';
 
 const NAV = [
   { section: 'PILOTAGE', items: [
@@ -10,6 +11,9 @@ const NAV = [
   ]},
   { section: 'APPRENANTS', items: [
     { id: 'users', label: 'Utilisateurs', icon: 'users' },
+  ]},
+  { section: 'RESSOURCES HÉRITÉES', items: [
+    { id: 'legacy-rag', label: 'Documents (RAG)', icon: 'layers', href: legacyAdminHash('rag') },
   ]},
 ];
 
@@ -76,24 +80,37 @@ export function AdminSidebar({ activeView, onNavigate }) {
               {section}
             </div>
             {items.map((item) => {
-              const active = activeView === item.id;
+              const active = !item.href && activeView === item.id;
+              const style = {
+                display: 'flex', alignItems: 'center', gap: 9,
+                width: '100%', padding: '8px 10px', borderRadius: 10,
+                background: active ? '#DBEAFE' : 'transparent',
+                color: active ? '#1D4ED8' : '#475569',
+                border: 'none',
+                borderLeft: active ? '3px solid #2563EB' : '3px solid transparent',
+                fontWeight: active ? 600 : 500, fontSize: 13.5,
+                fontFamily: 'inherit', cursor: 'pointer', textAlign: 'left',
+                transition: 'all 150ms',
+                paddingLeft: active ? 7 : 10,
+                textDecoration: 'none',
+                boxSizing: 'border-box',
+              };
+
+              if (item.href) {
+                return (
+                  <a key={item.id} href={item.href} style={style}>
+                    <AdminIcon name={item.icon} size={15} color="#94A3B8" />
+                    {item.label}
+                  </a>
+                );
+              }
+
               return (
                 <button
                   key={item.id}
                   type="button"
                   onClick={() => onNavigate(item.id)}
-                  style={{
-                    display: 'flex', alignItems: 'center', gap: 9,
-                    width: '100%', padding: '8px 10px', borderRadius: 10,
-                    background: active ? '#DBEAFE' : 'transparent',
-                    color: active ? '#1D4ED8' : '#475569',
-                    border: 'none',
-                    borderLeft: active ? '3px solid #2563EB' : '3px solid transparent',
-                    fontWeight: active ? 600 : 500, fontSize: 13.5,
-                    fontFamily: 'inherit', cursor: 'pointer', textAlign: 'left',
-                    transition: 'all 150ms',
-                    paddingLeft: active ? 7 : 10,
-                  }}
+                  style={style}
                 >
                   <AdminIcon name={item.icon} size={15} color={active ? '#2563EB' : '#94A3B8'} />
                   {item.label}

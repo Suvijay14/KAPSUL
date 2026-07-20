@@ -1,4 +1,4 @@
-import { Component, useEffect } from 'react';
+import { Component, useEffect, useState } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { KapsulProvider, useKapsul, SidebarV1, SidebarV2, KAPSUL_THEME, StudentDashboardScreen, MobileMenuButton } from './kapsul/shell.jsx';
 import { AppHeader } from './kapsul/AppHeader.jsx';
@@ -34,6 +34,12 @@ import { useDemoMode } from './demo/demoMode.jsx';
 import { isStudentScreenAllowed } from './kapsul/student/sidebarFeatureFlags.js';
 import { StudentHiddenScreen } from './kapsul/student/StudentHiddenScreen.jsx';
 import Landing from './pages/landing/Landing.jsx';
+import {
+  ADMIN_ANALYTICS_HOME,
+  shouldKeepAdminOnHashApp,
+} from './kapsul/admin/adminRoutes.js';
+import { LegacyAdminBackBar } from './kapsul/admin/LegacyAdminBackBar.jsx';
+import { Toast } from './kapsul/primitives.jsx';
 
 const TWEAK_DEFAULTS = {
   version: 'v1',
@@ -53,7 +59,7 @@ function parseHash() {
 function KapsulApp() {
   const hash = location.hash || '';
   if (hash === '#admin' || hash.includes('admin-panel')) {
-    window.location.replace('/admin');
+    window.location.replace(ADMIN_ANALYTICS_HOME);
     return null;
   }
 
@@ -158,16 +164,35 @@ function AppShell() {
   const { user } = useAuth();
   const k = KAPSUL_THEME[version];
   const isV2 = version === 'v2';
+  const [flash, setFlash] = useState(null);
+
+  useEffect(() => {
+    const msg = sessionStorage.getItem('kapsul_flash');
+    if (!msg) return;
+    sessionStorage.removeItem('kapsul_flash');
+    setFlash(msg);
+  }, []);
 
   useEffect(() => {
     if (!user?.id) return;
     if (user.role && user.role !== role) setRole(user.role);
+
+    const effectiveRole = user.role || role;
+
+    if (effectiveRole === 'admin') {
+      if (shouldKeepAdminOnHashApp(effectiveRole, screen)) return;
+      window.location.replace(ADMIN_ANALYTICS_HOME);
+      return;
+    }
+
+    if (effectiveRole === 'professor') {
+      if (screen !== 'auth') return;
+      window.location.replace(ADMIN_ANALYTICS_HOME);
+      return;
+    }
+
     if (screen !== 'auth') return;
-    setScreen(
-      user.role === 'professor' ? 'studio'
-        : user.role === 'admin' ? 'pulse'
-          : 'dashboard',
-    );
+    setScreen('dashboard');
   }, [user?.id, user?.role, role, screen, setRole, setScreen]);
 
   useEffect(() => {
@@ -177,6 +202,7 @@ function AppShell() {
   }, [role, screen, setScreen]);
 
   const activeScreen = role === 'professor' && screen === 'chat' ? 'studio' : screen;
+  const showLegacyAdminBack = role === 'admin' && shouldKeepAdminOnHashApp(role, activeScreen);
 
   if (activeScreen === 'auth') {
     return (
@@ -259,6 +285,9 @@ function AppShell() {
       background: k.bg, color: k.text,
       fontFamily: k.fontUI,
     }}>
+      {flash && (
+        <Toast message={flash} onDone={() => setFlash(null)} k={k} />
+      )}
       {mobileNavOpen && (
         <button
           type="button"
@@ -283,6 +312,7 @@ function AppShell() {
         {showAppHeader && (
           <AppHeader title={headerTitleMap[activeScreen] || ''} k={k} isV2={isV2} />
         )}
+        {showLegacyAdminBack && <LegacyAdminBackBar />}
         {isStudent ? (
           Object.keys(studentScreens).includes(activeScreen) ? (
             <HelperTipsProvider>

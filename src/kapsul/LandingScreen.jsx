@@ -1,6 +1,7 @@
 import { useKapsul, KAPSUL_THEME } from './shell.jsx';
 import { KapsulIcons as Icons } from './icons.jsx';
 import { LoginModal } from './auth/LoginModal.jsx';
+import { ADMIN_ANALYTICS_HOME } from './admin/adminRoutes.js';
 import './landing.css';
 
 function LangToggle({ lang, setLang }) {
@@ -293,7 +294,7 @@ export function LandingScreen() {
                   const roleMap = { 'Étudiant': 'student', 'Professeur': 'professor', 'Admin': 'admin' };
                   const kRole = roleMap[r] || r || 'student';
                   if (kRole === 'admin' || kRole === 'professor') {
-                    window.location.href = '/admin';
+                    window.location.href = ADMIN_ANALYTICS_HOME;
                     return;
                   }
                   setRole(kRole);

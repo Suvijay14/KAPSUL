@@ -7,9 +7,10 @@ import { AdminLayout } from './analytics/AdminLayout.jsx';
 import { OverviewStub } from './analytics/OverviewStub.jsx';
 import { TableauPedagogique } from './analytics/TableauPedagogique.jsx';
 import { UtilisateursView } from './analytics/UtilisateursView.jsx';
+import { ADMIN_ANALYTICS_HOME } from './adminRoutes.js';
 
 const VIEW_PATHS = {
-  overview: '/admin',
+  overview: '/admin/vue-ensemble',
   pedagogie: '/admin/pedagogie',
   users: '/admin/users',
 };
@@ -17,6 +18,7 @@ const VIEW_PATHS = {
 function pathToView(pathname) {
   if (pathname.startsWith('/admin/pedagogie')) return 'pedagogie';
   if (pathname.startsWith('/admin/users')) return 'users';
+  if (pathname === '/admin' || pathname.startsWith('/admin/vue-ensemble')) return 'overview';
   return 'overview';
 }
 
@@ -49,7 +51,7 @@ function AdminAnalyticsShell() {
           defaultRole="Professeur"
           onSuccess={(role) => {
             if (role === 'admin' || role === 'professor') {
-              navigate('/admin', { replace: true });
+              navigate(ADMIN_ANALYTICS_HOME, { replace: true });
             } else {
               window.location.href = '/app';
             }
@@ -60,11 +62,12 @@ function AdminAnalyticsShell() {
   }
 
   if (user.role !== 'admin' && user.role !== 'professor') {
+    sessionStorage.setItem('kapsul_flash', 'Accès réservé aux administrateurs');
     return <Navigate to="/app" replace />;
   }
 
   const handleNavigate = (viewId) => {
-    navigate(VIEW_PATHS[viewId] || '/admin');
+    navigate(VIEW_PATHS[viewId] || ADMIN_ANALYTICS_HOME);
   };
 
   return (
@@ -75,13 +78,14 @@ function AdminAnalyticsShell() {
       setSelectedClass={undefined}
     >
       <Routes>
+        <Route index element={<Navigate to={ADMIN_ANALYTICS_HOME} replace />} />
         <Route
-          index
+          path="vue-ensemble"
           element={<OverviewStub onGoPedagogie={() => navigate('/admin/pedagogie')} />}
         />
         <Route path="pedagogie" element={<TableauPedagogique />} />
         <Route path="users" element={<UtilisateursView />} />
-        <Route path="*" element={<Navigate to="/admin" replace />} />
+        <Route path="*" element={<Navigate to={ADMIN_ANALYTICS_HOME} replace />} />
       </Routes>
     </AdminLayout>
   );
