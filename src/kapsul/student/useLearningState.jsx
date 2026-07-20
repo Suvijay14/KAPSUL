@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import { useAuth } from '../auth/AuthContext.jsx';
 import { fetchLearningState, fetchScheduledReviews, getApiAuthToken, subscribeLearningUpdates, invalidateAuthCaches } from '../chat-mvp/api.js';
 import { useDemoMode } from '../../demo/demoMode.jsx';
-import { useKapsul } from '../shell.jsx';
+import { useAppLanguage } from '../i18n/useAppLanguage.js';
 import { seedToLearningState, seedToReviews } from '../../demo/seedAdapter.js';
 import { getSeedReviewHint } from '../../demo/seedData.js';
 import { notifyLearningUpdated } from '../learningNotify.js';
@@ -26,7 +26,7 @@ const LearningStateCtx = createContext(null);
 export function LearningStateProvider({ children }) {
   const { user, token, loading: authLoading } = useAuth();
   const { demoMode } = useDemoMode();
-  const { lang } = useKapsul();
+  const { lang } = useAppLanguage();
   const [learningState, setLearningState] = useState(null);
   const [reviews, setReviews] = useState([]);
   const [reviewsFetchFailed, setReviewsFetchFailed] = useState(false);

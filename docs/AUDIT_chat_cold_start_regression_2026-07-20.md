@@ -235,3 +235,41 @@ After deploy, idle 20+ min then:
 **Cold-start `[lib_chat_timing]` breakdown:** Not captured — instance was warm; GH Actions keep-alive firing every 10 min. To capture cold numbers: idle 20+ min, send one chat message, grep Render logs for `[lib_chat_timing]`.
 
 **Render tier recommendation:** With keep-alive succeeding every 10 min and warm health at **564 ms**, upgrade is **not required** unless cold-soak shows `total_ms > 30 s` after idle. Re-test with `./scripts/verify_warm.sh` after forced idle.
+
+---
+
+## Production outage follow-up (2026-07-20)
+
+### Symptom
+
+After deploy of commit `d22400a` (cold-start fix pass), **kapsul-one.vercel.app showed a blank/black screen after login** — no hub, no sidebar, no error boundary.
+
+### Root cause
+
+`LearningStateProvider` (`useLearningState.jsx`) added `const { lang } = useKapsul()` to pass `lang` into `fetchLearningState` / `fetchScheduledReviews`.
+
+In `App.jsx`, provider order is:
+
+```text
+AuthProvider → AuthBootstrapGate → DemoModeProvider → LearningStateProvider → KapsulProvider → AppShell
+```
+
+`LearningStateProvider` is **outside** `KapsulProvider`, so `useKapsul()` returns `null`. Destructuring `lang` throws:
+
+```text
+TypeError: Cannot destructure property 'lang' of 'useKapsul(...)' as it is null.
+```
+
+Body background is `#0a0a0f`, so the uncaught error looks like a full black screen.
+
+**Introducing commit:** `d22400a` — not an i18n missing-key issue.
+
+### Mitigation applied
+
+1. **Vercel rollback:** promoted deployment `kapsul-mtefj7hsz` (pre-`d22400a`, ~01:37 UTC) to production.
+2. **Code fix:** replace `useKapsul()` with `useAppLanguage()` inside `LearningStateProvider` — i18n is global via `react-i18next` and does not require `KapsulProvider`.
+3. **Regression test:** `tests/frontend/appShellSmoke.test.jsx` — asserts `LearningStateProvider` mounts outside `KapsulProvider` without throwing.
+
+### Cold-start fixes preserved
+
+All eight cold-start items from this audit remain intact; only the provider hook source changed (`useAppLanguage` instead of invalid `useKapsul`).
