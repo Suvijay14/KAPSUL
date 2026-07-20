@@ -3151,9 +3151,9 @@ function ProfessorResultScreen({ lang, score, surveyAnswers, onBack }) {
           gap: 10, marginTop: 14,
         }}>
           {[
-            { value: '284', label: lang === 'fr' ? 'Utilisateurs actifs' : 'Active users', color: '#2563EB' },
-            { value: '76%', label: lang === 'fr' ? 'Taux d\'engagement' : 'Engagement rate', color: '#22C55E' },
-            { value: '12 480', label: lang === 'fr' ? 'Interactions IA' : 'AI interactions', color: '#7C3AED' },
+            { value: '—', label: lang === 'fr' ? 'Utilisateurs actifs' : 'Active users', sub: lang === 'fr' ? 'Données insuffisantes' : 'Insufficient data', color: '#2563EB' },
+            { value: '—', label: lang === 'fr' ? 'Taux d\'engagement' : 'Engagement rate', sub: lang === 'fr' ? 'Données insuffisantes' : 'Insufficient data', color: '#22C55E' },
+            { value: '—', label: lang === 'fr' ? 'Interactions IA' : 'AI interactions', sub: lang === 'fr' ? 'Données insuffisantes' : 'Insufficient data', color: '#7C3AED' },
           ].map((metric, i) => (
             <div key={i} style={{
               background: '#F8FAFC', border: '1px solid #F1F5F9',
@@ -3166,6 +3166,9 @@ function ProfessorResultScreen({ lang, score, surveyAnswers, onBack }) {
               <div style={{
                 fontSize: 10, color: '#6B7280', fontWeight: 600,
               }}>{metric.label}</div>
+              {metric.sub && (
+                <div style={{ fontSize: 9, color: '#9CA3AF', marginTop: 2 }}>{metric.sub}</div>
+              )}
             </div>
           ))}
         </div>

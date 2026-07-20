@@ -24,7 +24,7 @@ import { AuthProvider, useAuth } from './kapsul/auth/AuthContext.jsx';
 import { AuthBootstrapGate } from './kapsul/auth/AuthBootstrapGate.jsx';
 import { DemoModeProvider } from './demo/demoMode.jsx';
 import { LearningStateProvider } from './kapsul/student/useLearningState.jsx';
-import { AdminPanel } from './kapsul/admin/AdminPanel.jsx';
+import { AdminAnalyticsApp } from './kapsul/admin/AdminAnalyticsApp.jsx';
 import CampaignPage from './campaign/CampaignPage.jsx';
 import { FounderAnalytics } from './campaign/FounderAnalytics.jsx';
 import { SettingsScreen } from './kapsul/SettingsScreen.jsx';
@@ -51,10 +51,10 @@ function parseHash() {
 }
 
 function KapsulApp() {
-  // Admin panel — no auth required, accessible at #admin
   const hash = location.hash || '';
   if (hash === '#admin' || hash.includes('admin-panel')) {
-    return <AdminPanel />;
+    window.location.replace('/admin');
+    return null;
   }
 
   const fromHash = parseHash();
@@ -83,6 +83,7 @@ export default function App() {
         <Route path="/" element={<Landing />} />
         <Route path="/campaign" element={<CampaignPage />} />
         <Route path="/analyticsofcampaign" element={<FounderAnalytics />} />
+        <Route path="/admin/*" element={<AdminAnalyticsApp />} />
         <Route path="/app/*" element={<KapsulApp />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

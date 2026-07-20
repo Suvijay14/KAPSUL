@@ -2,6 +2,12 @@ import { useState, useEffect } from 'react';
 import { useAuth } from './AuthContext.jsx';
 import { pingApi } from '../api-base.js';
 
+const UI_ROLE_TO_API = {
+  'Étudiant': 'student',
+  'Professeur': 'professor',
+  'Admin': 'admin',
+};
+
 export function LoginModal({ onSuccess, defaultRole = 'Étudiant' }) {
   const { login, register } = useAuth();
   const [mode,     setMode]     = useState('login');
@@ -21,12 +27,13 @@ export function LoginModal({ onSuccess, defaultRole = 'Étudiant' }) {
     setLoading(true);
     setStatus('Connexion en cours…');
     try {
+      const apiRole = UI_ROLE_TO_API[role] || 'student';
       if (mode === 'login') {
         await login(email, password);
       } else {
-        await register(email, password, fullName);
+        await register(email, password, fullName, '', apiRole);
       }
-      onSuccess?.(role);
+      onSuccess?.(apiRole);
     } catch (err) {
       setError(err.message);
     } finally {

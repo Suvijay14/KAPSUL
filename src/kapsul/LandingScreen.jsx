@@ -291,9 +291,13 @@ export function LandingScreen() {
                 defaultRole={{ student: 'Étudiant', professor: 'Professeur', admin: 'Admin' }[role] || 'Étudiant'}
                 onSuccess={(r) => {
                   const roleMap = { 'Étudiant': 'student', 'Professeur': 'professor', 'Admin': 'admin' };
-                  const kRole = roleMap[r] || 'student';
+                  const kRole = roleMap[r] || r || 'student';
+                  if (kRole === 'admin' || kRole === 'professor') {
+                    window.location.href = '/admin';
+                    return;
+                  }
                   setRole(kRole);
-                  setScreen(kRole === 'student' ? 'dashboard' : kRole === 'professor' ? 'studio' : 'pulse');
+                  setScreen('dashboard');
                 }}
               />
             </div>

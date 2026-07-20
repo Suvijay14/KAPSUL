@@ -151,11 +151,17 @@ export function AuthProvider({ children }) {
     invalidateAuthCaches();
   }
 
-  async function register(email, password, fullName, institution = '') {
+  async function register(email, password, fullName, institution = '', role = 'student') {
     const { res, data } = await fetchJson('/api/v1/auth/register', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, password, full_name: fullName, institution }),
+      body: JSON.stringify({
+        email,
+        password,
+        full_name: fullName,
+        institution,
+        role,
+      }),
     });
     if (!res.ok) throw new Error(data.detail || 'Inscription échouée');
     applySession(setToken, setUser, setProfile, data);

@@ -18,7 +18,7 @@ import { DEMO_STATE_COLORS } from '../../demo/seedData.js';
 import { useWeaknessEvidence } from '../student/useWeaknessEvidence.jsx';
 
 const BAND_THEME = {
-  low: { bg: '#fff7ed', bd: '#fdba74', fg: '#ea580c', labelEn: 'Low', labelFr: 'Faible' },
+  low: { bg: '#fff7ed', bd: '#fdba74', fg: '#ea580c', labelEn: 'Low priority', labelFr: 'Priorité basse' },
   medium: { bg: '#fef2f2', bd: '#fca5a5', fg: '#dc2626', labelEn: 'Medium', labelFr: 'Moyen' },
   high: { bg: '#fef2f2', bd: '#f87171', fg: '#b91c1c', labelEn: 'High', labelFr: 'Élevé' },
   very_high: { bg: '#450a0a', bd: '#7f1d1d', fg: '#fecaca', labelEn: 'Very high', labelFr: 'Très élevé' },
@@ -241,7 +241,7 @@ function MapHeader({
         <button
           type="button"
           onClick={onToggleWeak}
-          title={fr ? 'Mettre en avant les liens faibles (généralisation, contradiction)' : 'Highlight weak links (generalization, contradiction)'}
+          title={fr ? 'Mettre en avant les liens à renforcer (généralisation, contradiction)' : 'Highlight links to strengthen (generalization, contradiction)'}
           style={{
             fontSize: 11, fontWeight: 600, padding: '5px 10px', borderRadius: 8, cursor: 'pointer',
             border: `1px solid ${weakOnly ? '#FECACA' : '#E2E8F0'}`,
@@ -250,7 +250,7 @@ function MapHeader({
             fontFamily: 'inherit',
           }}
         >
-          {fr ? 'Liens faibles' : 'Weak links'}
+          {fr ? 'Liens à renforcer' : 'Links to strengthen'}
         </button>
         {!fullscreen && onExpand && (
           <button

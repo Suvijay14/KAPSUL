@@ -9,6 +9,7 @@ import {
   normalizeEnabledSources, fetchRelationMastery, fetchLearningState,
   detectScheduleIntent,
   LIBRARY_SESSION_SELECT, LIBRARY_SESSION_NEW, notifyLibrarySessionsChanged,
+  postLearningEvent,
 } from './api.js';
 import { useLibraryChat } from './useLibraryChat.js';
 import { stashLibrarySessionPayload, clearLibrarySessionPayload } from './sessionPayloadBridge.js';
@@ -22,6 +23,7 @@ import { generateMapAfterUpload, getKnowledgeMap } from './api.js';
 import { loadCanonicalCourseGraph } from './courseGraphLoader.js';
 import { pingApi } from '../api-base.js';
 import { useLibraryLearningEvents } from '../useLibraryLearningEvents.js';
+import { modeToActivityType } from '../useEventTracker.js';
 import { notifyLearningUpdated } from '../student/useLearningState.jsx';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { useHelperTips } from '../onboarding/HelperTipsContext.jsx';
@@ -652,11 +654,26 @@ export function StudentLibrary() {
   }, [documents, prepareSession]);
 
   const handleModeChange = useCallback((newMode) => {
-    if (newMode !== mode) cancelStructured();
+    if (newMode !== mode) {
+      cancelStructured();
+      if (user?.id && sessionId && courseId) {
+        const minute = new Date().toISOString().slice(0, 16);
+        postLearningEvent({
+          userId: user.id,
+          courseId,
+          sessionId,
+          activityType: modeToActivityType(newMode),
+          targetType: 'course',
+          targetId: courseId,
+          eventType: 'mode_changed',
+          idempotencyKey: `${sessionId}:mode:${minute}`,
+        }).catch(() => {});
+      }
+    }
     modePinTurnsRef.current = MODE_PIN_TURNS;
     setMode(newMode);
     if (demoMode && messages.length === 0) setHasDemo(true);
-  }, [mode, messages.length, demoMode, cancelStructured]);
+  }, [mode, messages.length, demoMode, cancelStructured, user?.id, sessionId, courseId]);
 
   const handleSend = useCallback(async (text, modeId, selectedSources) => {
     const sources = normalizeEnabledSources(

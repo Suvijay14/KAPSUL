@@ -430,8 +430,8 @@ export function SubjectDetailPanel({
           variant="panel"
           title={fr ? 'Notions à renforcer' : 'Concepts to strengthen'}
           emptyMessage={fr
-            ? 'Aucune notion faible détectée pour l\'instant.'
-            : 'No weak concepts detected yet.'}
+            ? 'Aucune notion à renforcer détectée pour l\'instant.'
+            : 'No concepts to strengthen detected yet.'}
         />
       </div>
 

@@ -8,6 +8,9 @@ from __future__ import annotations
 from typing import Optional
 
 
+ACTIVE_TIME_GAP_CAP = 120  # seconds — max inter-event gap counted as active time (Doc 2 §7.3)
+
+
 # ── 1. COGNITIVE LOAD MONITOR ────────────────────────────────────────────────
 
 class CognitiveLoadMonitor:
@@ -90,6 +93,89 @@ class CognitiveLoadMonitor:
             "recommendation": recommendation,
             "is_overloaded": total > self.OVERLOAD_THRESHOLD,
             "is_optimal": self.OPTIMAL_LOWER <= total <= self.OPTIMAL_UPPER,
+        }
+
+    def compute_v2(
+        self,
+        *,
+        concept_difficulty: float,
+        error_count: Optional[int] = None,
+        retry_count: Optional[int] = None,
+        response_time_ms: Optional[int] = None,
+        self_reported_effort: Optional[int] = None,
+        session_duration_s: Optional[int] = None,
+        hints_requested: int = 0,
+        inter_event_gap_s: Optional[int] = None,
+    ) -> dict:
+        """
+        Doc 1 §6.2 cognitive load — versioned formula for teacher analytics.
+        Weights redistribute proportionally when self_reported_effort is absent.
+        """
+        intrinsic = min(1.0, max(0.0, concept_difficulty * 1.2))
+
+        errors = (error_count or 0) + (retry_count or 0)
+        hesitation = 0.0
+        if response_time_ms is not None:
+            hesitation = min(1.0, max(0, (response_time_ms - 30000) / 120000))
+        error_hesitation = min(1.0, (errors * 0.12) + hesitation * 0.5)
+
+        effort_norm = None
+        missing_data: list[str] = []
+        if self_reported_effort is not None:
+            effort_norm = min(1.0, max(0.0, (int(self_reported_effort) - 1) / 6))
+        else:
+            missing_data.append("selfReportedEffort absent")
+
+        abnormal_time = 0.0
+        if session_duration_s is not None:
+            abnormal_time = min(1.0, max(0, (session_duration_s - 1800) / 3600))
+        if inter_event_gap_s is not None:
+            capped = min(inter_event_gap_s, ACTIVE_TIME_GAP_CAP)
+            abnormal_time = max(abnormal_time, min(1.0, capped / ACTIVE_TIME_GAP_CAP))
+
+        if hints_requested <= 0:
+            help_seeking = 0.0
+        elif hints_requested == 1:
+            help_seeking = 0.4
+        elif hints_requested == 2:
+            help_seeking = 0.7
+        else:
+            help_seeking = 1.0
+
+        weights = {
+            "intrinsic": 0.35,
+            "error_hesitation": 0.25,
+            "effort": 0.20,
+            "abnormal_time": 0.10,
+            "help_seeking": 0.10,
+        }
+        contributors = {
+            "intrinsic": intrinsic,
+            "error_hesitation": error_hesitation,
+            "effort": effort_norm,
+            "abnormal_time": abnormal_time,
+            "help_seeking": help_seeking,
+        }
+        present = {k: v for k, v in contributors.items() if v is not None}
+        weight_sum = sum(weights[k] for k in present) or 1.0
+        total = sum(
+            (weights[k] / weight_sum) * present[k]
+            for k in present
+        )
+        total = round(max(0.0, min(1.0, total)), 3)
+
+        return {
+            "total_score": total,
+            "metric_version": "cl-2.0",
+            "contributors": {
+                "intrinsic": round(intrinsic, 3),
+                "error_hesitation": round(error_hesitation, 3),
+                "self_reported_effort": round(effort_norm, 3) if effort_norm is not None else None,
+                "abnormal_time": round(abnormal_time, 3),
+                "help_seeking": round(help_seeking, 3),
+            },
+            "missing_data": missing_data,
+            "weights_applied": {k: round(weights[k] / weight_sum, 3) for k in present},
         }
 
 

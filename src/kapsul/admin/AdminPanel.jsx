@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { useAuth } from '../auth/AuthContext.jsx';
 
 const BASE = import.meta.env.VITE_API_BASE ?? '';
 const ADMIN_KEY = import.meta.env.VITE_ADMIN_KEY || '';
@@ -9,7 +10,39 @@ function adminHeaders(extra = {}) {
   return headers;
 }
 
+function AdminPanelGate() {
+  const { user, loading } = useAuth();
+
+  if (loading) {
+    return (
+      <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#64748B' }}>
+        Chargement…
+      </div>
+    );
+  }
+
+  if (user?.role !== 'admin') {
+    return (
+      <div style={{
+        minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center',
+        flexDirection: 'column', gap: 8, fontFamily: '"DM Sans", system-ui, sans-serif',
+        background: '#F8FAFC', color: '#475569', padding: 24, textAlign: 'center',
+      }}
+      >
+        <div style={{ fontWeight: 700, fontSize: 16, color: '#0F172A' }}>Accès réservé aux administrateurs</div>
+        <div style={{ fontSize: 13 }}>Connectez-vous avec un compte admin ou ouvrez le centre de pilotage à /admin.</div>
+      </div>
+    );
+  }
+
+  return <AdminPanelInner />;
+}
+
 export function AdminPanel() {
+  return <AdminPanelGate />;
+}
+
+function AdminPanelInner() {
   const [students, setStudents] = useState([]);
   const [loading,  setLoading]  = useState(true);
   const [search,   setSearch]   = useState('');
@@ -73,7 +106,7 @@ export function AdminPanel() {
             <div>
               <div style={{ color: '#fff', fontWeight: 700, fontSize: 15 }}>Kapsul Admin</div>
               <div style={{ color: '#94A3B8', fontSize: 11 }}>
-                Panneau d'administration · Accès non restreint
+                Panneau d'administration · Accès authentifié requis
               </div>
             </div>
           </div>

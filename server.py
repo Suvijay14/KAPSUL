@@ -42,7 +42,7 @@ from pydantic import BaseModel
 
 from auth import (
     register_user, login_user, verify_token,
-    logout_token, get_all_students,
+    logout_token, get_all_students, get_all_users_for_analytics,
     get_onboarding_status, get_student_profile, update_onboarding,
     update_student_profile,
 )
@@ -278,6 +278,20 @@ async def require_admin(request: Request) -> bool:
     if not verify_admin(request):
         raise HTTPException(status_code=401, detail="Admin authentication required")
     return True
+
+
+async def require_admin_key_or_teacher(
+    request: Request,
+    authorization: str = Header(default=""),
+) -> dict:
+    """X-Admin-Key (legacy) or bearer professor/admin."""
+    if verify_admin(request):
+        return {"id": "admin-key", "role": "admin"}
+    from auth_roles import bearer_user
+    user = bearer_user(authorization)
+    if user and user.get("role") in ("professor", "admin"):
+        return user
+    raise HTTPException(status_code=401, detail="Admin or teacher authentication required")
 
 
 _is_production = (
@@ -2863,6 +2877,31 @@ def grade_library_practice_attempt(
     })
     if graded.get("reason"):
         result["reason"] = graded["reason"]
+    try:
+        from analytics_emit import emit_analytics_event
+        cid = graded.get("concept_id") or turn_id
+        score_norm = None
+        if graded.get("classification") == "correct":
+            score_norm = 1.0
+        elif graded.get("classification") == "partially_correct":
+            score_norm = 0.65
+        elif graded.get("classification") == "incorrect":
+            score_norm = 0.0
+        emit_analytics_event(
+            db,
+            user_id=user_id,
+            course_id=course_id or "unknown",
+            event_type="answer_submitted",
+            idempotency_key=f"{session_id}:practice:{cid}:{turn_id}",
+            activity_type="practice",
+            target_type="concept",
+            target_id=str(cid),
+            session_id=session_id,
+            score=score_norm,
+            guidance_level=0,
+        )
+    except Exception as e:
+        logger.warning("[analytics] practice answer_submitted emit failed: %s", e)
     return result
 
 
@@ -2983,6 +3022,23 @@ def complete_library_verify_quiz(
     )
     bundle["score"] = score
     bundle["total"] = total
+    try:
+        from analytics_emit import emit_analytics_event
+        emit_analytics_event(
+            get_db(),
+            user_id=user_id,
+            course_id=bundle.get("course_id") or "unknown",
+            event_type="answer_submitted",
+            idempotency_key=f"{session_id}:verify:{bundle.get('turn_id')}",
+            activity_type="quiz",
+            target_type="concept",
+            target_id=str(bundle.get("concept_id") or session_id),
+            session_id=session_id,
+            score=score / total if total else None,
+            guidance_level=0,
+        )
+    except Exception as e:
+        logger.warning("[analytics] verify answer_submitted emit failed: %s", e)
     return bundle
 
 
@@ -3017,6 +3073,49 @@ def complete_library_revision_deck(
     )
     bundle["cards_reviewed"] = cards_reviewed
     bundle["cards_known"] = cards_known
+    try:
+        from analytics_emit import emit_analytics_event
+        card_key = concept_name or session_id
+        emit_analytics_event(
+            get_db(),
+            user_id=user_id,
+            course_id=bundle.get("course_id") or "unknown",
+            event_type="flashcard_reviewed",
+            idempotency_key=f"{session_id}:flash:{card_key}:{cards_reviewed}",
+            activity_type="flashcard",
+            target_type="concept",
+            target_id=str(bundle.get("concept_id") or card_key),
+            session_id=session_id,
+            score=recall_ratio,
+            guidance_level=0,
+        )
+        if (body.get("mode") or body.get("tutor_mode") or "").strip() in ("rappel_libre", "recall"):
+            emit_analytics_event(
+                get_db(),
+                user_id=user_id,
+                course_id=bundle.get("course_id") or "unknown",
+                event_type="free_recall_completed",
+                idempotency_key=f"{session_id}:recall:{bundle.get('concept_id') or card_key}:{bundle.get('turn_id')}",
+                activity_type="free_recall",
+                target_type="concept",
+                target_id=str(bundle.get("concept_id") or card_key),
+                session_id=session_id,
+                score=recall_ratio,
+            )
+        # session_completed: no dedicated end-of-session hook; emit on deck completion (spec substitution)
+        emit_analytics_event(
+            get_db(),
+            user_id=user_id,
+            course_id=bundle.get("course_id") or "unknown",
+            event_type="session_completed",
+            idempotency_key=f"{session_id}:completed",
+            activity_type="flashcard",
+            target_type="session",
+            target_id=session_id,
+            session_id=session_id,
+        )
+    except Exception as e:
+        logger.warning("[analytics] flashcard_reviewed emit failed: %s", e)
     return bundle
 
 
@@ -4493,6 +4592,7 @@ class RegisterRequest(BaseModel):
     password:    str
     full_name:   str
     institution: str = ""
+    role:        str = "student"
 
 class LoginRequest(BaseModel):
     email:    str
@@ -4506,7 +4606,7 @@ def auth_register(body: RegisterRequest):
         raise HTTPException(400, "Adresse email invalide.")
     if not body.full_name.strip():
         raise HTTPException(400, "Le nom complet est requis.")
-    result = register_user(body.email, body.password, body.full_name, body.institution)
+    result = register_user(body.email, body.password, body.full_name, body.institution, body.role)
     if not result["success"]:
         raise HTTPException(400, result["error"])
     return result
@@ -4629,9 +4729,9 @@ def auth_login_get():
 # ── ADMIN (protected by X-Admin-Key when ADMIN_API_KEY is set) ───────────────
 
 @app.get("/api/v1/admin/students")
-def admin_get_students(_: bool = Depends(require_admin)):
-    """Admin: get all students."""
-    students = get_all_students()
+def admin_get_students(user: dict = Depends(require_admin_key_or_teacher)):
+    """Admin/teacher: list student accounts (cohort scoping deferred)."""
+    students = get_all_users_for_analytics(role_filter="student")
     return {"students": students, "count": len(students)}
 
 @app.patch("/api/v1/admin/students/{user_id}/disable")
@@ -5504,6 +5604,22 @@ def v1_create_scheduled_review(body: dict, authorization: str = Header(default="
     )
     if not review:
         raise HTTPException(status_code=500, detail="Failed to create scheduled review")
+    try:
+        from analytics_emit import emit_analytics_event
+        rid = str(review.get("id") or "")
+        emit_analytics_event(
+            db,
+            user_id=str(user["id"]),
+            course_id=(body.get("course_id") or "unknown"),
+            event_type="session_scheduled",
+            idempotency_key=f"{user['id']}:sched:{rid}",
+            activity_type="flashcard" if (body.get("review_type") or "recall") == "flashcard" else "free_recall",
+            target_type="concept",
+            target_id=concept_id,
+            session_id=body.get("session_id"),
+        )
+    except Exception as e:
+        logger.warning("[analytics] session_scheduled emit failed: %s", e)
     return {"review": review, "ok": True}
 
 
@@ -5532,6 +5648,22 @@ def v1_patch_scheduled_review(
     )
     if not review:
         raise HTTPException(status_code=404, detail="Review not found or update failed")
+    try:
+        from analytics_emit import emit_analytics_event
+        new_date = body.get("scheduled_for") or review.get("scheduled_for")
+        emit_analytics_event(
+            db,
+            user_id=str(user["id"]),
+            course_id=(review.get("course_id") or body.get("course_id") or "unknown"),
+            event_type="session_rescheduled",
+            idempotency_key=f"{user['id']}:resched:{review_id}:{new_date}",
+            activity_type="flashcard",
+            target_type="concept",
+            target_id=str(review.get("concept_id") or ""),
+            session_id=review.get("session_id"),
+        )
+    except Exception as e:
+        logger.warning("[analytics] session_rescheduled emit failed: %s", e)
     return {"review": review, "ok": True}
 
 
@@ -7862,3 +7994,8 @@ async def save_campaign_survey(body: dict = Body(...)):
     except Exception as e:
         print(f"[save_campaign_survey] error: {e}")
         return JSONResponse({"error": "Erreur de sauvegarde"}, status_code=500)
+
+
+from teacher_api import register_teacher_routes
+
+register_teacher_routes(app)

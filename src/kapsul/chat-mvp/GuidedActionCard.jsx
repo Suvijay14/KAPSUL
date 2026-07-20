@@ -1,9 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useKapsul } from '../shell.jsx';
+import { useAuth } from '../auth/AuthContext.jsx';
 import {
   fetchNextActionRecommendation,
   selectActionRecommendation,
+  postLearningEvent,
 } from './api.js';
 import { ACTION_TO_UI_MODE, getModeById } from './studentChatModes.js';
 
@@ -152,12 +154,28 @@ export function GuidedActionCard({
   disabled = false,
 }) {
   const { t, lang } = useKapsul();
+  const { user } = useAuth();
   const fr = lang !== 'en';
   const [rec, setRec] = useState(null);
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
   const [showOptions, setShowOptions] = useState(false);
   const [pendingSwitch, setPendingSwitch] = useState(null);
+  const displayedEventRef = useRef(null);
+
+  const emitLearningEvent = (eventType, idempotencyKey) => {
+    if (!user?.id || !conceptId) return;
+    postLearningEvent({
+      userId: user.id,
+      courseId: conceptId,
+      activityType: 'explanation',
+      targetType: 'concept',
+      targetId: conceptId,
+      eventType,
+      idempotencyKey,
+      schemaVersion: '2.0',
+    }).catch((err) => console.warn('[GuidedActionCard] learning event', eventType, err));
+  };
 
   useEffect(() => {
     if (!turnId || !conceptId) return undefined;
@@ -187,8 +205,17 @@ export function GuidedActionCard({
 
     return () => {
       cancelled = true;
+      displayedEventRef.current = null;
     };
   }, [turnId, conceptId, lang]);
+
+  useEffect(() => {
+    if (!rec?.id || !turnId || !user?.id) return;
+    const key = `${rec.id}:${turnId}`;
+    if (displayedEventRef.current === key) return;
+    displayedEventRef.current = key;
+    emitLearningEvent('recommendation_displayed', `rec-displayed-${rec.id}-${turnId}`);
+  }, [rec?.id, turnId, user?.id, conceptId]);
 
   if (!turnId || !conceptId) return null;
   if (failed) return null;
@@ -217,6 +244,10 @@ export function GuidedActionCard({
   const choosePrimary = () => {
     const promptText = rec.prompt_text;
     if (disabled || !promptText) return;
+    emitLearningEvent(
+      'recommendation_accepted',
+      `rec-accepted-${rec.id || turnId}-${turnId}`,
+    );
     const needsSwitch = Boolean(
       targetMode && currentMode && targetMode !== currentMode && onModeChange,
     );

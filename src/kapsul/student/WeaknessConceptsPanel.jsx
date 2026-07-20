@@ -3,7 +3,7 @@ import { KapsulIcons as Icons } from '../icons.jsx';
 import { Card, SectionHeader } from '../primitives.jsx';
 
 const BAND_THEME = {
-  low: { bg: '#fff7ed', bd: '#fdba74', fg: '#ea580c', labelEn: 'Low', labelFr: 'Faible' },
+  low: { bg: '#fff7ed', bd: '#fdba74', fg: '#ea580c', labelEn: 'Low priority', labelFr: 'Priorité basse' },
   medium: { bg: '#fef2f2', bd: '#fca5a5', fg: '#dc2626', labelEn: 'Medium', labelFr: 'Moyen' },
   high: { bg: '#fef2f2', bd: '#f87171', fg: '#b91c1c', labelEn: 'High', labelFr: 'Élevé' },
   very_high: { bg: '#450a0a', bd: '#7f1d1d', fg: '#fecaca', labelEn: 'Very high', labelFr: 'Très élevé' },

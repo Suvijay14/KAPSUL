@@ -312,5 +312,6 @@ def test_practice_grade_endpoint_creates_one_gradeable_event(api_client):
     body = res.json()
     assert body.get("event_id")
     assert body.get("classification") in ("correct", "partially_correct", "incorrect", "confused")
-    assert len(db.tables["learning_events"]) == 1
-    assert db.tables["learning_events"][0]["activity_type"] == "entrainement"
+    assert len(db.tables["learning_events"]) == 2
+    assert any(e.get("activity_type") == "entrainement" for e in db.tables["learning_events"])
+    assert any(e.get("event_type") == "answer_submitted" for e in db.tables["learning_events"])

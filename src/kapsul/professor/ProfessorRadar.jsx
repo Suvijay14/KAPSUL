@@ -14,6 +14,13 @@ function heatOpacity(r, c) {
 }
 
 function RadarChart({ k, isV2 }) {
+  if (!RADAR_SKILLS.length) {
+    return (
+      <p style={{ margin: '24px 0', fontSize: 13, color: k.textMuted, textAlign: 'center' }}>
+        Aucune donnée pour l&apos;instant
+      </p>
+    );
+  }
   const cx = 160;
   const cy = 140;
   const n = RADAR_SKILLS.length;
@@ -97,8 +104,8 @@ export function ProfessorRadar() {
           </h1>
           <p style={{ margin: '0 0 24px', color: k.textMuted, fontSize: 14 }}>
             {fr
-              ? 'Sciences cognitives · L3 · 14 étudiants — données 7 derniers jours'
-              : 'Cognitive science · L3 · 14 students — last 7 days'}
+              ? 'Signaux collectifs — données en cours d\'accumulation'
+              : 'Collective signals — data accumulating'}
           </p>
 
           <div className="kp-prof-grid-2" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 20 }}>
@@ -116,6 +123,11 @@ export function ProfessorRadar() {
               <h3 style={{ margin: '0 0 12px', fontSize: 16, fontWeight: 700 }}>
                 {fr ? 'Questions fréquentes (heatmap)' : 'Frequent questions (heatmap)'}
               </h3>
+              {RADAR_HEAT_TOPICS.length === 0 ? (
+                <p style={{ margin: 0, fontSize: 13, color: k.textMuted, textAlign: 'center', padding: '24px 0' }}>
+                  {fr ? 'Aucune donnée pour l\'instant' : 'No data yet'}
+                </p>
+              ) : (
               <div style={{ display: 'grid', gridTemplateColumns: '120px repeat(7, 1fr)', gap: 4, fontSize: 11 }}>
                 <div />
                 {HEAT_DAYS.map((d, i) => (
@@ -144,6 +156,7 @@ export function ProfessorRadar() {
                   </div>
                 ))}
               </div>
+              )}
               <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, color: k.textFaint, marginTop: 14 }}>
                 {fr ? 'moins' : 'less'}
                 {[0.08, 0.3, 0.6, 0.85].map((op) => (
@@ -168,7 +181,11 @@ export function ProfessorRadar() {
                   {RADAR_DROPOUT.length} {fr ? 'alertes' : 'alerts'}
                 </Pill>
               </div>
-              {RADAR_DROPOUT.map((s, i) => (
+              {RADAR_DROPOUT.length === 0 ? (
+                <p style={{ margin: 0, fontSize: 13, color: k.textMuted, textAlign: 'center', padding: '16px 0' }}>
+                  {fr ? 'Aucune alerte pour l\'instant' : 'No alerts yet'}
+                </p>
+              ) : RADAR_DROPOUT.map((s, i) => (
                 <div key={s.name} style={{
                   display: 'flex', alignItems: 'center', gap: 14, padding: '12px 0',
                   borderTop: i ? `1px solid ${k.border}` : 'none',

@@ -68,8 +68,8 @@ def _persist_auth_token(db, user_id: str, token: str) -> Optional[str]:
     return None
 
 def register_user(email: str, password: str, full_name: str,
-                  institution: str = "") -> dict:
-    """Register a new student. Returns {success, user_id, token, error}."""
+                  institution: str = "", role: str = "student") -> dict:
+    """Register a new account. Returns {success, user_id, token, error}."""
     db = get_db()
     if not db:
         return {"success": False, "error": "Database not available"}
@@ -84,11 +84,16 @@ def register_user(email: str, password: str, full_name: str,
 
         # Create user
         pw_hash = hash_password(password)
+        allowed_roles = {"student", "professor", "admin"}
+        user_role = (role or "student").strip().lower()
+        if user_role not in allowed_roles:
+            user_role = "student"
+
         res = db.table("kapsul_users").insert({
             "email":         email.lower().strip(),
             "password_hash": pw_hash,
             "full_name":     full_name.strip(),
-            "role":          "student",
+            "role":          user_role,
             "institution":   institution,
         }).execute()
 
@@ -107,12 +112,48 @@ def register_user(email: str, password: str, full_name: str,
             "token":     token,
             "full_name": full_name,
             "email":     email.lower().strip(),
-            "role":      "student",
+            "role":      user_role,
             "onboarding_completed": False,
             "onboarding_skipped": False,
         }
     except Exception as e:
         return {"success": False, "error": str(e)}
+
+
+def get_all_users_for_analytics(role_filter: str = "student") -> list[dict]:
+    """Teacher/admin: list student accounts (cohort scoping deferred — all students)."""
+    db = get_db()
+    if not db:
+        return []
+    try:
+        q = db.table("kapsul_users").select(
+            "id,email,full_name,institution,status,created_at,last_login_at,login_count,role",
+        ).order("created_at", desc=True)
+        if role_filter:
+            q = q.eq("role", role_filter)
+        users = q.execute()
+        rows = users.data or []
+        for student in rows:
+            try:
+                s = db.table("student_sessions").select("id", count="exact").eq(
+                    "user_id", student["id"],
+                ).execute()
+                student["session_count"] = s.count or 0
+            except Exception:
+                student["session_count"] = 0
+            try:
+                ev = db.table("learning_events").select("created_at").eq(
+                    "user_id", student["id"],
+                ).order("created_at", desc=True).limit(1).execute()
+                student["last_activity_at"] = (
+                    ev.data[0]["created_at"] if ev.data else None
+                )
+            except Exception:
+                student["last_activity_at"] = None
+        return rows
+    except Exception as e:
+        print(f"[auth] get_all_users_for_analytics failed: {e}")
+        return []
 
 
 def login_user(email: str, password: str) -> dict:

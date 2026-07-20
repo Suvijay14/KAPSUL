@@ -337,7 +337,7 @@ export function Toast({ message, onDone, k }) {
 }
 
 const COG_LEVELS = [
-  { id: 'low', labelFr: 'Faible', labelEn: 'Low', color: '#059669' },
+  { id: 'low', labelFr: 'Priorité basse', labelEn: 'Low priority', color: '#059669' },
   { id: 'moderate', labelFr: 'Modérée', labelEn: 'Moderate', color: '#06b6d4' },
   { id: 'high', labelFr: 'Élevée', labelEn: 'High', color: '#ea580c' },
   { id: 'overload', labelFr: 'Surcharge', labelEn: 'Overload', color: '#dc2626' },

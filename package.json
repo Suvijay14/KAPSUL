@@ -12,7 +12,8 @@
     "test": "bash scripts/run-tests.sh",
     "test:py": "bash scripts/run-tests.sh",
     "test:js": "vitest run",
-    "test:all": "bash scripts/run-tests.sh && vitest run"
+    "test:all": "bash scripts/run-tests.sh && vitest run",
+    "check:seeding": "bash scripts/check-seeding.sh"
   },
   "dependencies": {
     "@vercel/analytics": "^2.0.1",

@@ -36,9 +36,14 @@ vi.mock('../../src/kapsul/shell.jsx', () => ({
   }),
 }));
 
+vi.mock('../../src/kapsul/auth/AuthContext.jsx', () => ({
+  useAuth: () => ({ user: { id: 'test-user' } }),
+}));
+
 vi.mock('../../src/kapsul/chat-mvp/api.js', () => ({
   fetchNextActionRecommendation: vi.fn(),
   selectActionRecommendation: vi.fn(),
+  postLearningEvent: vi.fn(() => Promise.resolve()),
 }));
 
 const OTHER_ACTIONS = [

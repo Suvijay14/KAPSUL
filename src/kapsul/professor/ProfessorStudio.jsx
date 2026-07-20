@@ -82,13 +82,19 @@ function StudioChatPane({ k, isV2, activeMode, setActiveMode, lang }) {
       <div style={{ padding: 24, overflow: 'auto', flex: 1 }}>
         <Pill tone="blue" dot k={k} isV2={isV2}>STUDIO IA</Pill>
         <h2 style={{ margin: '12px 0 6px', fontWeight: 700, fontSize: 22, letterSpacing: '-0.01em' }}>
-          {fr ? 'Préparer le cours du 18 mars' : 'Prepare March 18 class'}
+          {fr ? 'Studio de cours' : 'Course studio'}
         </h2>
         <p style={{ margin: '0 0 18px', color: k.textMuted, fontSize: 14 }}>
-          {fr ? 'Sciences cognitives · L3 · 14 étudiants inscrits' : 'Cognitive science · L3 · 14 students'}
+          {fr ? 'Générez et structurez vos supports pédagogiques' : 'Generate and structure teaching materials'}
         </p>
 
-        {showDemo ? STUDIO_CHAT.map((m, i) => (
+        {STUDIO_CHAT.length === 0 && modeConv.length === 0 && (
+          <p style={{ margin: '24px 0', fontSize: 14, color: k.textMuted, textAlign: 'center' }}>
+            {fr ? 'Aucune conversation pour l\'instant — démarrez une demande ci-dessous.' : 'No conversation yet — start a request below.'}
+          </p>
+        )}
+
+        {showDemo && STUDIO_CHAT.length > 0 ? STUDIO_CHAT.map((m, i) => (
           <div key={i} style={{
             display: 'flex', gap: 10, marginBottom: 14,
             flexDirection: m.role === 'prof' ? 'row-reverse' : 'row',
@@ -193,7 +199,11 @@ function QcmEditorPane({ k, isV2, lang }) {
         </Button>
       </div>
       <div style={{ flex: 1, overflow: 'auto', padding: '24px 32px', background: k.surface }}>
-        {STUDIO_QCM.map((item, i) => (
+        {STUDIO_QCM.length === 0 ? (
+          <p style={{ margin: 0, fontSize: 14, color: k.textMuted, textAlign: 'center', padding: '48px 0' }}>
+            {fr ? 'Aucun QCM pour l\'instant' : 'No quiz items yet'}
+          </p>
+        ) : STUDIO_QCM.map((item, i) => (
           <div key={i} style={{ padding: '14px 0', borderBottom: `1px solid ${k.border}` }}>
             <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10, marginBottom: 8 }}>
               <span style={{
@@ -235,7 +245,8 @@ function DocEditorPane({ k, isV2, lang }) {
     <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0, borderRight: `1px solid ${k.border}` }}>
       <div style={{ padding: '10px 16px', borderBottom: `1px solid ${k.border}`, flexShrink: 0 }}>
         <input
-          defaultValue={fr ? 'Plan de séance — Charge cognitive CM3' : 'Lesson plan — Cognitive load'}
+          defaultValue={fr ? 'Plan de séance' : 'Lesson plan'}
+          placeholder={fr ? 'Titre du plan de séance' : 'Lesson plan title'}
           style={{
             fontWeight: 800, fontSize: 15, color: k.text, border: 'none',
             background: 'transparent', fontFamily: 'inherit', width: '100%', outline: 'none',
@@ -243,7 +254,11 @@ function DocEditorPane({ k, isV2, lang }) {
         />
       </div>
       <div style={{ flex: 1, overflow: 'auto', padding: '14px 16px' }}>
-        {DOC_SECTIONS_P.map((sec, i) => (
+        {DOC_SECTIONS_P.length === 0 ? (
+          <p style={{ margin: 0, fontSize: 14, color: k.textMuted, textAlign: 'center', padding: '32px 0' }}>
+            {fr ? 'Aucune section pour l\'instant' : 'No sections yet'}
+          </p>
+        ) : DOC_SECTIONS_P.map((sec, i) => (
           <div key={sec.title} style={{ border: `1px solid ${k.border}`, borderRadius: 10, overflow: 'hidden', marginBottom: 8 }}>
             <button type="button" onClick={() => toggle(i)} style={{
               width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between',
@@ -284,7 +299,11 @@ function QualitySidebar({ k, isV2, lang }) {
       <div className="kp-eyebrow" style={{ marginBottom: 10 }}>
         {fr ? 'Qualité du support' : 'Material quality'}
       </div>
-      {QUALITY_KPI.map((item) => (
+      {QUALITY_KPI.length === 0 ? (
+        <p style={{ margin: '8px 0 16px', fontSize: 12, color: k.textMuted }}>
+          {fr ? 'Données insuffisantes' : 'Insufficient data'}
+        </p>
+      ) : QUALITY_KPI.map((item) => (
         <div key={item.label} style={{
           display: 'flex', alignItems: 'center', gap: 8, padding: '7px 9px',
           background: k.surface, border: `1px solid ${k.border}`, borderRadius: 9, marginBottom: 6,
@@ -340,13 +359,17 @@ export function ProfessorStudio() {
           border: `1px solid ${k.border}`, borderRadius: 8, padding: '6px 11px',
           fontSize: 12, color: k.text, fontFamily: 'inherit', background: isV2 ? k.surfaceAlt : '#f8fafc',
         }}>
-          {COURSES.map((c) => <option key={c}>{c}</option>)}
+          {COURSES.length === 0 ? (
+            <option>{fr ? 'Aucun cours configuré' : 'No course configured'}</option>
+          ) : COURSES.map((c) => <option key={c}>{c}</option>)}
         </select>
         <select style={{
           border: `1px solid ${k.border}`, borderRadius: 8, padding: '6px 11px',
           fontSize: 12, color: k.text, fontFamily: 'inherit', background: isV2 ? k.surfaceAlt : '#f8fafc',
         }}>
-          {CLASS_GROUPS.map((c) => <option key={c}>{c}</option>)}
+          {CLASS_GROUPS.length === 0 ? (
+            <option>{fr ? 'Aucune classe configurée' : 'No class configured'}</option>
+          ) : CLASS_GROUPS.map((c) => <option key={c}>{c}</option>)}
         </select>
         <div style={{ flex: 1 }} />
         <div style={{ display: 'flex', gap: 6 }}>

@@ -25,12 +25,15 @@ def _log_learning_event_stage(stage: str, t0: float) -> None:
     logger.info("[learning-events] stage=%s took %.0fms", stage, (time.perf_counter() - t0) * 1000)
 
 # Research-based defaults when insufficient session data exists (non-mastery signals only).
+# recall_rate intentionally omitted — §7.3: never surface a fabricated retention figure.
 DEFAULTS = {
     "cognitive_load": "moderate",
     "zpd_state": "optimal",
-    "recall_rate": 0.74,
     "next_deadline_days": 2,
 }
+
+RETENTION_INTERVALS_DAYS = [2, 7, 30]
+RETENTION_PASS_THRESHOLD = 0.60
 
 MASTERY_DELTA_SUCCESS = 0.04
 MASTERY_DELTA_FAILURE = 0.06
@@ -184,7 +187,7 @@ def _map_zpd_zone(zone: Optional[str], success_rate: Optional[float]) -> str:
     return "optimal"
 
 
-def _compute_recall_rate(concepts: list[dict], events: list[dict]) -> tuple[float, str]:
+def _compute_recall_rate(concepts: list[dict], events: list[dict]) -> tuple[Optional[float], str]:
     quiz_events = [
         e for e in events
         if e.get("activity_type") in ("quiz", "recall", "verification", "mini_check", "mini_check_completed")
@@ -192,14 +195,7 @@ def _compute_recall_rate(concepts: list[dict], events: list[dict]) -> tuple[floa
     if quiz_events:
         correct = sum(1 for e in quiz_events if e.get("correct"))
         return round(correct / len(quiz_events), 2), "computed"
-    if concepts:
-        mastered = sum(
-            1 for c in concepts
-            if (s := _display_concept_score(c)) is not None and s >= 0.75
-        )
-        rate = round(mastered / max(1, len(concepts)), 2)
-        return rate, "computed"
-    return DEFAULTS["recall_rate"], "default"
+    return None, "no_data"
 
 
 def _label_from_course_id(course_id: Optional[str]) -> str:
@@ -679,7 +675,7 @@ def compute_learning_state(db, user_id: str, lang: str = "fr") -> dict:
             signals_computed += 1
 
     recall_rate, recall_source = _compute_recall_rate(concepts, events)
-    if recall_source == "computed":
+    if recall_source == "computed" and recall_rate is not None:
         signals_computed += 1
 
     mastered = sum(
@@ -739,7 +735,7 @@ def compute_learning_state(db, user_id: str, lang: str = "fr") -> dict:
         "cognitive_load": cognitive_load,
         "zpd_state": zpd_state,
         "kpis": {
-            "recall_rate": recall_rate if concepts or recall_source == "computed" else None,
+            "recall_rate": recall_rate if recall_source == "computed" else None,
             "mastered_concepts": mastered,
             "next_deadline_days": next_deadline if concepts else None,
             "quizzes_done": len([
@@ -759,7 +755,7 @@ def compute_learning_state(db, user_id: str, lang: str = "fr") -> dict:
             "overall_mastery": mastery_source == "no_data_yet",
             "cognitive_load": cognitive_load_default,
             "zpd_state": zpd_default,
-            "recall_rate": recall_source == "default",
+            "recall_rate": recall_source != "computed",
         },
     }
 
@@ -984,9 +980,120 @@ def delete_scheduled_review(db, user_id: str, review_id: str) -> bool:
         return False
 
 
+def _last_scheduled_interval(db, user_id: str, concept_id: str) -> Optional[int]:
+    if not db:
+        return None
+    try:
+        res = (
+            db.table("scheduled_reviews")
+            .select("interval_days")
+            .eq("user_id", user_id)
+            .eq("concept_id", concept_id)
+            .order("created_at", desc=True)
+            .limit(1)
+            .execute()
+        )
+        if res.data:
+            return int(res.data[0].get("interval_days") or RETENTION_INTERVALS_DAYS[0])
+    except Exception:
+        pass
+    return None
+
+
+def _next_retention_interval_days(db, user_id: str, concept_id: str, success: bool) -> int:
+    current = _last_scheduled_interval(db, user_id, concept_id)
+    if current is None or current not in RETENTION_INTERVALS_DAYS:
+        return RETENTION_INTERVALS_DAYS[0]
+    idx = RETENTION_INTERVALS_DAYS.index(current)
+    if success:
+        return RETENTION_INTERVALS_DAYS[min(idx + 1, len(RETENTION_INTERVALS_DAYS) - 1)]
+    return RETENTION_INTERVALS_DAYS[idx]
+
+
+def _find_source_episode_id(db, user_id: str, concept_id: str, before: Optional[str] = None) -> Optional[str]:
+    """Most recent prior learning event for concept (source episode for retention snapshot)."""
+    if not db:
+        return None
+    try:
+        res = (
+            db.table("learning_events")
+            .select("id, created_at, occurred_at")
+            .eq("user_id", user_id)
+            .eq("concept_id", concept_id)
+            .order("created_at", desc=True)
+            .limit(20)
+            .execute()
+        )
+        for row in (res.data or []):
+            eid = str(row.get("id") or "")
+            if not eid:
+                continue
+            ts = str(row.get("occurred_at") or row.get("created_at") or "")
+            if before and ts >= before:
+                continue
+            return eid
+    except Exception:
+        pass
+    return None
+
+
+def write_retention_snapshot(
+    db,
+    *,
+    user_id: str,
+    target_id: str,
+    score: float,
+    source_episode_id: Optional[str] = None,
+    delay_days: Optional[int] = None,
+    assistance: Optional[int] = None,
+    item_equivalent: bool = False,
+) -> Optional[dict]:
+    """Write retention_snapshots row after a completed delayed review."""
+    if not db or not user_id or not target_id:
+        return None
+    if source_episode_id is None:
+        source_episode_id = _find_source_episode_id(db, user_id, target_id)
+    row = {
+        "user_id": user_id,
+        "target_id": target_id,
+        "source_episode_id": source_episode_id,
+        "delay_days": int(delay_days or 0),
+        "score": round(max(0.0, min(1.0, float(score))), 3),
+        "assistance": assistance,
+        "item_equivalent": item_equivalent,
+        "metric_version": "retention-1.0",
+        "created_at": datetime.now(timezone.utc).isoformat(),
+    }
+    try:
+        res = db.table("retention_snapshots").insert(row).execute()
+        if res.data:
+            snapshot = res.data[0]
+            try:
+                from analytics_explanations import write_explanation
+
+                write_explanation(
+                    db,
+                    metric_type="retention",
+                    target_id=target_id,
+                    user_id=user_id,
+                    conclusion_code="RETENTION_MEASURED",
+                    supporting_event_ids=[str(source_episode_id)] if source_episode_id else [],
+                    contradicting_event_ids=[],
+                    metric_version="retention-1.0",
+                    confidence="moderate" if delay_days and delay_days >= 5 else "low",
+                    missing_data=[] if item_equivalent else ["parallel items not yet implemented"],
+                )
+            except Exception:
+                pass
+            return snapshot
+    except Exception as e:
+        print(f"[learning] write_retention_snapshot failed: {e}")
+    return None
+
+
 def _schedule_review(db, user_id: str, concept_id: str, concept_name: str,
                      session_id: Optional[str], success: bool) -> Optional[dict]:
-    interval = 3 if success else 1
+    interval = _next_retention_interval_days(db, user_id, concept_id or concept_name, success)
     scheduled_for = _today() + timedelta(days=interval)
     review_type = "flashcard" if success else "recall"
     return create_scheduled_review(
@@ -1352,6 +1459,39 @@ def record_interpreted_learning_event(db, payload: dict) -> dict:
                 db, user_id, concept_id, concept_name, session_id, True,
             )
         _log_learning_event_stage("scheduled_review", t0)
+
+    if (
+        concept_id
+        and classification != "not_applicable"
+        and event_id
+        and activity_type in ("verification", "quiz", "recall", "mini_check", "mini_check_completed", "rappel_libre")
+    ):
+        score_val = 1.0 if classification in ("correct", "partially_correct") else 0.0
+        if classification == "partially_correct":
+            score_val = 0.65
+        source_id = _find_source_episode_id(db, user_id, concept_id, before=event_row.get("occurred_at"))
+        delay_days = 0
+        if source_id:
+            try:
+                src = db.table("learning_events").select("created_at, occurred_at").eq("id", source_id).limit(1).execute()
+                if src.data:
+                    src_ts = src.data[0].get("occurred_at") or src.data[0].get("created_at")
+                    evt_ts = event_row.get("occurred_at") or datetime.now(timezone.utc).isoformat()
+                    d0 = date.fromisoformat(str(src_ts)[:10])
+                    d1 = date.fromisoformat(str(evt_ts)[:10])
+                    delay_days = max(0, (d1 - d0).days)
+            except Exception:
+                pass
+        if delay_days >= RETENTION_INTERVALS_DAYS[0]:
+            write_retention_snapshot(
+                db,
+                user_id=user_id,
+                target_id=concept_id,
+                score=score_val,
+                source_episode_id=source_id,
+                delay_days=delay_days,
+                assistance=event_row.get("guidance_level") or event_row.get("hints_requested"),
+            )
 
     relation_mastery = None
     from_id = payload.get("from_concept_id")

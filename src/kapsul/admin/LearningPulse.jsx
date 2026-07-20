@@ -344,7 +344,7 @@ function Heatmap({ data, setTooltip }) {
           color: '#94A3B8',
         }}
       >
-        <span>Faible</span>
+        <span>Bas</span>
         {[0, 0.15, 0.35, 0.55, 0.75, 1].map((v, i) => (
           <div
             key={i}

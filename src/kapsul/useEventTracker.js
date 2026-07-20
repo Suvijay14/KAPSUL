@@ -43,7 +43,12 @@ export function useEventTracker(courseId) {
     hintsRequested = 0,
     selfReportedDifficulty,
     selfReportedConfidence,
+    selfReportedEffort,
     freeTextAnswer,
+    eventType,
+    idempotencyKey,
+    sessionId,
+    guidanceLevel,
     courseId: eventCourseId,
   }) => {
     if (!user?.id) {
@@ -67,7 +72,12 @@ export function useEventTracker(courseId) {
       hintsRequested,
       selfReportedDifficulty,
       selfReportedConfidence,
+      selfReportedEffort,
       freeTextAnswer,
+      eventType,
+      idempotencyKey,
+      sessionId,
+      guidanceLevel,
     };
     try {
       const result = await postLearningEvent(payload);
