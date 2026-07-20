@@ -17,6 +17,8 @@ def _row_to_node(row: dict) -> ConceptNode:
         id=str(row["id"]),
         course_id=row["course_id"],
         label=row["label"],
+        label_en=row.get("label_en"),
+        definition_en=row.get("definition_en"),
         type=row.get("type") or "concept",
         difficulty=row.get("difficulty"),
         importance=row.get("importance"),
@@ -53,6 +55,10 @@ def insert_concepts(db, course_id: str, concepts: list[dict]) -> dict[str, str]:
             "difficulty": c.get("difficulty"),
             "importance": c.get("importance"),
         }
+        if c.get("label_en"):
+            row["label_en"] = c["label_en"]
+        if c.get("definition_en"):
+            row["definition_en"] = c["definition_en"]
         res = db.table("concepts").insert(row).execute()
         if res.data:
             label_to_id[c["label"]] = str(res.data[0]["id"])

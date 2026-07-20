@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { fetchOrchestratorRecommendation } from '../chat-mvp/api.js';
 import { useDemoMode } from '../../demo/demoMode.jsx';
+import { useKapsul } from '../shell.jsx';
 
 /**
  * Fetches GET /api/v1/orchestrator/next-action for one course.
@@ -10,6 +11,7 @@ import { useDemoMode } from '../../demo/demoMode.jsx';
 export function useOrchestratorRecommendation(courseId, { sessionId } = {}) {
   const { user, loading: authLoading } = useAuth();
   const { demoMode } = useDemoMode();
+  const { lang } = useKapsul();
   const [recommendation, setRecommendation] = useState(null);
   const [loading, setLoading] = useState(true);
 
@@ -21,14 +23,14 @@ export function useOrchestratorRecommendation(courseId, { sessionId } = {}) {
     }
     setLoading(true);
     try {
-      const data = await fetchOrchestratorRecommendation(courseId, { sessionId });
+      const data = await fetchOrchestratorRecommendation(courseId, { sessionId, lang });
       setRecommendation(data);
     } catch {
       setRecommendation(null);
     } finally {
       setLoading(false);
     }
-  }, [authLoading, user?.id, courseId, sessionId, demoMode]);
+  }, [authLoading, user?.id, courseId, sessionId, demoMode, lang]);
 
   useEffect(() => {
     if (authLoading) {

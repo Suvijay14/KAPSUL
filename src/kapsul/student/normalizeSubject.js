@@ -1,5 +1,6 @@
 import { assignSubjectPalette } from './subjectPalette.js';
 import { deriveConceptState, CONCEPT_STATE_ORDER } from './conceptState.js';
+import { resolveConceptLabel } from '../chat-mvp/courseGraphAdapter.js';
 import {
   formatUpcomingReview,
   formatLastSeen,
@@ -56,13 +57,18 @@ function conceptMatchesCourse(row, courseId, subjectLabel) {
  * Build per-concept rows from mastery (+ optional Graph 1 names for nonvu).
  */
 export function buildConceptRows(masteryRows, graphConcepts, fr) {
+  const graphById = new Map(
+    (graphConcepts || [])
+      .filter((g) => g.id || g.concept_id)
+      .map((g) => [String(g.id || g.concept_id), g]),
+  );
   const byId = new Map();
   for (const g of graphConcepts || []) {
     const id = g.id || g.concept_id;
     if (!id) continue;
-    byId.set(id, {
+    byId.set(String(id), {
       id: String(id),
-      notion: g.name || g.label || g.concept || String(id),
+      notion: resolveConceptLabel(g, fr) || String(id),
       mastery_score: null,
       event_count: 0,
       last_reviewed: null,
@@ -72,14 +78,17 @@ export function buildConceptRows(masteryRows, graphConcepts, fr) {
     const id = row.concept_id || row.concept || row.id;
     if (!id) continue;
     const key = String(id);
+    const graphHit = graphById.get(key);
     const existing = byId.get(key) || {
       id: key,
-      notion: row.concept || row.concept_name || key,
+      notion: resolveConceptLabel(graphHit || row, fr) || row.concept || row.concept_name || key,
       mastery_score: null,
       event_count: 0,
       last_reviewed: null,
     };
-    existing.notion = row.concept || row.concept_name || existing.notion;
+    existing.notion = graphHit
+      ? resolveConceptLabel(graphHit, fr)
+      : (row.concept || row.concept_name || existing.notion);
     existing.mastery_score = row.mastery_score ?? row.mastery ?? existing.mastery_score;
     existing.event_count = Number(row.event_count) || 0;
     existing.last_reviewed = row.last_reviewed || row.updated_at || null;

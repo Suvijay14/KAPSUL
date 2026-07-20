@@ -4,6 +4,7 @@ import {
   Pill, Button, masteryTheme, CognitiveLoadMeter,
 } from '../primitives.jsx';
 import { useAuth } from '../auth/AuthContext.jsx';
+import { useKapsul } from '../shell.jsx';
 import { fetchLearningState, getLibraryChunks } from '../chat-mvp/api.js';
 import { useLearningState } from './useLearningState.jsx';
 import { useWeaknessEvidence } from './useWeaknessEvidence.jsx';
@@ -200,6 +201,7 @@ export function SubjectDetailPanel({
   onOpenGraph,
 }) {
   const { user } = useAuth();
+  const { lang } = useKapsul();
   const { reviews } = useLearningState();
   const t = KAPSUL_I18N[fr ? 'fr' : 'en'] || KAPSUL_I18N.fr;
   const { concepts: weaknessConcepts, loading: weaknessLoading } = useWeaknessEvidence(subject.courseId);
@@ -217,6 +219,7 @@ export function SubjectDetailPanel({
       fetchLearningState(user.id, {
         courseId: subject.courseId,
         subjectLabel: subject.name,
+        lang,
       })
         .then((result) => {
           if (cancelled) return;
@@ -231,7 +234,7 @@ export function SubjectDetailPanel({
       cancelled = true;
       window.removeEventListener('kapsul:learning-updated', onUpdate);
     };
-  }, [user?.id, subject.courseId, subject.name]);
+  }, [user?.id, subject.courseId, subject.name, lang]);
 
   const isFetchFailed = courseState?.source === FETCH_FAILED;
   const isStale = Boolean(courseState?.stale && isFetchFailed);

@@ -351,6 +351,7 @@ def compute_course_scoped_state(
     course_id: str,
     subject_label: str = "",
     session_id: Optional[str] = None,
+    lang: str = "fr",
 ) -> dict:
     """
     Course-scoped mastery + cognitive load for the sidebar widget.
@@ -413,13 +414,19 @@ def compute_course_scoped_state(
         "computed" if load_source == "computed" else "no_data_yet"
     )
 
+    from concept_labels import enrich_rows_with_graph_labels
+
+    weak_concepts_out = enrich_rows_with_graph_labels(
+        db, weak_concepts, lang, name_keys=("name", "concept", "notion"),
+    )
+
     return {
         "source": source,
         "course_id": course_id,
         "subject_label": subject_label or course_id,
         "overall_mastery": overall,
         "cognitive_load": cognitive_load,
-        "weak_concepts": weak_concepts,
+        "weak_concepts": weak_concepts_out,
         "concept_count": len(concepts),
         "event_count": _mastery_event_total(concepts),
         "learning_events_count": _mastery_event_total(concepts),
@@ -576,7 +583,7 @@ def hydrate_learning_progress(db, user_id: str) -> dict:
     }
 
 
-def compute_learning_state(db, user_id: str) -> dict:
+def compute_learning_state(db, user_id: str, lang: str = "fr") -> dict:
     session_ids = _user_session_ids(db, user_id) if db else []
     concepts = _fetch_concepts(db, user_id, session_ids) if db else []
     events = _fetch_learning_events(db, user_id) if db else []
@@ -714,6 +721,16 @@ def compute_learning_state(db, user_id: str) -> dict:
 
     interleaved = get_interleaved_recommendation(db, user_id, session_ids)
 
+    from concept_labels import enrich_rows_with_graph_labels
+
+    concept_mastery_rows = [_serialize_concept_mastery_row(c) for c in concepts]
+    concept_mastery_rows = enrich_rows_with_graph_labels(
+        db, concept_mastery_rows, lang, name_keys=("concept",),
+    )
+    priorities = enrich_rows_with_graph_labels(
+        db, priorities, lang, concept_id_key="concept_id", name_keys=("notion",),
+    )
+
     return {
         "source": source,
         "signals_computed": signals_computed,
@@ -735,7 +752,7 @@ def compute_learning_state(db, user_id: str) -> dict:
         "daily_priorities": priorities,
         "interleaved_recommendation": interleaved,
         # Hydration payload — client must render these from DB, never invent empty mastery.
-        "concept_mastery": [_serialize_concept_mastery_row(c) for c in concepts],
+        "concept_mastery": concept_mastery_rows,
         "learning_events_count": len(events),
         "display_min_mastery_events": DISPLAY_MIN_MASTERY_EVENTS,
         "defaults_used": {
@@ -1391,7 +1408,7 @@ def record_learning_event(db, payload: dict) -> dict:
     })
 
 
-def fetch_scheduled_reviews(db, user_id: str, limit: int = 90) -> list[dict]:
+def fetch_scheduled_reviews(db, user_id: str, limit: int = 90, lang: str = "fr") -> list[dict]:
     try:
         res = (
             db.table("scheduled_reviews")
@@ -1401,9 +1418,13 @@ def fetch_scheduled_reviews(db, user_id: str, limit: int = 90) -> list[dict]:
             .limit(limit)
             .execute()
         )
-        return res.data or []
+        rows = res.data or []
     except Exception:
         return []
+
+    from concept_labels import enrich_rows_with_graph_labels
+
+    return enrich_rows_with_graph_labels(db, rows, lang, name_keys=("concept_name",))
 
 
 def search_student_catalog(db, user_id: str, query: str, limit: int = 20) -> dict:

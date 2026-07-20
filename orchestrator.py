@@ -10,6 +10,12 @@ from datetime import datetime, timezone
 from typing import Any, Optional
 
 from knowledge_graph_store import get_course_graph
+from concept_labels import (
+    fetch_course_concept_label_map,
+    normalize_lang,
+    resolve_concept_id_label,
+    resolve_concept_label_from_row,
+)
 from learning_engine import (
     _concept_score,
     _fetch_concepts,
@@ -171,6 +177,7 @@ def get_orchestrator_recommendation(
     student_id: str,
     course_id: str,
     session_id: Optional[str] = None,
+    lang: str = "fr",
 ) -> dict:
     """
     Pure rule-based recommendation for one student × course.
@@ -195,6 +202,18 @@ def get_orchestrator_recommendation(
 
     course_graph = get_course_graph(db, course_id)
     course_concept_ids = [n.id for n in (course_graph.concepts or [])]
+    label_map = fetch_course_concept_label_map(db, course_id)
+
+    def _concept_display(concept_id: Optional[str], fallback: str = "") -> str:
+        if not concept_id:
+            return fallback
+        for n in (course_graph.concepts or []):
+            if n.id == concept_id:
+                return resolve_concept_label_from_row(
+                    {"label": n.label, "label_en": n.label_en},
+                    lang,
+                )
+        return resolve_concept_id_label(concept_id, label_map, lang, fallback=fallback)
 
     # Rule A — confusion (higher precedence)
     confusion_counts = _confusion_by_concept(events)
@@ -215,6 +234,7 @@ def get_orchestrator_recommendation(
             "source": "computed",
             "recommendation": "suggest_socratic_mode",
             "concept_id": concept_id,
+            "concept_label": _concept_display(concept_id),
             "reason": "high_confusion",
             "signals": {
                 "confused_count": rule_a_count,
@@ -262,6 +282,12 @@ def get_orchestrator_recommendation(
             "source": "computed",
             "recommendation": "review_concept",
             "concept_id": best_cid,
+            "concept_label": _concept_display(
+                best_cid,
+                (mastery_by_id.get(best_cid) or {}).get("concept")
+                or (mastery_by_id.get(best_cid) or {}).get("concept_name")
+                or best_cid,
+            ),
             "reason": "low_mastery_stale",
             "signals": signals,
             "suggested_mode": None,
@@ -269,15 +295,11 @@ def get_orchestrator_recommendation(
 
     # Fallback — proactive session plan from next priority concept
     next_cid = _pick_next_concept(course_concept_ids, mastery_by_id)
-    label = None
-    if next_cid:
+    label = _concept_display(next_cid) if next_cid else None
+    if next_cid and not label:
         row = mastery_by_id.get(next_cid) or {}
         label = row.get("concept") or row.get("concept_name") or next_cid
-        # Prefer graph node label when available
-        for n in (course_graph.concepts or []):
-            if n.id == next_cid:
-                label = getattr(n, "label", None) or getattr(n, "name", None) or label
-                break
+    display_label = label or ("cette notion" if normalize_lang(lang) == "fr" else "this concept")
     return {
         "source": "computed",
         "recommendation": "suggested_session_plan",
@@ -296,16 +318,16 @@ def get_orchestrator_recommendation(
         },
         "suggested_mode": "explication",
         "plan_text_fr": (
-            f"Commence par une explication de « {label or 'cette notion'} », "
+            f"Commence par une explication de « {display_label} », "
             "puis un court exercice, puis décide si ça mérite un créneau de répétition espacée."
-            if label else
+            if next_cid else
             "Commence par une explication, puis un court exercice, "
             "puis décide si ça mérite un créneau de répétition espacée."
         ),
         "plan_text_en": (
-            f"Start with an explanation of “{label or 'this concept'}”, "
+            f"Start with an explanation of “{display_label}”, "
             "then a short exercise, then decide if this needs a spaced-repetition slot."
-            if label else
+            if next_cid else
             "Start with an explanation, then a short exercise, "
             "then decide if this needs a spaced-repetition slot."
         ),

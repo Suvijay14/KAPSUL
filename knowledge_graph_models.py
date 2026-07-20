@@ -20,6 +20,8 @@ class ConceptNode(BaseModel):
     id: str
     course_id: str = Field(serialization_alias="courseId")
     label: str
+    label_en: Optional[str] = Field(default=None, serialization_alias="labelEn")
+    definition_en: Optional[str] = Field(default=None, serialization_alias="definitionEn")
     type: ConceptType = "concept"
     difficulty: Optional[str] = None
     importance: Optional[float] = None

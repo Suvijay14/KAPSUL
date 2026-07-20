@@ -52,9 +52,9 @@ export function courseGraphToMapData(payload) {
   const concepts = rawConcepts.map((n) => ({
     id: n.id,
     name: n.name || n.label,
-    name_en: n.name_en || n.label_en || '',
+    name_en: n.name_en || n.label_en || n.nameEn || n.labelEn || '',
     definition: n.definition || n.definition_fr || '',
-    definition_en: n.definition_en || '',
+    definition_en: n.definition_en || n.definitionEn || '',
     type: CONCEPT_TYPE_MAP[n.type] || 'supporting',
     difficulty: n.difficulty,
     importance: n.importance,

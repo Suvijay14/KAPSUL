@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { useDemoMode } from '../../demo/demoMode.jsx';
+import { useKapsul } from '../shell.jsx';
 import { fetchLearningState, getStudentLibrary } from '../chat-mvp/api.js';
 import { chatPersist } from '../chat-mvp/chatPersist.js';
 import { groupDocumentsBySubject, UNCategorized_SUBJECT_KEY } from '../chat-mvp/librarySubjects.js';
@@ -39,6 +40,7 @@ function folderToCourseOption(folder) {
 export function useCourseScopedMastery() {
   const { user, loading: authLoading } = useAuth();
   const { demoMode } = useDemoMode();
+  const { lang } = useKapsul();
   const [tick, setTick] = useState(0);
   const [manualCourse, setManualCourseState] = useState(() => resolvePersistedSidebarCourse());
   const [courseState, setCourseState] = useState(null);
@@ -143,12 +145,13 @@ export function useCourseScopedMastery() {
         courseId: activeCourse.courseId,
         subjectLabel: activeCourse.subjectLabel,
         sessionId: activeCourse.sessionId,
+        lang,
       });
       setCourseState((prev) => mergeLearningFetchResult(prev, result));
     } finally {
       setLoading(false);
     }
-  }, [activeCourse, demoMode, user?.id, authLoading]);
+  }, [activeCourse, demoMode, user?.id, authLoading, lang]);
 
   useEffect(() => {
     if (authLoading) {

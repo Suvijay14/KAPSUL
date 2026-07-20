@@ -598,7 +598,11 @@ def build_student_weakness_row(
     }
 
 
-def _resolve_concept_labels(db, course_id: str, concept_ids: list[str]) -> dict[str, str]:
+def _resolve_concept_labels(
+    db, course_id: str, concept_ids: list[str], lang: str = "fr",
+) -> dict[str, str]:
+    from concept_labels import normalize_lang, resolve_concept_label_from_row
+
     labels: dict[str, str] = {}
     if not db or not concept_ids:
         return labels
@@ -609,7 +613,10 @@ def _resolve_concept_labels(db, course_id: str, concept_ids: list[str]) -> dict[
         for node in graph.nodes or []:
             nid = str(getattr(node, "id", "") or "")
             if nid:
-                labels[nid] = getattr(node, "label", "") or nid
+                labels[nid] = resolve_concept_label_from_row(
+                    {"label": getattr(node, "label", ""), "label_en": getattr(node, "label_en", None)},
+                    lang,
+                )
     except Exception:
         pass
     missing = [cid for cid in concept_ids if cid not in labels]
@@ -617,12 +624,12 @@ def _resolve_concept_labels(db, course_id: str, concept_ids: list[str]) -> dict[
         try:
             res = (
                 db.table("concepts")
-                .select("id,label")
+                .select("id,label,label_en")
                 .in_("id", missing)
                 .execute()
             )
             for row in res.data or []:
-                labels[str(row["id"])] = row.get("label") or str(row["id"])
+                labels[str(row["id"])] = resolve_concept_label_from_row(row, lang)
         except Exception:
             pass
     return labels
@@ -657,7 +664,7 @@ def fetch_course_weakness_display(
         return {"source": "no_data_yet", "course_id": course_id, "concepts": []}
 
     concept_ids = [str(r.get("concept_id") or "") for r in rows if r.get("concept_id")]
-    label_map = _resolve_concept_labels(db, course_id, concept_ids)
+    label_map = _resolve_concept_labels(db, course_id, concept_ids, lang=lang)
 
     concepts: list[dict] = []
     for row in rows:

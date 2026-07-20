@@ -106,12 +106,19 @@ def _normalize_concept(c: dict) -> Optional[dict]:
     if not label:
         return None
     raw_type = (c.get("type") or "concept").lower()
-    return {
+    label_en = (c.get("label_en") or c.get("labelEn") or c.get("name_en") or "").strip()
+    definition_en = (c.get("definition_en") or c.get("definitionEn") or "").strip()
+    out = {
         "label": label,
         "type": _LLM_TYPE_MAP.get(raw_type, "concept"),
         "difficulty": c.get("difficulty"),
         "importance": c.get("importance"),
     }
+    if label_en:
+        out["label_en"] = label_en
+    if definition_en:
+        out["definition_en"] = definition_en
+    return out
 
 
 def _normalize_relation(r: dict) -> dict:
@@ -131,10 +138,16 @@ def _normalize_relation(r: dict) -> dict:
 
 
 def extract_graph_from_text(mistral_client, course_text: str, course_id: str) -> dict:
-    """Use Mistral Small — max ~15 concepts, human-validation-friendly."""
+    """Use Mistral Small — max ~15 concepts, human-validation-friendly.
+
+    Single LLM call requests both French (canonical) and English labels so ingest
+    stays one round-trip (~15 concepts). A second translation pass would add
+    latency and cost without improving quality for short course terms.
+    """
     prompt = f"""Analyze this SKEMA course material for course "{course_id}".
 Extract a clean knowledge graph with AT MOST 15 concepts — quality over quantity.
 Use French labels exactly as they appear in the course when possible.
+For each concept also provide label_en: a concise standard English name for the same concept.
 
 Course content:
 {course_text[:40000]}
@@ -142,7 +155,14 @@ Course content:
 Return ONLY valid JSON (no markdown):
 {{
   "concepts": [
-    {{"label": "Seuil de rentabilité", "type": "concept", "difficulty": "medium", "importance": 0.9}},
+    {{
+      "label": "Seuil de rentabilité",
+      "label_en": "Break-even point",
+      "type": "concept",
+      "difficulty": "medium",
+      "importance": 0.9,
+      "definition_en": "Optional one-sentence English definition"
+    }},
     ...
   ],
   "relations": [
@@ -152,8 +172,11 @@ Return ONLY valid JSON (no markdown):
 }}
 
 Rules:
+- label: French, as in course material
+- label_en: English equivalent (required for every concept)
 - type must be one of: concept, notion, example, method
 - relationType must be one of: prerequisite, analogy, contradiction, application, generalization
+- sourceLabel and targetLabel must match French label values exactly
 - Only include relations clearly supported by the text"""
 
     response = mistral_client.chat.complete(

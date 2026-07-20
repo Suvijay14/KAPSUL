@@ -719,7 +719,7 @@ function KnowledgeMapBody({
   const selectedWeakness = findWeaknessForNode(selected, weaknessConcepts);
 
   const handleExplain = useCallback((node) => {
-    const label = node.canonicalName || node.name;
+    const label = node.name || node.canonicalName;
     const question = fr ? `Explique-moi ${label}` : `Explain ${label} to me`;
     setSelected(null);
     if (fullscreen) onExitFullscreen?.(false);

@@ -68,7 +68,8 @@ def main() -> int:
             print(f"  - {err.get('filename')}: {err.get('error')}")
     print(f"\n=== CONCEPTS ({len(graph.nodes)}) ===")
     for n in graph.nodes:
-        print(f"  · {n.label} ({n.type})")
+        en = f" / {n.label_en}" if getattr(n, "label_en", None) else ""
+        print(f"  · {n.label}{en} ({n.type})")
     print(f"\n=== RELATIONS ({len(graph.edges)}) ===")
     for e in graph.edges:
         print(

@@ -557,7 +557,7 @@ export function StudentCalendarScreen() {
       return undefined;
     }
     let cancelled = false;
-    fetchScheduledReviews()
+    fetchScheduledReviews({ lang })
       .then((data) => {
         if (!cancelled) {
           setLiveReviews(data?.reviews || ctxReviews || []);
@@ -571,14 +571,14 @@ export function StudentCalendarScreen() {
         }
       });
     return () => { cancelled = true; };
-  }, [demoMode, user?.id, ctxReviews]);
+  }, [demoMode, user?.id, ctxReviews, lang]);
 
   const showReviewsFetchError = !demoMode && (reviewsLoadFailed || ctxReviewsFetchFailed);
 
   const handleRetryReviews = useCallback(() => {
     reload?.();
     if (!user?.id || demoMode) return;
-    fetchScheduledReviews()
+    fetchScheduledReviews({ lang })
       .then((data) => {
         setLiveReviews(data?.reviews || []);
         setReviewsLoadFailed(false);
