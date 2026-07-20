@@ -157,8 +157,14 @@ export function useLibraryChat(sessionId, isActive = true, hooks = {}) {
     errorCountRef.current = 0;
     retryCountRef.current = 0;
 
-    if (!sessionId || !hydrate) {
+    if (!sessionId) {
       setMessages([]);
+      return undefined;
+    }
+
+    // Fresh session minted on first send (hydrate=false): parent owns optimistic
+    // bubbles — never wipe here or the user message vanishes until cold-start awaits finish.
+    if (!hydrate) {
       return undefined;
     }
 

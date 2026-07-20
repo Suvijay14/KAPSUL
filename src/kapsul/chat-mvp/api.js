@@ -1,6 +1,8 @@
 import { resolveApiBase } from '../api-base.js';
 import { getCached, invalidateCache } from '../requestCache.js';
 import { notifyLearningUpdated } from '../learningNotify.js';
+import { noteApiSuccess } from '../backendWarming.js';
+import { withColdStartRetry } from './reconnectErrors.js';
 
 const CHAT_TIMEOUT_MS = 180000;
 /** Client-side cap for library chat sends — server may allow longer synthesis windows. */
@@ -147,11 +149,13 @@ async function apiFetch(url, options = {}) {
   const controller = timeoutMs ? new AbortController() : null;
   const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
   try {
-    return await fetch(fullUrl, {
+    const res = await fetch(fullUrl, {
       ...fetchOptions,
       headers,
       signal: controller ? controller.signal : fetchOptions.signal,
     });
+    if (res.ok) noteApiSuccess();
+    return res;
   } catch (err) {
     if (err?.name === 'AbortError') {
       // Caller-owned signal (e.g. streamLibraryChat) — preserve AbortError.
@@ -814,7 +818,7 @@ export async function getLibrarySession(sessionId) {
 
 export async function listLibrarySessions() {
   const cacheKey = `library-sessions:${authCacheScope()}`;
-  return getCached(cacheKey, async () => {
+  return getCached(cacheKey, async () => withColdStartRetry(async () => {
     const hadToken = Boolean(getApiAuthToken());
     const res = await apiFetch('/api/library/sessions', { timeoutMs: 90000 });
     if (!res.ok) {
@@ -832,7 +836,7 @@ export async function listLibrarySessions() {
       throw errObj;
     }
     return res.json();
-  }, { ttlMs: 30_000 });
+  }), { ttlMs: 30_000 });
 }
 
 export async function renameLibrarySession(sessionId, displayName) {
@@ -1131,15 +1135,16 @@ export async function getProfessorQuestionLog(sessionId, timePeriod = 'this_week
   return res.json();
 }
 
-export async function fetchLearningState(userId, { courseId, subjectLabel, sessionId } = {}) {
+export async function fetchLearningState(userId, { courseId, subjectLabel, sessionId, lang } = {}) {
   const params = new URLSearchParams({ user_id: userId });
   if (courseId) params.set('course_id', courseId);
   if (subjectLabel) params.set('subject_label', subjectLabel);
   if (sessionId) params.set('session_id', sessionId);
+  if (lang) params.set('lang', lang === 'en' ? 'en' : 'fr');
   const key = `learning-state:${params.toString()}`;
   const scope = courseId ? 'course' : 'global';
   try {
-    const data = await getCached(key, async () => {
+    const data = await getCached(key, async () => withColdStartRetry(async () => {
       const hadToken = Boolean(getApiAuthToken());
       const res = await apiFetch(
         `/api/v1/learning-state?${params}`,
@@ -1173,14 +1178,16 @@ export async function fetchLearningState(userId, { courseId, subjectLabel, sessi
         if (typeof window !== 'undefined') {
           window.__kapsulLastLearningStateError = failMeta;
         }
-        throw new Error(`learning-state ${res.status}`);
+        const errObj = new Error(`learning-state ${res.status}`);
+        errObj.status = res.status;
+        throw errObj;
       }
       const body = await res.json();
       if (body?.source === 'fetch_failed') {
         throw new Error('learning-state refused fetch_failed payload');
       }
       return body;
-    });
+    }));
     return { ok: true, data };
   } catch (err) {
     return { ok: false, data: null, error: err?.message || 'fetch failed' };
@@ -1233,10 +1240,11 @@ export async function subscribeLearningUpdates({
 }
 
 /** Day 5 orchestrator — read-only next-action (no mode switch). */
-export async function fetchOrchestratorRecommendation(courseId, { sessionId } = {}) {
+export async function fetchOrchestratorRecommendation(courseId, { sessionId, lang } = {}) {
   if (!courseId) return null;
   const params = new URLSearchParams({ course_id: courseId });
   if (sessionId) params.set('session_id', sessionId);
+  if (lang) params.set('lang', lang === 'en' ? 'en' : 'fr');
   const key = `orchestrator:${params.toString()}`;
   return getCached(key, async () => {
     const res = await apiFetch(
@@ -1362,8 +1370,14 @@ export async function postLearningEventLegacy(payload) {
   return res.json();
 }
 
-export async function fetchScheduledReviews() {
-  const res = await apiFetch('/api/v1/scheduled-reviews', { headers: getAuthHeaders() });
+export async function fetchScheduledReviews({ lang } = {}) {
+  const params = new URLSearchParams();
+  if (lang) params.set('lang', lang === 'en' ? 'en' : 'fr');
+  const qs = params.toString();
+  const res = await apiFetch(
+    `/api/v1/scheduled-reviews${qs ? `?${qs}` : ''}`,
+    { headers: getAuthHeaders() },
+  );
   if (res.status === 401) {
     const err = new Error('scheduled_reviews: unauthorized');
     err.status = 401;

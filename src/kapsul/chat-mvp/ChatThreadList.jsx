@@ -13,6 +13,7 @@ import {
   selectLibrarySession,
   LIBRARY_SESSIONS_CHANGED,
   readLibrarySessionId,
+  invalidateAuthCaches,
 } from './api.js';
 import {
   formatSessionLoadError,
@@ -21,9 +22,12 @@ import {
   reconnectBannerMessage,
   withReconnectRetry,
 } from './reconnectErrors.js';
+import { BACKEND_WARMING_CLEARED, backendWarmingMessage } from '../backendWarming.js';
+import { useBackendWarming } from '../useBackendWarming.js';
 
 export function ChatThreadList({ fr = true, activeSessionId = null }) {
   const { loading: authLoading, token, user } = useAuth();
+  const backendWarming = useBackendWarming();
   const [sessions, setSessions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -33,6 +37,23 @@ export function ChatThreadList({ fr = true, activeSessionId = null }) {
   const [renameDraft, setRenameDraft] = useState('');
   const [busyId, setBusyId] = useState(null);
   const [actionError, setActionError] = useState('');
+  /** '', 'loading_conversations', 'reconnecting', 'retry' — progressive hints during cold-start fetches */
+  const [slowLoadHint, setSlowLoadHint] = useState('');
+
+  useEffect(() => {
+    if (authLoading || !loading) {
+      setSlowLoadHint('');
+      return undefined;
+    }
+    const t5 = setTimeout(() => setSlowLoadHint('loading_conversations'), 5000);
+    const t15 = setTimeout(() => setSlowLoadHint('reconnecting'), 15000);
+    const t30 = setTimeout(() => setSlowLoadHint('retry'), 30000);
+    return () => {
+      clearTimeout(t5);
+      clearTimeout(t15);
+      clearTimeout(t30);
+    };
+  }, [authLoading, loading]);
 
   const load = useCallback(async () => {
     if (authLoading) return;
@@ -83,8 +104,16 @@ export function ChatThreadList({ fr = true, activeSessionId = null }) {
   useEffect(() => {
     load();
     const onChanged = () => { load(); };
+    const onWarmingCleared = () => {
+      invalidateAuthCaches();
+      load();
+    };
     window.addEventListener(LIBRARY_SESSIONS_CHANGED, onChanged);
-    return () => window.removeEventListener(LIBRARY_SESSIONS_CHANGED, onChanged);
+    window.addEventListener(BACKEND_WARMING_CLEARED, onWarmingCleared);
+    return () => {
+      window.removeEventListener(LIBRARY_SESSIONS_CHANGED, onChanged);
+      window.removeEventListener(BACKEND_WARMING_CLEARED, onWarmingCleared);
+    };
   }, [load]);
 
   const currentId = activeSessionId || readLibrarySessionId();
@@ -166,8 +195,38 @@ export function ChatThreadList({ fr = true, activeSessionId = null }) {
       </button>
 
       {(authLoading || loading) && (
-        <div style={{ padding: '6px 8px', fontSize: 11, color: '#94A3B8' }}>
-          {fr ? 'Chargement…' : 'Loading…'}
+        <div style={{ padding: '6px 8px', fontSize: 11, color: '#94A3B8', lineHeight: 1.45 }}>
+          {backendWarming && slowLoadHint !== 'retry' ? (
+            backendWarmingMessage(fr)
+          ) : slowLoadHint === 'retry' ? (
+            <>
+              <div style={{ marginBottom: 4 }}>
+                {fr ? 'Toujours en connexion…' : 'Still connecting…'}
+              </div>
+              <button
+                type="button"
+                onClick={() => { load(); }}
+                style={{
+                  border: 'none',
+                  background: 'none',
+                  padding: 0,
+                  fontSize: 11,
+                  fontWeight: 700,
+                  color: '#2563EB',
+                  cursor: 'pointer',
+                  fontFamily: 'inherit',
+                }}
+              >
+                {fr ? 'Réessayer' : 'Retry'}
+              </button>
+            </>
+          ) : slowLoadHint === 'reconnecting' ? (
+            reconnectBannerMessage(fr)
+          ) : slowLoadHint === 'loading_conversations' ? (
+            fr ? 'Chargement des conversations…' : 'Loading conversations…'
+          ) : (
+            fr ? 'Chargement…' : 'Loading…'
+          )}
         </div>
       )}
 

@@ -245,7 +245,9 @@ export function StudentDashboard({ sessionId, onStartChat, onOpenCalendar, k, is
     ? t.masteryUnlockProgress
       .replace('{count}', String(globalMasteryDisplay.eventCount))
       .replace('{total}', String(globalMasteryDisplay.displayMinEvents))
-    : t.learningNoActivityYet.replace(' ', '\n');
+    : globalMasteryDisplay.phase === 'fetch_failed'
+      ? t.learningSourceFetchFailed.replace(' ', '\n')
+      : t.learningNoActivityYet.replace(' ', '\n');
 
   const showCognitiveLoad = (isComputed || isStale) && !defaultsUsed.cognitive_load
     && state.cognitive_load != null;

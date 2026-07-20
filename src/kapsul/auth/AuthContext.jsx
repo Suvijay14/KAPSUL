@@ -2,6 +2,8 @@ import { createContext, useContext, useState, useEffect, useCallback, useLayoutE
 import { buildApiUrl, fetchJson, resolveApiBase } from '../api-base.js';
 import { getAuthHeaders, invalidateAuthCaches, setApiAuthToken } from '../chat-mvp/api.js';
 import { fetchStudentProfile, profileFromUser } from '../onboarding/onboardingApi.js';
+import { noteApiSuccess, probeBackendHealth } from '../backendWarming.js';
+import { withColdStartRetry } from '../chat-mvp/reconnectErrors.js';
 
 const AuthContext = createContext(null);
 
@@ -72,6 +74,10 @@ export function AuthProvider({ children }) {
   }, [token]);
 
   useEffect(() => {
+    probeBackendHealth().catch(() => {});
+  }, []);
+
+  useEffect(() => {
     let cancelled = false;
     const storedToken = localStorage.getItem('kapsul_token') || '';
     if (!storedToken) {
@@ -82,7 +88,22 @@ export function AuthProvider({ children }) {
     }
     setApiAuthToken(storedToken);
     const meHeaders = { Authorization: `Bearer ${storedToken}` };
-    fetchJson('/api/v1/auth/me', { headers: meHeaders }, 90000)
+
+    const fetchMe = async () => {
+      const { res, data } = await fetchJson('/api/v1/auth/me', { headers: meHeaders }, 90000);
+      if (res.ok) {
+        noteApiSuccess();
+        return { res, data };
+      }
+      if (res.status >= 500) {
+        const err = new Error(`auth/me ${res.status}`);
+        err.status = res.status;
+        throw err;
+      }
+      return { res, data };
+    };
+
+    withColdStartRetry(fetchMe)
       .then(async ({ res, data }) => {
         if (cancelled) return;
         if (res.ok) {

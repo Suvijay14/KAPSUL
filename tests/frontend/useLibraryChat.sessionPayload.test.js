@@ -50,4 +50,26 @@ describe('useLibraryChat session payload bridge', () => {
     expect(getLibrarySession).not.toHaveBeenCalled();
     expect(getLibrarySessionFetchCount()).toBe(0);
   });
+
+  it('preserves optimistic messages when sessionId is minted with hydrate=false', async () => {
+    const { result, rerender } = renderHook(
+      ({ sid, hydrate }) => useLibraryChat(sid, true, { hydrate }),
+      { initialProps: { sid: null, hydrate: false } },
+    );
+
+    await act(async () => {
+      result.current.setMessages([
+        { id: 'u1', role: 'user', content: 'Hello' },
+        { id: 't1', role: 'assistant', socraticThinking: true, thinkingLabel: 'Thinking…' },
+      ]);
+    });
+
+    await act(async () => {
+      rerender({ sid: 'sess-new', hydrate: false });
+    });
+
+    expect(result.current.messages).toHaveLength(2);
+    expect(result.current.messages[0].content).toBe('Hello');
+    expect(getLibrarySession).not.toHaveBeenCalled();
+  });
 });

@@ -37,3 +37,24 @@ export async function withReconnectRetry(fn, { maxAttempts = 3, baseDelayMs = 50
   }
   throw lastErr;
 }
+
+/** True for connection failures and 5xx — not auth or client errors. */
+export function isColdStartRetryable(err, status) {
+  if (status === 401 || status === 403 || status === 400) return false;
+  if (typeof status === 'number' && status >= 500) return true;
+  if (isReconnectError(err)) return true;
+  if (!status && err) return true;
+  return false;
+}
+
+/** Single retry after 3s for bootstrap calls during Render cold start. */
+export async function withColdStartRetry(fn, { delayMs = 3000 } = {}) {
+  try {
+    return await fn();
+  } catch (err) {
+    const status = err?.status;
+    if (!isColdStartRetryable(err, status)) throw err;
+    await new Promise((resolve) => { setTimeout(resolve, delayMs); });
+    return fn();
+  }
+}

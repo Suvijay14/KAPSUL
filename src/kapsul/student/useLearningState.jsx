@@ -1,10 +1,12 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../auth/AuthContext.jsx';
-import { fetchLearningState, fetchScheduledReviews, getApiAuthToken, subscribeLearningUpdates } from '../chat-mvp/api.js';
+import { fetchLearningState, fetchScheduledReviews, getApiAuthToken, subscribeLearningUpdates, invalidateAuthCaches } from '../chat-mvp/api.js';
 import { useDemoMode } from '../../demo/demoMode.jsx';
+import { useKapsul } from '../shell.jsx';
 import { seedToLearningState, seedToReviews } from '../../demo/seedAdapter.js';
 import { getSeedReviewHint } from '../../demo/seedData.js';
 import { notifyLearningUpdated } from '../learningNotify.js';
+import { BACKEND_WARMING_CLEARED } from '../backendWarming.js';
 import {
   EMPTY_LEARNING_STATE,
   FETCH_FAILED,
@@ -24,6 +26,7 @@ const LearningStateCtx = createContext(null);
 export function LearningStateProvider({ children }) {
   const { user, token, loading: authLoading } = useAuth();
   const { demoMode } = useDemoMode();
+  const { lang } = useKapsul();
   const [learningState, setLearningState] = useState(null);
   const [reviews, setReviews] = useState([]);
   const [reviewsFetchFailed, setReviewsFetchFailed] = useState(false);
@@ -48,6 +51,7 @@ export function LearningStateProvider({ children }) {
       console.warn('[kapsul] useLearningState: skipping fetch — no auth token yet', {
         userId: user.id,
       });
+      setLearningState((prev) => mergeLearningFetchResult(prev, { ok: false }));
       setReviewsFetchFailed(true);
       setLoading(false);
       return;
@@ -55,8 +59,8 @@ export function LearningStateProvider({ children }) {
     setLoading(true);
     try {
       const [result, rev] = await Promise.all([
-        fetchLearningState(user.id),
-        fetchScheduledReviews(),
+        fetchLearningState(user.id, { lang }),
+        fetchScheduledReviews({ lang }),
       ]);
       if (!result.ok) {
         const lastErr = typeof window !== 'undefined'
@@ -83,7 +87,7 @@ export function LearningStateProvider({ children }) {
     } finally {
       setLoading(false);
     }
-  }, [user?.id, token, demoMode, authLoading]);
+  }, [user?.id, token, demoMode, authLoading, lang]);
 
   useEffect(() => {
     if (authLoading) {
@@ -95,8 +99,16 @@ export function LearningStateProvider({ children }) {
 
   useEffect(() => {
     const onUpdate = () => { reload(); };
+    const onWarmingCleared = () => {
+      invalidateAuthCaches();
+      reload();
+    };
     window.addEventListener('kapsul:learning-updated', onUpdate);
-    return () => window.removeEventListener('kapsul:learning-updated', onUpdate);
+    window.addEventListener(BACKEND_WARMING_CLEARED, onWarmingCleared);
+    return () => {
+      window.removeEventListener('kapsul:learning-updated', onUpdate);
+      window.removeEventListener(BACKEND_WARMING_CLEARED, onWarmingCleared);
+    };
   }, [reload]);
 
   useEffect(() => {

@@ -666,8 +666,23 @@ export function StudentLibrary() {
 
     const chatLang = fr ? 'fr' : 'en';
     const userMsg = { id: newUserMsgId(), role: 'user', content: text };
-    setMessages((prev) => [...prev, userMsg]);
+    const prepThinkingId = newUserMsgId();
+    setMessages((prev) => [
+      ...prev,
+      userMsg,
+      {
+        id: prepThinkingId,
+        role: 'assistant',
+        socraticThinking: true,
+        thinkingLabel: tc('chatPreparing', {
+          defaultValue: fr ? 'Kapsul réfléchit…' : 'Kapsul is thinking…',
+        }),
+      },
+    ]);
     setHasDemo(false);
+    const clearPrepThinking = () => {
+      setMessages((prev) => prev.filter((m) => m.id !== prepThinkingId));
+    };
 
     const appendThreadError = (err) => {
       const raw = formatSessionLoadError(err, fr, {
@@ -801,6 +816,7 @@ export function StudentLibrary() {
         });
       }
 
+      clearPrepThinking();
       console.time('[send] sendMessage');
       const practiceTarget = effectiveApiMode === 'entrainement'
         ? resolvePracticeTargeting({
@@ -822,6 +838,7 @@ export function StudentLibrary() {
 
       notifyLibrarySessionsChanged();
     } catch (e) {
+      clearPrepThinking();
       appendThreadError(e);
     }
   }, [

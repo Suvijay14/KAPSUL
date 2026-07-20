@@ -4038,15 +4038,23 @@ async def library_chat(session_id: str, body: LibraryChatRequest, request: Reque
     Student chat against library documents.
     Same RAG pipeline as personal chat but uses library chunks.
     """
+    t0 = time.monotonic()
+    def _chat_elapsed(label: str) -> float:
+        ms = (time.monotonic() - t0) * 1000
+        print(f"[lib_chat_timing] session={session_id[:8]}… {label} +{ms:.0f}ms")
+        return ms
+
     session, db_session = _resolve_chat_session(session_id)
     if not session:
         raise HTTPException(status_code=404, detail="Session not found")
+    _chat_elapsed("session_resolved")
 
     # Interpretation runs BEFORE Mistral — concept match uses student message + history only.
     # Turn identity is always minted; learning_result may be None (no evidence row).
     turn_bundle = _record_library_turn_interpretation(
         request, session_id, body, db_session,
     )
+    _chat_elapsed("interpretation")
     learning_result = turn_bundle.get("learning_result")
     turn_id = turn_bundle["turn_id"]
     # Guided card concept = interpretation/RAG match, not learning_events evidence.
@@ -4108,6 +4116,7 @@ async def library_chat(session_id: str, body: LibraryChatRequest, request: Reque
         body.message,
         lang=content_lang,
     )
+    _chat_elapsed("external_enrichment")
 
     chunks  = session.get("chunks", [])
     use_rag = any(c.get("embedding") for c in chunks)
@@ -4166,6 +4175,8 @@ async def library_chat(session_id: str, body: LibraryChatRequest, request: Reque
         system_content += cognitive_suffix
         system_content = _wrap_system_with_content_lang(system_content, content_lang)
 
+    _chat_elapsed("rag_and_prompt")
+
     messages_to_send = [{"role": "system", "content": system_content}]
     for h in _cap_library_chat_history(body.history):
         messages_to_send.append({"role": h["role"], "content": h["content"]})
@@ -4174,6 +4185,7 @@ async def library_chat(session_id: str, body: LibraryChatRequest, request: Reque
     def generate():
         nonlocal guided_concept_id, guided_concept_name
         full_answer = ""
+        first_token_logged = False
         try:
             yield f"data: {json.dumps(cognitive_meta)}\n\n"
 
@@ -4183,6 +4195,7 @@ async def library_chat(session_id: str, body: LibraryChatRequest, request: Reque
             if external_sources_used:
                 yield f"data: {json.dumps({'external_sources_used': {'sources_used': external_sources_used, 'fetched': True}})}\n\n"
 
+            _chat_elapsed("pre_stream_yield")
             stream = client.chat.stream(model="mistral-small-latest", messages=messages_to_send)
             for event in stream:
                 delta = None
@@ -4193,6 +4206,9 @@ async def library_chat(session_id: str, body: LibraryChatRequest, request: Reque
                 except (AttributeError, IndexError, TypeError):
                     pass
                 if delta:
+                    if not first_token_logged:
+                        first_token_logged = True
+                        _chat_elapsed("first_mistral_token")
                     full_answer += delta
                     yield f"data: {json.dumps({'token': delta})}\n\n"
 
