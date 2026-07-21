@@ -4,20 +4,43 @@
 import { getAuthHeaders } from '../chat-mvp/api.js';
 import { buildApiUrl } from '../api-base.js';
 
+const DEV = import.meta.env.DEV;
+
 async function adminFetch(path, options = {}) {
   const url = buildApiUrl(path);
-  const res = await fetch(url, {
-    ...options,
-    headers: {
-      Accept: 'application/json',
-      ...getAuthHeaders(),
-      ...(options.headers || {}),
-    },
-  });
+  const headers = {
+    Accept: 'application/json',
+    ...getAuthHeaders(),
+    ...(options.headers || {}),
+  };
+
+  if (DEV) {
+    const authHeader = headers.Authorization || headers.authorization || '';
+    console.debug('[kapsul/admin] adminFetch', {
+      path,
+      hasAuthorization: Boolean(authHeader && String(authHeader).trim()),
+    });
+  }
+
+  let res;
+  try {
+    res = await fetch(url, {
+      ...options,
+      headers,
+    });
+  } catch (networkErr) {
+    const error = new Error(networkErr?.message || 'Erreur réseau');
+    error.status = 0;
+    error.isNetworkError = true;
+    throw error;
+  }
+
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
     const message = err.detail || `HTTP ${res.status}`;
-    throw new Error(typeof message === 'string' ? message : 'Request failed');
+    const error = new Error(typeof message === 'string' ? message : 'Request failed');
+    error.status = res.status;
+    throw error;
   }
   if (res.status === 204) return null;
   const contentType = res.headers.get('content-type') || '';
@@ -84,7 +107,7 @@ export function fetchAgentUsageByCourse(period = 'week') {
   return adminFetch(q);
 }
 
-/** GET /api/v1/admin/activity/heatmap (legacy matrix) */
+/** GET /api/v1/admin/activity/heatmap */
 export function fetchHeatmap() {
   return adminFetch('/api/v1/admin/activity/heatmap');
 }

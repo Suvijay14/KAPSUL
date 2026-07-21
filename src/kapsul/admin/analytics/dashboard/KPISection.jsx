@@ -1,13 +1,15 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { fetchKPIs } from '../../analytics-api.js';
+import { useAuth } from '../../../auth/AuthContext.jsx';
 import { useAdminShell } from '../AdminShellContext.jsx';
+import { AdminFetchErrorBanner, normalizeFetchError } from '../AdminFetchErrorBanner.jsx';
 import { AdminIcon, EmptyState } from '../adminPrimitives.jsx';
 
 const KPI_DEFS = [
   { key: 'active_users', label: 'Utilisateurs actifs', deltaLabel: 'vs période précédente', icon: 'users', color: '#2563EB', bg: '#EFF6FF' },
   { key: 'engagement_rate', label: 'Taux d\'engagement', deltaLabel: 'vs période précédente', icon: 'activity', color: '#0891B2', bg: '#ECFEFF', pct: true },
   { key: 'avg_progression', label: 'Progression moyenne', deltaLabel: 'cohorte', icon: 'trending-up', color: '#16A34A', bg: '#F0FDF4', pct: true },
-  { key: 'students_needing_support', label: 'Étudiants à accompagner', deltaLabel: 'cette période', icon: 'user-check', color: '#F97316', bg: '#FFF7ED' },
+  { key: 'students_needing_support', label: 'Étudiants à accompagner', deltaLabel: 'cette période', icon: 'user-check', color: '#F97316', bg: '#FFF7ED', notMeasured: true },
   { key: 'ai_interactions', label: 'Interactions IA', deltaLabel: 'vs période précédente', icon: 'zap', color: '#7C3AED', bg: '#F5F3FF' },
   { key: 'docs_created', label: 'Documents créés', deltaLabel: 'vs période précédente', icon: 'file-text', color: '#6D28D9', bg: '#F5F3FF' },
 ];
@@ -28,10 +30,18 @@ function formatDelta(metric) {
   return { text: `${up ? '+' : ''}${Math.abs(n) < 1 && Math.abs(n) > 0 ? n.toFixed(1) : Math.round(n)}`, up };
 }
 
+function displayMetricValue(metric, def) {
+  const value = formatValue(metric, def.pct);
+  if (value != null) return value;
+  if (def.notMeasured && metric != null) return 'Non mesuré';
+  return 'Données insuffisantes';
+}
+
 function KPICard({ def, metric }) {
   const [hov, setHov] = useState(false);
-  const value = formatValue(metric, def.pct);
+  const value = displayMetricValue(metric, def);
   const delta = formatDelta(metric);
+  const isNotMeasured = def.notMeasured && metric != null && metric.value == null;
 
   return (
     <div
@@ -66,11 +76,13 @@ function KPICard({ def, metric }) {
         )}
       </div>
       <div style={{
-        fontWeight: 800, fontSize: 28, color: '#111827',
+        fontWeight: 800,
+        fontSize: isNotMeasured ? 18 : 28,
+        color: isNotMeasured ? '#6B7280' : '#111827',
         letterSpacing: '-0.03em', lineHeight: 1, marginBottom: 4,
       }}
       >
-        {value ?? 'Données insuffisantes'}
+        {value}
       </div>
       <div style={{ fontSize: 13, color: '#6B7280', fontWeight: 500 }}>{def.label}</div>
       <div style={{ fontSize: 11, color: '#9CA3AF', marginTop: 2 }}>{def.deltaLabel}</div>
@@ -80,28 +92,49 @@ function KPICard({ def, metric }) {
 
 export function KPISection() {
   const { period } = useAdminShell();
+  const { token } = useAuth();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [reloadKey, setReloadKey] = useState(0);
 
-  useEffect(() => {
+  const load = useCallback(() => {
     let cancelled = false;
     setLoading(true);
-    fetchKPIs(period).then((res) => {
-      if (!cancelled) {
-        setData(res);
-        setLoading(false);
-      }
-    }).catch(() => {
-      if (!cancelled) {
-        setData(null);
-        setLoading(false);
-      }
-    });
+    setError(null);
+    fetchKPIs(period)
+      .then((res) => {
+        if (!cancelled) {
+          setData(res);
+          setLoading(false);
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setData(null);
+          setError(normalizeFetchError(err));
+          setLoading(false);
+        }
+      });
     return () => { cancelled = true; };
   }, [period]);
 
+  useEffect(() => {
+    const cancel = load();
+    return cancel;
+  }, [load, token, reloadKey]);
+
   if (loading) {
     return <EmptyState message="Chargement des indicateurs…" />;
+  }
+
+  if (error) {
+    return (
+      <AdminFetchErrorBanner
+        error={error}
+        onRetry={() => setReloadKey((k) => k + 1)}
+      />
+    );
   }
 
   return (

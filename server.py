@@ -46,6 +46,7 @@ from auth import (
     get_onboarding_status, get_student_profile, update_onboarding,
     update_student_profile,
 )
+from auth_roles import require_teacher_or_admin
 from data_sources import detect_data_needs, fetch_all, format_data_for_prompt
 from src.kapsul.data_sources import fetch_external_sources
 from db import (
@@ -4779,11 +4780,11 @@ def admin_learning_pulse(_: bool = Depends(require_admin)):
     return analytics_kpis()
 
 @app.get("/api/v1/admin/activity/heatmap")
-def admin_activity_heatmap(_: bool = Depends(require_admin)):
+def admin_activity_heatmap(user: dict = Depends(require_teacher_or_admin)):
     return analytics_heatmap()
 
 @app.get("/api/v1/admin/tools/usage")
-def admin_tools_usage(_: bool = Depends(require_admin)):
+def admin_tools_usage(user: dict = Depends(require_teacher_or_admin)):
     return analytics_top_documents()
 
 @app.get("/api/v1/admin/privacy/status")

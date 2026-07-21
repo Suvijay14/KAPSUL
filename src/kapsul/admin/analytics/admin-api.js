@@ -3,16 +3,37 @@ import { buildApiUrl } from '../../api-base.js';
 
 export { getAuthHeaders };
 
+const DEV = import.meta.env.DEV;
+
 async function adminFetch(path, options = {}) {
   const url = buildApiUrl(path);
-  const res = await fetch(url, {
-    ...options,
-    headers: {
-      Accept: 'application/json',
-      ...getAuthHeaders(),
-      ...(options.headers || {}),
-    },
-  });
+  const headers = {
+    Accept: 'application/json',
+    ...getAuthHeaders(),
+    ...(options.headers || {}),
+  };
+
+  if (DEV) {
+    const authHeader = headers.Authorization || headers.authorization || '';
+    console.debug('[kapsul/admin] adminFetch', {
+      path,
+      hasAuthorization: Boolean(authHeader && String(authHeader).trim()),
+    });
+  }
+
+  let res;
+  try {
+    res = await fetch(url, {
+      ...options,
+      headers,
+    });
+  } catch (networkErr) {
+    const error = new Error(networkErr?.message || 'Erreur réseau');
+    error.status = 0;
+    error.isNetworkError = true;
+    throw error;
+  }
+
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
     const message = err.detail || `HTTP ${res.status}`;

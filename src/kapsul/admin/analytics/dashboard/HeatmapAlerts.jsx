@@ -1,5 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { fetchAlerts, fetchHeatmap } from '../../analytics-api.js';
+import { useAuth } from '../../../auth/AuthContext.jsx';
+import { AdminFetchErrorBanner, normalizeFetchError } from '../AdminFetchErrorBanner.jsx';
 import {
   AdminBadge, AdminCard, AdminIcon, EmptyState, SectionHeader,
 } from '../adminPrimitives.jsx';
@@ -105,26 +107,54 @@ function AlertCard({ alert, onAction }) {
 
 export function HeatmapAlerts() {
   const { openRuleModal } = useAdminShell();
+  const { token } = useAuth();
   const [heatmap, setHeatmap] = useState(null);
   const [alerts, setAlerts] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [reloadKey, setReloadKey] = useState(0);
 
-  useEffect(() => {
+  const load = useCallback(() => {
     let cancelled = false;
-    Promise.all([fetchHeatmap(), fetchAlerts()]).then(([hm, al]) => {
-      if (cancelled) return;
-      setHeatmap(hm);
-      setAlerts(al?.alerts || al?.notifications || []);
-      setLoading(false);
-    });
+    setLoading(true);
+    setError(null);
+    Promise.all([fetchHeatmap(), fetchAlerts()])
+      .then(([hm, al]) => {
+        if (cancelled) return;
+        setHeatmap(hm);
+        setAlerts(al?.items || al?.alerts || al?.notifications || []);
+        setLoading(false);
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setHeatmap(null);
+          setAlerts(null);
+          setError(normalizeFetchError(err));
+          setLoading(false);
+        }
+      });
     return () => { cancelled = true; };
   }, []);
+
+  useEffect(() => {
+    const cancel = load();
+    return cancel;
+  }, [load, token, reloadKey]);
 
   const hasHeatmap = heatmap?.matrix?.some((row) => row.some((v) => v > 0));
   const hasAlerts = alerts?.length > 0;
 
   if (loading) {
     return <EmptyState message="Chargement…" />;
+  }
+
+  if (error) {
+    return (
+      <AdminFetchErrorBanner
+        error={error}
+        onRetry={() => setReloadKey((k) => k + 1)}
+      />
+    );
   }
 
   if (!hasHeatmap && !hasAlerts) {

@@ -1,8 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   fetchActivitySeries, fetchAgentDistribution, fetchFunnel,
 } from '../../analytics-api.js';
+import { useAuth } from '../../../auth/AuthContext.jsx';
 import { useAdminShell } from '../AdminShellContext.jsx';
+import { AdminFetchErrorBanner, normalizeFetchError } from '../AdminFetchErrorBanner.jsx';
 import { AdminCard, EmptyState, AGENT_COLORS } from '../adminPrimitives.jsx';
 
 const DAYS = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'];
@@ -26,9 +28,8 @@ function mapActivityApiToSeries(apiSeries) {
   }));
   return { series, days: labels };
 }
+
 const Y_BOTTOM = 185;
-const SCALE = 162 / 700;
-const yv = (v) => Y_BOTTOM - v * SCALE;
 
 function buildConic(segs) {
   let cursor = 0;
@@ -185,13 +186,19 @@ function FunnelChart({ steps }) {
 
 export function ActivityCharts() {
   const { period } = useAdminShell();
+  const { token } = useAuth();
   const [seriesData, setSeriesData] = useState(null);
   const [donutData, setDonutData] = useState(null);
   const [funnelData, setFunnelData] = useState(null);
   const [days, setDays] = useState(DAYS);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [reloadKey, setReloadKey] = useState(0);
 
-  useEffect(() => {
+  const load = useCallback(() => {
     let cancelled = false;
+    setLoading(true);
+    setError(null);
     Promise.all([
       fetchActivitySeries(period),
       fetchAgentDistribution(period),
@@ -214,15 +221,36 @@ export function ActivityCharts() {
         setDonutData(null);
       }
       setFunnelData(funnel?.steps?.length ? funnel.steps : null);
-    }).catch(() => {
+      setLoading(false);
+    }).catch((err) => {
       if (!cancelled) {
         setSeriesData(null);
         setDonutData(null);
         setFunnelData(null);
+        setError(normalizeFetchError(err));
+        setLoading(false);
       }
     });
     return () => { cancelled = true; };
   }, [period]);
+
+  useEffect(() => {
+    const cancel = load();
+    return cancel;
+  }, [load, token, reloadKey]);
+
+  if (loading) {
+    return <EmptyState message="Chargement des graphiques…" />;
+  }
+
+  if (error) {
+    return (
+      <AdminFetchErrorBanner
+        error={error}
+        onRetry={() => setReloadKey((k) => k + 1)}
+      />
+    );
+  }
 
   return (
     <div style={{ display: 'grid', gridTemplateColumns: '1fr 260px 260px', gap: 16 }}>
