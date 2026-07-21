@@ -7999,3 +7999,7 @@ async def save_campaign_survey(body: dict = Body(...)):
 from teacher_api import register_teacher_routes
 
 register_teacher_routes(app)
+
+from analytics_admin_api import register_admin_analytics_routes
+
+register_admin_analytics_routes(app)

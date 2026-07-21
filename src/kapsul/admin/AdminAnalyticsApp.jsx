@@ -4,29 +4,39 @@ import { AuthBootstrapGate } from '../auth/AuthBootstrapGate.jsx';
 import { AuthProvider } from '../auth/AuthContext.jsx';
 import { LoginModal } from '../auth/LoginModal.jsx';
 import { AdminLayout } from './analytics/AdminLayout.jsx';
-import { OverviewStub } from './analytics/OverviewStub.jsx';
+import { AdminShellProvider, useAdminShell } from './analytics/AdminShellContext.jsx';
+import { DashboardView } from './analytics/dashboard/DashboardView.jsx';
+import { RuleModal } from './analytics/dashboard/RuleModal.jsx';
 import { TableauPedagogique } from './analytics/TableauPedagogique.jsx';
 import { UtilisateursView } from './analytics/UtilisateursView.jsx';
-import { ADMIN_ANALYTICS_HOME } from './adminRoutes.js';
+import { AlertesView, RapportsView } from './analytics/views/PilotageViews.jsx';
+import {
+  AuditPedagogiqueView, ExportCenterView, ReferentielMesureView,
+} from './analytics/views/PedagogieExtraViews.jsx';
+import { ClassesView, GroupesView } from './analytics/views/ApprenantsViews.jsx';
+import {
+  ProgressionView, RevisionsView, EvaluationsView,
+} from './analytics/views/ApprentissageViews.jsx';
+import {
+  ActiviteIAView, ControleModesView, UsageParCoursView,
+} from './analytics/views/IAViews.jsx';
+import { DocumentsView, SupportsView } from './analytics/views/ContenusViews.jsx';
+import {
+  IntegrationsView, ParametresView, RolesView,
+} from './analytics/views/AdministrationViews.jsx';
+import {
+  ADMIN_ANALYTICS_HOME, pathToView, VIEW_PATHS,
+} from './adminRoutes.js';
 
-const VIEW_PATHS = {
-  overview: '/admin/vue-ensemble',
-  pedagogie: '/admin/pedagogie',
-  users: '/admin/users',
-};
-
-function pathToView(pathname) {
-  if (pathname.startsWith('/admin/pedagogie')) return 'pedagogie';
-  if (pathname.startsWith('/admin/users')) return 'users';
-  if (pathname === '/admin' || pathname.startsWith('/admin/vue-ensemble')) return 'overview';
-  return 'overview';
-}
-
-function AdminAnalyticsShell() {
+function AdminAnalyticsShellInner() {
   const { user, loading } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const activeView = pathToView(location.pathname);
+  const {
+    period, setPeriod, selectedClass, setSelectedClass, classOptions,
+    ruleModalOpen, closeRuleModal, goToView,
+  } = useAdminShell();
 
   if (loading) {
     return (
@@ -66,28 +76,53 @@ function AdminAnalyticsShell() {
     return <Navigate to="/app" replace />;
   }
 
-  const handleNavigate = (viewId) => {
-    navigate(VIEW_PATHS[viewId] || ADMIN_ANALYTICS_HOME);
-  };
-
   return (
     <AdminLayout
       activeView={activeView}
-      onNavigate={handleNavigate}
-      setPeriod={undefined}
-      setSelectedClass={undefined}
+      onNavigate={goToView}
+      period={period}
+      setPeriod={setPeriod}
+      selectedClass={selectedClass}
+      setSelectedClass={setSelectedClass}
+      classOptions={classOptions}
     >
       <Routes>
-        <Route index element={<Navigate to={ADMIN_ANALYTICS_HOME} replace />} />
-        <Route
-          path="vue-ensemble"
-          element={<OverviewStub onGoPedagogie={() => navigate('/admin/pedagogie')} />}
-        />
+        <Route index element={<Navigate to="vue-ensemble" replace />} />
+        <Route path="vue-ensemble" element={<DashboardView />} />
+        <Route path="alertes" element={<AlertesView />} />
+        <Route path="rapports" element={<RapportsView />} />
         <Route path="pedagogie" element={<TableauPedagogique />} />
-        <Route path="users" element={<UtilisateursView />} />
+        <Route path="mesure/audit" element={<AuditPedagogiqueView />} />
+        <Route path="mesure/referentiel" element={<ReferentielMesureView />} />
+        <Route path="mesure/exports" element={<ExportCenterView />} />
+        <Route path="apprenants/utilisateurs" element={<UtilisateursView />} />
+        <Route path="apprenants/classes" element={<ClassesView />} />
+        <Route path="apprenants/groupes" element={<GroupesView />} />
+        <Route path="apprentissage/progression" element={<ProgressionView />} />
+        <Route path="apprentissage/revisions" element={<RevisionsView />} />
+        <Route path="apprentissage/evaluations" element={<EvaluationsView />} />
+        <Route path="ia/activite" element={<ActiviteIAView />} />
+        <Route path="ia/usage-cours" element={<UsageParCoursView />} />
+        <Route path="ia/controle" element={<ControleModesView />} />
+        <Route path="contenus/documents" element={<DocumentsView />} />
+        <Route path="contenus/supports" element={<SupportsView />} />
+        <Route path="administration/roles" element={<RolesView />} />
+        <Route path="administration/integrations" element={<IntegrationsView />} />
+        <Route path="administration/parametres" element={<ParametresView />} />
+        {/* Legacy path redirects */}
+        <Route path="users" element={<Navigate to="/admin/apprenants/utilisateurs" replace />} />
         <Route path="*" element={<Navigate to={ADMIN_ANALYTICS_HOME} replace />} />
       </Routes>
+      {ruleModalOpen && <RuleModal onClose={closeRuleModal} />}
     </AdminLayout>
+  );
+}
+
+function AdminAnalyticsShell() {
+  return (
+    <AdminShellProvider>
+      <AdminAnalyticsShellInner />
+    </AdminShellProvider>
   );
 }
 
@@ -101,4 +136,5 @@ export function AdminAnalyticsApp() {
   );
 }
 
+export { VIEW_PATHS };
 export default AdminAnalyticsApp;

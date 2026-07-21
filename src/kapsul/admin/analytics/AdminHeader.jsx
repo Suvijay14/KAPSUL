@@ -3,8 +3,28 @@ import { AdminIcon } from './adminPrimitives.jsx';
 
 export const PAGE_META = {
   overview: { title: 'Vue d\'ensemble', sub: 'Pilotage pédagogique et activité IA' },
+  alerts: { title: 'Alertes', sub: 'Signaux pédagogiques détectés · actionnables' },
+  reports: { title: 'Rapports', sub: 'Templates et exports pédagogiques' },
   pedagogie: { title: 'Tableau pédagogique', sub: 'Maîtrise, rétention, transfert — mesure et gouvernance responsable' },
+  'audit-pedagogique': { title: 'Audit pédagogique', sub: 'Fiche technique analytics — formules et limites' },
+  audit: { title: 'Audit pédagogique', sub: 'Fiche technique analytics — formules et limites' },
+  'referentiel-mesure': { title: 'Référentiel de mesure', sub: '11 dimensions Doc 2 §3 — statut de mesurabilité' },
+  referentiel: { title: 'Référentiel de mesure', sub: '11 dimensions Doc 2 §3 — statut de mesurabilité' },
+  'export-center': { title: 'Centre d\'export', sub: 'Exporter les données agrégées disponibles' },
   users: { title: 'Utilisateurs', sub: 'Gestion et suivi des apprenants' },
+  classes: { title: 'Classes', sub: 'Vue d\'ensemble par classe' },
+  groups: { title: 'Groupes', sub: 'Sous-groupes et comparaison' },
+  progress: { title: 'Progression', sub: 'Maîtrise par notion — sans classement nominatif' },
+  revisions: { title: 'Révisions', sub: 'Sessions planifiées et retards agrégés' },
+  evals: { title: 'Évaluations', sub: 'Résultats agrégés par cohorte' },
+  'ai-activity': { title: 'Activité IA', sub: 'Usage global des agents IA' },
+  'ai-courses': { title: 'Usage par cours', sub: 'Répartition des agents par cours' },
+  'ai-control': { title: 'Contrôle des modes', sub: 'Règles pédagogiques temporaires' },
+  docs: { title: 'Documents', sub: 'Bibliothèque documentaire RAG' },
+  supports: { title: 'Supports de cours', sub: 'Ressources pédagogiques de référence' },
+  roles: { title: 'Rôles & permissions', sub: 'Matrice de référence — lecture seule' },
+  integrations: { title: 'Intégrations', sub: 'Connecteurs LMS et outils tiers' },
+  params: { title: 'Paramètres', sub: 'Rétention des données et configuration' },
 };
 
 function FilterSelect({ value, onChange, options, icon }) {

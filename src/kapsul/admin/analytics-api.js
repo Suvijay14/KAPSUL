@@ -1,30 +1,198 @@
-const BASE = import.meta.env.VITE_API_BASE ?? '';
-const ADMIN_KEY = import.meta.env.VITE_ADMIN_KEY || '';
+/**
+ * Admin analytics API — bearer-authenticated /api/v1/admin/* endpoints.
+ */
+import { getAuthHeaders } from '../chat-mvp/api.js';
+import { buildApiUrl } from '../api-base.js';
 
-function adminHeaders() {
-  const headers = {};
-  if (ADMIN_KEY) headers['X-Admin-Key'] = ADMIN_KEY;
-  return headers;
-}
-
-async function apiFetch(url) {
-  try {
-    const res = await fetch(`${BASE}${url}`, { headers: adminHeaders() });
-    if (!res.ok) return null;
-    return res.json();
-  } catch {
-    return null;
+async function adminFetch(path, options = {}) {
+  const url = buildApiUrl(path);
+  const res = await fetch(url, {
+    ...options,
+    headers: {
+      Accept: 'application/json',
+      ...getAuthHeaders(),
+      ...(options.headers || {}),
+    },
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    const message = err.detail || `HTTP ${res.status}`;
+    throw new Error(typeof message === 'string' ? message : 'Request failed');
   }
+  if (res.status === 204) return null;
+  const contentType = res.headers.get('content-type') || '';
+  if (contentType.includes('text/csv')) {
+    return res.text();
+  }
+  return res.json();
 }
 
-export async function fetchKPIs() {
-  return apiFetch('/api/admin/analytics/kpis');
+const PERIOD_MAP = {
+  "Aujourd'hui": 'today',
+  'Cette semaine': 'week',
+  'Ce mois': 'month',
+  'Ce semestre': 'semester',
+};
+
+export function periodToQuery(periodLabel) {
+  return PERIOD_MAP[periodLabel] || 'week';
 }
 
-export async function fetchHeatmap() {
-  return apiFetch('/api/admin/analytics/heatmap');
+function withPeriod(path, periodLabel) {
+  const p = periodToQuery(periodLabel);
+  const sep = path.includes('?') ? '&' : '?';
+  return `${path}${sep}period=${encodeURIComponent(p)}`;
 }
 
-export async function fetchTopDocuments() {
-  return apiFetch('/api/admin/analytics/top-documents');
+/** GET /api/v1/admin/kpis */
+export function fetchKPIs(period = 'week') {
+  const q = typeof period === 'string' && PERIOD_MAP[period]
+    ? withPeriod('/api/v1/admin/kpis', period)
+    : `/api/v1/admin/kpis?period=${encodeURIComponent(period)}`;
+  return adminFetch(q);
+}
+
+/** GET /api/v1/admin/activity */
+export function fetchActivitySeries(period = 'week') {
+  const q = typeof period === 'string' && PERIOD_MAP[period]
+    ? withPeriod('/api/v1/admin/activity', period)
+    : `/api/v1/admin/activity?period=${encodeURIComponent(period)}`;
+  return adminFetch(q);
+}
+
+/** GET /api/v1/admin/agent-distribution */
+export function fetchAgentDistribution(period = 'week') {
+  const q = typeof period === 'string' && PERIOD_MAP[period]
+    ? withPeriod('/api/v1/admin/agent-distribution', period)
+    : `/api/v1/admin/agent-distribution?period=${encodeURIComponent(period)}`;
+  return adminFetch(q);
+}
+
+/** GET /api/v1/admin/funnel */
+export function fetchFunnel(period = 'week') {
+  const q = typeof period === 'string' && PERIOD_MAP[period]
+    ? withPeriod('/api/v1/admin/funnel', period)
+    : `/api/v1/admin/funnel?period=${encodeURIComponent(period)}`;
+  return adminFetch(q);
+}
+
+/** GET /api/v1/admin/agent-usage-per-course */
+export function fetchAgentUsageByCourse(period = 'week') {
+  const q = typeof period === 'string' && PERIOD_MAP[period]
+    ? withPeriod('/api/v1/admin/agent-usage-per-course', period)
+    : `/api/v1/admin/agent-usage-per-course?period=${encodeURIComponent(period)}`;
+  return adminFetch(q);
+}
+
+/** GET /api/v1/admin/activity/heatmap (legacy matrix) */
+export function fetchHeatmap() {
+  return adminFetch('/api/v1/admin/activity/heatmap');
+}
+
+/** GET /api/v1/admin/tools/usage */
+export function fetchTopDocuments() {
+  return adminFetch('/api/v1/admin/tools/usage');
+}
+
+/** GET /api/v1/admin/alerts */
+export function fetchAlerts() {
+  return adminFetch('/api/v1/admin/alerts');
+}
+
+/** GET /api/v1/admin/notifications/count */
+export function fetchNotificationsCount() {
+  return adminFetch('/api/v1/admin/notifications/count');
+}
+
+/** GET /api/v1/admin/technical-file */
+export function fetchTechnicalFile() {
+  return adminFetch('/api/v1/admin/technical-file');
+}
+
+/** Retention from technical-file payload */
+export async function fetchRetentionPolicy() {
+  const data = await fetchTechnicalFile();
+  return data?.retention || null;
+}
+
+/** GET /api/v1/admin/referentiel via technical-file sections */
+export async function fetchReferentielMesure() {
+  const data = await fetchTechnicalFile();
+  return data?.referentiel || data?.sections || null;
+}
+
+/** GET /api/v1/admin/integrations */
+export function fetchIntegrations() {
+  return adminFetch('/api/v1/admin/integrations');
+}
+
+/** GET /api/v1/admin/mode-rules */
+export function fetchAiRules() {
+  return adminFetch('/api/v1/admin/mode-rules');
+}
+
+/** POST /api/v1/admin/mode-rules */
+export function createAiRule(body) {
+  return adminFetch('/api/v1/admin/mode-rules', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+}
+
+/** GET /api/v1/admin/supports */
+export function fetchSupports() {
+  return adminFetch('/api/v1/admin/supports');
+}
+
+/** GET /api/v1/admin/roles */
+export function fetchRoles() {
+  return adminFetch('/api/v1/admin/roles');
+}
+
+/** GET /api/v1/admin/users/kpis */
+export function fetchUsersKpis() {
+  return adminFetch('/api/v1/admin/users/kpis');
+}
+
+/** GET /api/v1/admin/classes */
+export function fetchClasses() {
+  return adminFetch('/api/v1/admin/classes');
+}
+
+/** GET /api/v1/admin/groups */
+export function fetchGroups() {
+  return adminFetch('/api/v1/admin/groups');
+}
+
+/** GET /api/v1/admin/progression */
+export function fetchProgression(classId) {
+  const q = classId ? `?class_id=${encodeURIComponent(classId)}` : '';
+  return adminFetch(`/api/v1/admin/progression${q}`);
+}
+
+/** GET /api/v1/admin/revisions */
+export function fetchRevisions() {
+  return adminFetch('/api/v1/admin/revisions');
+}
+
+/** GET /api/v1/admin/evaluations */
+export function fetchEvaluations() {
+  return adminFetch('/api/v1/admin/evaluations');
+}
+
+/** GET /api/v1/admin/ai-activity */
+export function fetchAiActivity(classId) {
+  const q = classId ? `?class_id=${encodeURIComponent(classId)}` : '';
+  return adminFetch(`/api/v1/admin/ai-activity${q}`);
+}
+
+/** GET /api/v1/admin/usage/tokens */
+export function fetchTokenUsage() {
+  return adminFetch('/api/v1/admin/usage/tokens');
+}
+
+/** GET /api/v1/admin/reports/export */
+export function exportReport(type) {
+  return adminFetch(`/api/v1/admin/reports/export?type=${encodeURIComponent(type)}`);
 }

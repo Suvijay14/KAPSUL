@@ -36,9 +36,9 @@ import { StudentHiddenScreen } from './kapsul/student/StudentHiddenScreen.jsx';
 import Landing from './pages/landing/Landing.jsx';
 import {
   ADMIN_ANALYTICS_HOME,
-  shouldKeepAdminOnHashApp,
+  LEGACY_ADMIN_DOCUMENTS_ROUTE,
+  isLegacyAdminScreen,
 } from './kapsul/admin/adminRoutes.js';
-import { LegacyAdminBackBar } from './kapsul/admin/LegacyAdminBackBar.jsx';
 import { Toast } from './kapsul/primitives.jsx';
 
 const TWEAK_DEFAULTS = {
@@ -180,7 +180,10 @@ function AppShell() {
     const effectiveRole = user.role || role;
 
     if (effectiveRole === 'admin') {
-      if (shouldKeepAdminOnHashApp(effectiveRole, screen)) return;
+      if (isLegacyAdminScreen(screen)) {
+        window.location.replace(LEGACY_ADMIN_DOCUMENTS_ROUTE);
+        return;
+      }
       window.location.replace(ADMIN_ANALYTICS_HOME);
       return;
     }
@@ -202,8 +205,6 @@ function AppShell() {
   }, [role, screen, setScreen]);
 
   const activeScreen = role === 'professor' && screen === 'chat' ? 'studio' : screen;
-  const showLegacyAdminBack = role === 'admin' && shouldKeepAdminOnHashApp(role, activeScreen);
-
   if (activeScreen === 'auth') {
     return (
       <div className="kapsul-app-shell kapsul-screen" key={`${version}-auth`} style={{ width: '100%', height: '100%' }}>
@@ -312,7 +313,6 @@ function AppShell() {
         {showAppHeader && (
           <AppHeader title={headerTitleMap[activeScreen] || ''} k={k} isV2={isV2} />
         )}
-        {showLegacyAdminBack && <LegacyAdminBackBar />}
         {isStudent ? (
           Object.keys(studentScreens).includes(activeScreen) ? (
             <HelperTipsProvider>

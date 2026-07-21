@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import {
   AdminBadge, AdminCard, EmptyState, GhostBtn, PrimaryBtn,
 } from './adminPrimitives.jsx';
+import { PageKPI } from './shared/PageKPI.jsx';
+import { fetchKPIs } from '../analytics-api.js';
 import { fetchAdminStudents, fetchTeacherStudents } from './teacher-analytics-api.js';
 import { ProfilApprenantModal } from './ProfilApprenantModal.jsx';
 
@@ -26,6 +28,11 @@ export function UtilisateursView() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [profileStudent, setProfileStudent] = useState(null);
+  const [kpis, setKpis] = useState(null);
+
+  useEffect(() => {
+    fetchKPIs().then(setKpis);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -59,6 +66,12 @@ export function UtilisateursView() {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+      <PageKPI items={[
+        { label: 'Apprenants inscrits', value: students.length || '—', icon: 'users', iconBg: '#EFF6FF', iconColor: '#2563EB' },
+        { label: 'Sessions totales', value: kpis?.total_sessions, icon: 'activity', iconBg: '#F0FDF4', iconColor: '#16A34A' },
+        { label: 'Messages échangés', value: kpis?.total_messages, icon: 'message-square', iconBg: '#F5F3FF', iconColor: '#7C3AED' },
+      ]} />
+
       <AdminCard>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16, flexWrap: 'wrap', gap: 10 }}>
           <div>

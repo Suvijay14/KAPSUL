@@ -1,19 +1,42 @@
 import { useAuth } from '../../auth/AuthContext.jsx';
 import { AdminIcon } from './adminPrimitives.jsx';
-import { legacyAdminHash } from '../adminRoutes.js';
+import { VIEW_PATHS } from '../adminRoutes.js';
 
 const NAV = [
   { section: 'PILOTAGE', items: [
     { id: 'overview', label: 'Vue d\'ensemble', icon: 'home' },
+    { id: 'alerts', label: 'Alertes', icon: 'alert-triangle' },
+    { id: 'reports', label: 'Rapports', icon: 'bar-chart-2' },
   ]},
   { section: 'MESURE PÉDAGOGIQUE', items: [
     { id: 'pedagogie', label: 'Tableau pédagogique', icon: 'target' },
+    { id: 'audit', label: 'Audit pédagogique', icon: 'scale' },
+    { id: 'referentiel', label: 'Référentiel de mesure', icon: 'grid' },
+    { id: 'export-center', label: 'Centre d\'export', icon: 'download' },
   ]},
   { section: 'APPRENANTS', items: [
     { id: 'users', label: 'Utilisateurs', icon: 'users' },
+    { id: 'classes', label: 'Classes', icon: 'graduation-cap' },
+    { id: 'groups', label: 'Groupes', icon: 'layers' },
   ]},
-  { section: 'RESSOURCES HÉRITÉES', items: [
-    { id: 'legacy-rag', label: 'Documents (RAG)', icon: 'layers', href: legacyAdminHash('rag') },
+  { section: 'APPRENTISSAGE', items: [
+    { id: 'progress', label: 'Progression', icon: 'trending-up' },
+    { id: 'revisions', label: 'Révisions', icon: 'repeat' },
+    { id: 'evals', label: 'Évaluations', icon: 'clipboard-check' },
+  ]},
+  { section: 'IA & AGENTS', items: [
+    { id: 'ai-activity', label: 'Activité IA', icon: 'activity' },
+    { id: 'ai-courses', label: 'Usage par cours', icon: 'pie-chart' },
+    { id: 'ai-control', label: 'Contrôle des modes', icon: 'sliders' },
+  ]},
+  { section: 'CONTENUS', items: [
+    { id: 'docs', label: 'Documents', icon: 'file-text' },
+    { id: 'supports', label: 'Supports de cours', icon: 'book-open' },
+  ]},
+  { section: 'ADMINISTRATION', items: [
+    { id: 'roles', label: 'Rôles & permissions', icon: 'shield' },
+    { id: 'integrations', label: 'Intégrations', icon: 'cpu' },
+    { id: 'params', label: 'Paramètres', icon: 'settings' },
   ]},
 ];
 
@@ -111,6 +134,7 @@ export function AdminSidebar({ activeView, onNavigate }) {
                   type="button"
                   onClick={() => onNavigate(item.id)}
                   style={style}
+                  title={VIEW_PATHS[item.id]}
                 >
                   <AdminIcon name={item.icon} size={15} color={active ? '#2563EB' : '#94A3B8'} />
                   {item.label}

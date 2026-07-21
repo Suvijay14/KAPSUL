@@ -1,0 +1,236 @@
+import { useEffect, useState } from 'react';
+import {
+  fetchActivitySeries, fetchAgentDistribution, fetchFunnel,
+} from '../../analytics-api.js';
+import { useAdminShell } from '../AdminShellContext.jsx';
+import { AdminCard, EmptyState, AGENT_COLORS } from '../adminPrimitives.jsx';
+
+const DAYS = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'];
+
+const SERIES_META = [
+  { key: 'ia', label: 'Interactions IA', color: '#7C3AED' },
+  { key: 'connexions', label: 'Connexions', color: '#2563EB' },
+  { key: 'revisions', label: 'Révisions', color: '#16A34A' },
+  { key: 'documents', label: 'Documents', color: '#F97316' },
+];
+
+function mapActivityApiToSeries(apiSeries) {
+  if (!apiSeries?.length) return null;
+  const labels = apiSeries.map((row) => {
+    const d = new Date(row.date);
+    return Number.isNaN(d.getTime()) ? row.date : d.toLocaleDateString('fr-FR', { weekday: 'short' });
+  });
+  const series = SERIES_META.map((meta) => ({
+    ...meta,
+    data: apiSeries.map((row) => row[meta.key] || 0),
+  }));
+  return { series, days: labels };
+}
+const Y_BOTTOM = 185;
+const SCALE = 162 / 700;
+const yv = (v) => Y_BOTTOM - v * SCALE;
+
+function buildConic(segs) {
+  let cursor = 0;
+  return segs.map((s) => {
+    const from = cursor;
+    cursor += s.pct;
+    return `${s.color} ${from}% ${cursor}%`;
+  }).join(', ');
+}
+
+function ActivityLineChart({ series, days }) {
+  if (!series?.length) {
+    return <EmptyState message="Aucune donnée pour l'instant." />;
+  }
+
+  const xs = series[0]?.data?.map((_, i) => 44 + i * ((800 - 44 - 12) / Math.max(series[0].data.length - 1, 1))) || [];
+  const maxVal = Math.max(...series.flatMap((s) => s.data || []), 1);
+  const scale = 162 / maxVal;
+  const yScale = (v) => Y_BOTTOM - v * scale;
+  const pts = (data) => data.map((v, i) => `${xs[i]},${yScale(v)}`).join(' ');
+
+  return (
+    <div>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
+        <div>
+          <div style={{ fontWeight: 700, fontSize: 15, color: '#111827' }}>Activité hebdomadaire</div>
+          <div style={{ fontSize: 12, color: '#9CA3AF' }}>Messages utilisateur · 7 jours</div>
+        </div>
+        <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap' }}>
+          {series.map((s) => (
+            <div key={s.key} style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+              <div style={{ width: 8, height: 8, borderRadius: '50%', background: s.color }} />
+              <span style={{ fontSize: 11, color: '#6B7280', fontWeight: 500 }}>{s.label}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+      <svg width="100%" viewBox="0 0 800 210" preserveAspectRatio="none" style={{ display: 'block', height: 180 }}>
+        {[0, 0.25, 0.5, 0.75, 1].map((f) => {
+          const v = Math.round(maxVal * f);
+          return (
+            <g key={f}>
+              <line x1="44" y1={yScale(v)} x2="788" y2={yScale(v)} stroke="#F1F5F9" strokeWidth="1" />
+              <text x="36" y={yScale(v) + 4} textAnchor="end" fontSize="9" fill="#CBD5E1">{v}</text>
+            </g>
+          );
+        })}
+        {(days || DAYS).map((d, i) => (
+          <text key={d} x={xs[i] || 44} y="200" textAnchor="middle" fontSize="10" fill="#9CA3AF">{d}</text>
+        ))}
+        {series.map((s) => (
+          <polyline
+            key={s.key}
+            points={pts(s.data)}
+            fill="none"
+            stroke={s.color}
+            strokeWidth={s.key === 'total' ? 2.5 : 1.8}
+            strokeLinejoin="round"
+            strokeLinecap="round"
+          />
+        ))}
+      </svg>
+    </div>
+  );
+}
+
+function DonutChart({ segments, total }) {
+  if (!segments?.length) {
+    return <EmptyState message="Aucune donnée pour l'instant." />;
+  }
+
+  const totalLabel = total != null ? Number(total).toLocaleString('fr-FR') : '—';
+
+  return (
+    <div>
+      <div style={{ fontWeight: 700, fontSize: 15, color: '#111827', marginBottom: 4 }}>Répartition agents IA</div>
+      <div style={{ fontSize: 12, color: '#9CA3AF', marginBottom: 16 }}>Toutes classes · période sélectionnée</div>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 20 }}>
+        <div style={{ position: 'relative', flexShrink: 0 }}>
+          <div style={{
+            width: 120, height: 120, borderRadius: '50%',
+            background: `conic-gradient(${buildConic(segments)})`,
+          }}
+          />
+          <div style={{
+            position: 'absolute', top: '50%', left: '50%',
+            transform: 'translate(-50%,-50%)',
+            width: 70, height: 70, borderRadius: '50%',
+            background: '#fff', display: 'flex', flexDirection: 'column',
+            alignItems: 'center', justifyContent: 'center',
+            boxShadow: '0 2px 8px rgba(0,0,0,.06)',
+          }}
+          >
+            <div style={{ fontWeight: 800, fontSize: 15, color: '#111827', letterSpacing: '-0.02em' }}>{totalLabel}</div>
+            <div style={{ fontSize: 9, color: '#9CA3AF', fontWeight: 500 }}>sessions</div>
+          </div>
+        </div>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
+          {segments.map((s) => (
+            <div key={s.label} style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+              <div style={{ width: 10, height: 10, borderRadius: 2, background: s.color, flexShrink: 0 }} />
+              <span style={{ fontSize: 12, color: '#374151', flex: 1 }}>{s.label}</span>
+              <span style={{ fontSize: 12, fontWeight: 700, color: '#111827' }}>{s.pct}%</span>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function FunnelChart({ steps }) {
+  if (!steps?.length) {
+    return <EmptyState message="Aucune donnée pour l'instant." />;
+  }
+
+  const maxN = Math.max(...steps.map((s) => s.count ?? s.n ?? 0), 1);
+
+  return (
+    <div>
+      <div style={{ fontWeight: 700, fontSize: 15, color: '#111827', marginBottom: 4 }}>Funnel d&apos;apprentissage</div>
+      <div style={{ fontSize: 12, color: '#9CA3AF', marginBottom: 16 }}>Étapes agrégées · cohorte</div>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+        {steps.map((s, i) => {
+          const count = s.count ?? s.n ?? 0;
+          const pct = Math.round(((count) / maxN) * 100);
+          const nextCount = steps[i + 1] ? (steps[i + 1].count ?? steps[i + 1].n ?? 0) : null;
+          const nextPct = nextCount != null ? Math.round((nextCount / maxN) * 100) : null;
+          return (
+            <div key={s.label}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 3 }}>
+                <span style={{ fontSize: 12, color: '#374151' }}>{s.label}</span>
+                <span style={{ fontSize: 12, fontWeight: 700, color: '#111827' }}>{count || '—'}</span>
+              </div>
+              <div style={{ height: 7, borderRadius: 3, background: '#F1F5F9' }}>
+                <div style={{
+                  height: '100%', width: `${pct}%`, borderRadius: 3,
+                  background: s.color || '#2563EB', transition: 'width 600ms ease',
+                }}
+                />
+              </div>
+              {nextPct != null && pct > nextPct && (
+                <div style={{ fontSize: 10, color: '#B45309', marginTop: 1, textAlign: 'right' }}>
+                  −{pct - nextPct}%
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+export function ActivityCharts() {
+  const { period } = useAdminShell();
+  const [seriesData, setSeriesData] = useState(null);
+  const [donutData, setDonutData] = useState(null);
+  const [funnelData, setFunnelData] = useState(null);
+  const [days, setDays] = useState(DAYS);
+
+  useEffect(() => {
+    let cancelled = false;
+    Promise.all([
+      fetchActivitySeries(period),
+      fetchAgentDistribution(period),
+      fetchFunnel(period),
+    ]).then(([activity, agents, funnel]) => {
+      if (cancelled) return;
+      const mapped = mapActivityApiToSeries(activity?.series);
+      setSeriesData(mapped?.series || null);
+      setDays(mapped?.days || DAYS);
+      if (agents?.segments?.length && agents.total > 0) {
+        setDonutData({
+          segments: agents.segments.map((s) => ({
+            label: s.mode,
+            pct: s.pct,
+            color: AGENT_COLORS[s.mode] || '#94A3B8',
+          })),
+          total: agents.total,
+        });
+      } else {
+        setDonutData(null);
+      }
+      setFunnelData(funnel?.steps?.length ? funnel.steps : null);
+    }).catch(() => {
+      if (!cancelled) {
+        setSeriesData(null);
+        setDonutData(null);
+        setFunnelData(null);
+      }
+    });
+    return () => { cancelled = true; };
+  }, [period]);
+
+  return (
+    <div style={{ display: 'grid', gridTemplateColumns: '1fr 260px 260px', gap: 16 }}>
+      <AdminCard><ActivityLineChart series={seriesData} days={days} /></AdminCard>
+      <AdminCard><DonutChart segments={donutData?.segments} total={donutData?.total} /></AdminCard>
+      <AdminCard><FunnelChart steps={funnelData} /></AdminCard>
+    </div>
+  );
+}
+
+export { buildConic };

@@ -1,0 +1,166 @@
+import { useEffect, useState } from 'react';
+import { fetchAlerts, fetchHeatmap } from '../../analytics-api.js';
+import {
+  AdminBadge, AdminCard, AdminIcon, EmptyState, SectionHeader,
+} from '../adminPrimitives.jsx';
+import { useAdminShell } from '../AdminShellContext.jsx';
+
+const CRITICAL_AMBER = '#B45309';
+
+function heatColor(v, max) {
+  if (!max) return { bg: '#F8FAFC', text: '#6B7280', border: '#E5E7EB' };
+  const pct = (v / max) * 100;
+  if (pct >= 75) return { bg: '#DCFCE7', text: '#166534', border: '#86EFAC' };
+  if (pct >= 40) return { bg: '#FEF9C3', text: '#854D0E', border: '#FDE68A' };
+  return { bg: '#FFFBEB', text: CRITICAL_AMBER, border: '#FDE68A' };
+}
+
+function ActivityHeatmap({ data }) {
+  if (!data?.matrix?.length) {
+    return <EmptyState message="Aucune donnée pour l'instant." />;
+  }
+
+  const { matrix, days, hours, max_value: maxValue } = data;
+
+  return (
+    <div style={{ overflowX: 'auto' }}>
+      <table style={{ width: '100%', borderCollapse: 'separate', borderSpacing: 3 }}>
+        <thead>
+          <tr>
+            <th style={{ width: 48, fontSize: 11, color: '#9CA3AF', fontWeight: 600 }} />
+            {(hours || []).map((h) => (
+              <th key={h} style={{ textAlign: 'center', fontSize: 10, color: '#9CA3AF', fontWeight: 600, padding: 2 }}>{h}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {matrix.map((row, di) => (
+            <tr key={days?.[di] || di}>
+              <td style={{ fontSize: 11, color: '#374151', fontWeight: 600, padding: '4px 6px' }}>{days?.[di] || '—'}</td>
+              {row.map((v, hi) => {
+                const c = heatColor(v, maxValue);
+                return (
+                  <td key={hi} style={{ textAlign: 'center', padding: 2 }}>
+                    <div style={{
+                      background: c.bg, color: c.text, border: `1px solid ${c.border}`,
+                      borderRadius: 6, padding: '6px 0', fontWeight: 700, fontSize: 11, minWidth: 32,
+                    }}
+                    >
+                      {v || ''}
+                    </div>
+                  </td>
+                );
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function AlertCard({ alert, onAction }) {
+  const border = alert.priority === 'Critique' ? CRITICAL_AMBER : (alert.borderColor || '#7C3AED');
+  const iconBg = alert.iconBg || '#F5F3FF';
+  const iconColor = alert.iconColor || border;
+
+  return (
+    <div style={{
+      background: '#fff', border: '1px solid #F1F5F9',
+      borderLeft: `4px solid ${border}`,
+      borderRadius: 12, padding: '14px 16px',
+      display: 'flex', alignItems: 'flex-start', gap: 12,
+    }}
+    >
+      <div style={{
+        width: 32, height: 32, borderRadius: 9, background: iconBg,
+        display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
+      }}
+      >
+        <AdminIcon name={alert.icon || 'alert-triangle'} size={15} color={iconColor} />
+      </div>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ fontWeight: 700, fontSize: 13.5, color: '#111827', marginBottom: 4 }}>{alert.title}</div>
+        <div style={{ fontSize: 12.5, color: '#6B7280', lineHeight: 1.5, marginBottom: 10 }}>{alert.body}</div>
+        {alert.action && (
+          <button
+            type="button"
+            onClick={onAction}
+            style={{
+              display: 'inline-flex', alignItems: 'center', gap: 5,
+              background: iconBg, color: iconColor,
+              border: `1px solid ${border}44`,
+              padding: '6px 11px', borderRadius: 8,
+              fontWeight: 600, fontSize: 12, fontFamily: 'inherit', cursor: 'pointer',
+            }}
+          >
+            <AdminIcon name={alert.actionIcon || 'flag'} size={12} color={iconColor} />
+            {alert.action}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function HeatmapAlerts() {
+  const { openRuleModal } = useAdminShell();
+  const [heatmap, setHeatmap] = useState(null);
+  const [alerts, setAlerts] = useState(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let cancelled = false;
+    Promise.all([fetchHeatmap(), fetchAlerts()]).then(([hm, al]) => {
+      if (cancelled) return;
+      setHeatmap(hm);
+      setAlerts(al?.alerts || al?.notifications || []);
+      setLoading(false);
+    });
+    return () => { cancelled = true; };
+  }, []);
+
+  const hasHeatmap = heatmap?.matrix?.some((row) => row.some((v) => v > 0));
+  const hasAlerts = alerts?.length > 0;
+
+  if (loading) {
+    return <EmptyState message="Chargement…" />;
+  }
+
+  if (!hasHeatmap && !hasAlerts) {
+    return null;
+  }
+
+  return (
+    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+      {hasHeatmap && (
+        <AdminCard>
+          <SectionHeader
+            title="Activité par jour et heure"
+            subtitle="Messages utilisateur · matrice hebdomadaire"
+          />
+          <ActivityHeatmap data={heatmap} />
+        </AdminCard>
+      )}
+
+      {hasAlerts && (
+        <AdminCard>
+          <SectionHeader
+            title="Alertes intelligentes"
+            subtitle="Signaux détectés · action recommandée"
+            action={<AdminBadge color={CRITICAL_AMBER} bg="#FFFBEB" border="#FDE68A" dot>{alerts.length} active{alerts.length > 1 ? 's' : ''}</AdminBadge>}
+          />
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: 12 }}>
+            {alerts.map((a, i) => (
+              <AlertCard
+                key={a.id || i}
+                alert={a}
+                onAction={a.action?.includes('règle') ? openRuleModal : undefined}
+              />
+            ))}
+          </div>
+        </AdminCard>
+      )}
+    </div>
+  );
+}
