@@ -5,10 +5,9 @@ import { useNavigate } from 'react-router-dom';
 import { viewToPath, VIEW_PATHS } from '../adminRoutes.js';
 import { fetchAdminClasses } from './admin-api.js';
 import { fetchNotificationsCount } from '../analytics-api.js';
+import { ALL_CLASSES_KEY } from '../i18n/constants.js';
 
 const AdminShellContext = createContext(null);
-
-const ALL_CLASSES_LABEL = 'Toutes les classes';
 
 function normalizeClassOptions(payload) {
   const raw = payload?.items ?? payload?.classes ?? payload ?? [];
@@ -19,14 +18,14 @@ function normalizeClassOptions(payload) {
       return item?.name || item?.label || item?.title || item?.id || null;
     })
     .filter(Boolean);
-  return [ALL_CLASSES_LABEL, ...names];
+  return [ALL_CLASSES_KEY, ...names];
 }
 
 export function AdminShellProvider({ children }) {
   const navigate = useNavigate();
-  const [period, setPeriod] = useState('Cette semaine');
-  const [selectedClass, setSelectedClass] = useState(ALL_CLASSES_LABEL);
-  const [classOptions, setClassOptions] = useState([ALL_CLASSES_LABEL]);
+  const [period, setPeriod] = useState('week');
+  const [selectedClass, setSelectedClass] = useState(ALL_CLASSES_KEY);
+  const [classOptions, setClassOptions] = useState([ALL_CLASSES_KEY]);
   const [searchQuery, setSearchQuery] = useState('');
   const [notificationCount, setNotificationCount] = useState(0);
   const [openRuleModal, setOpenRuleModal] = useState(false);
@@ -40,9 +39,9 @@ export function AdminShellProvider({ children }) {
         if (cancelled) return;
         const options = normalizeClassOptions(data);
         setClassOptions(options);
-        setSelectedClass((prev) => (options.includes(prev) ? prev : ALL_CLASSES_LABEL));
+        setSelectedClass((prev) => (options.includes(prev) ? prev : ALL_CLASSES_KEY));
       } catch {
-        if (!cancelled) setClassOptions([ALL_CLASSES_LABEL]);
+        if (!cancelled) setClassOptions([ALL_CLASSES_KEY]);
       }
     }
 

@@ -50,15 +50,19 @@ async function adminFetch(path, options = {}) {
   return res.json();
 }
 
-const PERIOD_MAP = {
+const PERIOD_LABEL_MAP = {
   "Aujourd'hui": 'today',
   'Cette semaine': 'week',
   'Ce mois': 'month',
   'Ce semestre': 'semester',
 };
 
+const CANONICAL_PERIODS = new Set(['today', 'week', 'month', 'semester']);
+
 export function periodToQuery(periodLabel) {
-  return PERIOD_MAP[periodLabel] || 'week';
+  const raw = (periodLabel || '').trim();
+  if (CANONICAL_PERIODS.has(raw)) return raw;
+  return PERIOD_LABEL_MAP[raw] || 'week';
 }
 
 function withPeriod(path, periodLabel) {
@@ -69,42 +73,27 @@ function withPeriod(path, periodLabel) {
 
 /** GET /api/v1/admin/kpis */
 export function fetchKPIs(period = 'week') {
-  const q = typeof period === 'string' && PERIOD_MAP[period]
-    ? withPeriod('/api/v1/admin/kpis', period)
-    : `/api/v1/admin/kpis?period=${encodeURIComponent(period)}`;
-  return adminFetch(q);
+  return adminFetch(withPeriod('/api/v1/admin/kpis', period));
 }
 
 /** GET /api/v1/admin/activity */
 export function fetchActivitySeries(period = 'week') {
-  const q = typeof period === 'string' && PERIOD_MAP[period]
-    ? withPeriod('/api/v1/admin/activity', period)
-    : `/api/v1/admin/activity?period=${encodeURIComponent(period)}`;
-  return adminFetch(q);
+  return adminFetch(withPeriod('/api/v1/admin/activity', period));
 }
 
 /** GET /api/v1/admin/agent-distribution */
 export function fetchAgentDistribution(period = 'week') {
-  const q = typeof period === 'string' && PERIOD_MAP[period]
-    ? withPeriod('/api/v1/admin/agent-distribution', period)
-    : `/api/v1/admin/agent-distribution?period=${encodeURIComponent(period)}`;
-  return adminFetch(q);
+  return adminFetch(withPeriod('/api/v1/admin/agent-distribution', period));
 }
 
 /** GET /api/v1/admin/funnel */
 export function fetchFunnel(period = 'week') {
-  const q = typeof period === 'string' && PERIOD_MAP[period]
-    ? withPeriod('/api/v1/admin/funnel', period)
-    : `/api/v1/admin/funnel?period=${encodeURIComponent(period)}`;
-  return adminFetch(q);
+  return adminFetch(withPeriod('/api/v1/admin/funnel', period));
 }
 
 /** GET /api/v1/admin/agent-usage-per-course */
 export function fetchAgentUsageByCourse(period = 'week') {
-  const q = typeof period === 'string' && PERIOD_MAP[period]
-    ? withPeriod('/api/v1/admin/agent-usage-per-course', period)
-    : `/api/v1/admin/agent-usage-per-course?period=${encodeURIComponent(period)}`;
-  return adminFetch(q);
+  return adminFetch(withPeriod('/api/v1/admin/agent-usage-per-course', period));
 }
 
 /** GET /api/v1/admin/activity/heatmap */
@@ -216,6 +205,8 @@ export function fetchTokenUsage() {
 }
 
 /** GET /api/v1/admin/reports/export */
-export function exportReport(type) {
-  return adminFetch(`/api/v1/admin/reports/export?type=${encodeURIComponent(type)}`);
+export function exportReport(type, lang) {
+  let path = `/api/v1/admin/reports/export?type=${encodeURIComponent(type)}`;
+  if (lang) path += `&lang=${encodeURIComponent(lang)}`;
+  return adminFetch(path);
 }

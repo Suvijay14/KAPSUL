@@ -6,25 +6,27 @@ import { useAuth } from '../../../auth/AuthContext.jsx';
 import { useAdminShell } from '../AdminShellContext.jsx';
 import { AdminFetchErrorBanner, normalizeFetchError } from '../AdminFetchErrorBanner.jsx';
 import { AdminCard, EmptyState, AGENT_COLORS } from '../adminPrimitives.jsx';
+import { useAdminTranslation, adminLocaleFor } from '../../i18n/useAdminTranslation.js';
 
-const DAYS = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'];
+const SERIES_KEYS = ['ia', 'connexions', 'revisions', 'documents'];
+const SERIES_COLORS = {
+  ia: '#7C3AED',
+  connexions: '#2563EB',
+  revisions: '#16A34A',
+  documents: '#F97316',
+};
 
-const SERIES_META = [
-  { key: 'ia', label: 'Interactions IA', color: '#7C3AED' },
-  { key: 'connexions', label: 'Connexions', color: '#2563EB' },
-  { key: 'revisions', label: 'Révisions', color: '#16A34A' },
-  { key: 'documents', label: 'Documents', color: '#F97316' },
-];
-
-function mapActivityApiToSeries(apiSeries) {
+function mapActivityApiToSeries(apiSeries, locale, t) {
   if (!apiSeries?.length) return null;
   const labels = apiSeries.map((row) => {
     const d = new Date(row.date);
-    return Number.isNaN(d.getTime()) ? row.date : d.toLocaleDateString('fr-FR', { weekday: 'short' });
+    return Number.isNaN(d.getTime()) ? row.date : d.toLocaleDateString(locale, { weekday: 'short' });
   });
-  const series = SERIES_META.map((meta) => ({
-    ...meta,
-    data: apiSeries.map((row) => row[meta.key] || 0),
+  const series = SERIES_KEYS.map((key) => ({
+    key,
+    label: t(`dashboard.charts.series.${key}`),
+    color: SERIES_COLORS[key],
+    data: apiSeries.map((row) => row[key] || 0),
   }));
   return { series, days: labels };
 }
@@ -40,9 +42,9 @@ function buildConic(segs) {
   }).join(', ');
 }
 
-function ActivityLineChart({ series, days }) {
+function ActivityLineChart({ series, days, t }) {
   if (!series?.length) {
-    return <EmptyState message="Aucune donnée pour l'instant." />;
+    return <EmptyState message={t('common.noData')} />;
   }
 
   const xs = series[0]?.data?.map((_, i) => 44 + i * ((800 - 44 - 12) / Math.max(series[0].data.length - 1, 1))) || [];
@@ -55,8 +57,8 @@ function ActivityLineChart({ series, days }) {
     <div>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
         <div>
-          <div style={{ fontWeight: 700, fontSize: 15, color: '#111827' }}>Activité hebdomadaire</div>
-          <div style={{ fontSize: 12, color: '#9CA3AF' }}>Messages utilisateur · 7 jours</div>
+          <div style={{ fontWeight: 700, fontSize: 15, color: '#111827' }}>{t('dashboard.charts.weeklyActivity')}</div>
+          <div style={{ fontSize: 12, color: '#9CA3AF' }}>{t('dashboard.charts.weeklyActivitySub')}</div>
         </div>
         <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap' }}>
           {series.map((s) => (
@@ -77,8 +79,8 @@ function ActivityLineChart({ series, days }) {
             </g>
           );
         })}
-        {(days || DAYS).map((d, i) => (
-          <text key={d} x={xs[i] || 44} y="200" textAnchor="middle" fontSize="10" fill="#9CA3AF">{d}</text>
+        {days.map((d, i) => (
+          <text key={d + i} x={xs[i] || 44} y="200" textAnchor="middle" fontSize="10" fill="#9CA3AF">{d}</text>
         ))}
         {series.map((s) => (
           <polyline
@@ -96,17 +98,17 @@ function ActivityLineChart({ series, days }) {
   );
 }
 
-function DonutChart({ segments, total }) {
+function DonutChart({ segments, total, t, locale }) {
   if (!segments?.length) {
-    return <EmptyState message="Aucune donnée pour l'instant." />;
+    return <EmptyState message={t('common.noData')} />;
   }
 
-  const totalLabel = total != null ? Number(total).toLocaleString('fr-FR') : '—';
+  const totalLabel = total != null ? Number(total).toLocaleString(locale) : '—';
 
   return (
     <div>
-      <div style={{ fontWeight: 700, fontSize: 15, color: '#111827', marginBottom: 4 }}>Répartition agents IA</div>
-      <div style={{ fontSize: 12, color: '#9CA3AF', marginBottom: 16 }}>Toutes classes · période sélectionnée</div>
+      <div style={{ fontWeight: 700, fontSize: 15, color: '#111827', marginBottom: 4 }}>{t('dashboard.charts.agentDistribution')}</div>
+      <div style={{ fontSize: 12, color: '#9CA3AF', marginBottom: 16 }}>{t('dashboard.charts.agentDistributionSub')}</div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 20 }}>
         <div style={{ position: 'relative', flexShrink: 0 }}>
           <div style={{
@@ -124,7 +126,7 @@ function DonutChart({ segments, total }) {
           }}
           >
             <div style={{ fontWeight: 800, fontSize: 15, color: '#111827', letterSpacing: '-0.02em' }}>{totalLabel}</div>
-            <div style={{ fontSize: 9, color: '#9CA3AF', fontWeight: 500 }}>sessions</div>
+            <div style={{ fontSize: 9, color: '#9CA3AF', fontWeight: 500 }}>{t('common.sessions')}</div>
           </div>
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
@@ -141,17 +143,17 @@ function DonutChart({ segments, total }) {
   );
 }
 
-function FunnelChart({ steps }) {
+function FunnelChart({ steps, t }) {
   if (!steps?.length) {
-    return <EmptyState message="Aucune donnée pour l'instant." />;
+    return <EmptyState message={t('common.noData')} />;
   }
 
   const maxN = Math.max(...steps.map((s) => s.count ?? s.n ?? 0), 1);
 
   return (
     <div>
-      <div style={{ fontWeight: 700, fontSize: 15, color: '#111827', marginBottom: 4 }}>Funnel d&apos;apprentissage</div>
-      <div style={{ fontSize: 12, color: '#9CA3AF', marginBottom: 16 }}>Étapes agrégées · cohorte</div>
+      <div style={{ fontWeight: 700, fontSize: 15, color: '#111827', marginBottom: 4 }}>{t('dashboard.charts.learningFunnel')}</div>
+      <div style={{ fontSize: 12, color: '#9CA3AF', marginBottom: 16 }}>{t('dashboard.charts.learningFunnelSub')}</div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
         {steps.map((s, i) => {
           const count = s.count ?? s.n ?? 0;
@@ -187,10 +189,12 @@ function FunnelChart({ steps }) {
 export function ActivityCharts() {
   const { period } = useAdminShell();
   const { token } = useAuth();
+  const { t, lang } = useAdminTranslation();
+  const locale = adminLocaleFor(lang);
   const [seriesData, setSeriesData] = useState(null);
   const [donutData, setDonutData] = useState(null);
   const [funnelData, setFunnelData] = useState(null);
-  const [days, setDays] = useState(DAYS);
+  const [days, setDays] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [reloadKey, setReloadKey] = useState(0);
@@ -205,9 +209,9 @@ export function ActivityCharts() {
       fetchFunnel(period),
     ]).then(([activity, agents, funnel]) => {
       if (cancelled) return;
-      const mapped = mapActivityApiToSeries(activity?.series);
+      const mapped = mapActivityApiToSeries(activity?.series, locale, t);
       setSeriesData(mapped?.series || null);
-      setDays(mapped?.days || DAYS);
+      setDays(mapped?.days || []);
       if (agents?.segments?.length && agents.total > 0) {
         setDonutData({
           segments: agents.segments.map((s) => ({
@@ -232,7 +236,7 @@ export function ActivityCharts() {
       }
     });
     return () => { cancelled = true; };
-  }, [period]);
+  }, [period, locale, t]);
 
   useEffect(() => {
     const cancel = load();
@@ -240,7 +244,7 @@ export function ActivityCharts() {
   }, [load, token, reloadKey]);
 
   if (loading) {
-    return <EmptyState message="Chargement des graphiques…" />;
+    return <EmptyState message={t('dashboard.charts.loading')} />;
   }
 
   if (error) {
@@ -254,9 +258,9 @@ export function ActivityCharts() {
 
   return (
     <div style={{ display: 'grid', gridTemplateColumns: '1fr 260px 260px', gap: 16 }}>
-      <AdminCard><ActivityLineChart series={seriesData} days={days} /></AdminCard>
-      <AdminCard><DonutChart segments={donutData?.segments} total={donutData?.total} /></AdminCard>
-      <AdminCard><FunnelChart steps={funnelData} /></AdminCard>
+      <AdminCard><ActivityLineChart series={seriesData} days={days} t={t} /></AdminCard>
+      <AdminCard><DonutChart segments={donutData?.segments} total={donutData?.total} t={t} locale={locale} /></AdminCard>
+      <AdminCard><FunnelChart steps={funnelData} t={t} /></AdminCard>
     </div>
   );
 }

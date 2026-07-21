@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import {
   PEDAGO_STATUS as PEDAGO_STATUS_BY_KEY,
-  pedagoStatusLabel,
   pedagoStatusStyle,
+  resolvePedagoStatusKey,
 } from '../../analytics/pedagoStatus.js';
+import { useAdminTranslation } from '../i18n/useAdminTranslation.js';
 
 export const ICON_PATHS = {
   home: 'M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2zM9 22V12h6v10',
@@ -228,8 +229,10 @@ export function GhostBtn({
 
 /** Doc 2 §6.4 — accepts API key or French label. */
 export function PedagoStatusBadge({ status }) {
+  const { t } = useAdminTranslation();
   const style = pedagoStatusStyle(status);
-  const label = pedagoStatusLabel(status);
+  const key = resolvePedagoStatusKey(status);
+  const label = t(`pedagoStatus.${key}`);
   return (
     <AdminBadge color={style.color} bg={style.bg} border={style.border} dot>
       {label}

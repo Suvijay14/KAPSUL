@@ -1,0 +1,851 @@
+{
+  "common": {
+    "loading": "Loading…",
+    "loadingIndicators": "Loading indicators…",
+    "loadingCharts": "Loading charts…",
+    "loadingStudents": "Loading learners…",
+    "loadingPedagogyTable": "Loading pedagogical dashboard…",
+    "loadingProfile": "Loading learner profile…",
+    "empty": "No data yet.",
+    "noData": "No data yet.",
+    "dash": "—",
+    "notEstablished": "Not established",
+    "notMeasured": "Not measured",
+    "insufficientData": "Insufficient data",
+    "notProvided": "Not provided",
+    "selectPlaceholder": "— Select —",
+    "recommended": "Recommended",
+    "sessions": "sessions",
+    "interactions": "interactions",
+    "students": "students",
+    "usersCount": "users",
+    "activeAlerts_one": "{{count}} active",
+    "activeAlerts_other": "{{count}} active",
+    "stepOf": "Step {{current}} of {{total}}",
+    "decisionRecorded": "Decision recorded: {{decision}}.",
+    "teacherDecisionRecorded": "Instructor decision recorded: {{decision}}.",
+    "observationCount": "n = {{count}} student(s) with at least one observation.",
+    "accessRestricted": "Access restricted to administrators",
+    "defaultPageTitle": "Kapsul Admin",
+    "defaultPageSub": "Pedagogical control centre",
+    "cancel": "Cancel",
+    "back": "Back",
+    "continue": "Continue",
+    "create": "Create",
+    "close": "Close",
+    "export": "Export",
+    "exportCsv": "Export CSV",
+    "generate": "Generate",
+    "retry": "Retry",
+    "accept": "Accept",
+    "refuse": "Decline",
+    "modify": "Modify",
+    "send": "Send",
+    "view": "View",
+    "detail": "Details",
+    "profile": "Profile",
+    "invite": "Invite",
+    "add": "Add",
+    "disable": "Disable",
+    "edit": "Edit",
+    "sync": "Sync",
+    "evidence": "Evidence",
+    "declared": "Declared",
+    "actual": "Actual",
+    "studentView": "Student view",
+    "lastActivity": "last activity {{date}}",
+    "cohortDisclaimer": "Cohort-level aggregated trends — no individual student ranking.",
+    "noRankingDisclaimer": "Aggregated score · no individual ranking"
+  },
+  "errors": {
+    "network": "Network error",
+    "loadFailed": "Unable to load",
+    "auth": {
+      "title": "Session expired — please sign in again",
+      "body": "Your administrator session is no longer valid. Sign in again to view data.",
+      "action": "Sign in again"
+    },
+    "server": {
+      "title": "Server error — please try again shortly.",
+      "body": "Indicators could not be loaded. Check your connection or try again in a few seconds.",
+      "action": "Retry"
+    }
+  },
+  "brand": {
+    "name": "Kapsul",
+    "subtitle": "Control centre",
+    "controlCenter": "Pedagogical control centre"
+  },
+  "sidebar": {
+    "sections": {
+      "pilotage": "OVERVIEW & CONTROL",
+      "mesure": "PEDAGOGICAL MEASUREMENT",
+      "apprenants": "LEARNERS",
+      "apprentissage": "LEARNING",
+      "ia": "AI & AGENTS",
+      "contenus": "CONTENT",
+      "administration": "ADMINISTRATION"
+    },
+    "nav": {
+      "overview": "Overview",
+      "alerts": "Alerts",
+      "reports": "Reports",
+      "pedagogie": "Pedagogical dashboard",
+      "audit": "Pedagogical audit",
+      "referentiel": "Measurement framework",
+      "exportCenter": "Export centre",
+      "export-center": "Export centre",
+      "users": "Users",
+      "classes": "Classes",
+      "groups": "Groups",
+      "progress": "Progress",
+      "revisions": "Revision",
+      "evals": "Assessments",
+      "aiActivity": "AI activity",
+      "ai-activity": "AI activity",
+      "aiCourses": "Usage by course",
+      "ai-courses": "Usage by course",
+      "aiControl": "Mode control",
+      "ai-control": "Mode control",
+      "docs": "Documents",
+      "supports": "Course materials",
+      "roles": "Roles & permissions",
+      "integrations": "Integrations",
+      "params": "Settings"
+    }
+  },
+  "roles": {
+    "admin": "Administrator",
+    "professor": "Instructor",
+    "user": "User",
+    "account": "Account",
+    "administrator": "Administrator",
+    "student": "Student"
+  },
+  "header": {
+    "searchPlaceholder": "Search for a student, class, or course…",
+    "allClasses": "All classes",
+    "period": {
+      "week": "This week",
+      "month": "This month",
+      "semester": "Semester"
+    },
+    "pageMeta": {
+      "overview": {
+        "title": "Overview",
+        "sub": "Pedagogical oversight and AI activity"
+      },
+      "alerts": {
+        "title": "Alerts",
+        "sub": "Detected pedagogical signals · actionable"
+      },
+      "reports": {
+        "title": "Reports",
+        "sub": "Templates and pedagogical exports"
+      },
+      "pedagogie": {
+        "title": "Pedagogical dashboard",
+        "sub": "Mastery, retention, transfer — measurement and responsible governance"
+      },
+      "audit-pedagogique": {
+        "title": "Pedagogical audit",
+        "sub": "Analytics technical file — formulas and limitations"
+      },
+      "audit": {
+        "title": "Pedagogical audit",
+        "sub": "Analytics technical file — formulas and limitations"
+      },
+      "referentiel-mesure": {
+        "title": "Measurement framework",
+        "sub": "11 dimensions Doc 2 §3 — measurability status"
+      },
+      "referentiel": {
+        "title": "Measurement framework",
+        "sub": "11 dimensions Doc 2 §3 — measurability status"
+      },
+      "export-center": {
+        "title": "Export centre",
+        "sub": "Export available aggregated data"
+      },
+      "users": {
+        "title": "Users",
+        "sub": "Learner management and monitoring"
+      },
+      "classes": {
+        "title": "Classes",
+        "sub": "Overview by class"
+      },
+      "groups": {
+        "title": "Groups",
+        "sub": "Sub-groups and comparison"
+      },
+      "progress": {
+        "title": "Progress",
+        "sub": "Mastery by concept — no individual ranking"
+      },
+      "revisions": {
+        "title": "Revision",
+        "sub": "Scheduled sessions and aggregated delays"
+      },
+      "evals": {
+        "title": "Assessments",
+        "sub": "Aggregated cohort results"
+      },
+      "ai-activity": {
+        "title": "AI activity",
+        "sub": "Global AI agent usage"
+      },
+      "ai-courses": {
+        "title": "Usage by course",
+        "sub": "Agent distribution by course"
+      },
+      "ai-control": {
+        "title": "Mode control",
+        "sub": "Temporary pedagogical rules"
+      },
+      "docs": {
+        "title": "Documents",
+        "sub": "RAG document library"
+      },
+      "supports": {
+        "title": "Course materials",
+        "sub": "Reference teaching resources"
+      },
+      "roles": {
+        "title": "Roles & permissions",
+        "sub": "Reference matrix — read only"
+      },
+      "integrations": {
+        "title": "Integrations",
+        "sub": "LMS connectors and third-party tools"
+      },
+      "params": {
+        "title": "Settings",
+        "sub": "Data retention and configuration"
+      },
+      "default": {
+        "title": "Kapsul Admin",
+        "sub": "Pedagogical control centre"
+      }
+    }
+  },
+  "dashboard": {
+    "quickActions": {
+      "title": "Quick actions",
+      "createClass": "Create a class",
+      "inviteUsers": "Invite users",
+      "exportReport": "Export a report",
+      "createRule": "Create a rule",
+      "revisionSession": "Revision session",
+      "studentsNeedingSupport": "Students needing support"
+    },
+    "kpi": {
+      "active_users": "Active users",
+      "engagement_rate": "Engagement rate",
+      "avg_progression": "Average progress",
+      "students_needing_support": "Students needing support",
+      "ai_interactions": "AI interactions",
+      "docs_created": "Documents created"
+    },
+    "delta": {
+      "vsPreviousPeriod": "vs previous period",
+      "cohort": "cohort",
+      "thisPeriod": "this period"
+    },
+    "charts": {
+      "activity": {
+        "title": "Weekly activity",
+        "subtitle": "User messages · 7 days",
+        "series": {
+          "ia": "AI interactions",
+          "connexions": "Logins",
+          "revisions": "Revision",
+          "documents": "Documents"
+        }
+      },
+      "agentsDonut": {
+        "title": "AI agent distribution",
+        "subtitle": "All classes · selected period"
+      },
+      "funnel": {
+        "title": "Learning funnel",
+        "subtitle": "Aggregated steps · cohort"
+      }
+    },
+    "agents": {
+      "title": "AI agent usage by course",
+      "subtitle": "Interaction distribution by agent and course",
+      "toAnalyze": "Needs review",
+      "insightTitle": "Pedagogical insight",
+      "recommendationTitle": "Recommendation",
+      "activateRecommendedRule": "Activate recommended rule",
+      "insufficientByCourse": "Insufficient data to display distribution by course."
+    },
+    "heatmap": {
+      "title": "Activity by day and hour",
+      "subtitle": "User messages · weekly matrix"
+    },
+    "alerts": {
+      "title": "Smart alerts",
+      "subtitle": "Detected signals · recommended action"
+    },
+    "weekdays": {
+      "mon": "Mon",
+      "tue": "Tue",
+      "wed": "Wed",
+      "thu": "Thu",
+      "fri": "Fri",
+      "sat": "Sat",
+      "sun": "Sun"
+    },
+    "funnelSteps": {
+      "courseImported": "Course imported",
+      "reading": "Reading",
+      "aiInteraction": "AI interaction",
+      "documentCreated": "Document created",
+      "revision": "Revision",
+      "evalSuccess": "Assessment passed"
+    }
+  },
+  "agents": {
+    "Explication": "Explanation",
+    "Socratique": "Socratic",
+    "Entraînement": "Practice",
+    "Vérification": "Verification",
+    "Révision": "Revision"
+  },
+  "users": {
+    "kpi": {
+      "enrolled": "Enrolled learners",
+      "totalSessions": "Total sessions",
+      "messagesExchanged": "Messages exchanged"
+    },
+    "title": "Learners",
+    "subtitle": "Individual monitoring — open a profile for detailed pedagogical view",
+    "columns": {
+      "name": "Name",
+      "email": "Email",
+      "institution": "Institution",
+      "lastActivity": "Last activity",
+      "sessions": "Sessions",
+      "status": "Status",
+      "actions": "Actions"
+    },
+    "status": {
+      "active": "Active",
+      "inactive": "Inactive"
+    },
+    "buttons": {
+      "csv": "CSV",
+      "invite": "Invite",
+      "profile": "Profile"
+    },
+    "errors": {
+      "loadFailed": "Unable to load",
+      "emptyWithHint": "{{error}}. The list will appear when student accounts are available.",
+      "noStudents": "No learners enrolled yet."
+    },
+    "profile": {
+      "learnerDefault": "Learner",
+      "disclaimer": "This dashboard describes what the student can do, under which conditions, and with which supports — never what they « are ». No overall ability score is computed.",
+      "unavailable": "Profile unavailable",
+      "unavailableHint": "{{error}}. The detailed profile will appear once sufficient observations have been collected.",
+      "insufficientContext": "Insufficient data to display a contextualised learner profile.",
+      "configurationLabel": "Observed configuration · not an identity",
+      "currentSituation": "Current situation",
+      "currentSituationHint": "Initial level, mastery, retention, and transfer — by competence",
+      "noCompetenceObservations": "No competence with sufficient observations.",
+      "calibration": "Calibration",
+      "calibrationHint": "Declared confidence vs measured performance",
+      "cognitiveLoad": "Cognitive load (behavioural proxy)",
+      "loadColumns": {
+        "concept": "Concept",
+        "avgTime": "Average time",
+        "attempts": "Attempts",
+        "hints": "Hints",
+        "effort": "Effort"
+      },
+      "trajectory": "Trajectory",
+      "noTrajectory": "Not enough events to reconstruct a trajectory.",
+      "effectiveStrategies": "Effective strategies",
+      "noEffectiveStrategies": "No support yet linked to a confirmed gain.",
+      "explanation": "Explanation",
+      "nextStep": "Next step",
+      "contestability": "Contestability",
+      "flagData": "Flag a data point or interpretation",
+      "contestPlaceholder": "Describe the contested data or interpretation…",
+      "contestSent": "Report submitted — a human response is required before any profile change.",
+      "dataQuality": {
+        "volume": "Volume",
+        "diversity": "Context diversity",
+        "temporality": "Temporality",
+        "confidence": "Overall confidence"
+      },
+      "nextStepFields": {
+        "finding": "Finding",
+        "elements": "Elements used",
+        "confidence": "Confidence",
+        "alternative": "Alternative explanation",
+        "suggestedAction": "Suggested action",
+        "objective": "Objective"
+      }
+    }
+  },
+  "pedagogy": {
+    "disclaimer": "This dashboard does not measure what the class « is ». It describes what it can do, under which conditions, with which supports, how well it maintains progress over time, and its degree of autonomy.",
+    "noClassAvailable": "No class available",
+    "exportSummary": "Export summary",
+    "loadErrorHint": "{{error}}. Data will appear here once the instructor API is populated.",
+    "competence": {
+      "mapTitle": "Competence map",
+      "mapSubtitle": "Mastery, progress, transfer, and retention — by competence, no individual ranking",
+      "empty": "No competence measured for this cohort. Cards will appear after enough comparable observations.",
+      "mastery": "Mastery",
+      "retentionJ7": "Retention D+7",
+      "transfer": "Transfer"
+    },
+    "collectiveNeeds": {
+      "title": "Collective needs",
+      "subtitle": "Dominant errors and supports with measured effect",
+      "empty": "No collective needs identified for this cohort yet.",
+      "recurringErrors": "Observed recurring errors",
+      "noDominantErrors": "No dominant error recorded.",
+      "confirmedAids": "Supports with confirmed effect",
+      "noConfirmedAids": "No confirmed support yet."
+    },
+    "evolution": {
+      "title": "Evolution",
+      "subtitle": "Before / after intervention comparison, by cohort",
+      "empty": "No comparative evolution available for this cohort."
+    },
+    "quality": {
+      "title": "Data quality",
+      "subtitle": "Coverage, missing data, and inconsistencies — prerequisite for any displayed measure",
+      "scheduleMeasure": "Schedule a new measurement",
+      "empty": "No data quality row for this cohort.",
+      "columns": {
+        "competence": "Competence",
+        "volume": "Volume",
+        "diversity": "Diversity",
+        "temporality": "Temporality",
+        "traceability": "Traceability",
+        "comparability": "Comparability",
+        "signal": "Signal"
+      }
+    },
+    "actionPlan": {
+      "title": "Action plan",
+      "subtitle": "Aggregated recommendations, validated by the instructor — never an automated decision",
+      "empty": "No aggregated recommendation available yet.",
+      "fields": {
+        "finding": "Finding",
+        "elements": "Elements used",
+        "confidenceLevel": "Confidence level",
+        "alternative": "Alternative explanation",
+        "proposedAction": "Proposed action",
+        "objective": "Objective",
+        "reevaluation": "Re-evaluation"
+      }
+    },
+    "filters": {
+      "classSelector": "Class selection"
+    }
+  },
+  "reports": {
+    "kpi": {
+      "templatesAvailable": "Available templates",
+      "reportsGenerated": "Reports generated"
+    },
+    "templatesTitle": "Report templates",
+    "templatesSubtitle": "Generate a new report in one click",
+    "customReport": "Custom report",
+    "recentTitle": "Recent reports",
+    "templates": {
+      "class": {
+        "name": "Class report",
+        "desc": "Progress, engagement, and alerts by class"
+      },
+      "student": {
+        "name": "Student report",
+        "desc": "Individual sheet with mastery and AI history"
+      },
+      "ai": {
+        "name": "AI activity",
+        "desc": "AI agent usage by course and agent"
+      },
+      "progression": {
+        "name": "Pedagogical progress",
+        "desc": "Evolution of concept mastery"
+      },
+      "evals": {
+        "name": "Assessment results",
+        "desc": "Aggregated scores and pass rates"
+      },
+      "agents": {
+        "name": "Agent usage by course",
+        "desc": "Distribution and AI imbalances by course"
+      }
+    }
+  },
+  "alerts": {
+    "kpi": {
+      "activeAlerts": "Active alerts",
+      "totalSessions": "Total sessions",
+      "messagesExchanged": "Messages exchanged",
+      "indexedDocuments": "Indexed documents"
+    },
+    "title": "All alerts",
+    "subtitle": "Detected pedagogical signals · actionable",
+    "filters": {
+      "all": "All",
+      "critical": "Critical",
+      "important": "Important",
+      "watch": "Watch",
+      "resolved": "Resolved"
+    },
+    "priorities": {
+      "critical": "Critical",
+      "important": "Important",
+      "watch": "Watch",
+      "resolved": "Resolved"
+    }
+  },
+  "exports": {
+    "title": "Export centre",
+    "subtitle": "Export available aggregated data",
+    "insufficient": "Insufficient data for export.",
+    "description": "The export includes aggregated indicators currently available via the analytics API (sessions, messages, adoption, indexed documents).",
+    "progression_cohorte": {
+      "filename": "progression_cohorte.csv",
+      "headers": {
+        "id": "ID",
+        "email": "Email",
+        "full_name": "Full name",
+        "institution": "Institution",
+        "status": "Status",
+        "created_at": "Created at",
+        "last_activity_at": "Last activity",
+        "session_count": "Session count"
+      }
+    }
+  },
+  "pedagoStatus": {
+    "maitrise_maintenue": "Mastered and maintained",
+    "en_consolidation": "Consolidating",
+    "a_etayer": "Needs reinforcement",
+    "a_observer": "Needs further observation",
+    "donnees_insuffisantes": "Insufficient data"
+  },
+  "ruleModal": {
+    "title": "Create a pedagogical rule",
+    "subtitle": "Temporary AI mode constraints",
+    "course": "Affected course",
+    "modesToFrame": "Modes to constrain",
+    "modesHint": "Select agents to temporarily limit",
+    "actionType": "Pedagogical action type",
+    "actionTypes": {
+      "hide": {
+        "label": "Hide mode",
+        "desc": "The agent is not visible"
+      },
+      "disable": {
+        "label": "Show but disabled",
+        "desc": "Visible but not usable"
+      },
+      "redirect": {
+        "label": "Redirect to another mode",
+        "desc": "Recommended — guides toward autonomy"
+      }
+    },
+    "population": "Affected population",
+    "populations": {
+      "wholeClass": "Entire class",
+      "specificGroup": "Specific group",
+      "selectedStudents": "Selected students"
+    },
+    "schedule": {
+      "startDate": "Start date",
+      "startTime": "Start time",
+      "endDate": "End date",
+      "endTime": "End time"
+    },
+    "motif": "Pedagogical rationale",
+    "motifPlaceholder": "E.g. encourage autonomy during the assessment activity.",
+    "summaryTitle": "Rule summary",
+    "summaryFields": {
+      "course": "Course",
+      "modes": "Constrained modes",
+      "action": "Action",
+      "population": "Population",
+      "motif": "Rationale"
+    },
+    "summaryActions": {
+      "hide": "Hide",
+      "disable": "Show disabled",
+      "redirect": "Redirect"
+    },
+    "previewTitle": "Student message preview",
+    "previewWithMode": "The {{mode}} mode is temporarily unavailable for this course. Goal: help you reason on your own.",
+    "previewEmpty": "Select at least one mode to preview the message.",
+    "activateRule": "Activate rule"
+  },
+  "views": {
+    "pilotage": {
+      "alerts": {
+        "empty": "No data yet."
+      },
+      "reports": {
+        "empty": "No data yet."
+      }
+    },
+    "pedagogieExtra": {
+      "audit": {
+        "title": "Pedagogical audit — Technical file",
+        "subtitle": "Formulas, known limitations, and §7.3 thresholds (AI Act Table 25)",
+        "unavailable": "Insufficient data — the technical file is not yet available via the API."
+      },
+      "referentiel": {
+        "kpi": {
+          "dimensions": "Doc 2 dimensions",
+          "measurable": "Measurable (pilot)",
+          "notDeployed": "Not deployed"
+        },
+        "title": "Measurement framework — 11 dimensions",
+        "subtitle": "Doc 2 §3 — measurability status",
+        "columns": {
+          "number": "#",
+          "dimension": "Dimension",
+          "status": "Status",
+          "notes": "Notes"
+        },
+        "statusMeasurable": "Measurable",
+        "statusNotDeployed": "Not deployed",
+        "dimensions": {
+          "initialLevel": "Initial level",
+          "progression": "Progress",
+          "mastery": "Mastery",
+          "retention": "Retention",
+          "transfer": "Transfer",
+          "aidResponse": "Response to support",
+          "cognitiveLoad": "Cognitive load",
+          "metacognition": "Metacognition",
+          "selfRegulation": "Self-regulation",
+          "feedbackUse": "Feedback use",
+          "helpSeeking": "Help seeking"
+        }
+      }
+    },
+    "apprenants": {
+      "classes": {
+        "kpi": "Active classes",
+        "createClass": "Create a class",
+        "empty": "No class available yet.",
+        "studentsCount": "{{count}} students",
+        "atRisk": "{{count}} needing support",
+        "viewDetail": "View details",
+        "aiRule": "AI rule",
+        "modal": {
+          "title": "Create a class",
+          "nameLabel": "Class name",
+          "namePlaceholder": "E.g. L3 Cognitive Sciences"
+        }
+      },
+      "groups": {
+        "kpi": "Active groups",
+        "title": "All groups",
+        "subtitle": "Comparison and performance by sub-group",
+        "createGroup": "Create a group",
+        "empty": "No group available yet.",
+        "columns": {
+          "name": "Group name",
+          "class": "Class",
+          "students": "Students",
+          "status": "Status",
+          "actions": "Actions"
+        },
+        "status": {
+          "active": "Active",
+          "atRisk": "At risk"
+        },
+        "modal": {
+          "title": "Create a group",
+          "nameLabel": "Group name",
+          "namePlaceholder": "E.g. Group A",
+          "classLabel": "Associated class",
+          "classPlaceholder": "E.g. L3 Cognitive Sciences"
+        }
+      }
+    },
+    "apprentissage": {
+      "progression": {
+        "kpi": "Tracked competences",
+        "title": "Mastery by concept",
+        "subtitle": "Aggregated score · no individual ranking",
+        "empty": "Insufficient data to display progress.",
+        "columns": {
+          "notion": "Concept",
+          "mastery": "Mastery",
+          "status": "Status"
+        }
+      },
+      "revisions": {
+        "kpi": {
+          "sessions": "Revision sessions",
+          "completionRate": "Completion rate"
+        },
+        "title": "Revision",
+        "subtitle": "Scheduled sessions and aggregated delays"
+      },
+      "evaluations": {
+        "kpi": "Assessments",
+        "title": "Assessments",
+        "subtitle": "Aggregated cohort results",
+        "empty": "Insufficient data to display assessments."
+      }
+    },
+    "ia": {
+      "activity": {
+        "kpi": {
+          "messages": "Messages exchanged",
+          "sessions": "Total sessions",
+          "tokens": "Tokens used"
+        },
+        "distributionTitle": "Global AI agent distribution",
+        "distributionSubtitle": "All classes · selected period",
+        "insightTitle": "AI insight",
+        "insightSubtitle": "Pedagogical recommendations",
+        "insightEmpty": "Insufficient data to generate a global insight.",
+        "createRule": "Create a rule",
+        "total": "total"
+      },
+      "control": {
+        "kpi": {
+          "activeRules": "Active rules",
+          "totalRules": "Total rules"
+        },
+        "title": "AI mode control",
+        "subtitle": "Temporary pedagogical rules by course",
+        "createRule": "Create a pedagogical rule",
+        "empty": "No rule configured yet.",
+        "columns": {
+          "course": "Course",
+          "mode": "Constrained mode",
+          "population": "Population",
+          "period": "Period",
+          "motif": "Rationale",
+          "status": "Status",
+          "actions": "Actions"
+        },
+        "status": {
+          "active": "Active",
+          "scheduled": "Scheduled",
+          "expired": "Expired"
+        }
+      }
+    },
+    "contenus": {
+      "documents": {
+        "kpi": "Indexed documents",
+        "libraryTitle": "Document library",
+        "librarySubtitle": "Indexed RAG documents — management and upload",
+        "topTitle": "Most viewed documents",
+        "topSubtitle": "Ranked by linked sessions",
+        "columns": {
+          "document": "Document",
+          "subject": "Subject",
+          "sessions": "Sessions",
+          "chunks": "Chunks"
+        }
+      },
+      "supports": {
+        "kpi": "Course materials",
+        "title": "Course materials",
+        "subtitle": "Teaching resources and reference materials",
+        "add": "Add",
+        "columns": {
+          "support": "Material",
+          "type": "Type",
+          "course": "Course",
+          "actions": "Actions"
+        }
+      }
+    },
+    "administration": {
+      "roles": {
+        "kpi": "Defined roles",
+        "title": "Roles and permissions",
+        "subtitle": "Read only — reference matrix",
+        "matrixTitle": "Permission matrix",
+        "matrixSubtitle": "Role × right cross-view",
+        "matrixColumns": {
+          "permission": "Permission",
+          "admin": "Admin",
+          "professor": "Instr.",
+          "student": "Student"
+        },
+        "defaultRoles": {
+          "admin": {
+            "name": "Administrator",
+            "perms": ["Full access", "Role management", "Data"]
+          },
+          "professor": {
+            "name": "Instructor",
+            "perms": ["Own classes", "Alerts", "AI rules", "Reports"]
+          },
+          "student": {
+            "name": "Student",
+            "perms": ["AI chat", "Personal documents", "Revision"]
+          }
+        },
+        "permissions": {
+          "fullDashboard": "Full dashboard",
+          "aiRules": "Create/edit AI rules",
+          "userManagement": "User management",
+          "reportsAccess": "Report access",
+          "integrationsConfig": "Configure integrations"
+        }
+      },
+      "integrations": {
+        "kpi": "Integrations",
+        "title": "Integrations",
+        "subtitle": "Active and available connectors",
+        "connectTool": "Connect a tool",
+        "empty": "No integration configured yet.",
+        "status": {
+          "connected": "Connected",
+          "disconnected": "Disconnected",
+          "pending": "Pending",
+          "available": "Available"
+        }
+      },
+      "params": {
+        "kpi": "Data families",
+        "retentionTitle": "Retention policy",
+        "retentionSubtitle": "Declared durations by data family (Doc 2 §9.3)",
+        "columns": {
+          "family": "Family",
+          "duration": "Retention duration",
+          "status": "Status"
+        },
+        "statusDeclared": "Declared",
+        "retentionNote": "Automatic deletion jobs are planned for a later release.",
+        "families": {
+          "learning_events": "Learning events",
+          "chat_messages": "Chat messages",
+          "cognitive_load_log": "Cognitive load log",
+          "retention_snapshots": "Retention snapshots",
+          "analytics_audit_log": "Analytics audit log",
+          "campaign_telemetry": "Campaign telemetry"
+        },
+        "durations": {
+          "learning_events": "24 months",
+          "chat_messages": "12 months",
+          "cognitive_load_log": "12 months",
+          "retention_snapshots": "24 months",
+          "analytics_audit_log": "36 months",
+          "campaign_telemetry": "6 months"
+        }
+      }
+    }
+  }
+}

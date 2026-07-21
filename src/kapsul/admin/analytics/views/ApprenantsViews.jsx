@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react';
 import { fetchTeacherClasses } from '../teacher-analytics-api.js';
 import {
-  AdminBadge, AdminCard, AdminIcon, EmptyState, GhostBtn, PrimaryBtn, SectionHeader,
+  AdminBadge, AdminCard, EmptyState, GhostBtn, PrimaryBtn, SectionHeader,
 } from '../adminPrimitives.jsx';
 import { PageKPI } from '../shared/PageKPI.jsx';
 import { useAdminShell } from '../AdminShellContext.jsx';
+import { useAdminTranslation } from '../../i18n/useAdminTranslation.js';
 
 function CreateModal({ title, fields, onClose, onSubmit }) {
+  const { t } = useAdminTranslation();
   const [values, setValues] = useState({});
 
   return (
@@ -42,8 +44,8 @@ function CreateModal({ title, fields, onClose, onSubmit }) {
           ))}
         </div>
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-          <GhostBtn onClick={onClose}>Annuler</GhostBtn>
-          <PrimaryBtn icon="plus" onClick={() => onSubmit(values)}>Créer</PrimaryBtn>
+          <GhostBtn onClick={onClose}>{t('common.cancel')}</GhostBtn>
+          <PrimaryBtn icon="plus" onClick={() => onSubmit(values)}>{t('common.create')}</PrimaryBtn>
         </div>
       </div>
     </div>
@@ -51,6 +53,7 @@ function CreateModal({ title, fields, onClose, onSubmit }) {
 }
 
 function ClassCard({ c }) {
+  const { t } = useAdminTranslation();
   const { openRuleModal } = useAdminShell();
   const atRisk = c.at_risk ?? c.atRisk;
 
@@ -60,7 +63,7 @@ function ClassCard({ c }) {
         <div>
           <div style={{ fontWeight: 700, fontSize: 14, color: '#111827' }}>{c.name || c.label}</div>
           <div style={{ fontSize: 12, color: '#9CA3AF', marginTop: 2 }}>
-            {c.students != null ? `${c.students} étudiants` : '—'}
+            {c.students != null ? t('views.apprenants.classes.studentsCount', { count: c.students }) : t('common.dash')}
           </div>
         </div>
         {atRisk != null && (
@@ -70,19 +73,27 @@ function ClassCard({ c }) {
             border={atRisk > 0 ? '#FDE68A' : '#BBF7D0'}
             dot
           >
-            {atRisk} à accompagner
+            {t('views.apprenants.classes.atRisk', { count: atRisk })}
           </AdminBadge>
         )}
       </div>
       <div style={{ display: 'flex', gap: 7 }}>
-        <GhostBtn icon="eye" small disabled>Voir détail</GhostBtn>
-        <GhostBtn icon="flag" small onClick={openRuleModal}>Règle IA</GhostBtn>
+        <GhostBtn icon="eye" small disabled>{t('views.apprenants.classes.viewDetail')}</GhostBtn>
+        <GhostBtn icon="flag" small onClick={openRuleModal}>{t('views.apprenants.classes.aiRule')}</GhostBtn>
       </div>
     </AdminCard>
   );
 }
 
+const GROUP_STATUS_KEY = {
+  Actif: 'active',
+  'À risque': 'atRisk',
+  active: 'active',
+  atRisk: 'atRisk',
+};
+
 export function ClassesView() {
+  const { t } = useAdminTranslation();
   const [classes, setClasses] = useState([]);
   const [loading, setLoading] = useState(true);
   const [modalOpen, setModalOpen] = useState(false);
@@ -112,17 +123,20 @@ export function ClassesView() {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
       <PageKPI items={[
-        { label: 'Classes actives', value: classes.length || '—', icon: 'graduation-cap', iconBg: '#EFF6FF', iconColor: '#2563EB' },
+        { label: t('views.apprenants.classes.kpi'), value: classes.length || t('common.dash'), icon: 'graduation-cap', iconBg: '#EFF6FF', iconColor: '#2563EB' },
       ]} />
 
       <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-        <GhostBtn icon="download" small disabled>Exporter</GhostBtn>
-        <PrimaryBtn icon="plus" onClick={() => setModalOpen(true)}>Créer une classe</PrimaryBtn>
+        <GhostBtn icon="download" small disabled>{t('common.export')}</GhostBtn>
+        <PrimaryBtn icon="plus" onClick={() => setModalOpen(true)}>{t('views.apprenants.classes.createClass')}</PrimaryBtn>
       </div>
 
-      {loading && <EmptyState message="Chargement…" />}
+      {loading && <EmptyState message={t('common.loading')} />}
       {!loading && classes.length === 0 && (
-        <EmptyState message="Aucune classe disponible pour l'instant." action={<PrimaryBtn icon="plus" onClick={() => setModalOpen(true)}>Créer une classe</PrimaryBtn>} />
+        <EmptyState
+          message={t('views.apprenants.classes.empty')}
+          action={<PrimaryBtn icon="plus" onClick={() => setModalOpen(true)}>{t('views.apprenants.classes.createClass')}</PrimaryBtn>}
+        />
       )}
       {!loading && classes.length > 0 && (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 16 }}>
@@ -132,8 +146,12 @@ export function ClassesView() {
 
       {modalOpen && (
         <CreateModal
-          title="Créer une classe"
-          fields={[{ key: 'name', label: 'Nom de la classe', placeholder: 'Ex : L3 Sciences cognitives' }]}
+          title={t('views.apprenants.classes.modal.title')}
+          fields={[{
+            key: 'name',
+            label: t('views.apprenants.classes.modal.nameLabel'),
+            placeholder: t('views.apprenants.classes.modal.namePlaceholder'),
+          }]}
           onClose={() => setModalOpen(false)}
           onSubmit={handleCreate}
         />
@@ -143,6 +161,7 @@ export function ClassesView() {
 }
 
 export function GroupesView() {
+  const { t } = useAdminTranslation();
   const [groups, setGroups] = useState([]);
   const [loading, setLoading] = useState(true);
   const [modalOpen, setModalOpen] = useState(false);
@@ -167,73 +186,79 @@ export function GroupesView() {
       setGroups((prev) => [...prev, {
         id: `local-${Date.now()}`,
         name: values.name,
-        class: values.class || '—',
+        class: values.class || t('common.dash'),
         n: 0,
-        status: 'Actif',
+        status: 'active',
       }]);
     }
     setModalOpen(false);
   };
 
+  const groupColumnKeys = ['name', 'class', 'students', 'status', 'actions'];
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
       <PageKPI items={[
-        { label: 'Groupes actifs', value: groups.length || '—', icon: 'layers', iconBg: '#EFF6FF', iconColor: '#2563EB' },
+        { label: t('views.apprenants.groups.kpi'), value: groups.length || t('common.dash'), icon: 'layers', iconBg: '#EFF6FF', iconColor: '#2563EB' },
       ]} />
 
       <AdminCard>
         <SectionHeader
-          title="Tous les groupes"
-          subtitle="Comparaison et performance par sous-groupe"
+          title={t('views.apprenants.groups.title')}
+          subtitle={t('views.apprenants.groups.subtitle')}
           action={(
             <div style={{ display: 'flex', gap: 8 }}>
-              <GhostBtn icon="download" small disabled>CSV</GhostBtn>
-              <PrimaryBtn icon="plus" onClick={() => setModalOpen(true)}>Créer un groupe</PrimaryBtn>
+              <GhostBtn icon="download" small disabled>{t('common.exportCsv')}</GhostBtn>
+              <PrimaryBtn icon="plus" onClick={() => setModalOpen(true)}>{t('views.apprenants.groups.createGroup')}</PrimaryBtn>
             </div>
           )}
         />
 
-        {loading && <EmptyState message="Chargement…" />}
+        {loading && <EmptyState message={t('common.loading')} />}
         {!loading && groups.length === 0 && (
-          <EmptyState message="Aucun groupe disponible pour l'instant." />
+          <EmptyState message={t('views.apprenants.groups.empty')} />
         )}
 
         {!loading && groups.length > 0 && (
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
             <thead>
               <tr style={{ borderBottom: '1px solid #F1F5F9' }}>
-                {['Nom du groupe', 'Classe', 'Étudiants', 'Statut', 'Actions'].map((h) => (
+                {groupColumnKeys.map((h) => (
                   <th key={h} style={{
                     padding: '8px 12px', textAlign: 'left', fontSize: 11, fontWeight: 700,
                     color: '#9CA3AF', textTransform: 'uppercase', letterSpacing: '0.07em',
                   }}
                   >
-                    {h}
+                    {t(`views.apprenants.groups.columns.${h}`)}
                   </th>
                 ))}
               </tr>
             </thead>
             <tbody>
-              {groups.map((g, i) => (
-                <tr key={g.id || g.name} style={{ borderBottom: '1px solid #F8FAFC', background: i % 2 === 0 ? '#FAFBFC' : '#fff' }}>
-                  <td style={{ padding: '12px', fontWeight: 700, color: '#111827' }}>{g.name}</td>
-                  <td style={{ padding: '12px', color: '#6B7280' }}>{g.class || '—'}</td>
-                  <td style={{ padding: '12px', fontWeight: 600 }}>{g.n ?? g.students ?? '—'}</td>
-                  <td style={{ padding: '12px' }}>
-                    <AdminBadge
-                      color={g.status === 'À risque' ? '#B45309' : '#16A34A'}
-                      bg={g.status === 'À risque' ? '#FFFBEB' : '#F0FDF4'}
-                      border={g.status === 'À risque' ? '#FDE68A' : '#BBF7D0'}
-                      dot
-                    >
-                      {g.status || 'Actif'}
-                    </AdminBadge>
-                  </td>
-                  <td style={{ padding: '12px' }}>
-                    <GhostBtn icon="eye" small disabled>Détail</GhostBtn>
-                  </td>
-                </tr>
-              ))}
+              {groups.map((g, i) => {
+                const statusKey = GROUP_STATUS_KEY[g.status] || 'active';
+                const isAtRisk = statusKey === 'atRisk';
+                return (
+                  <tr key={g.id || g.name} style={{ borderBottom: '1px solid #F8FAFC', background: i % 2 === 0 ? '#FAFBFC' : '#fff' }}>
+                    <td style={{ padding: '12px', fontWeight: 700, color: '#111827' }}>{g.name}</td>
+                    <td style={{ padding: '12px', color: '#6B7280' }}>{g.class || t('common.dash')}</td>
+                    <td style={{ padding: '12px', fontWeight: 600 }}>{g.n ?? g.students ?? t('common.dash')}</td>
+                    <td style={{ padding: '12px' }}>
+                      <AdminBadge
+                        color={isAtRisk ? '#B45309' : '#16A34A'}
+                        bg={isAtRisk ? '#FFFBEB' : '#F0FDF4'}
+                        border={isAtRisk ? '#FDE68A' : '#BBF7D0'}
+                        dot
+                      >
+                        {t(`views.apprenants.groups.status.${statusKey}`)}
+                      </AdminBadge>
+                    </td>
+                    <td style={{ padding: '12px' }}>
+                      <GhostBtn icon="eye" small disabled>{t('common.detail')}</GhostBtn>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         )}
@@ -241,10 +266,10 @@ export function GroupesView() {
 
       {modalOpen && (
         <CreateModal
-          title="Créer un groupe"
+          title={t('views.apprenants.groups.modal.title')}
           fields={[
-            { key: 'name', label: 'Nom du groupe', placeholder: 'Ex : Groupe A' },
-            { key: 'class', label: 'Classe associée', placeholder: 'Ex : L3 Sciences cognitives' },
+            { key: 'name', label: t('views.apprenants.groups.modal.nameLabel'), placeholder: t('views.apprenants.groups.modal.namePlaceholder') },
+            { key: 'class', label: t('views.apprenants.groups.modal.classLabel'), placeholder: t('views.apprenants.groups.modal.classPlaceholder') },
           ]}
           onClose={() => setModalOpen(false)}
           onSubmit={handleCreate}

@@ -1,42 +1,43 @@
 import { useAuth } from '../../auth/AuthContext.jsx';
 import { AdminIcon } from './adminPrimitives.jsx';
 import { VIEW_PATHS } from '../adminRoutes.js';
+import { useAdminTranslation } from '../i18n/useAdminTranslation.js';
 
 const NAV = [
-  { section: 'PILOTAGE', items: [
-    { id: 'overview', label: 'Vue d\'ensemble', icon: 'home' },
-    { id: 'alerts', label: 'Alertes', icon: 'alert-triangle' },
-    { id: 'reports', label: 'Rapports', icon: 'bar-chart-2' },
+  { sectionKey: 'pilotage', items: [
+    { id: 'overview', icon: 'home' },
+    { id: 'alerts', icon: 'alert-triangle' },
+    { id: 'reports', icon: 'bar-chart-2' },
   ]},
-  { section: 'MESURE PÉDAGOGIQUE', items: [
-    { id: 'pedagogie', label: 'Tableau pédagogique', icon: 'target' },
-    { id: 'audit', label: 'Audit pédagogique', icon: 'scale' },
-    { id: 'referentiel', label: 'Référentiel de mesure', icon: 'grid' },
-    { id: 'export-center', label: 'Centre d\'export', icon: 'download' },
+  { sectionKey: 'mesure', items: [
+    { id: 'pedagogie', icon: 'target' },
+    { id: 'audit', icon: 'scale' },
+    { id: 'referentiel', icon: 'grid' },
+    { id: 'export-center', icon: 'download' },
   ]},
-  { section: 'APPRENANTS', items: [
-    { id: 'users', label: 'Utilisateurs', icon: 'users' },
-    { id: 'classes', label: 'Classes', icon: 'graduation-cap' },
-    { id: 'groups', label: 'Groupes', icon: 'layers' },
+  { sectionKey: 'apprenants', items: [
+    { id: 'users', icon: 'users' },
+    { id: 'classes', icon: 'graduation-cap' },
+    { id: 'groups', icon: 'layers' },
   ]},
-  { section: 'APPRENTISSAGE', items: [
-    { id: 'progress', label: 'Progression', icon: 'trending-up' },
-    { id: 'revisions', label: 'Révisions', icon: 'repeat' },
-    { id: 'evals', label: 'Évaluations', icon: 'clipboard-check' },
+  { sectionKey: 'apprentissage', items: [
+    { id: 'progress', icon: 'trending-up' },
+    { id: 'revisions', icon: 'repeat' },
+    { id: 'evals', icon: 'clipboard-check' },
   ]},
-  { section: 'IA & AGENTS', items: [
-    { id: 'ai-activity', label: 'Activité IA', icon: 'activity' },
-    { id: 'ai-courses', label: 'Usage par cours', icon: 'pie-chart' },
-    { id: 'ai-control', label: 'Contrôle des modes', icon: 'sliders' },
+  { sectionKey: 'ia', items: [
+    { id: 'ai-activity', icon: 'activity' },
+    { id: 'ai-courses', icon: 'pie-chart' },
+    { id: 'ai-control', icon: 'sliders' },
   ]},
-  { section: 'CONTENUS', items: [
-    { id: 'docs', label: 'Documents', icon: 'file-text' },
-    { id: 'supports', label: 'Supports de cours', icon: 'book-open' },
+  { sectionKey: 'contenus', items: [
+    { id: 'docs', icon: 'file-text' },
+    { id: 'supports', icon: 'book-open' },
   ]},
-  { section: 'ADMINISTRATION', items: [
-    { id: 'roles', label: 'Rôles & permissions', icon: 'shield' },
-    { id: 'integrations', label: 'Intégrations', icon: 'cpu' },
-    { id: 'params', label: 'Paramètres', icon: 'settings' },
+  { sectionKey: 'administration', items: [
+    { id: 'roles', icon: 'shield' },
+    { id: 'integrations', icon: 'cpu' },
+    { id: 'params', icon: 'settings' },
   ]},
 ];
 
@@ -47,16 +48,11 @@ function initials(name, email) {
   return src.slice(0, 2).toUpperCase();
 }
 
-function roleLabel(role) {
-  if (role === 'admin') return 'Administratrice';
-  if (role === 'professor') return 'Professeur';
-  return 'Utilisateur';
-}
-
 export function AdminSidebar({ activeView, onNavigate }) {
   const { user } = useAuth();
-  const displayName = user?.full_name || user?.email || 'Compte';
-  const role = roleLabel(user?.role);
+  const { t } = useAdminTranslation();
+  const displayName = user?.full_name || user?.email || t('roles.account');
+  const role = t(`roles.${user?.role === 'admin' || user?.role === 'professor' ? user.role : 'user'}`);
 
   return (
     <div style={{
@@ -86,21 +82,21 @@ export function AdminSidebar({ activeView, onNavigate }) {
           </div>
           <div>
             <div style={{ fontWeight: 800, fontSize: 15, color: '#111827', letterSpacing: '-0.01em', lineHeight: 1 }}>Kapsul</div>
-            <div style={{ fontSize: 10, color: '#6B7280', fontWeight: 500, marginTop: 1 }}>Centre de pilotage</div>
+            <div style={{ fontSize: 10, color: '#6B7280', fontWeight: 500, marginTop: 1 }}>{t('brand.subtitle')}</div>
           </div>
         </div>
       </div>
 
       <div style={{ flex: 1, overflow: 'auto', padding: '8px 10px 20px' }}>
-        {NAV.map(({ section, items }) => (
-          <div key={section} style={{ marginBottom: 4 }}>
+        {NAV.map(({ sectionKey, items }) => (
+          <div key={sectionKey} style={{ marginBottom: 4 }}>
             <div style={{
               padding: '10px 10px 4px',
               fontSize: 10, fontWeight: 700, letterSpacing: '0.09em',
               textTransform: 'uppercase', color: '#94A3B8',
             }}
             >
-              {section}
+              {t(`sidebar.sections.${sectionKey}`)}
             </div>
             {items.map((item) => {
               const active = !item.href && activeView === item.id;
@@ -123,7 +119,7 @@ export function AdminSidebar({ activeView, onNavigate }) {
                 return (
                   <a key={item.id} href={item.href} style={style}>
                     <AdminIcon name={item.icon} size={15} color="#94A3B8" />
-                    {item.label}
+                    {t(`sidebar.nav.${item.id}`)}
                   </a>
                 );
               }
@@ -137,7 +133,7 @@ export function AdminSidebar({ activeView, onNavigate }) {
                   title={VIEW_PATHS[item.id]}
                 >
                   <AdminIcon name={item.icon} size={15} color={active ? '#2563EB' : '#94A3B8'} />
-                  {item.label}
+                  {t(`sidebar.nav.${item.id}`)}
                 </button>
               );
             })}

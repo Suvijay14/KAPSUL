@@ -27,16 +27,16 @@ import {
 import {
   ADMIN_ANALYTICS_HOME, pathToView, VIEW_PATHS,
 } from './adminRoutes.js';
+import { AdminLanguageProvider } from './i18n/AdminLanguageProvider.jsx';
+import { useAdminTranslation } from './i18n/useAdminTranslation.js';
 
 function AdminAnalyticsShellInner() {
   const { user, loading } = useAuth();
+  const { t } = useAdminTranslation();
   const navigate = useNavigate();
   const location = useLocation();
   const activeView = pathToView(location.pathname);
-  const {
-    period, setPeriod, selectedClass, setSelectedClass, classOptions,
-    ruleModalOpen, closeRuleModal, goToView,
-  } = useAdminShell();
+  const { ruleModalOpen, closeRuleModal, goToView } = useAdminShell();
 
   if (loading) {
     return (
@@ -45,7 +45,7 @@ function AdminAnalyticsShellInner() {
         fontFamily: '"DM Sans", system-ui, sans-serif', color: '#64748B',
       }}
       >
-        Chargement…
+        {t('common.loading')}
       </div>
     );
   }
@@ -72,20 +72,12 @@ function AdminAnalyticsShellInner() {
   }
 
   if (user.role !== 'admin' && user.role !== 'professor') {
-    sessionStorage.setItem('kapsul_flash', 'Accès réservé aux administrateurs');
+    sessionStorage.setItem('kapsul_flash', t('common.accessRestricted'));
     return <Navigate to="/app" replace />;
   }
 
   return (
-    <AdminLayout
-      activeView={activeView}
-      onNavigate={goToView}
-      period={period}
-      setPeriod={setPeriod}
-      selectedClass={selectedClass}
-      setSelectedClass={setSelectedClass}
-      classOptions={classOptions}
-    >
+    <AdminLayout activeView={activeView} onNavigate={goToView}>
       <Routes>
         <Route index element={<Navigate to="vue-ensemble" replace />} />
         <Route path="vue-ensemble" element={<DashboardView />} />
@@ -130,7 +122,9 @@ export function AdminAnalyticsApp() {
   return (
     <AuthProvider>
       <AuthBootstrapGate>
-        <AdminAnalyticsShell />
+        <AdminLanguageProvider>
+          <AdminAnalyticsShell />
+        </AdminLanguageProvider>
       </AuthBootstrapGate>
     </AuthProvider>
   );

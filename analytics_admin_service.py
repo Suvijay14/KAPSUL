@@ -593,26 +593,53 @@ def list_alerts(_db) -> dict[str, Any]:
     return {"items": [], "total": 0}
 
 
-def export_report(report_type: Optional[str]) -> tuple[Optional[str], Optional[str], Optional[str]]:
+_PROGRESSION_COHORTE_COLUMNS = [
+    "id",
+    "email",
+    "full_name",
+    "institution",
+    "status",
+    "created_at",
+    "last_activity_at",
+    "session_count",
+]
+
+_PROGRESSION_COHORTE_HEADERS: dict[str, dict[str, str]] = {
+    "fr": {
+        "id": "Identifiant",
+        "email": "Email",
+        "full_name": "Nom complet",
+        "institution": "Institution",
+        "status": "Statut",
+        "created_at": "Date de création",
+        "last_activity_at": "Dernière activité",
+        "session_count": "Nombre de sessions",
+    },
+    "en": {
+        "id": "ID",
+        "email": "Email",
+        "full_name": "Full name",
+        "institution": "Institution",
+        "status": "Status",
+        "created_at": "Created at",
+        "last_activity_at": "Last activity",
+        "session_count": "Session count",
+    },
+}
+
+
+def export_report(report_type: Optional[str], lang: Optional[str] = None) -> tuple[Optional[str], Optional[str], Optional[str]]:
     """Return (csv_text, filename, error_detail). error_detail set → caller returns 501."""
     if (report_type or "").strip().lower() != "progression_cohorte":
         return None, None, f"Unsupported export type: {report_type or ''}"
 
+    lang_key = "en" if (lang or "").strip().lower() == "en" else "fr"
+    header_labels = _PROGRESSION_COHORTE_HEADERS[lang_key]
+
     students = get_all_users_for_analytics(role_filter="student")
     output = io.StringIO()
     writer = csv.writer(output)
-    writer.writerow(
-        [
-            "id",
-            "email",
-            "full_name",
-            "institution",
-            "status",
-            "created_at",
-            "last_activity_at",
-            "session_count",
-        ],
-    )
+    writer.writerow([header_labels[col] for col in _PROGRESSION_COHORTE_COLUMNS])
     for row in students:
         writer.writerow(
             [

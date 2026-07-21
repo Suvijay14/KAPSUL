@@ -1,39 +1,38 @@
-import { useEffect, useState } from 'react';
-import { fetchReferentielMesure, fetchTechnicalFile } from '../../analytics-api.js';
-import { fetchKPIs } from '../../analytics-api.js';
+import { useEffect, useMemo, useState } from 'react';
+import { exportReport, fetchKPIs, fetchReferentielMesure, fetchTechnicalFile } from '../../analytics-api.js';
 import {
-  AdminBadge, AdminCard, EmptyState, GhostBtn, PrimaryBtn, SectionHeader,
+  AdminBadge, AdminCard, EmptyState, PrimaryBtn, SectionHeader,
 } from '../adminPrimitives.jsx';
 import { PageKPI } from '../shared/PageKPI.jsx';
+import { useAdminTranslation } from '../../i18n/useAdminTranslation.js';
 
-const DOC2_DIMENSIONS = [
-  { id: 1, name: 'Niveau initial', measurable: false },
-  { id: 2, name: 'Progression', measurable: true },
-  { id: 3, name: 'Maîtrise', measurable: true },
-  { id: 4, name: 'Rétention', measurable: true },
-  { id: 5, name: 'Transfert', measurable: false },
-  { id: 6, name: 'Réponse à l\'aide', measurable: false },
-  { id: 7, name: 'Charge cognitive', measurable: true },
-  { id: 8, name: 'Métacognition', measurable: false },
-  { id: 9, name: 'Autorégulation', measurable: false },
-  { id: 10, name: 'Utilisation du feedback', measurable: false },
-  { id: 11, name: 'Recherche d\'aide', measurable: true },
+const DIMENSION_DEFS = [
+  { id: 1, key: 'initialLevel', measurable: false },
+  { id: 2, key: 'progression', measurable: true },
+  { id: 3, key: 'mastery', measurable: true },
+  { id: 4, key: 'retention', measurable: true },
+  { id: 5, key: 'transfer', measurable: false },
+  { id: 6, key: 'aidResponse', measurable: false },
+  { id: 7, key: 'cognitiveLoad', measurable: true },
+  { id: 8, key: 'metacognition', measurable: false },
+  { id: 9, key: 'selfRegulation', measurable: false },
+  { id: 10, key: 'feedbackUse', measurable: false },
+  { id: 11, key: 'helpSeeking', measurable: true },
 ];
 
-function exportCsv(rows, filename) {
-  if (!rows.length) return;
-  const headers = Object.keys(rows[0]);
-  const lines = [headers.join(';'), ...rows.map((r) => headers.map((h) => JSON.stringify(r[h] ?? '')).join(';'))];
-  const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  a.click();
-  URL.revokeObjectURL(url);
+function useDoc2Dimensions(t) {
+  return useMemo(
+    () => DIMENSION_DEFS.map(({ id, key, measurable }) => ({
+      id,
+      name: t(`views.pedagogieExtra.referentiel.dimensions.${key}`),
+      measurable,
+    })),
+    [t],
+  );
 }
 
 export function AuditPedagogiqueView() {
+  const { t } = useAdminTranslation();
   const [content, setContent] = useState(null);
   const [loading, setLoading] = useState(true);
 
@@ -52,12 +51,12 @@ export function AuditPedagogiqueView() {
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
       <AdminCard>
         <SectionHeader
-          title="Audit pédagogique — Fiche technique"
-          subtitle="Formules, limites connues et seuils §7.3 (AI Act Table 25)"
+          title={t('views.pedagogieExtra.audit.title')}
+          subtitle={t('views.pedagogieExtra.audit.subtitle')}
         />
-        {loading && <EmptyState message="Chargement…" />}
+        {loading && <EmptyState message={t('common.loading')} />}
         {!loading && !content && (
-          <EmptyState message="Données insuffisantes — la fiche technique n'est pas encore disponible via l'API." />
+          <EmptyState message={t('views.pedagogieExtra.audit.unavailable')} />
         )}
         {!loading && content && (
           <pre style={{
@@ -75,6 +74,8 @@ export function AuditPedagogiqueView() {
 }
 
 export function ReferentielMesureView() {
+  const { t } = useAdminTranslation();
+  const doc2Dimensions = useDoc2Dimensions(t);
   const [apiDims, setApiDims] = useState(null);
   const [loading, setLoading] = useState(true);
 
@@ -89,21 +90,22 @@ export function ReferentielMesureView() {
     return () => { cancelled = true; };
   }, []);
 
-  const dimensions = apiDims || DOC2_DIMENSIONS;
+  const dimensions = apiDims || doc2Dimensions;
+  const columnKeys = ['number', 'dimension', 'status', 'notes'];
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
       <PageKPI items={[
-        { label: 'Dimensions Doc 2', value: 11, icon: 'scale', iconBg: '#EFF6FF', iconColor: '#2563EB' },
+        { label: t('views.pedagogieExtra.referentiel.kpi.dimensions'), value: 11, icon: 'scale', iconBg: '#EFF6FF', iconColor: '#2563EB' },
         {
-          label: 'Mesurables (pilot)',
+          label: t('views.pedagogieExtra.referentiel.kpi.measurable'),
           value: dimensions.filter((d) => d.measurable || d.status === 'measurable').length,
           icon: 'check',
           iconBg: '#F0FDF4',
           iconColor: '#16A34A',
         },
         {
-          label: 'Non déployées',
+          label: t('views.pedagogieExtra.referentiel.kpi.notDeployed'),
           value: dimensions.filter((d) => !(d.measurable || d.status === 'measurable')).length,
           icon: 'clock',
           iconBg: '#FFFBEB',
@@ -112,18 +114,21 @@ export function ReferentielMesureView() {
       ]} />
 
       <AdminCard>
-        <SectionHeader title="Référentiel de mesure — 11 dimensions" subtitle="Doc 2 §3 — statut de mesurabilité" />
-        {loading && !apiDims && <EmptyState message="Chargement…" />}
+        <SectionHeader
+          title={t('views.pedagogieExtra.referentiel.title')}
+          subtitle={t('views.pedagogieExtra.referentiel.subtitle')}
+        />
+        {loading && !apiDims && <EmptyState message={t('common.loading')} />}
         <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
           <thead>
             <tr style={{ borderBottom: '1px solid #F1F5F9' }}>
-              {['#', 'Dimension', 'Statut', 'Notes'].map((h) => (
+              {columnKeys.map((h) => (
                 <th key={h} style={{
                   padding: '8px 12px', textAlign: 'left', fontSize: 11, fontWeight: 700,
                   color: '#9CA3AF', textTransform: 'uppercase', letterSpacing: '0.07em',
                 }}
                 >
-                  {h}
+                  {t(`views.pedagogieExtra.referentiel.columns.${h}`)}
                 </th>
               ))}
             </tr>
@@ -142,10 +147,12 @@ export function ReferentielMesureView() {
                       border={measurable ? '#BBF7D0' : '#FDE68A'}
                       dot
                     >
-                      {measurable ? 'Mesurable' : 'Non déployée'}
+                      {measurable
+                        ? t('views.pedagogieExtra.referentiel.statusMeasurable')
+                        : t('views.pedagogieExtra.referentiel.statusNotDeployed')}
                     </AdminBadge>
                   </td>
-                  <td style={{ padding: '12px', color: '#6B7280', fontSize: 12 }}>{d.notes || d.description || '—'}</td>
+                  <td style={{ padding: '12px', color: '#6B7280', fontSize: 12 }}>{d.notes || d.description || t('common.dash')}</td>
                 </tr>
               );
             })}
@@ -157,41 +164,59 @@ export function ReferentielMesureView() {
 }
 
 export function ExportCenterView() {
+  const { t, lang } = useAdminTranslation();
   const [kpis, setKpis] = useState(null);
   const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState(null);
 
   useEffect(() => {
     fetchKPIs().then(setKpis);
   }, []);
 
-  const handleExport = () => {
+  const handleExport = async () => {
     setExporting(true);
-    const rows = kpis ? [kpis] : [];
-    if (rows.length) {
-      exportCsv(rows, `kapsul-export-${new Date().toISOString().slice(0, 10)}.csv`);
+    setExportError(null);
+    try {
+      const csv = await exportReport('progression_cohorte', lang);
+      if (!csv) {
+        setExportError(t('exports.insufficient'));
+        return;
+      }
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = t('exports.progression_cohorte.filename');
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      setExportError(t('exports.insufficient'));
+    } finally {
+      setExporting(false);
     }
-    setExporting(false);
   };
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
       <AdminCard>
         <SectionHeader
-          title="Centre d'export"
-          subtitle="Exporter les données agrégées disponibles"
+          title={t('exports.title')}
+          subtitle={t('exports.subtitle')}
           action={(
-            <PrimaryBtn icon="download" onClick={handleExport} disabled={!kpis || exporting}>
-              Exporter CSV
+            <PrimaryBtn icon="download" onClick={handleExport} disabled={exporting}>
+              {t('common.exportCsv')}
             </PrimaryBtn>
           )}
         />
-        {!kpis ? (
-          <EmptyState message="Données insuffisantes pour l'export." />
+        {exportError && <EmptyState message={exportError} />}
+        {!exportError && !kpis ? (
+          <EmptyState message={t('exports.insufficient')} />
         ) : (
-          <div style={{ fontSize: 13, color: '#6B7280', lineHeight: 1.6 }}>
-            L&apos;export inclut les indicateurs agrégés actuellement disponibles via l&apos;API analytics
-            (sessions, messages, adoption, documents indexés).
-          </div>
+          !exportError && (
+            <div style={{ fontSize: 13, color: '#6B7280', lineHeight: 1.6 }}>
+              {t('exports.description')}
+            </div>
+          )
         )}
       </AdminCard>
     </div>

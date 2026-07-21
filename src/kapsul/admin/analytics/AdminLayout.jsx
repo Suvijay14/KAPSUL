@@ -1,22 +1,21 @@
 import { AdminSidebar } from './AdminSidebar.jsx';
 import { AdminHeader } from './AdminHeader.jsx';
-import { AdminShellProvider, useAdminShell } from './AdminShellContext.jsx';
+import { useAdminShell } from './AdminShellContext.jsx';
+import { useAdminLanguage } from '../i18n/AdminLanguageProvider.jsx';
 
-function AdminLayoutInner({ activeView, onNavigate, children }) {
+export function AdminLayout({ activeView, onNavigate, children }) {
   const {
     period,
     setPeriod,
     selectedClass,
     setSelectedClass,
     classOptions,
-    searchQuery,
-    setSearchQuery,
-    notificationCount,
   } = useAdminShell();
+  const { lang } = useAdminLanguage();
 
   return (
     <div
-      lang="fr"
+      lang={lang}
       translate="no"
       style={{
         display: 'flex', minHeight: '100vh', background: '#F8FAFC',
@@ -32,24 +31,11 @@ function AdminLayoutInner({ activeView, onNavigate, children }) {
           selectedClass={selectedClass}
           setSelectedClass={setSelectedClass}
           classOptions={classOptions}
-          searchQuery={searchQuery}
-          setSearchQuery={setSearchQuery}
-          notificationCount={notificationCount}
         />
         <main style={{ flex: 1, overflow: 'auto', padding: '24px 28px 40px' }}>
           {children}
         </main>
       </div>
     </div>
-  );
-}
-
-export function AdminLayout({ activeView, onNavigate, children }) {
-  return (
-    <AdminShellProvider>
-      <AdminLayoutInner activeView={activeView} onNavigate={onNavigate}>
-        {children}
-      </AdminLayoutInner>
-    </AdminShellProvider>
   );
 }

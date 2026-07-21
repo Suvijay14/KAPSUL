@@ -5,30 +5,43 @@ import {
 } from '../adminPrimitives.jsx';
 import { PageKPI } from '../shared/PageKPI.jsx';
 import { useAdminShell } from '../AdminShellContext.jsx';
+import { useAdminTranslation } from '../../i18n/useAdminTranslation.js';
 
 const CRITICAL_AMBER = '#B45309';
 
-const PRIORITY_MAP = {
-  Critique: { color: CRITICAL_AMBER, bg: '#FFFBEB', border: '#FDE68A' },
-  Important: { color: '#F97316', bg: '#FFF7ED', border: '#FED7AA' },
-  'À surveiller': { color: '#CA8A04', bg: '#FEFCE8', border: '#FDE68A' },
-  Résolu: { color: '#16A34A', bg: '#F0FDF4', border: '#BBF7D0' },
+const PRIORITY_STYLES = {
+  Critique: { color: CRITICAL_AMBER, bg: '#FFFBEB', border: '#FDE68A', filterKey: 'critical' },
+  Important: { color: '#F97316', bg: '#FFF7ED', border: '#FED7AA', filterKey: 'important' },
+  'À surveiller': { color: '#CA8A04', bg: '#FEFCE8', border: '#FDE68A', filterKey: 'watch' },
+  Résolu: { color: '#16A34A', bg: '#F0FDF4', border: '#BBF7D0', filterKey: 'resolved' },
 };
 
-const REPORT_TEMPLATES = [
-  { name: 'Rapport de classe', icon: 'graduation-cap', color: '#2563EB', bg: '#EFF6FF', desc: 'Progression, engagement et alertes par classe' },
-  { name: 'Rapport étudiant', icon: 'user-check', color: '#16A34A', bg: '#F0FDF4', desc: 'Fiche individuelle avec maîtrise et historique IA' },
-  { name: 'Activité IA', icon: 'activity', color: '#7C3AED', bg: '#F5F3FF', desc: 'Usage des agents IA par cours et par agent' },
-  { name: 'Progression pédagogique', icon: 'trending-up', color: '#0891B2', bg: '#ECFEFF', desc: 'Évolution de la maîtrise des notions' },
-  { name: 'Résultats d\'évaluations', icon: 'clipboard-check', color: '#F97316', bg: '#FFF7ED', desc: 'Scores et taux de réussite agrégés' },
-  { name: 'Usage agents par cours', icon: 'pie-chart', color: '#6D28D9', bg: '#F5F3FF', desc: 'Répartition et déséquilibres IA par cours' },
-];
+const FILTER_KEYS = ['all', 'critical', 'important', 'watch', 'resolved'];
+
+const FILTER_TO_API = {
+  all: null,
+  critical: 'Critique',
+  important: 'Important',
+  watch: 'À surveiller',
+  resolved: 'Résolu',
+};
+
+const REPORT_TEMPLATE_KEYS = ['class', 'student', 'aiActivity', 'progression', 'evaluations', 'agentsByCourse'];
+const REPORT_META = {
+  class: { icon: 'graduation-cap', color: '#2563EB', bg: '#EFF6FF' },
+  student: { icon: 'user-check', color: '#16A34A', bg: '#F0FDF4' },
+  aiActivity: { icon: 'activity', color: '#7C3AED', bg: '#F5F3FF' },
+  progression: { icon: 'trending-up', color: '#0891B2', bg: '#ECFEFF' },
+  evaluations: { icon: 'clipboard-check', color: '#F97316', bg: '#FFF7ED' },
+  agentsByCourse: { icon: 'pie-chart', color: '#6D28D9', bg: '#F5F3FF' },
+};
 
 export function AlertesView() {
   const { openRuleModal } = useAdminShell();
+  const { t } = useAdminTranslation();
   const [alerts, setAlerts] = useState([]);
   const [kpis, setKpis] = useState(null);
-  const [filter, setFilter] = useState('Toutes');
+  const [filter, setFilter] = useState('all');
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -42,16 +55,16 @@ export function AlertesView() {
     return () => { cancelled = true; };
   }, []);
 
-  const filters = ['Toutes', 'Critique', 'Important', 'À surveiller', 'Résolu'];
-  const shown = filter === 'Toutes'
+  const apiFilter = FILTER_TO_API[filter];
+  const shown = apiFilter == null
     ? alerts
-    : alerts.filter((a) => a.priority === filter);
+    : alerts.filter((a) => a.priority === apiFilter);
 
   const kpiItems = [
-    { label: 'Alertes actives', value: alerts.length || '—', icon: 'alert-circle', iconBg: '#FFFBEB', iconColor: CRITICAL_AMBER },
-    { label: 'Sessions totales', value: kpis?.total_sessions, icon: 'activity', iconBg: '#EFF6FF', iconColor: '#2563EB' },
-    { label: 'Messages échangés', value: kpis?.total_messages, icon: 'message-square', iconBg: '#F5F3FF', iconColor: '#7C3AED' },
-    { label: 'Documents indexés', value: kpis?.indexed_documents, icon: 'file-text', iconBg: '#F0FDF4', iconColor: '#16A34A' },
+    { label: t('pilotage.alerts.activeAlerts'), value: alerts.length || '—', icon: 'alert-circle', iconBg: '#FFFBEB', iconColor: CRITICAL_AMBER },
+    { label: t('pilotage.alerts.totalSessions'), value: kpis?.total_sessions, icon: 'activity', iconBg: '#EFF6FF', iconColor: '#2563EB' },
+    { label: t('pilotage.alerts.messagesExchanged'), value: kpis?.total_messages, icon: 'message-square', iconBg: '#F5F3FF', iconColor: '#7C3AED' },
+    { label: t('pilotage.alerts.indexedDocuments'), value: kpis?.indexed_documents, icon: 'file-text', iconBg: '#F0FDF4', iconColor: '#16A34A' },
   ];
 
   return (
@@ -61,13 +74,14 @@ export function AlertesView() {
       <AdminCard>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16, flexWrap: 'wrap', gap: 10 }}>
           <div>
-            <div style={{ fontWeight: 700, fontSize: 16, color: '#111827' }}>Toutes les alertes</div>
-            <div style={{ fontSize: 13, color: '#6B7280', marginTop: 2 }}>Signaux pédagogiques détectés · actionnables</div>
+            <div style={{ fontWeight: 700, fontSize: 16, color: '#111827' }}>{t('pilotage.alerts.allAlerts')}</div>
+            <div style={{ fontSize: 13, color: '#6B7280', marginTop: 2 }}>{t('pilotage.alerts.subtitle')}</div>
           </div>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
             <div style={{ display: 'flex', gap: 4, background: '#F1F5F9', borderRadius: 10, padding: 4 }}>
-              {filters.map((f) => {
-                const p = PRIORITY_MAP[f];
+              {FILTER_KEYS.map((f) => {
+                const apiVal = FILTER_TO_API[f];
+                const p = apiVal ? PRIORITY_STYLES[apiVal] : null;
                 return (
                   <button
                     key={f}
@@ -80,25 +94,28 @@ export function AlertesView() {
                       color: filter === f ? (p?.color || '#1D4ED8') : '#6B7280',
                     }}
                   >
-                    {f}
+                    {t(`pilotage.alerts.filters.${f}`)}
                   </button>
                 );
               })}
             </div>
-            <GhostBtn icon="download" small disabled>Exporter</GhostBtn>
+            <GhostBtn icon="download" small disabled>{t('common.export')}</GhostBtn>
           </div>
         </div>
 
-        {loading && <EmptyState message="Chargement…" />}
+        {loading && <EmptyState message={t('common.loading')} />}
 
         {!loading && shown.length === 0 && (
-          <EmptyState message="Aucune donnée pour l'instant." />
+          <EmptyState message={t('common.noData')} />
         )}
 
         {!loading && shown.length > 0 && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             {shown.map((a, i) => {
-              const p = PRIORITY_MAP[a.priority] || PRIORITY_MAP['À surveiller'];
+              const p = PRIORITY_STYLES[a.priority] || PRIORITY_STYLES['À surveiller'];
+              const priorityLabel = p.filterKey
+                ? t(`pilotage.alerts.filters.${p.filterKey}`)
+                : a.priority;
               return (
                 <div
                   key={a.id || i}
@@ -121,13 +138,13 @@ export function AlertesView() {
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 4 }}>
                       <span style={{ fontWeight: 700, fontSize: 14, color: '#111827' }}>{a.title}</span>
-                      {a.priority && <AdminBadge color={p.color} bg={p.bg} border={p.border} dot>{a.priority}</AdminBadge>}
+                      {a.priority && <AdminBadge color={p.color} bg={p.bg} border={p.border} dot>{priorityLabel}</AdminBadge>}
                     </div>
                     <div style={{ fontSize: 13, color: '#6B7280', lineHeight: 1.55, marginBottom: 10 }}>{a.body}</div>
                     {a.priority !== 'Résolu' && a.action && (
                       <button
                         type="button"
-                        onClick={a.action?.includes('règle') ? openRuleModal : undefined}
+                        onClick={a.action?.includes('règle') || a.action?.includes('rule') ? openRuleModal : undefined}
                         style={{
                           display: 'inline-flex', alignItems: 'center', gap: 5,
                           background: p.bg, color: p.color,
@@ -152,52 +169,60 @@ export function AlertesView() {
 }
 
 export function RapportsView() {
+  const { t } = useAdminTranslation();
   const [recent, setRecent] = useState([]);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
       <PageKPI items={[
-        { label: 'Templates disponibles', value: REPORT_TEMPLATES.length, icon: 'file-text', iconBg: '#EFF6FF', iconColor: '#2563EB' },
-        { label: 'Rapports générés', value: recent.length || '—', icon: 'download', iconBg: '#F5F3FF', iconColor: '#7C3AED' },
+        { label: t('pilotage.reports.templatesAvailable'), value: REPORT_TEMPLATE_KEYS.length, icon: 'file-text', iconBg: '#EFF6FF', iconColor: '#2563EB' },
+        { label: t('pilotage.reports.reportsGenerated'), value: recent.length || '—', icon: 'download', iconBg: '#F5F3FF', iconColor: '#7C3AED' },
       ]} />
 
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 340px', gap: 16 }}>
         <AdminCard>
           <SectionHeader
-            title="Templates de rapports"
-            subtitle="Générer un nouveau rapport en un clic"
-            action={<PrimaryBtn icon="plus" disabled>Rapport personnalisé</PrimaryBtn>}
+            title={t('pilotage.reports.templatesTitle')}
+            subtitle={t('pilotage.reports.templatesSub')}
+            action={<PrimaryBtn icon="plus" disabled>{t('pilotage.reports.customReport')}</PrimaryBtn>}
           />
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-            {REPORT_TEMPLATES.map((t) => (
-              <div
-                key={t.name}
-                style={{
-                  border: '1px solid #E5E7EB', borderRadius: 12, padding: '14px 16px',
-                  display: 'flex', gap: 12, alignItems: 'flex-start',
-                }}
-              >
-                <div style={{
-                  width: 34, height: 34, borderRadius: 9, background: t.bg,
-                  display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
-                }}
+            {REPORT_TEMPLATE_KEYS.map((key) => {
+              const meta = REPORT_META[key];
+              return (
+                <div
+                  key={key}
+                  style={{
+                    border: '1px solid #E5E7EB', borderRadius: 12, padding: '14px 16px',
+                    display: 'flex', gap: 12, alignItems: 'flex-start',
+                  }}
                 >
-                  <AdminIcon name={t.icon} size={16} color={t.color} />
+                  <div style={{
+                    width: 34, height: 34, borderRadius: 9, background: meta.bg,
+                    display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
+                  }}
+                  >
+                    <AdminIcon name={meta.icon} size={16} color={meta.color} />
+                  </div>
+                  <div>
+                    <div style={{ fontWeight: 700, fontSize: 13, color: '#111827', marginBottom: 3 }}>
+                      {t(`pilotage.reports.items.${key}.name`)}
+                    </div>
+                    <div style={{ fontSize: 12, color: '#6B7280', lineHeight: 1.5 }}>
+                      {t(`pilotage.reports.items.${key}.desc`)}
+                    </div>
+                    <GhostBtn small disabled style={{ marginTop: 8 }}>{t('common.generate')}</GhostBtn>
+                  </div>
                 </div>
-                <div>
-                  <div style={{ fontWeight: 700, fontSize: 13, color: '#111827', marginBottom: 3 }}>{t.name}</div>
-                  <div style={{ fontSize: 12, color: '#6B7280', lineHeight: 1.5 }}>{t.desc}</div>
-                  <GhostBtn small disabled style={{ marginTop: 8 }}>Générer</GhostBtn>
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </AdminCard>
 
         <AdminCard>
-          <SectionHeader title="Rapports récents" subtitle="" />
+          <SectionHeader title={t('pilotage.reports.recentTitle')} subtitle="" />
           {recent.length === 0 ? (
-            <EmptyState message="Aucune donnée pour l'instant." />
+            <EmptyState message={t('common.noData')} />
           ) : (
             recent.map((r) => (
               <div key={r.name}>{r.name}</div>

@@ -8,12 +8,18 @@ import {
   fetchTeacherClasses,
   postRecommendationDecision,
 } from './teacher-analytics-api.js';
+import { useAdminTranslation } from '../i18n/useAdminTranslation.js';
 
-function CompetenceCard({ c }) {
+const METRIC_KEYS = ['mastery', 'retention', 'transfer'];
+const QUALITY_COLUMN_KEYS = ['competence', 'volume', 'diversity', 'temporality', 'traceability', 'comparability', 'signal'];
+
+function CompetenceCard({ c, t }) {
   const [open, setOpen] = useState(false);
-  const maitrise = c.maitrise ?? c.mastery;
-  const retention = c.retention ?? c.retention_j7;
-  const transfert = c.transfert ?? c.transfer;
+  const values = {
+    mastery: c.maitrise ?? c.mastery,
+    retention: c.retention ?? c.retention_j7,
+    transfer: c.transfert ?? c.transfer,
+  };
 
   return (
     <AdminCard style={{ cursor: 'pointer' }} hover>
@@ -23,27 +29,23 @@ function CompetenceCard({ c }) {
           <PedagoStatusBadge status={c.statut || c.status} />
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10 }}>
-          {[
-            { label: 'Maîtrise', value: maitrise },
-            { label: 'Rétention J+7', value: retention },
-            { label: 'Transfert', value: transfert },
-          ].map((m) => (
-            <div key={m.label}>
-              <div style={{ fontSize: 10, color: '#9CA3AF', marginBottom: 3 }}>{m.label}</div>
-              {m.value != null ? (
+          {METRIC_KEYS.map((key) => (
+            <div key={key}>
+              <div style={{ fontSize: 10, color: '#9CA3AF', marginBottom: 3 }}>{t(`pedagogie.metrics.${key}`)}</div>
+              {values[key] != null ? (
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                   <div style={{ flex: 1, height: 5, background: '#F1F5F9', borderRadius: 3 }}>
                     <div style={{
-                      width: `${Math.min(100, m.value)}%`, height: '100%',
-                      background: m.value >= 65 ? '#16A34A' : m.value >= 45 ? '#D97706' : '#94A3B8',
+                      width: `${Math.min(100, values[key])}%`, height: '100%',
+                      background: values[key] >= 65 ? '#16A34A' : values[key] >= 45 ? '#D97706' : '#94A3B8',
                       borderRadius: 3,
                     }}
                     />
                   </div>
-                  <span style={{ fontSize: 11.5, fontWeight: 700, color: '#111827' }}>{m.value}%</span>
+                  <span style={{ fontSize: 11.5, fontWeight: 700, color: '#111827' }}>{values[key]}%</span>
                 </div>
               ) : (
-                <span style={{ fontSize: 11, color: '#9CA3AF' }}>Non établi</span>
+                <span style={{ fontSize: 11, color: '#9CA3AF' }}>{t('common.notEstablished')}</span>
               )}
             </div>
           ))}
@@ -59,10 +61,10 @@ function CompetenceCard({ c }) {
   );
 }
 
-function EvolutionBars({ items }) {
+function EvolutionBars({ items, t }) {
   if (!items?.length) {
     return (
-      <EmptyState message="Aucune évolution comparée disponible pour cette cohorte." />
+      <EmptyState message={t('pedagogie.evolution.empty')} />
     );
   }
   return (
@@ -90,13 +92,13 @@ function EvolutionBars({ items }) {
         </div>
       ))}
       <div style={{ fontSize: 11, color: '#9CA3AF' }}>
-        Courbes agrégées par cohorte — aucun classement nominatif des étudiants.
+        {t('pedagogie.evolution.footnote')}
       </div>
     </div>
   );
 }
 
-function RecommendationCard({ r, onDecision }) {
+function RecommendationCard({ r, onDecision, t }) {
   const [decision, setDecision] = useState(null);
   const [saving, setSaving] = useState(false);
 
@@ -121,20 +123,20 @@ function RecommendationCard({ r, onDecision }) {
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         {[
-          { label: 'Constat', value: r.interpretation || r.constat },
-          { label: 'Éléments utilisés', value: r.elements },
-          { label: 'Niveau de confiance', value: r.confiance || r.confidence },
-          { label: 'Autre explication possible', value: r.alternative },
-          { label: 'Action proposée', value: r.action },
-          { label: 'Objectif', value: r.objectif || r.objective },
+          { labelKey: 'finding', value: r.interpretation || r.constat },
+          { labelKey: 'elements', value: r.elements },
+          { labelKey: 'confidenceLevel', value: r.confiance || r.confidence },
+          { labelKey: 'alternative', value: r.alternative },
+          { labelKey: 'proposedAction', value: r.action },
+          { labelKey: 'objective', value: r.objectif || r.objective },
         ].filter((row) => row.value).map((row) => (
-          <div key={row.label} style={{ display: 'flex', gap: 12 }}>
+          <div key={row.labelKey} style={{ display: 'flex', gap: 12 }}>
             <div style={{
               fontSize: 10.5, fontWeight: 700, color: '#1D4ED8', width: 160, flexShrink: 0,
               textTransform: 'uppercase', letterSpacing: '0.04em',
             }}
             >
-              {row.label}
+              {t(`pedagogy.actionPlan.fields.${row.labelKey}`)}
             </div>
             <div style={{ fontSize: 12.5, color: '#374151', lineHeight: 1.5 }}>{row.value}</div>
           </div>
@@ -151,14 +153,14 @@ function RecommendationCard({ r, onDecision }) {
           </div>
         )}
         <div style={{ display: 'flex', gap: 8 }}>
-          <GhostBtn small disabled={saving || !!decision} onClick={() => handleDecision('refused')}>Refuser</GhostBtn>
-          <GhostBtn small disabled={saving || !!decision} onClick={() => handleDecision('modified')}>Modifier</GhostBtn>
-          <PrimaryBtn icon="check" small disabled={saving || !!decision} onClick={() => handleDecision('accepted')}>Accepter</PrimaryBtn>
+          <GhostBtn small disabled={saving || !!decision} onClick={() => handleDecision('refused')}>{t('pedagogie.actionPlan.reject')}</GhostBtn>
+          <GhostBtn small disabled={saving || !!decision} onClick={() => handleDecision('modified')}>{t('pedagogie.actionPlan.modify')}</GhostBtn>
+          <PrimaryBtn icon="check" small disabled={saving || !!decision} onClick={() => handleDecision('accepted')}>{t('pedagogie.actionPlan.accept')}</PrimaryBtn>
         </div>
       </div>
       {decision && (
         <div style={{ marginTop: 8, fontSize: 11.5, color: '#1D4ED8' }}>
-          Décision enregistrée : {decision}.
+          {t('pedagogie.actionPlan.decisionRecorded', { decision })}
         </div>
       )}
     </div>
@@ -166,6 +168,7 @@ function RecommendationCard({ r, onDecision }) {
 }
 
 export function TableauPedagogique() {
+  const { t } = useAdminTranslation();
   const [classes, setClasses] = useState([]);
   const [selectedClassId, setSelectedClassId] = useState(null);
   const [data, setData] = useState(null);
@@ -194,7 +197,7 @@ export function TableauPedagogique() {
       .catch((err) => {
         if (!cancelled) {
           setData(null);
-          setError(err.message || 'Chargement impossible');
+          setError(err.message || t('users.loadError'));
         }
       })
       .finally(() => { if (!cancelled) setLoading(false); });
@@ -218,8 +221,7 @@ export function TableauPedagogique() {
         border: '1px solid #F1F5F9', borderRadius: 10, padding: '10px 14px', lineHeight: 1.6,
       }}
       >
-        Le dashboard ne mesure pas ce que la classe « est ». Il décrit ce qu&apos;elle parvient à faire,
-        dans quelles conditions, avec quelles aides, avec quel maintien dans le temps et avec quel degré d&apos;autonomie.
+        {t('pedagogie.intro')}
       </div>
 
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
@@ -248,42 +250,42 @@ export function TableauPedagogique() {
           </div>
         ) : (
           <span style={{ fontSize: 13, color: '#6B7280' }}>
-            {selectedClass?.name || 'Aucune classe disponible'}
+            {selectedClass?.name || t('pedagogie.noClass')}
           </span>
         )}
-        <GhostBtn icon="download" small disabled>Exporter la synthèse</GhostBtn>
+        <GhostBtn icon="download" small disabled>{t('pedagogie.exportSummary')}</GhostBtn>
       </div>
 
       {loading && (
-        <EmptyState message="Chargement du tableau pédagogique…" />
+        <EmptyState message={t('pedagogie.loading')} />
       )}
 
       {!loading && error && (
-        <EmptyState message={`${error}. Les données apparaîtront ici dès que l'API enseignant sera alimentée.`} />
+        <EmptyState message={`${error}. ${t('pedagogie.loadErrorHint')}`} />
       )}
 
       {!loading && !error && (
         <>
           <div>
             <SectionHeader
-              title="Carte compétences"
-              subtitle="Maîtrise, progression, transfert et rétention — par compétence, sans classement nominatif"
+              title={t('pedagogie.competenceMap.title')}
+              subtitle={t('pedagogie.competenceMap.subtitle')}
             />
             {competences.length === 0 ? (
-              <EmptyState message="Aucune compétence mesurée pour cette cohorte. Les cartes s'afficheront après suffisamment d'observations comparables." />
+              <EmptyState message={t('pedagogie.competenceMap.empty')} />
             ) : (
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: 14 }}>
                 {competences.map((c) => (
-                  <CompetenceCard key={c.name || c.label || c.id} c={c} />
+                  <CompetenceCard key={c.name || c.label || c.id} c={c} t={t} />
                 ))}
               </div>
             )}
           </div>
 
           <AdminCard>
-            <SectionHeader title="Besoins collectifs" subtitle="Erreurs dominantes et aides dont l'effet réel a été mesuré" />
+            <SectionHeader title={t('pedagogie.collectiveNeeds.title')} subtitle={t('pedagogie.collectiveNeeds.subtitle')} />
             {(erreurs.length === 0 && aides.length === 0) ? (
-              <EmptyState message="Pas encore de besoins collectifs identifiés pour cette cohorte." />
+              <EmptyState message={t('pedagogie.collectiveNeeds.empty')} />
             ) : (
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 20 }}>
                 <div>
@@ -292,10 +294,10 @@ export function TableauPedagogique() {
                     letterSpacing: '0.06em', marginBottom: 10,
                   }}
                   >
-                    Erreurs récurrentes observées
+                    {t('pedagogie.collectiveNeeds.errorsTitle')}
                   </div>
                   {erreurs.length === 0 ? (
-                    <div style={{ fontSize: 12, color: '#9CA3AF', fontStyle: 'italic' }}>Aucune erreur dominante recensée.</div>
+                    <div style={{ fontSize: 12, color: '#9CA3AF', fontStyle: 'italic' }}>{t('pedagogie.collectiveNeeds.noErrors')}</div>
                   ) : (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                       {erreurs.map((e) => (
@@ -324,10 +326,10 @@ export function TableauPedagogique() {
                     letterSpacing: '0.06em', marginBottom: 10,
                   }}
                   >
-                    Aides à l&apos;effet confirmé
+                    {t('pedagogie.collectiveNeeds.aidsTitle')}
                   </div>
                   {aides.length === 0 ? (
-                    <div style={{ fontSize: 12, color: '#9CA3AF', fontStyle: 'italic' }}>Aucune aide confirmée pour l&apos;instant.</div>
+                    <div style={{ fontSize: 12, color: '#9CA3AF', fontStyle: 'italic' }}>{t('pedagogie.collectiveNeeds.noAids')}</div>
                   ) : (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                       {aides.map((a) => (
@@ -349,29 +351,29 @@ export function TableauPedagogique() {
           </AdminCard>
 
           <AdminCard>
-            <SectionHeader title="Évolution" subtitle="Comparaison avant / après intervention, par cohorte" />
-            <EvolutionBars items={evolution} />
+            <SectionHeader title={t('pedagogie.evolution.title')} subtitle={t('pedagogie.evolution.subtitle')} />
+            <EvolutionBars items={evolution} t={t} />
           </AdminCard>
 
           <AdminCard>
             <SectionHeader
-              title="Qualité des données"
-              subtitle="Couverture, données manquantes et incohérences — condition de toute mesure affichée"
-              action={<GhostBtn icon="calendar" small disabled>Planifier une nouvelle mesure</GhostBtn>}
+              title={t('pedagogie.dataQuality.title')}
+              subtitle={t('pedagogie.dataQuality.subtitle')}
+              action={<GhostBtn icon="calendar" small disabled>{t('pedagogie.dataQuality.scheduleMeasure')}</GhostBtn>}
             />
             {qualite.length === 0 ? (
-              <EmptyState message="Aucune ligne de qualité des données pour cette cohorte." />
+              <EmptyState message={t('pedagogie.dataQuality.empty')} />
             ) : (
               <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
                 <thead>
                   <tr style={{ borderBottom: '1px solid #F1F5F9' }}>
-                    {['Compétence', 'Volume', 'Diversité', 'Temporalité', 'Traçabilité', 'Comparabilité', 'Signal'].map((h) => (
-                      <th key={h} style={{
+                    {QUALITY_COLUMN_KEYS.map((key) => (
+                      <th key={key} style={{
                         padding: '8px 10px', textAlign: 'left', fontSize: 10.5, fontWeight: 700,
                         color: '#9CA3AF', textTransform: 'uppercase', letterSpacing: '0.05em',
                       }}
                       >
-                        {h}
+                        {t(`pedagogie.dataQuality.columns.${key}`)}
                       </th>
                     ))}
                   </tr>
@@ -399,15 +401,15 @@ export function TableauPedagogique() {
 
           <div>
             <SectionHeader
-              title="Plan d'action"
-              subtitle="Recommandations agrégées, validables par l'enseignant — jamais une décision automatisée"
+              title={t('pedagogie.actionPlan.title')}
+              subtitle={t('pedagogie.actionPlan.subtitle')}
             />
             {recos.length === 0 ? (
-              <EmptyState message="Aucune recommandation agrégée disponible pour l'instant." />
+              <EmptyState message={t('pedagogie.actionPlan.empty')} />
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
                 {recos.map((r) => (
-                  <RecommendationCard key={r.id || r.combinaison} r={r} />
+                  <RecommendationCard key={r.id || r.combinaison} r={r} t={t} />
                 ))}
               </div>
             )}

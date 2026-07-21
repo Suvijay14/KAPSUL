@@ -1,4 +1,5 @@
 import { AdminIcon } from './adminPrimitives.jsx';
+import { useAdminTranslation } from '../i18n/useAdminTranslation.js';
 
 export function normalizeFetchError(err) {
   if (err && typeof err.status === 'number') {
@@ -10,7 +11,7 @@ export function normalizeFetchError(err) {
   }
   return {
     status: 0,
-    message: err?.message || 'Erreur réseau',
+    message: err?.message || 'Network error',
     isNetworkError: true,
   };
 }
@@ -23,29 +24,15 @@ export function isServerFetchError(status) {
   return status === 0 || status >= 500;
 }
 
-function bannerCopy(status) {
-  if (isAuthFetchError(status)) {
-    return {
-      title: 'Session expirée — reconnectez-vous',
-      body: 'Votre session administrateur n\'est plus valide. Reconnectez-vous pour afficher les données.',
-      actionLabel: 'Se reconnecter',
-      tone: 'auth',
-    };
-  }
-  return {
-    title: 'Erreur serveur — réessayez dans un instant.',
-    body: 'Les indicateurs n\'ont pas pu être chargés. Vérifiez votre connexion ou réessayez dans quelques secondes.',
-    actionLabel: 'Réessayer',
-    tone: 'server',
-  };
-}
-
 export function AdminFetchErrorBanner({ error, onRetry }) {
+  const { t } = useAdminTranslation();
   if (!error) return null;
 
   const { status } = error;
-  const copy = bannerCopy(status);
-  const isAuth = copy.tone === 'auth';
+  const isAuth = isAuthFetchError(status);
+  const title = isAuth ? t('errors.auth.title') : t('errors.server.title');
+  const body = isAuth ? t('errors.auth.body') : t('errors.server.body');
+  const actionLabel = isAuth ? t('errors.auth.action') : t('errors.server.action');
 
   const handleAction = () => {
     if (isAuth) {
@@ -89,10 +76,10 @@ export function AdminFetchErrorBanner({ error, onRetry }) {
       </div>
       <div style={{ flex: 1, minWidth: 0 }}>
         <div style={{ fontWeight: 700, fontSize: 14, color: '#111827', marginBottom: 4 }}>
-          {copy.title}
+          {title}
         </div>
         <div style={{ fontSize: 13, color: '#6B7280', lineHeight: 1.45, marginBottom: 10 }}>
-          {copy.body}
+          {body}
         </div>
         <button
           type="button"
@@ -112,7 +99,7 @@ export function AdminFetchErrorBanner({ error, onRetry }) {
             cursor: 'pointer',
           }}
         >
-          {copy.actionLabel}
+          {actionLabel}
         </button>
       </div>
     </div>

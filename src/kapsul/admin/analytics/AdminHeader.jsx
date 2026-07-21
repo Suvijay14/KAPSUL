@@ -1,34 +1,12 @@
 import { useState } from 'react';
 import { AdminIcon } from './adminPrimitives.jsx';
+import { AdminLanguageSwitcher } from '../i18n/AdminLanguageSwitcher.jsx';
+import { ADMIN_PERIOD_KEYS, ALL_CLASSES_KEY } from '../i18n/constants.js';
+import { useAdminTranslation } from '../i18n/useAdminTranslation.js';
 
-export const PAGE_META = {
-  overview: { title: 'Vue d\'ensemble', sub: 'Pilotage pédagogique et activité IA' },
-  alerts: { title: 'Alertes', sub: 'Signaux pédagogiques détectés · actionnables' },
-  reports: { title: 'Rapports', sub: 'Templates et exports pédagogiques' },
-  pedagogie: { title: 'Tableau pédagogique', sub: 'Maîtrise, rétention, transfert — mesure et gouvernance responsable' },
-  'audit-pedagogique': { title: 'Audit pédagogique', sub: 'Fiche technique analytics — formules et limites' },
-  audit: { title: 'Audit pédagogique', sub: 'Fiche technique analytics — formules et limites' },
-  'referentiel-mesure': { title: 'Référentiel de mesure', sub: '11 dimensions Doc 2 §3 — statut de mesurabilité' },
-  referentiel: { title: 'Référentiel de mesure', sub: '11 dimensions Doc 2 §3 — statut de mesurabilité' },
-  'export-center': { title: 'Centre d\'export', sub: 'Exporter les données agrégées disponibles' },
-  users: { title: 'Utilisateurs', sub: 'Gestion et suivi des apprenants' },
-  classes: { title: 'Classes', sub: 'Vue d\'ensemble par classe' },
-  groups: { title: 'Groupes', sub: 'Sous-groupes et comparaison' },
-  progress: { title: 'Progression', sub: 'Maîtrise par notion — sans classement nominatif' },
-  revisions: { title: 'Révisions', sub: 'Sessions planifiées et retards agrégés' },
-  evals: { title: 'Évaluations', sub: 'Résultats agrégés par cohorte' },
-  'ai-activity': { title: 'Activité IA', sub: 'Usage global des agents IA' },
-  'ai-courses': { title: 'Usage par cours', sub: 'Répartition des agents par cours' },
-  'ai-control': { title: 'Contrôle des modes', sub: 'Règles pédagogiques temporaires' },
-  docs: { title: 'Documents', sub: 'Bibliothèque documentaire RAG' },
-  supports: { title: 'Supports de cours', sub: 'Ressources pédagogiques de référence' },
-  roles: { title: 'Rôles & permissions', sub: 'Matrice de référence — lecture seule' },
-  integrations: { title: 'Intégrations', sub: 'Connecteurs LMS et outils tiers' },
-  params: { title: 'Paramètres', sub: 'Rétention des données et configuration' },
-};
-
-function FilterSelect({ value, onChange, options, icon }) {
+function FilterSelect({ selectedKey, onChange, options, icon, labelFor }) {
   const [open, setOpen] = useState(false);
+  const displayValue = labelFor(selectedKey);
   return (
     <div style={{ position: 'relative' }}>
       <button
@@ -44,7 +22,7 @@ function FilterSelect({ value, onChange, options, icon }) {
         }}
       >
         <AdminIcon name={icon} size={13} color="#9CA3AF" />
-        {value}
+        {displayValue}
         <AdminIcon name="chevron-down" size={13} color="#9CA3AF" />
       </button>
       {open && (
@@ -62,13 +40,13 @@ function FilterSelect({ value, onChange, options, icon }) {
               style={{
                 display: 'block', width: '100%', textAlign: 'left',
                 padding: '8px 12px', borderRadius: 8, border: 'none',
-                background: o === value ? '#EFF6FF' : 'transparent',
-                color: o === value ? '#1D4ED8' : '#374151',
-                fontWeight: o === value ? 600 : 400, fontSize: 13,
+                background: o === selectedKey ? '#EFF6FF' : 'transparent',
+                color: o === selectedKey ? '#1D4ED8' : '#374151',
+                fontWeight: o === selectedKey ? 600 : 400, fontSize: 13,
                 fontFamily: 'inherit', cursor: 'pointer',
               }}
             >
-              {o}
+              {labelFor(o)}
             </button>
           ))}
         </div>
@@ -79,14 +57,20 @@ function FilterSelect({ value, onChange, options, icon }) {
 
 export function AdminHeader({
   activeView,
-  period = 'Ce mois',
+  period = 'week',
   setPeriod,
-  selectedClass = 'Toutes les classes',
+  selectedClass = ALL_CLASSES_KEY,
   setSelectedClass,
-  classOptions = ['Toutes les classes'],
+  classOptions = [ALL_CLASSES_KEY],
 }) {
   const [searchFocused, setSearchFocused] = useState(false);
-  const meta = PAGE_META[activeView] || { title: 'Kapsul Admin', sub: 'Centre de pilotage pédagogique' };
+  const { t } = useAdminTranslation();
+
+  const pageTitle = t(`header.pageMeta.${activeView}.title`, { defaultValue: '' });
+  const pageSub = t(`header.pageMeta.${activeView}.sub`, { defaultValue: '' });
+  const meta = pageTitle
+    ? { title: pageTitle, sub: pageSub }
+    : { title: t('header.pageMeta.default.title'), sub: t('header.pageMeta.default.sub') };
 
   return (
     <div style={{
@@ -113,7 +97,7 @@ export function AdminHeader({
         <input
           onFocus={() => setSearchFocused(true)}
           onBlur={() => setSearchFocused(false)}
-          placeholder="Rechercher un étudiant, une classe, un cours…"
+          placeholder={t('header.searchPlaceholder')}
           style={{
             flex: 1, border: 'none', outline: 'none', background: 'transparent',
             fontSize: 13, color: '#111827', fontFamily: 'inherit',
@@ -123,20 +107,24 @@ export function AdminHeader({
 
       <div style={{ flex: 1 }} />
 
+      <AdminLanguageSwitcher compact />
+
       {setPeriod && (
         <FilterSelect
-          value={period}
+          selectedKey={period}
           onChange={setPeriod}
-          options={['Cette semaine', 'Ce mois', 'Semestre']}
+          options={ADMIN_PERIOD_KEYS}
           icon="calendar"
+          labelFor={(key) => t(`header.period.${key}`)}
         />
       )}
       {setSelectedClass && classOptions.length > 0 && (
         <FilterSelect
-          value={selectedClass}
+          selectedKey={selectedClass}
           onChange={setSelectedClass}
           options={classOptions}
           icon="graduation-cap"
+          labelFor={(c) => (c === ALL_CLASSES_KEY ? t('header.allClasses') : c)}
         />
       )}
     </div>

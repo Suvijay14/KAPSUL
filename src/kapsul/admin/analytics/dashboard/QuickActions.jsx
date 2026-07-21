@@ -1,19 +1,21 @@
 import { useNavigate } from 'react-router-dom';
 import { AdminCard, AdminIcon } from '../adminPrimitives.jsx';
 import { useAdminShell } from '../AdminShellContext.jsx';
+import { useAdminTranslation } from '../../i18n/useAdminTranslation.js';
 
 const ACTIONS = [
-  { label: 'Créer une classe', icon: 'graduation-cap', color: '#2563EB', view: 'classes' },
-  { label: 'Inviter des utilisateurs', icon: 'user-plus', color: '#0891B2', view: 'users' },
-  { label: 'Exporter un rapport', icon: 'download', color: '#16A34A', view: 'reports' },
-  { label: 'Créer une règle', icon: 'flag', color: '#7C3AED', action: 'rule' },
-  { label: 'Session de révision', icon: 'repeat', color: '#6D28D9', view: 'revisions' },
-  { label: 'Étudiants à accompagner', icon: 'user-check', color: '#F97316', view: 'users' },
+  { labelKey: 'createClass', icon: 'graduation-cap', color: '#2563EB', view: 'classes' },
+  { labelKey: 'inviteUsers', icon: 'user-plus', color: '#0891B2', view: 'users' },
+  { labelKey: 'exportReport', icon: 'download', color: '#16A34A', view: 'reports' },
+  { labelKey: 'createRule', icon: 'flag', color: '#7C3AED', action: 'rule' },
+  { labelKey: 'revisionSession', icon: 'repeat', color: '#6D28D9', view: 'revisions' },
+  { labelKey: 'studentsNeedingSupport', icon: 'user-check', color: '#F97316', view: 'users' },
 ];
 
 export function QuickActions() {
   const navigate = useNavigate();
   const { openRuleModal, viewPaths } = useAdminShell();
+  const { t } = useAdminTranslation();
 
   const handleClick = (a) => {
     if (a.action === 'rule') {
@@ -32,12 +34,12 @@ export function QuickActions() {
         textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 12,
       }}
       >
-        Actions rapides
+        {t('dashboard.quickActions.title')}
       </div>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
         {ACTIONS.map((a) => (
           <button
-            key={a.label}
+            key={a.labelKey}
             type="button"
             onClick={() => handleClick(a)}
             style={{
@@ -59,7 +61,7 @@ export function QuickActions() {
             }}
           >
             <AdminIcon name={a.icon} size={14} color={a.color} />
-            {a.label}
+            {t(`dashboard.quickActions.${a.labelKey}`)}
           </button>
         ))}
       </div>

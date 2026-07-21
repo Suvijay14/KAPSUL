@@ -6,6 +6,7 @@ import {
   AdminBadge, AdminCard, AdminIcon, EmptyState, SectionHeader,
 } from '../adminPrimitives.jsx';
 import { useAdminShell } from '../AdminShellContext.jsx';
+import { useAdminTranslation } from '../../i18n/useAdminTranslation.js';
 
 const CRITICAL_AMBER = '#B45309';
 
@@ -18,8 +19,9 @@ function heatColor(v, max) {
 }
 
 function ActivityHeatmap({ data }) {
+  const { t } = useAdminTranslation();
   if (!data?.matrix?.length) {
-    return <EmptyState message="Aucune donnée pour l'instant." />;
+    return <EmptyState message={t('common.noData')} />;
   }
 
   const { matrix, days, hours, max_value: maxValue } = data;
@@ -108,6 +110,7 @@ function AlertCard({ alert, onAction }) {
 export function HeatmapAlerts() {
   const { openRuleModal } = useAdminShell();
   const { token } = useAuth();
+  const { t } = useAdminTranslation();
   const [heatmap, setHeatmap] = useState(null);
   const [alerts, setAlerts] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -145,7 +148,7 @@ export function HeatmapAlerts() {
   const hasAlerts = alerts?.length > 0;
 
   if (loading) {
-    return <EmptyState message="Chargement…" />;
+    return <EmptyState message={t('common.loading')} />;
   }
 
   if (error) {
@@ -161,13 +164,17 @@ export function HeatmapAlerts() {
     return null;
   }
 
+  const alertsBadgeLabel = alerts.length === 1
+    ? t('dashboard.heatmap.alertsActive', { count: alerts.length })
+    : t('dashboard.heatmap.alertsActivePlural', { count: alerts.length });
+
   return (
     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
       {hasHeatmap && (
         <AdminCard>
           <SectionHeader
-            title="Activité par jour et heure"
-            subtitle="Messages utilisateur · matrice hebdomadaire"
+            title={t('dashboard.heatmap.title')}
+            subtitle={t('dashboard.heatmap.subtitle')}
           />
           <ActivityHeatmap data={heatmap} />
         </AdminCard>
@@ -176,16 +183,16 @@ export function HeatmapAlerts() {
       {hasAlerts && (
         <AdminCard>
           <SectionHeader
-            title="Alertes intelligentes"
-            subtitle="Signaux détectés · action recommandée"
-            action={<AdminBadge color={CRITICAL_AMBER} bg="#FFFBEB" border="#FDE68A" dot>{alerts.length} active{alerts.length > 1 ? 's' : ''}</AdminBadge>}
+            title={t('dashboard.heatmap.alertsTitle')}
+            subtitle={t('dashboard.heatmap.alertsSubtitle')}
+            action={<AdminBadge color={CRITICAL_AMBER} bg="#FFFBEB" border="#FDE68A" dot>{alertsBadgeLabel}</AdminBadge>}
           />
           <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: 12 }}>
             {alerts.map((a, i) => (
               <AlertCard
                 key={a.id || i}
                 alert={a}
-                onAction={a.action?.includes('règle') ? openRuleModal : undefined}
+                onAction={a.action?.includes('règle') || a.action?.includes('rule') ? openRuleModal : undefined}
               />
             ))}
           </div>

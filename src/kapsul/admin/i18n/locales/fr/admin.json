@@ -1,0 +1,851 @@
+{
+  "common": {
+    "loading": "Chargement…",
+    "loadingIndicators": "Chargement des indicateurs…",
+    "loadingCharts": "Chargement des graphiques…",
+    "loadingStudents": "Chargement des apprenants…",
+    "loadingPedagogyTable": "Chargement du tableau pédagogique…",
+    "loadingProfile": "Chargement du profil pédagogique…",
+    "empty": "Aucune donnée pour l'instant.",
+    "noData": "Aucune donnée pour l'instant.",
+    "dash": "—",
+    "notEstablished": "Non établi",
+    "notMeasured": "Non mesuré",
+    "insufficientData": "Données insuffisantes",
+    "notProvided": "Non renseigné",
+    "selectPlaceholder": "— Sélectionner —",
+    "recommended": "Recommandé",
+    "sessions": "sessions",
+    "interactions": "interactions",
+    "students": "étudiants",
+    "usersCount": "utilisateurs",
+    "activeAlerts_one": "{{count}} active",
+    "activeAlerts_other": "{{count}} actives",
+    "stepOf": "Étape {{current}} sur {{total}}",
+    "decisionRecorded": "Décision enregistrée : {{decision}}.",
+    "teacherDecisionRecorded": "Décision enseignant enregistrée : {{decision}}.",
+    "observationCount": "n = {{count}} étudiant(s) avec au moins une observation.",
+    "accessRestricted": "Accès réservé aux administrateurs",
+    "defaultPageTitle": "Kapsul Admin",
+    "defaultPageSub": "Centre de pilotage pédagogique",
+    "cancel": "Annuler",
+    "back": "Retour",
+    "continue": "Continuer",
+    "create": "Créer",
+    "close": "Fermer",
+    "export": "Exporter",
+    "exportCsv": "Exporter CSV",
+    "generate": "Générer",
+    "retry": "Réessayer",
+    "accept": "Accepter",
+    "refuse": "Refuser",
+    "modify": "Modifier",
+    "send": "Envoyer",
+    "view": "Voir",
+    "detail": "Détail",
+    "profile": "Profil",
+    "invite": "Inviter",
+    "add": "Ajouter",
+    "disable": "Désactiver",
+    "edit": "Modifier",
+    "sync": "Sync",
+    "evidence": "Preuve",
+    "declared": "Déclarée",
+    "actual": "Réelle",
+    "studentView": "Vue étudiant",
+    "lastActivity": "dernière activité {{date}}",
+    "cohortDisclaimer": "Courbes agrégées par cohorte — aucun classement nominatif des étudiants.",
+    "noRankingDisclaimer": "Score agrégé · sans classement nominatif"
+  },
+  "errors": {
+    "network": "Erreur réseau",
+    "loadFailed": "Chargement impossible",
+    "auth": {
+      "title": "Session expirée — reconnectez-vous",
+      "body": "Votre session administrateur n'est plus valide. Reconnectez-vous pour afficher les données.",
+      "action": "Se reconnecter"
+    },
+    "server": {
+      "title": "Erreur serveur — réessayez dans un instant.",
+      "body": "Les indicateurs n'ont pas pu être chargés. Vérifiez votre connexion ou réessayez dans quelques secondes.",
+      "action": "Réessayer"
+    }
+  },
+  "brand": {
+    "name": "Kapsul",
+    "subtitle": "Centre de pilotage",
+    "controlCenter": "Centre de pilotage pédagogique"
+  },
+  "sidebar": {
+    "sections": {
+      "pilotage": "PILOTAGE",
+      "mesure": "MESURE PÉDAGOGIQUE",
+      "apprenants": "APPRENANTS",
+      "apprentissage": "APPRENTISSAGE",
+      "ia": "IA & AGENTS",
+      "contenus": "CONTENUS",
+      "administration": "ADMINISTRATION"
+    },
+    "nav": {
+      "overview": "Vue d'ensemble",
+      "alerts": "Alertes",
+      "reports": "Rapports",
+      "pedagogie": "Tableau pédagogique",
+      "audit": "Audit pédagogique",
+      "referentiel": "Référentiel de mesure",
+      "exportCenter": "Centre d'export",
+      "export-center": "Centre d'export",
+      "users": "Utilisateurs",
+      "classes": "Classes",
+      "groups": "Groupes",
+      "progress": "Progression",
+      "revisions": "Révisions",
+      "evals": "Évaluations",
+      "aiActivity": "Activité IA",
+      "ai-activity": "Activité IA",
+      "aiCourses": "Usage par cours",
+      "ai-courses": "Usage par cours",
+      "aiControl": "Contrôle des modes",
+      "ai-control": "Contrôle des modes",
+      "docs": "Documents",
+      "supports": "Supports de cours",
+      "roles": "Rôles & permissions",
+      "integrations": "Intégrations",
+      "params": "Paramètres"
+    }
+  },
+  "roles": {
+    "admin": "Administratrice",
+    "professor": "Professeur",
+    "user": "Utilisateur",
+    "account": "Compte",
+    "administrator": "Administrateur",
+    "student": "Étudiant"
+  },
+  "header": {
+    "searchPlaceholder": "Rechercher un étudiant, une classe, un cours…",
+    "allClasses": "Toutes les classes",
+    "period": {
+      "week": "Cette semaine",
+      "month": "Ce mois",
+      "semester": "Semestre"
+    },
+    "pageMeta": {
+      "overview": {
+        "title": "Vue d'ensemble",
+        "sub": "Pilotage pédagogique et activité IA"
+      },
+      "alerts": {
+        "title": "Alertes",
+        "sub": "Signaux pédagogiques détectés · actionnables"
+      },
+      "reports": {
+        "title": "Rapports",
+        "sub": "Templates et exports pédagogiques"
+      },
+      "pedagogie": {
+        "title": "Tableau pédagogique",
+        "sub": "Maîtrise, rétention, transfert — mesure et gouvernance responsable"
+      },
+      "audit-pedagogique": {
+        "title": "Audit pédagogique",
+        "sub": "Fiche technique analytics — formules et limites"
+      },
+      "audit": {
+        "title": "Audit pédagogique",
+        "sub": "Fiche technique analytics — formules et limites"
+      },
+      "referentiel-mesure": {
+        "title": "Référentiel de mesure",
+        "sub": "11 dimensions Doc 2 §3 — statut de mesurabilité"
+      },
+      "referentiel": {
+        "title": "Référentiel de mesure",
+        "sub": "11 dimensions Doc 2 §3 — statut de mesurabilité"
+      },
+      "export-center": {
+        "title": "Centre d'export",
+        "sub": "Exporter les données agrégées disponibles"
+      },
+      "users": {
+        "title": "Utilisateurs",
+        "sub": "Gestion et suivi des apprenants"
+      },
+      "classes": {
+        "title": "Classes",
+        "sub": "Vue d'ensemble par classe"
+      },
+      "groups": {
+        "title": "Groupes",
+        "sub": "Sous-groupes et comparaison"
+      },
+      "progress": {
+        "title": "Progression",
+        "sub": "Maîtrise par notion — sans classement nominatif"
+      },
+      "revisions": {
+        "title": "Révisions",
+        "sub": "Sessions planifiées et retards agrégés"
+      },
+      "evals": {
+        "title": "Évaluations",
+        "sub": "Résultats agrégés par cohorte"
+      },
+      "ai-activity": {
+        "title": "Activité IA",
+        "sub": "Usage global des agents IA"
+      },
+      "ai-courses": {
+        "title": "Usage par cours",
+        "sub": "Répartition des agents par cours"
+      },
+      "ai-control": {
+        "title": "Contrôle des modes",
+        "sub": "Règles pédagogiques temporaires"
+      },
+      "docs": {
+        "title": "Documents",
+        "sub": "Bibliothèque documentaire RAG"
+      },
+      "supports": {
+        "title": "Supports de cours",
+        "sub": "Ressources pédagogiques de référence"
+      },
+      "roles": {
+        "title": "Rôles & permissions",
+        "sub": "Matrice de référence — lecture seule"
+      },
+      "integrations": {
+        "title": "Intégrations",
+        "sub": "Connecteurs LMS et outils tiers"
+      },
+      "params": {
+        "title": "Paramètres",
+        "sub": "Rétention des données et configuration"
+      },
+      "default": {
+        "title": "Kapsul Admin",
+        "sub": "Centre de pilotage pédagogique"
+      }
+    }
+  },
+  "dashboard": {
+    "quickActions": {
+      "title": "Actions rapides",
+      "createClass": "Créer une classe",
+      "inviteUsers": "Inviter des utilisateurs",
+      "exportReport": "Exporter un rapport",
+      "createRule": "Créer une règle",
+      "revisionSession": "Session de révision",
+      "studentsNeedingSupport": "Étudiants à accompagner"
+    },
+    "kpi": {
+      "active_users": "Utilisateurs actifs",
+      "engagement_rate": "Taux d'engagement",
+      "avg_progression": "Progression moyenne",
+      "students_needing_support": "Étudiants à accompagner",
+      "ai_interactions": "Interactions IA",
+      "docs_created": "Documents créés"
+    },
+    "delta": {
+      "vsPreviousPeriod": "vs période précédente",
+      "cohort": "cohorte",
+      "thisPeriod": "cette période"
+    },
+    "charts": {
+      "activity": {
+        "title": "Activité hebdomadaire",
+        "subtitle": "Messages utilisateur · 7 jours",
+        "series": {
+          "ia": "Interactions IA",
+          "connexions": "Connexions",
+          "revisions": "Révisions",
+          "documents": "Documents"
+        }
+      },
+      "agentsDonut": {
+        "title": "Répartition agents IA",
+        "subtitle": "Toutes classes · période sélectionnée"
+      },
+      "funnel": {
+        "title": "Funnel d'apprentissage",
+        "subtitle": "Étapes agrégées · cohorte"
+      }
+    },
+    "agents": {
+      "title": "Utilisation des agents IA par cours",
+      "subtitle": "Répartition des interactions par agent et par cours",
+      "toAnalyze": "À analyser",
+      "insightTitle": "Insight pédagogique",
+      "recommendationTitle": "Recommandation",
+      "activateRecommendedRule": "Activer une règle recommandée",
+      "insufficientByCourse": "Données insuffisantes pour afficher la répartition par cours."
+    },
+    "heatmap": {
+      "title": "Activité par jour et heure",
+      "subtitle": "Messages utilisateur · matrice hebdomadaire"
+    },
+    "alerts": {
+      "title": "Alertes intelligentes",
+      "subtitle": "Signaux détectés · action recommandée"
+    },
+    "weekdays": {
+      "mon": "Lun",
+      "tue": "Mar",
+      "wed": "Mer",
+      "thu": "Jeu",
+      "fri": "Ven",
+      "sat": "Sam",
+      "sun": "Dim"
+    },
+    "funnelSteps": {
+      "courseImported": "Cours importé",
+      "reading": "Lecture",
+      "aiInteraction": "Interaction IA",
+      "documentCreated": "Document créé",
+      "revision": "Révision",
+      "evalSuccess": "Évaluation réussie"
+    }
+  },
+  "agents": {
+    "Explication": "Explication",
+    "Socratique": "Socratique",
+    "Entraînement": "Entraînement",
+    "Vérification": "Vérification",
+    "Révision": "Révision"
+  },
+  "users": {
+    "kpi": {
+      "enrolled": "Apprenants inscrits",
+      "totalSessions": "Sessions totales",
+      "messagesExchanged": "Messages échangés"
+    },
+    "title": "Apprenants",
+    "subtitle": "Suivi individuel — ouvrir un profil pour la vue pédagogique détaillée",
+    "columns": {
+      "name": "Nom",
+      "email": "Email",
+      "institution": "Institution",
+      "lastActivity": "Dernière activité",
+      "sessions": "Sessions",
+      "status": "Statut",
+      "actions": "Actions"
+    },
+    "status": {
+      "active": "Actif",
+      "inactive": "Inactif"
+    },
+    "buttons": {
+      "csv": "CSV",
+      "invite": "Inviter",
+      "profile": "Profil"
+    },
+    "errors": {
+      "loadFailed": "Chargement impossible",
+      "emptyWithHint": "{{error}}. La liste apparaîtra lorsque des comptes étudiants seront disponibles.",
+      "noStudents": "Aucun apprenant inscrit pour l'instant."
+    },
+    "profile": {
+      "learnerDefault": "Apprenant",
+      "disclaimer": "Ce dashboard décrit ce que l'étudiant parvient à faire, dans quelles conditions et avec quelles aides — jamais ce qu'il « est ». Aucun score global de capacité n'est calculé.",
+      "unavailable": "Profil indisponible",
+      "unavailableHint": "{{error}}. Le profil détaillé apparaîtra lorsque suffisamment d'observations auront été collectées.",
+      "insufficientContext": "Données insuffisantes pour afficher un profil pédagogique contextualisé.",
+      "configurationLabel": "Configuration observée · non une identité",
+      "currentSituation": "Situation actuelle",
+      "currentSituationHint": "Niveau initial, maîtrise, rétention et transfert — par compétence",
+      "noCompetenceObservations": "Aucune compétence avec observations suffisantes.",
+      "calibration": "Calibration",
+      "calibrationHint": "Confiance déclarée vs performance mesurée",
+      "cognitiveLoad": "Charge cognitive (proxy comportemental)",
+      "loadColumns": {
+        "concept": "Concept",
+        "avgTime": "Temps moyen",
+        "attempts": "Tentatives",
+        "hints": "Indices",
+        "effort": "Effort"
+      },
+      "trajectory": "Trajectoire",
+      "noTrajectory": "Aucun événement suffisant pour reconstituer une trajectoire.",
+      "effectiveStrategies": "Stratégies efficaces",
+      "noEffectiveStrategies": "Pas encore d'aide associée à un gain confirmé.",
+      "explanation": "Explication",
+      "nextStep": "Prochaine étape",
+      "contestability": "Contestabilité",
+      "flagData": "Signaler une donnée ou une interprétation",
+      "contestPlaceholder": "Décrire la donnée ou l'interprétation contestée…",
+      "contestSent": "Signalement transmis — une réponse humaine est requise avant toute modification du profil.",
+      "dataQuality": {
+        "volume": "Volume",
+        "diversity": "Diversité de contexte",
+        "temporality": "Temporalité",
+        "confidence": "Confiance globale"
+      },
+      "nextStepFields": {
+        "finding": "Constat",
+        "elements": "Éléments utilisés",
+        "confidence": "Confiance",
+        "alternative": "Autre explication",
+        "suggestedAction": "Action suggérée",
+        "objective": "Objectif"
+      }
+    }
+  },
+  "pedagogy": {
+    "disclaimer": "Le dashboard ne mesure pas ce que la classe « est ». Il décrit ce qu'elle parvient à faire, dans quelles conditions, avec quelles aides, avec quel maintien dans le temps et avec quel degré d'autonomie.",
+    "noClassAvailable": "Aucune classe disponible",
+    "exportSummary": "Exporter la synthèse",
+    "loadErrorHint": "{{error}}. Les données apparaîtront ici dès que l'API enseignant sera alimentée.",
+    "competence": {
+      "mapTitle": "Carte compétences",
+      "mapSubtitle": "Maîtrise, progression, transfert et rétention — par compétence, sans classement nominatif",
+      "empty": "Aucune compétence mesurée pour cette cohorte. Les cartes s'afficheront après suffisamment d'observations comparables.",
+      "mastery": "Maîtrise",
+      "retentionJ7": "Rétention J+7",
+      "transfer": "Transfert"
+    },
+    "collectiveNeeds": {
+      "title": "Besoins collectifs",
+      "subtitle": "Erreurs dominantes et aides dont l'effet réel a été mesuré",
+      "empty": "Pas encore de besoins collectifs identifiés pour cette cohorte.",
+      "recurringErrors": "Erreurs récurrentes observées",
+      "noDominantErrors": "Aucune erreur dominante recensée.",
+      "confirmedAids": "Aides à l'effet confirmé",
+      "noConfirmedAids": "Aucune aide confirmée pour l'instant."
+    },
+    "evolution": {
+      "title": "Évolution",
+      "subtitle": "Comparaison avant / après intervention, par cohorte",
+      "empty": "Aucune évolution comparée disponible pour cette cohorte."
+    },
+    "quality": {
+      "title": "Qualité des données",
+      "subtitle": "Couverture, données manquantes et incohérences — condition de toute mesure affichée",
+      "scheduleMeasure": "Planifier une nouvelle mesure",
+      "empty": "Aucune ligne de qualité des données pour cette cohorte.",
+      "columns": {
+        "competence": "Compétence",
+        "volume": "Volume",
+        "diversity": "Diversité",
+        "temporality": "Temporalité",
+        "traceability": "Traçabilité",
+        "comparability": "Comparabilité",
+        "signal": "Signal"
+      }
+    },
+    "actionPlan": {
+      "title": "Plan d'action",
+      "subtitle": "Recommandations agrégées, validables par l'enseignant — jamais une décision automatisée",
+      "empty": "Aucune recommandation agrégée disponible pour l'instant.",
+      "fields": {
+        "finding": "Constat",
+        "elements": "Éléments utilisés",
+        "confidenceLevel": "Niveau de confiance",
+        "alternative": "Autre explication possible",
+        "proposedAction": "Action proposée",
+        "objective": "Objectif",
+        "reevaluation": "Réévaluation"
+      }
+    },
+    "filters": {
+      "classSelector": "Sélection de classe"
+    }
+  },
+  "reports": {
+    "kpi": {
+      "templatesAvailable": "Templates disponibles",
+      "reportsGenerated": "Rapports générés"
+    },
+    "templatesTitle": "Templates de rapports",
+    "templatesSubtitle": "Générer un nouveau rapport en un clic",
+    "customReport": "Rapport personnalisé",
+    "recentTitle": "Rapports récents",
+    "templates": {
+      "class": {
+        "name": "Rapport de classe",
+        "desc": "Progression, engagement et alertes par classe"
+      },
+      "student": {
+        "name": "Rapport étudiant",
+        "desc": "Fiche individuelle avec maîtrise et historique IA"
+      },
+      "ai": {
+        "name": "Activité IA",
+        "desc": "Usage des agents IA par cours et par agent"
+      },
+      "progression": {
+        "name": "Progression pédagogique",
+        "desc": "Évolution de la maîtrise des notions"
+      },
+      "evals": {
+        "name": "Résultats d'évaluations",
+        "desc": "Scores et taux de réussite agrégés"
+      },
+      "agents": {
+        "name": "Usage agents par cours",
+        "desc": "Répartition et déséquilibres IA par cours"
+      }
+    }
+  },
+  "alerts": {
+    "kpi": {
+      "activeAlerts": "Alertes actives",
+      "totalSessions": "Sessions totales",
+      "messagesExchanged": "Messages échangés",
+      "indexedDocuments": "Documents indexés"
+    },
+    "title": "Toutes les alertes",
+    "subtitle": "Signaux pédagogiques détectés · actionnables",
+    "filters": {
+      "all": "Toutes",
+      "critical": "Critique",
+      "important": "Important",
+      "watch": "À surveiller",
+      "resolved": "Résolu"
+    },
+    "priorities": {
+      "critical": "Critique",
+      "important": "Important",
+      "watch": "À surveiller",
+      "resolved": "Résolu"
+    }
+  },
+  "exports": {
+    "title": "Centre d'export",
+    "subtitle": "Exporter les données agrégées disponibles",
+    "insufficient": "Données insuffisantes pour l'export.",
+    "description": "L'export inclut les indicateurs agrégés actuellement disponibles via l'API analytics (sessions, messages, adoption, documents indexés).",
+    "progression_cohorte": {
+      "filename": "progression_cohorte.csv",
+      "headers": {
+        "id": "Identifiant",
+        "email": "Email",
+        "full_name": "Nom complet",
+        "institution": "Institution",
+        "status": "Statut",
+        "created_at": "Date de création",
+        "last_activity_at": "Dernière activité",
+        "session_count": "Nombre de sessions"
+      }
+    }
+  },
+  "pedagoStatus": {
+    "maitrise_maintenue": "Maîtrisé et maintenu",
+    "en_consolidation": "En consolidation",
+    "a_etayer": "À étayer",
+    "a_observer": "À observer davantage",
+    "donnees_insuffisantes": "Données insuffisantes"
+  },
+  "ruleModal": {
+    "title": "Créer une règle pédagogique",
+    "subtitle": "Encadrement temporaire des modes IA",
+    "course": "Cours concerné",
+    "modesToFrame": "Modes à encadrer",
+    "modesHint": "Sélectionne les agents à limiter temporairement",
+    "actionType": "Type d'action pédagogique",
+    "actionTypes": {
+      "hide": {
+        "label": "Masquer le mode",
+        "desc": "L'agent n'est pas visible"
+      },
+      "disable": {
+        "label": "Afficher mais désactivé",
+        "desc": "Visible mais non utilisable"
+      },
+      "redirect": {
+        "label": "Rediriger vers un autre mode",
+        "desc": "Recommandé — guide vers l'autonomie"
+      }
+    },
+    "population": "Population concernée",
+    "populations": {
+      "wholeClass": "Toute la classe",
+      "specificGroup": "Groupe spécifique",
+      "selectedStudents": "Étudiants sélectionnés"
+    },
+    "schedule": {
+      "startDate": "Date de début",
+      "startTime": "Heure de début",
+      "endDate": "Date de fin",
+      "endTime": "Heure de fin"
+    },
+    "motif": "Motif pédagogique",
+    "motifPlaceholder": "Ex : favoriser l'autonomie pendant l'activité d'évaluation.",
+    "summaryTitle": "Récapitulatif de la règle",
+    "summaryFields": {
+      "course": "Cours",
+      "modes": "Modes encadrés",
+      "action": "Action",
+      "population": "Population",
+      "motif": "Motif"
+    },
+    "summaryActions": {
+      "hide": "Masquer",
+      "disable": "Afficher désactivé",
+      "redirect": "Rediriger"
+    },
+    "previewTitle": "Aperçu du message étudiant",
+    "previewWithMode": "Le mode {{mode}} est temporairement indisponible pour ce cours. Objectif : t'aider à raisonner par toi-même.",
+    "previewEmpty": "Sélectionne au moins un mode pour voir le message.",
+    "activateRule": "Activer la règle"
+  },
+  "views": {
+    "pilotage": {
+      "alerts": {
+        "empty": "Aucune donnée pour l'instant."
+      },
+      "reports": {
+        "empty": "Aucune donnée pour l'instant."
+      }
+    },
+    "pedagogieExtra": {
+      "audit": {
+        "title": "Audit pédagogique — Fiche technique",
+        "subtitle": "Formules, limites connues et seuils §7.3 (AI Act Table 25)",
+        "unavailable": "Données insuffisantes — la fiche technique n'est pas encore disponible via l'API."
+      },
+      "referentiel": {
+        "kpi": {
+          "dimensions": "Dimensions Doc 2",
+          "measurable": "Mesurables (pilot)",
+          "notDeployed": "Non déployées"
+        },
+        "title": "Référentiel de mesure — 11 dimensions",
+        "subtitle": "Doc 2 §3 — statut de mesurabilité",
+        "columns": {
+          "number": "#",
+          "dimension": "Dimension",
+          "status": "Statut",
+          "notes": "Notes"
+        },
+        "statusMeasurable": "Mesurable",
+        "statusNotDeployed": "Non déployée",
+        "dimensions": {
+          "initialLevel": "Niveau initial",
+          "progression": "Progression",
+          "mastery": "Maîtrise",
+          "retention": "Rétention",
+          "transfer": "Transfert",
+          "aidResponse": "Réponse à l'aide",
+          "cognitiveLoad": "Charge cognitive",
+          "metacognition": "Métacognition",
+          "selfRegulation": "Autorégulation",
+          "feedbackUse": "Utilisation du feedback",
+          "helpSeeking": "Recherche d'aide"
+        }
+      }
+    },
+    "apprenants": {
+      "classes": {
+        "kpi": "Classes actives",
+        "createClass": "Créer une classe",
+        "empty": "Aucune classe disponible pour l'instant.",
+        "studentsCount": "{{count}} étudiants",
+        "atRisk": "{{count}} à accompagner",
+        "viewDetail": "Voir détail",
+        "aiRule": "Règle IA",
+        "modal": {
+          "title": "Créer une classe",
+          "nameLabel": "Nom de la classe",
+          "namePlaceholder": "Ex : L3 Sciences cognitives"
+        }
+      },
+      "groups": {
+        "kpi": "Groupes actifs",
+        "title": "Tous les groupes",
+        "subtitle": "Comparaison et performance par sous-groupe",
+        "createGroup": "Créer un groupe",
+        "empty": "Aucun groupe disponible pour l'instant.",
+        "columns": {
+          "name": "Nom du groupe",
+          "class": "Classe",
+          "students": "Étudiants",
+          "status": "Statut",
+          "actions": "Actions"
+        },
+        "status": {
+          "active": "Actif",
+          "atRisk": "À risque"
+        },
+        "modal": {
+          "title": "Créer un groupe",
+          "nameLabel": "Nom du groupe",
+          "namePlaceholder": "Ex : Groupe A",
+          "classLabel": "Classe associée",
+          "classPlaceholder": "Ex : L3 Sciences cognitives"
+        }
+      }
+    },
+    "apprentissage": {
+      "progression": {
+        "kpi": "Compétences suivies",
+        "title": "Maîtrise par notion",
+        "subtitle": "Score agrégé · sans classement nominatif",
+        "empty": "Données insuffisantes pour afficher la progression.",
+        "columns": {
+          "notion": "Notion",
+          "mastery": "Maîtrise",
+          "status": "Statut"
+        }
+      },
+      "revisions": {
+        "kpi": {
+          "sessions": "Sessions de révision",
+          "completionRate": "Taux de complétion"
+        },
+        "title": "Révisions",
+        "subtitle": "Sessions planifiées et retards agrégés"
+      },
+      "evaluations": {
+        "kpi": "Évaluations",
+        "title": "Évaluations",
+        "subtitle": "Résultats agrégés par cohorte",
+        "empty": "Données insuffisantes pour afficher les évaluations."
+      }
+    },
+    "ia": {
+      "activity": {
+        "kpi": {
+          "messages": "Messages échangés",
+          "sessions": "Sessions totales",
+          "tokens": "Tokens utilisés"
+        },
+        "distributionTitle": "Répartition globale des agents IA",
+        "distributionSubtitle": "Toutes classes · période sélectionnée",
+        "insightTitle": "Insight IA",
+        "insightSubtitle": "Recommandations pédagogiques",
+        "insightEmpty": "Données insuffisantes pour générer un insight global.",
+        "createRule": "Créer une règle",
+        "total": "total"
+      },
+      "control": {
+        "kpi": {
+          "activeRules": "Règles actives",
+          "totalRules": "Règles totales"
+        },
+        "title": "Contrôle des modes IA",
+        "subtitle": "Règles pédagogiques temporaires par cours",
+        "createRule": "Créer une règle pédagogique",
+        "empty": "Aucune règle configurée pour l'instant.",
+        "columns": {
+          "course": "Cours",
+          "mode": "Mode encadré",
+          "population": "Population",
+          "period": "Période",
+          "motif": "Motif",
+          "status": "Statut",
+          "actions": "Actions"
+        },
+        "status": {
+          "active": "Actif",
+          "scheduled": "Planifié",
+          "expired": "Expiré"
+        }
+      }
+    },
+    "contenus": {
+      "documents": {
+        "kpi": "Documents indexés",
+        "libraryTitle": "Bibliothèque documentaire",
+        "librarySubtitle": "Documents RAG indexés — gestion et upload",
+        "topTitle": "Documents les plus consultés",
+        "topSubtitle": "Classement par sessions liées",
+        "columns": {
+          "document": "Document",
+          "subject": "Matière",
+          "sessions": "Sessions",
+          "chunks": "Chunks"
+        }
+      },
+      "supports": {
+        "kpi": "Supports de cours",
+        "title": "Supports de cours",
+        "subtitle": "Ressources pédagogiques et matériels de référence",
+        "add": "Ajouter",
+        "columns": {
+          "support": "Support",
+          "type": "Type",
+          "course": "Cours",
+          "actions": "Actions"
+        }
+      }
+    },
+    "administration": {
+      "roles": {
+        "kpi": "Rôles définis",
+        "title": "Rôles et permissions",
+        "subtitle": "Lecture seule — matrice de référence",
+        "matrixTitle": "Matrice des permissions",
+        "matrixSubtitle": "Vue croisée rôle × droit",
+        "matrixColumns": {
+          "permission": "Permission",
+          "admin": "Admin",
+          "professor": "Prof.",
+          "student": "Étudiant"
+        },
+        "defaultRoles": {
+          "admin": {
+            "name": "Administrateur",
+            "perms": ["Tout accès", "Gestion rôles", "Données"]
+          },
+          "professor": {
+            "name": "Professeur",
+            "perms": ["Ses classes", "Alertes", "Règles IA", "Rapports"]
+          },
+          "student": {
+            "name": "Étudiant",
+            "perms": ["Chat IA", "Documents perso", "Révisions"]
+          }
+        },
+        "permissions": {
+          "fullDashboard": "Tableau de bord complet",
+          "aiRules": "Créer/modifier règles IA",
+          "userManagement": "Gestion des utilisateurs",
+          "reportsAccess": "Accès rapports",
+          "integrationsConfig": "Configurer intégrations"
+        }
+      },
+      "integrations": {
+        "kpi": "Intégrations",
+        "title": "Intégrations",
+        "subtitle": "Connecteurs actifs et disponibles",
+        "connectTool": "Connecter un outil",
+        "empty": "Aucune intégration configurée pour l'instant.",
+        "status": {
+          "connected": "Connecté",
+          "disconnected": "Déconnecté",
+          "pending": "En attente",
+          "available": "Disponible"
+        }
+      },
+      "params": {
+        "kpi": "Familles de données",
+        "retentionTitle": "Politique de rétention",
+        "retentionSubtitle": "Durées déclarées par famille de données (Doc 2 §9.3)",
+        "columns": {
+          "family": "Famille",
+          "duration": "Durée de rétention",
+          "status": "Statut"
+        },
+        "statusDeclared": "Déclarée",
+        "retentionNote": "Les jobs de suppression automatique sont planifiés pour une version ultérieure.",
+        "families": {
+          "learning_events": "Événements d'apprentissage",
+          "chat_messages": "Messages de chat",
+          "cognitive_load_log": "Journal charge cognitive",
+          "retention_snapshots": "Snapshots de rétention",
+          "analytics_audit_log": "Journal d'audit analytics",
+          "campaign_telemetry": "Télémétrie campagnes"
+        },
+        "durations": {
+          "learning_events": "24 mois",
+          "chat_messages": "12 mois",
+          "cognitive_load_log": "12 mois",
+          "retention_snapshots": "24 mois",
+          "analytics_audit_log": "36 mois",
+          "campaign_telemetry": "6 mois"
+        }
+      }
+    }
+  }
+}

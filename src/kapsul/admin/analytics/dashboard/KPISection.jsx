@@ -4,21 +4,22 @@ import { useAuth } from '../../../auth/AuthContext.jsx';
 import { useAdminShell } from '../AdminShellContext.jsx';
 import { AdminFetchErrorBanner, normalizeFetchError } from '../AdminFetchErrorBanner.jsx';
 import { AdminIcon, EmptyState } from '../adminPrimitives.jsx';
+import { useAdminTranslation, adminLocaleFor } from '../../i18n/useAdminTranslation.js';
 
 const KPI_DEFS = [
-  { key: 'active_users', label: 'Utilisateurs actifs', deltaLabel: 'vs période précédente', icon: 'users', color: '#2563EB', bg: '#EFF6FF' },
-  { key: 'engagement_rate', label: 'Taux d\'engagement', deltaLabel: 'vs période précédente', icon: 'activity', color: '#0891B2', bg: '#ECFEFF', pct: true },
-  { key: 'avg_progression', label: 'Progression moyenne', deltaLabel: 'cohorte', icon: 'trending-up', color: '#16A34A', bg: '#F0FDF4', pct: true },
-  { key: 'students_needing_support', label: 'Étudiants à accompagner', deltaLabel: 'cette période', icon: 'user-check', color: '#F97316', bg: '#FFF7ED', notMeasured: true },
-  { key: 'ai_interactions', label: 'Interactions IA', deltaLabel: 'vs période précédente', icon: 'zap', color: '#7C3AED', bg: '#F5F3FF' },
-  { key: 'docs_created', label: 'Documents créés', deltaLabel: 'vs période précédente', icon: 'file-text', color: '#6D28D9', bg: '#F5F3FF' },
+  { key: 'active_users', deltaKey: 'deltaPrevious', icon: 'users', color: '#2563EB', bg: '#EFF6FF' },
+  { key: 'engagement_rate', deltaKey: 'deltaPrevious', icon: 'activity', color: '#0891B2', bg: '#ECFEFF', pct: true },
+  { key: 'avg_progression', deltaKey: 'deltaCohort', icon: 'trending-up', color: '#16A34A', bg: '#F0FDF4', pct: true },
+  { key: 'students_needing_support', deltaKey: 'deltaPeriod', icon: 'user-check', color: '#F97316', bg: '#FFF7ED', notMeasured: true },
+  { key: 'ai_interactions', deltaKey: 'deltaPrevious', icon: 'zap', color: '#7C3AED', bg: '#F5F3FF' },
+  { key: 'docs_created', deltaKey: 'deltaPrevious', icon: 'file-text', color: '#6D28D9', bg: '#F5F3FF' },
 ];
 
-function formatValue(metric, pct) {
+function formatValue(metric, pct, locale) {
   const v = metric?.value;
   if (v == null) return null;
   if (pct) return `${Math.round(Number(v) * 100)}%`;
-  return Number(v).toLocaleString('fr-FR');
+  return Number(v).toLocaleString(locale);
 }
 
 function formatDelta(metric) {
@@ -30,16 +31,14 @@ function formatDelta(metric) {
   return { text: `${up ? '+' : ''}${Math.abs(n) < 1 && Math.abs(n) > 0 ? n.toFixed(1) : Math.round(n)}`, up };
 }
 
-function displayMetricValue(metric, def) {
-  const value = formatValue(metric, def.pct);
-  if (value != null) return value;
-  if (def.notMeasured && metric != null) return 'Non mesuré';
-  return 'Données insuffisantes';
-}
-
-function KPICard({ def, metric }) {
+function KPICard({ def, metric, t, locale }) {
   const [hov, setHov] = useState(false);
-  const value = displayMetricValue(metric, def);
+  const valueRaw = formatValue(metric, def.pct, locale);
+  let value = valueRaw;
+  if (value == null) {
+    if (def.notMeasured && metric != null) value = t('common.notMeasured');
+    else value = t('common.insufficientData');
+  }
   const delta = formatDelta(metric);
   const isNotMeasured = def.notMeasured && metric != null && metric.value == null;
 
@@ -84,8 +83,8 @@ function KPICard({ def, metric }) {
       >
         {value}
       </div>
-      <div style={{ fontSize: 13, color: '#6B7280', fontWeight: 500 }}>{def.label}</div>
-      <div style={{ fontSize: 11, color: '#9CA3AF', marginTop: 2 }}>{def.deltaLabel}</div>
+      <div style={{ fontSize: 13, color: '#6B7280', fontWeight: 500 }}>{t(`dashboard.kpi.${def.key}`)}</div>
+      <div style={{ fontSize: 11, color: '#9CA3AF', marginTop: 2 }}>{t(`dashboard.kpi.${def.deltaKey}`)}</div>
     </div>
   );
 }
@@ -93,6 +92,8 @@ function KPICard({ def, metric }) {
 export function KPISection() {
   const { period } = useAdminShell();
   const { token } = useAuth();
+  const { t, lang } = useAdminTranslation();
+  const locale = adminLocaleFor(lang);
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -125,7 +126,7 @@ export function KPISection() {
   }, [load, token, reloadKey]);
 
   if (loading) {
-    return <EmptyState message="Chargement des indicateurs…" />;
+    return <EmptyState message={t('dashboard.kpi.loading')} />;
   }
 
   if (error) {
@@ -140,7 +141,7 @@ export function KPISection() {
   return (
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: 14 }}>
       {KPI_DEFS.map((def) => (
-        <KPICard key={def.key} def={def} metric={data?.[def.key]} />
+        <KPICard key={def.key} def={def} metric={data?.[def.key]} t={t} locale={locale} />
       ))}
     </div>
   );

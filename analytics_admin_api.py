@@ -115,13 +115,14 @@ def register_admin_analytics_routes(app):
     @app.get("/api/v1/admin/reports/export")
     def admin_analytics_reports_export(
         type: str = Query(default=""),
+        lang: str = Query(default="fr"),
         user: dict = Depends(require_teacher_or_admin),
     ):
         db = get_db()
         if not db:
             raise HTTPException(status_code=503, detail="Database unavailable")
 
-        csv_text, filename, error = export_report(type)
+        csv_text, filename, error = export_report(type, lang)
         if error:
             raise HTTPException(status_code=501, detail=error)
 

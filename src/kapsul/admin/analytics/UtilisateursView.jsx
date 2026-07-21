@@ -6,29 +6,34 @@ import { PageKPI } from './shared/PageKPI.jsx';
 import { fetchKPIs } from '../analytics-api.js';
 import { fetchAdminStudents, fetchTeacherStudents } from './teacher-analytics-api.js';
 import { ProfilApprenantModal } from './ProfilApprenantModal.jsx';
+import { useAdminTranslation, adminLocaleFor } from '../i18n/useAdminTranslation.js';
 
 function initials(name) {
   return (name || '?').split(/\s+/).filter(Boolean).map((w) => w[0]).join('').slice(0, 2).toUpperCase();
 }
 
-function formatLastActivity(student) {
-  if (student.last_activity_label) return student.last_activity_label;
-  if (student.last_login_at) {
-    try {
-      return new Date(student.last_login_at).toLocaleDateString('fr-FR');
-    } catch {
-      return student.last_login_at;
-    }
-  }
-  return '—';
-}
+const COLUMN_KEYS = ['name', 'email', 'institution', 'lastActivity', 'sessions', 'status'];
 
 export function UtilisateursView() {
+  const { t, lang } = useAdminTranslation();
+  const locale = adminLocaleFor(lang);
   const [students, setStudents] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [profileStudent, setProfileStudent] = useState(null);
   const [kpis, setKpis] = useState(null);
+
+  const formatLastActivity = (student) => {
+    if (student.last_activity_label) return student.last_activity_label;
+    if (student.last_login_at) {
+      try {
+        return new Date(student.last_login_at).toLocaleDateString(locale);
+      } catch {
+        return student.last_login_at;
+      }
+    }
+    return '—';
+  };
 
   useEffect(() => {
     fetchKPIs().then(setKpis);
@@ -53,7 +58,7 @@ export function UtilisateursView() {
       } catch (err) {
         if (!cancelled) {
           setStudents([]);
-          setError(err.message || 'Chargement impossible');
+          setError(err.message || t('users.loadError'));
         }
       } finally {
         if (!cancelled) setLoading(false);
@@ -67,48 +72,49 @@ export function UtilisateursView() {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
       <PageKPI items={[
-        { label: 'Apprenants inscrits', value: students.length || '—', icon: 'users', iconBg: '#EFF6FF', iconColor: '#2563EB' },
-        { label: 'Sessions totales', value: kpis?.total_sessions, icon: 'activity', iconBg: '#F0FDF4', iconColor: '#16A34A' },
-        { label: 'Messages échangés', value: kpis?.total_messages, icon: 'message-square', iconBg: '#F5F3FF', iconColor: '#7C3AED' },
+        { label: t('users.enrolled'), value: students.length || '—', icon: 'users', iconBg: '#EFF6FF', iconColor: '#2563EB' },
+        { label: t('users.totalSessions'), value: kpis?.total_sessions, icon: 'activity', iconBg: '#F0FDF4', iconColor: '#16A34A' },
+        { label: t('users.messagesExchanged'), value: kpis?.total_messages, icon: 'message-square', iconBg: '#F5F3FF', iconColor: '#7C3AED' },
       ]} />
 
       <AdminCard>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16, flexWrap: 'wrap', gap: 10 }}>
           <div>
-            <div style={{ fontWeight: 700, fontSize: 16, color: '#111827' }}>Apprenants</div>
+            <div style={{ fontWeight: 700, fontSize: 16, color: '#111827' }}>{t('users.title')}</div>
             <div style={{ fontSize: 12, color: '#6B7280', marginTop: 2 }}>
-              Suivi individuel — ouvrir un profil pour la vue pédagogique détaillée
+              {t('users.subtitle')}
             </div>
           </div>
           <div style={{ display: 'flex', gap: 8 }}>
-            <GhostBtn icon="download" small disabled>CSV</GhostBtn>
-            <PrimaryBtn icon="users" disabled>Inviter</PrimaryBtn>
+            <GhostBtn icon="download" small disabled>{t('common.csv')}</GhostBtn>
+            <PrimaryBtn icon="users" disabled>{t('common.invite')}</PrimaryBtn>
           </div>
         </div>
 
-        {loading && <EmptyState message="Chargement des apprenants…" />}
+        {loading && <EmptyState message={t('users.loading')} />}
 
         {!loading && error && (
-          <EmptyState message={`${error}. La liste apparaîtra lorsque des comptes étudiants seront disponibles.`} />
+          <EmptyState message={`${error}. ${t('users.loadErrorHint')}`} />
         )}
 
         {!loading && !error && students.length === 0 && (
-          <EmptyState message="Aucun apprenant inscrit pour l'instant." />
+          <EmptyState message={t('users.empty')} />
         )}
 
         {!loading && !error && students.length > 0 && (
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
             <thead>
               <tr style={{ borderBottom: '1px solid #F1F5F9' }}>
-                {['Nom', 'Email', 'Institution', 'Dernière activité', 'Sessions', 'Statut', ''].map((h) => (
-                  <th key={h} style={{
+                {COLUMN_KEYS.map((key) => (
+                  <th key={key} style={{
                     padding: '8px 12px', textAlign: 'left', fontSize: 11, fontWeight: 700,
                     color: '#9CA3AF', textTransform: 'uppercase', letterSpacing: '0.07em', whiteSpace: 'nowrap',
                   }}
                   >
-                    {h}
+                    {t(`users.columns.${key}`)}
                   </th>
                 ))}
+                <th style={{ padding: '8px 12px' }} />
               </tr>
             </thead>
             <tbody>
@@ -139,11 +145,11 @@ export function UtilisateursView() {
                     <td style={{ padding: '12px 12px', fontWeight: 600, color: '#374151' }}>{u.session_count ?? '—'}</td>
                     <td style={{ padding: '12px 12px' }}>
                       <AdminBadge {...statusColors} dot>
-                        {status === 'disabled' ? 'Inactif' : 'Actif'}
+                        {status === 'disabled' ? t('common.inactive') : t('common.active')}
                       </AdminBadge>
                     </td>
                     <td style={{ padding: '12px 12px' }}>
-                      <GhostBtn icon="eye" small onClick={() => setProfileStudent(u)}>Profil</GhostBtn>
+                      <GhostBtn icon="eye" small onClick={() => setProfileStudent(u)}>{t('common.profile')}</GhostBtn>
                     </td>
                   </tr>
                 );

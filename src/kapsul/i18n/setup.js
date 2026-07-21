@@ -11,11 +11,13 @@ import frOrganiser from './locales/fr/organiser.json';
 import enOrganiser from './locales/en/organiser.json';
 import frNav from './locales/fr/nav.json';
 import enNav from './locales/en/nav.json';
+import frAdmin from '../admin/i18n/locales/fr/admin.json';
+import enAdmin from '../admin/i18n/locales/en/admin.json';
 
 /** SKEMA pilot — French UI is the institutional default. */
 export const FALLBACK_LNG = 'fr';
 
-export const I18N_NAMESPACES = ['common', 'hub', 'dates', 'organiser', 'nav', 'editor'];
+export const I18N_NAMESPACES = ['common', 'hub', 'dates', 'organiser', 'nav', 'editor', 'admin'];
 
 let initialized = false;
 
@@ -37,6 +39,7 @@ export function initI18n(lng = FALLBACK_LNG) {
           dates: frDates,
           organiser: frOrganiser,
           nav: frNav,
+          admin: frAdmin,
         },
         en: {
           common: enCommon,
@@ -44,6 +47,7 @@ export function initI18n(lng = FALLBACK_LNG) {
           dates: enDates,
           organiser: enOrganiser,
           nav: enNav,
+          admin: enAdmin,
         },
       },
       lng,
