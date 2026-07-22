@@ -1281,6 +1281,84 @@ export async function fetchWeaknessDisplay(courseId, { lang } = {}) {
   });
 }
 
+/** Fiche signal emissions (Wave 1). */
+export async function postFicheHelpRequested(body) {
+  const res = await apiFetch('/api/v1/fiche-signals/help-requested', {
+    method: 'POST',
+    headers: { ...getAuthHeaders(), 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error('help.requested failed');
+  return res.json();
+}
+
+export async function postFicheConfidence(body) {
+  const res = await apiFetch('/api/v1/fiche-signals/confidence', {
+    method: 'POST',
+    headers: { ...getAuthHeaders(), 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error('confidence.submitted failed');
+  return res.json();
+}
+
+export async function postFicheEffort(body) {
+  const res = await apiFetch('/api/v1/fiche-signals/effort', {
+    method: 'POST',
+    headers: { ...getAuthHeaders(), 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error('mental_effort.submitted failed');
+  return res.json();
+}
+
+export async function postFicheReflection(body) {
+  const res = await apiFetch('/api/v1/fiche-signals/reflection', {
+    method: 'POST',
+    headers: { ...getAuthHeaders(), 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error('reflection.submitted failed');
+  return res.json();
+}
+
+export async function completeLibrarySession(sessionId, body = {}) {
+  const res = await apiFetch(`/api/library/${sessionId}/complete`, {
+    method: 'POST',
+    headers: { ...getAuthHeaders(), 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error('session complete failed');
+  return res.json();
+}
+
+export async function fetchPretestStatus(courseId) {
+  const res = await apiFetch(`/api/v1/courses/${encodeURIComponent(courseId)}/pretest-status`, {
+    headers: getAuthHeaders(),
+  });
+  if (!res.ok) return { show: false };
+  return res.json();
+}
+
+export async function declinePretest(courseId) {
+  const res = await apiFetch(`/api/v1/courses/${encodeURIComponent(courseId)}/pretest-decline`, {
+    method: 'POST',
+    headers: getAuthHeaders(),
+  });
+  if (!res.ok) throw new Error('pretest decline failed');
+  return res.json();
+}
+
+export async function completePretest(courseId, body) {
+  const res = await apiFetch(`/api/v1/courses/${encodeURIComponent(courseId)}/pretest-complete`, {
+    method: 'POST',
+    headers: { ...getAuthHeaders(), 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error('pretest complete failed');
+  return res.json();
+}
+
 /** P1 contract — POST /api/learning-events (dumb collector). */
 export async function postLearningEvent(payload) {
   const res = await apiFetch('/api/learning-events', {

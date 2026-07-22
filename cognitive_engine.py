@@ -8,7 +8,10 @@ from __future__ import annotations
 from typing import Optional
 
 
-ACTIVE_TIME_GAP_CAP = 120  # seconds — max inter-event gap counted as active time (Doc 2 §7.3)
+from analytics_time import ACTIVE_TIME_GAP_CAP_SEC, capped_gap_seconds
+
+
+ACTIVE_TIME_GAP_CAP = ACTIVE_TIME_GAP_CAP_SEC  # backwards compat alias
 
 
 # ── 1. COGNITIVE LOAD MONITOR ────────────────────────────────────────────────
@@ -130,7 +133,7 @@ class CognitiveLoadMonitor:
         if session_duration_s is not None:
             abnormal_time = min(1.0, max(0, (session_duration_s - 1800) / 3600))
         if inter_event_gap_s is not None:
-            capped = min(inter_event_gap_s, ACTIVE_TIME_GAP_CAP)
+            capped = capped_gap_seconds(inter_event_gap_s)
             abnormal_time = max(abnormal_time, min(1.0, capped / ACTIVE_TIME_GAP_CAP))
 
         if hints_requested <= 0:

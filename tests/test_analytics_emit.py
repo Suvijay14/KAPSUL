@@ -47,11 +47,13 @@ def test_emit_analytics_event_uses_canonical_type(monkeypatch):
         db,
         user_id="u1",
         course_id="finance",
-        event_type="hint_requested",
+        event_type="help.requested",
         idempotency_key="k1",
+        payload={"help_type": "indice", "help_level": 3},
     )
-    assert captured["event_type"] == "hint_requested"
+    assert captured["event_type"] == "help.requested"
     assert captured["event_type"] in CANONICAL_EVENT_TYPES
+    assert captured["payload"]["help_type"] == "indice"
 
 
 def test_emit_swallows_errors(monkeypatch):

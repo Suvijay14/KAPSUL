@@ -31,6 +31,7 @@ from analytics_admin_service import (
 from analytics_audit import write_audit_log
 from auth_roles import require_teacher_or_admin
 from db import get_db
+from fiche_service import build_fiche, default_competency_for_student, list_student_competencies, validate_fiche_configuration
 
 
 def register_admin_analytics_routes(app):
@@ -220,3 +221,75 @@ def register_admin_analytics_routes(app):
     @app.get("/api/v1/admin/technical-file")
     def admin_analytics_technical_file(user: dict = Depends(require_teacher_or_admin)):
         return parse_technical_file()
+
+    @app.get("/api/v1/admin/students/{user_id}/fiche")
+    def admin_student_fiche(
+        user_id: str,
+        competency_id: str = Query(default=""),
+        period_start: str = Query(default=""),
+        period_end: str = Query(default=""),
+        user: dict = Depends(require_teacher_or_admin),
+    ):
+        db = get_db()
+        if not db:
+            raise HTTPException(status_code=503, detail="Database unavailable")
+
+        from datetime import datetime, timedelta, timezone
+
+        end = datetime.now(timezone.utc)
+        start = end - timedelta(days=30)
+        if period_end.strip():
+            end = datetime.fromisoformat(period_end.replace("Z", "+00:00"))
+        if period_start.strip():
+            start = datetime.fromisoformat(period_start.replace("Z", "+00:00"))
+
+        cid = competency_id.strip() or default_competency_for_student(db, user_id, start, end)
+        if not cid:
+            cid = competency_id.strip() or "unknown"
+
+        return build_fiche(
+            db,
+            user_id=user_id,
+            competency_id=cid,
+            period_start=start,
+            period_end=end,
+            actor=user,
+            write_audit=True,
+        )
+
+    @app.get("/api/v1/admin/students/{user_id}/fiche/competencies")
+    def admin_student_fiche_competencies(
+        user_id: str,
+        period_start: str = Query(default=""),
+        period_end: str = Query(default=""),
+        user: dict = Depends(require_teacher_or_admin),
+    ):
+        db = get_db()
+        if not db:
+            raise HTTPException(status_code=503, detail="Database unavailable")
+        from datetime import datetime, timedelta, timezone
+        end = datetime.now(timezone.utc)
+        start = end - timedelta(days=30)
+        if period_end.strip():
+            end = datetime.fromisoformat(period_end.replace("Z", "+00:00"))
+        if period_start.strip():
+            start = datetime.fromisoformat(period_start.replace("Z", "+00:00"))
+        return {"competencies": list_student_competencies(db, user_id, start, end)}
+
+    @app.post("/api/v1/admin/fiche-configurations/{config_id}/validate")
+    def admin_validate_fiche_configuration(
+        config_id: str,
+        body: dict = Body(...),
+        user: dict = Depends(require_teacher_or_admin),
+    ):
+        db = get_db()
+        if not db:
+            raise HTTPException(status_code=503, detail="Database unavailable")
+        decision = (body.get("decision") or "").strip().lower()
+        note = (body.get("note") or "").strip() or None
+        result = validate_fiche_configuration(db, config_id, user, decision, note)
+        if not result.get("ok"):
+            err = result.get("error") or "validation_failed"
+            code = 404 if err == "not_found" else 400
+            raise HTTPException(status_code=code, detail=err)
+        return result

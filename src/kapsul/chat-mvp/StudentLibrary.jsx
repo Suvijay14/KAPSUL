@@ -35,7 +35,8 @@ import {
   countDefinitionCompleteness,
 } from './courseGraphAdapter.js';
 import { getModeById, isUiModeVisible } from './studentChatModes.js';
-import { classifyModeIntent, warmModeIntentClassifier, gradeLibraryPracticeAttempt, completeVerifyQuiz, completeRevisionDeck, MODE_INTENT_TIMEOUT_MS } from './api.js';
+import { classifyModeIntent, warmModeIntentClassifier, gradeLibraryPracticeAttempt, completeVerifyQuiz, completeRevisionDeck, MODE_INTENT_TIMEOUT_MS, fetchPretestStatus, declinePretest, completePretest, completeLibrarySession, postFicheReflection } from './api.js';
+import { ReflectionSessionModal, PretestDialog } from '../fiche/FicheSignalWidgets.jsx';
 import { MODE_PIN_TURNS, resolveModeForOutgoingSend, buildClassifyHistory } from './modeIntentPin.js';
 import { Toast } from './ChatTemplates.jsx';
 import { StudentChatIcon } from './StudentChatIcon.jsx';
@@ -122,7 +123,8 @@ export function StudentLibrary() {
   const { lang } = useKapsul();
   const { t: tc } = useTranslation('common');
   const { demoMode } = useDemoMode();
-  const { user } = useAuth();
+  const { user, profile } = useAuth();
+  const ficheSignalsEnabled = profile?.fiche_signals_enabled === true;
   const { showTip } = useHelperTips();
   const fr = lang === 'fr';
   const isMobile = useIsMobile();
@@ -136,6 +138,10 @@ export function StudentLibrary() {
   const [sourcesModalOpen, setSourcesModalOpen] = useState(false);
   const [startingSession, setStartingSession] = useState(false);
   const [libraryRetry, setLibraryRetry] = useState(0);
+  const [pretestOpen, setPretestOpen] = useState(false);
+  const [pretestPending, setPretestPending] = useState(false);
+  const [reflectionOpen, setReflectionOpen] = useState(false);
+  const [pendingSessionEnd, setPendingSessionEnd] = useState(null);
 
   // Prepared (pre-first-message) chats have chatActive with null sessionId — allow that.
   const [chatActive, setChatActive] = useState(() => !!chatPersist.chatActive);
@@ -312,6 +318,11 @@ export function StudentLibrary() {
       const defs = countDefinitionCompleteness(mapped.concepts);
       console.log('[knowledge_graph] Loaded P2 graph:', mapped.concepts.length, 'concepts,', defs.withDef, 'definitions');
       if (sid && defs.withDef === 0) triggerMapGeneration(sid);
+      if (ficheSignalsEnabled && user?.id) {
+        fetchPretestStatus(cid).then((status) => {
+          if (status?.show) setPretestOpen(true);
+        }).catch(() => {});
+      }
       return true;
     } catch (e) {
       console.error('[knowledge_graph] fetch failed:', e);
@@ -319,7 +330,7 @@ export function StudentLibrary() {
       setMapGenerating(false);
     }
     return false;
-  }, [documents, triggerMapGeneration, user?.id]);
+  }, [documents, triggerMapGeneration, user?.id, ficheSignalsEnabled]);
 
   const {
     onQuizAnswer,
@@ -906,6 +917,18 @@ export function StudentLibrary() {
           total: results.length,
         });
         patchMessageCompletion(messageId, completion);
+        if (pretestPending && courseId && results.length <= 3) {
+          await completePretest(courseId, {
+            sessionId,
+            results: results.map((r, idx) => ({
+              conceptId: completion?.concept_id || courseId,
+              turnId: `${sessionId}:pretest:${idx}`,
+              score: r.correct ? 1 : 0,
+              correct: r.correct,
+            })),
+          }).catch(() => {});
+          setPretestPending(false);
+        }
       }
       notifyLearningUpdated();
       if (sessionId && selected.length) {
@@ -917,7 +940,7 @@ export function StudentLibrary() {
       );
       throw e;
     }
-  }, [onQuizAnswer, sessionId, selected, loadCourseGraph, fr, patchMessageCompletion]);
+  }, [onQuizAnswer, sessionId, selected, loadCourseGraph, fr, patchMessageCompletion, pretestPending, courseId]);
 
   const handlePracticeSubmit = useCallback(async ({ attempt, exercise, messageId }) => {
     if (!sessionId) throw new Error('Session required');
@@ -1043,7 +1066,12 @@ export function StudentLibrary() {
     setSourcesModalOpen(true);
   };
 
-  const handleBackToDocuments = useCallback(() => {
+  const finishSessionEnd = useCallback(() => {
+    const sid = pendingSessionEnd?.sessionId;
+    const cid = pendingSessionEnd?.courseId;
+    if (sid && cid) {
+      completeLibrarySession(sid, { courseId: cid }).catch(() => {});
+    }
     clearLibrarySessionId();
     setHydrateChat(false);
     setSessionId(null);
@@ -1057,7 +1085,32 @@ export function StudentLibrary() {
     setCourseId(null);
     setMapOpen(false);
     graphLoadKeyRef.current = '';
-  }, [setMessages]);
+    setPendingSessionEnd(null);
+  }, [pendingSessionEnd, setMessages]);
+
+  const handleBackToDocuments = useCallback(() => {
+    if (ficheSignalsEnabled && sessionId) {
+      setPendingSessionEnd({ sessionId, courseId });
+      setReflectionOpen(true);
+      return;
+    }
+    if (sessionId && courseId) {
+      completeLibrarySession(sessionId, { courseId }).catch(() => {});
+    }
+    clearLibrarySessionId();
+    setHydrateChat(false);
+    setSessionId(null);
+    setMessages([]);
+    setHasDemo(false);
+    setChatActive(false);
+    chatPersist.sessionId = null;
+    chatPersist.chatActive = false;
+    clearSessionCourseContext();
+    setKnowledgeMap(null);
+    setCourseId(null);
+    setMapOpen(false);
+    graphLoadKeyRef.current = '';
+  }, [ficheSignalsEnabled, sessionId, courseId, setMessages]);
 
   const handleToggleMap = useCallback(() => {
     setMapOpen((open) => {
@@ -1234,6 +1287,8 @@ export function StudentLibrary() {
             seedPromptKey={seedPromptKey}
             onSeedPromptApplied={handleSeedPromptApplied}
             sessionKey={sessionId ?? 'no-session'}
+            ficheSignalsEnabled={ficheSignalsEnabled}
+            courseId={courseId}
           />
 
           {mapOpen && isMobile ? (
@@ -1353,6 +1408,43 @@ export function StudentLibrary() {
           onSearchChange={setSourceSearch}
         />
       )}
+
+      <PretestDialog
+        open={pretestOpen}
+        onDecline={() => {
+          setPretestOpen(false);
+          if (courseId) declinePretest(courseId).catch(() => {});
+        }}
+        onAccept={() => {
+          setPretestOpen(false);
+          setPretestPending(true);
+          setMode('check');
+          setSeedPrompt(fr
+            ? 'Propose-moi 3 questions courtes pour situer mon point de départ sur ce cours.'
+            : 'Give me 3 short questions to establish my starting point for this course.');
+          setSeedPromptKey((k) => k + 1);
+        }}
+      />
+
+      <ReflectionSessionModal
+        open={reflectionOpen}
+        onDismiss={() => {
+          setReflectionOpen(false);
+          finishSessionEnd();
+        }}
+        onSave={async (fields) => {
+          if (sessionId && courseId) {
+            await postFicheReflection({
+              sessionId,
+              courseId,
+              turnId: `${sessionId}:session_reflection`,
+              ...fields,
+            }).catch(() => {});
+          }
+          setReflectionOpen(false);
+          finishSessionEnd();
+        }}
+      />
     </div>
   );
 }

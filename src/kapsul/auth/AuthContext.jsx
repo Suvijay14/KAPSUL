@@ -42,6 +42,7 @@ function normalizeUser(data) {
     onboarding_level: data.onboarding_level ?? data.initial_confidence ?? null,
     helper_mode_enabled: data.helper_mode_enabled !== false,
     dismissed_tips: Array.isArray(data.dismissed_tips) ? data.dismissed_tips : [],
+    fiche_signals_enabled: data.fiche_signals_enabled === true,
   };
 }
 

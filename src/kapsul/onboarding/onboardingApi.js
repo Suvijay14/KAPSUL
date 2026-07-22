@@ -52,6 +52,7 @@ export function profileFromUser(user) {
     onboarding_level: user.onboarding_level ?? null,
     helper_mode_enabled: user.helper_mode_enabled !== false,
     dismissed_tips: Array.isArray(user.dismissed_tips) ? user.dismissed_tips : [],
+    fiche_signals_enabled: user.fiche_signals_enabled === true,
   };
 }
 

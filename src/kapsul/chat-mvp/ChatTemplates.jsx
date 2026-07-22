@@ -3,6 +3,8 @@ import { useTranslation } from 'react-i18next';
 import { StudentChatIcon } from './StudentChatIcon.jsx';
 import { MathText } from './MathText.jsx';
 import { useKapsul } from '../shell.jsx';
+import { ConfidenceSliderRow, EffortRatingRow } from '../fiche/FicheSignalWidgets.jsx';
+import { postFicheHelpRequested, postFicheConfidence, postFicheEffort } from './api.js';
 import {
   STUDENT_MODES, getModeById, MODE_PRIMARY, MODE_OVERFLOW_VISIBLE, localizeMode,
   getModeSuggestions, getVisibleModeCount,
@@ -684,7 +686,10 @@ const TemplateSocraticDemo = ({ modeObj }) => {
 // ════════════════════════════════════════════════════════════════════════════
 // LIVE — ENTRAÎNEMENT (API-driven)
 // ════════════════════════════════════════════════════════════════════════════
-export const TemplatePractice = ({ data, onAddDoc, onSubmit, messageId, isEmbedded = false }) => {
+export const TemplatePractice = ({
+  data, onAddDoc, onSubmit, messageId, isEmbedded = false,
+  ficheSignalsEnabled = false, sessionId = null, courseId = null, conceptId = null,
+}) => {
   const { t } = useKapsul();
   const [attempt, setAttempt] = useState('');
   const [submitted, setSubmitted] = useState(false);
@@ -693,7 +698,11 @@ export const TemplatePractice = ({ data, onAddDoc, onSubmit, messageId, isEmbedd
   const [gradeResult, setGradeResult] = useState(null);
   const [showCorrection, setShowCorrection] = useState(false);
   const [showHint, setShowHint] = useState(false);
+  const [confidence, setConfidence] = useState(50);
+  const [confidenceSkipped, setConfidenceSkipped] = useState(false);
+  const [effortSent, setEffortSent] = useState(false);
   const difficulty = data.difficulty || 'facile';
+  const turnId = messageId || `practice-${Date.now()}`;
 
   const diffLabels = {
     facile: t.difficultyEasy,
@@ -713,6 +722,15 @@ export const TemplatePractice = ({ data, onAddDoc, onSubmit, messageId, isEmbedd
     setGrading(true);
     setGradeError('');
     try {
+      if (ficheSignalsEnabled && sessionId && !confidenceSkipped) {
+        postFicheConfidence({
+          sessionId,
+          courseId,
+          conceptId: conceptId || courseId,
+          turnId,
+          confidence,
+        }).catch(() => {});
+      }
       const result = await onSubmit({
         attempt: trimmed,
         exercise: {
@@ -720,6 +738,7 @@ export const TemplatePractice = ({ data, onAddDoc, onSubmit, messageId, isEmbedd
           questions: data.questions,
           correction: data.correction,
           difficulty: data.difficulty,
+          transfer_level: data.transfer_level,
         },
         messageId,
       });
@@ -730,6 +749,35 @@ export const TemplatePractice = ({ data, onAddDoc, onSubmit, messageId, isEmbedd
     } finally {
       setGrading(false);
     }
+  };
+
+  const handleHintToggle = () => {
+    setShowHint((prev) => {
+      const next = !prev;
+      if (next && sessionId) {
+        postFicheHelpRequested({
+          sessionId,
+          courseId,
+          conceptId: conceptId || courseId,
+          turnId,
+          helpType: 'indice',
+          hintsRequested: 1,
+        }).catch(() => {});
+      }
+      return next;
+    });
+  };
+
+  const handleEffortSelect = (effort) => {
+    if (effortSent || !ficheSignalsEnabled || !sessionId) return;
+    setEffortSent(true);
+    postFicheEffort({
+      sessionId,
+      courseId,
+      conceptId: gradeResult?.concept_id || conceptId || courseId,
+      activityId: gradeResult?.turn_id || turnId,
+      effort,
+    }).catch(() => {});
   };
 
   const gradeLabels = {
@@ -821,6 +869,11 @@ export const TemplatePractice = ({ data, onAddDoc, onSubmit, messageId, isEmbedd
           )}
         </div>
       )}
+      {submitted && ficheSignalsEnabled && (
+        <div style={{ margin:'0 18px 4px' }}>
+          <EffortRatingRow sessionId={sessionId} onSelect={handleEffortSelect} />
+        </div>
+      )}
       {gradeError && (
         <div style={{ margin:'0 18px 12px', padding:'10px 14px', borderRadius:12,
           background:'#FFF1F2', border:'1px solid #FECDD3', color:'#E11D48', fontSize:13 }}>
@@ -852,6 +905,17 @@ export const TemplatePractice = ({ data, onAddDoc, onSubmit, messageId, isEmbedd
       )}
       <div style={{ display:'flex', gap:10, padding:'0 18px 16px', flexWrap:'wrap' }}>
         {!submitted ? (
+          <>
+            {ficheSignalsEnabled && attempt.trim() && (
+              <div style={{ width:'100%' }}>
+                <ConfidenceSliderRow
+                  sessionId={sessionId}
+                  value={confidence}
+                  onChange={setConfidence}
+                  onSkip={() => setConfidenceSkipped(true)}
+                />
+              </div>
+            )}
           <button type="button" onClick={handleSubmit} disabled={!attempt.trim() || grading || !onSubmit} style={{
             flex:1, minWidth:180, display:'flex', alignItems:'center', justifyContent:'center', gap:8,
             background: attempt.trim() && onSubmit ? '#22C55E' : '#E5E7EB',
@@ -861,6 +925,7 @@ export const TemplatePractice = ({ data, onAddDoc, onSubmit, messageId, isEmbedd
           }}>
             {grading ? 'Évaluation…' : '✓ Soumettre ma réponse'}
           </button>
+          </>
         ) : (
           <button type="button" onClick={() => setShowCorrection((p) => !p)} style={{
             flex:1, minWidth:180, display:'flex', alignItems:'center', justifyContent:'center', gap:8,
@@ -872,7 +937,7 @@ export const TemplatePractice = ({ data, onAddDoc, onSubmit, messageId, isEmbedd
           </button>
         )}
         {!submitted && (
-          <button type="button" onClick={() => setShowHint((p) => !p)} style={{
+          <button type="button" onClick={handleHintToggle} style={{
             display:'flex', alignItems:'center', gap:6, padding:'10px 16px',
             background:'#FFFBEB', border:'1px solid #FDE68A', borderRadius:12,
             fontSize:13, fontWeight:600, color:'#D97706', fontFamily:'inherit', cursor:'pointer',
@@ -896,12 +961,19 @@ export const TemplatePractice = ({ data, onAddDoc, onSubmit, messageId, isEmbedd
   );
 };
 
-export const TemplateVerify = ({ data, onAddDoc, onSubmit, fr = true, messageId }) => {
+export const TemplateVerify = ({
+  data, onAddDoc, onSubmit, fr = true, messageId,
+  ficheSignalsEnabled = false, sessionId = null, courseId = null, conceptId = null,
+}) => {
   const { t } = useKapsul();
   const { t: tc } = useTranslation('common');
   const verifyMode = getModeById('check', fr);
   const [answers, setAnswers] = useState({});
   const [submitted, setSubmitted] = useState(false);
+  const [confidence, setConfidence] = useState(50);
+  const [confidenceSkipped, setConfidenceSkipped] = useState(false);
+  const [effortSent, setEffortSent] = useState(false);
+  const turnId = messageId || `verify-${Date.now()}`;
 
   const answered = Object.keys(answers).length;
   const total = data.questions?.length ?? 0;
@@ -919,6 +991,15 @@ export const TemplateVerify = ({ data, onAddDoc, onSubmit, fr = true, messageId 
 
   const handleSubmit = async () => {
     if (submitted || answered < total || !hasQuestions) return;
+    if (ficheSignalsEnabled && sessionId && !confidenceSkipped) {
+      postFicheConfidence({
+        sessionId,
+        courseId,
+        conceptId: conceptId || courseId,
+        turnId,
+        confidence,
+      }).catch(() => {});
+    }
     setSubmitted(true);
     if (onSubmit && data.questions) {
       const results = data.questions.map((q, i) => ({
@@ -934,6 +1015,18 @@ export const TemplateVerify = ({ data, onAddDoc, onSubmit, fr = true, messageId 
         console.error('[verify submit]', e);
       }
     }
+  };
+
+  const handleEffortSelect = (effort) => {
+    if (effortSent || !ficheSignalsEnabled || !sessionId) return;
+    setEffortSent(true);
+    postFicheEffort({
+      sessionId,
+      courseId,
+      conceptId: conceptId || courseId,
+      activityId: turnId,
+      effort,
+    }).catch(() => {});
   };
 
   return (
@@ -1016,6 +1109,14 @@ export const TemplateVerify = ({ data, onAddDoc, onSubmit, fr = true, messageId 
       </div>
       {!submitted && hasQuestions && (
         <div style={{ padding:'0 18px 16px' }}>
+          {ficheSignalsEnabled && answered === total && (
+            <ConfidenceSliderRow
+              sessionId={sessionId}
+              value={confidence}
+              onChange={setConfidence}
+              onSkip={() => setConfidenceSkipped(true)}
+            />
+          )}
           <button type="button" onClick={handleSubmit} disabled={answered < total} style={{
             width:'100%', padding:'11px 0', borderRadius:12, border:'none',
             background: answered === total ? '#22C55E' : '#E5E7EB',
@@ -1042,6 +1143,11 @@ export const TemplateVerify = ({ data, onAddDoc, onSubmit, fr = true, messageId 
                 : `📚 ${tc('verifyScoreReview')}`}{' '}
             {tc('verifyScoreSummary', { score, total })}
           </span>
+        </div>
+      )}
+      {submitted && ficheSignalsEnabled && (
+        <div style={{ margin:'0 18px 4px' }}>
+          <EffortRatingRow sessionId={sessionId} onSelect={handleEffortSelect} />
         </div>
       )}
       {onAddDoc && (

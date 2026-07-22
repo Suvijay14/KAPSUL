@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Literal, Optional
+from typing import Any, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -58,6 +58,15 @@ EventType = Literal[
     "recommendation_accepted",
     "recommendation_rejected",
     "recommendation_completed",
+    # Fiche signal events (Wave 1 — Victor Sheet 4)
+    "confidence.submitted",
+    "mental_effort.submitted",
+    "delayed_assessment.completed",
+    "transfer_task.completed",
+    "reflection.submitted",
+    "help.requested",
+    "learning_mode.used",
+    "assessment.completed",
 ]
 
 LEGACY_EVENT_TYPE_MAP: dict[str, str] = {
@@ -101,6 +110,7 @@ class LearningEventCreate(BaseModel):
     guidance_level: Optional[int] = Field(default=None, alias="guidanceLevel", ge=0, le=5)
     occurred_at: Optional[datetime] = Field(default=None, alias="occurredAt")
     idempotency_key: Optional[str] = Field(default=None, alias="idempotencyKey")
+    payload: Optional[dict[str, Any]] = None
 
     @field_validator("score")
     @classmethod
@@ -155,6 +165,7 @@ class LearningEventResponse(BaseModel):
     occurred_at: Optional[datetime] = Field(default=None, serialization_alias="occurredAt")
     ingested_at: Optional[datetime] = Field(default=None, serialization_alias="ingestedAt")
     idempotency_key: Optional[str] = Field(default=None, serialization_alias="idempotencyKey")
+    payload: Optional[dict[str, Any]] = Field(default=None, serialization_alias="payload")
     duplicate: bool = Field(default=False, serialization_alias="duplicate")
     created_at: datetime = Field(serialization_alias="createdAt")
 
@@ -182,6 +193,7 @@ class LearningEventResponse(BaseModel):
             occurred_at=row.get("occurred_at"),
             ingested_at=row.get("ingested_at"),
             idempotency_key=row.get("idempotency_key"),
+            payload=row.get("payload") if isinstance(row.get("payload"), dict) else None,
             duplicate=duplicate,
             created_at=row["created_at"],
         )

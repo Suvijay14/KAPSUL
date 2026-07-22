@@ -4,6 +4,7 @@ import {
   pedagoStatusStyle,
   resolvePedagoStatusKey,
 } from '../../analytics/pedagoStatus.js';
+import { ficheStatusStyle, resolveFicheStatusKey } from '../../analytics/ficheStatus.js';
 import { useAdminTranslation } from '../i18n/useAdminTranslation.js';
 
 export const ICON_PATHS = {
@@ -233,6 +234,19 @@ export function PedagoStatusBadge({ status }) {
   const style = pedagoStatusStyle(status);
   const key = resolvePedagoStatusKey(status);
   const label = t(`pedagoStatus.${key}`);
+  return (
+    <AdminBadge color={style.color} bg={style.bg} border={style.border} dot>
+      {label}
+    </AdminBadge>
+  );
+}
+
+/** Victor Sheet 3 — 4 Fiche tab statuses. */
+export function FicheStatutBadge({ status }) {
+  const { t } = useAdminTranslation();
+  const style = ficheStatusStyle(status);
+  const key = resolveFicheStatusKey(status);
+  const label = t(`ficheStatus.${key}`);
   return (
     <AdminBadge color={style.color} bg={style.bg} border={style.border} dot>
       {label}

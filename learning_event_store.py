@@ -36,6 +36,8 @@ def _row_from_create(event: LearningEventCreate) -> dict[str, Any]:
         row["guidance_level"] = event.guidance_level
     if event.self_reported_effort is not None:
         row["self_reported_effort"] = event.self_reported_effort
+    if event.payload is not None:
+        row["payload"] = event.payload
     row["occurred_at"] = (event.occurred_at or now).isoformat()
     row["ingested_at"] = now.isoformat()
     if event.idempotency_key:

@@ -95,6 +95,7 @@ def register_user(email: str, password: str, full_name: str,
             "full_name":     full_name.strip(),
             "role":          user_role,
             "institution":   institution,
+            "fiche_signals_enabled": user_role in ("admin", "professor"),
         }).execute()
 
         user = res.data[0]
@@ -209,7 +210,8 @@ def login_user(email: str, password: str) -> dict:
 
 _PROFILE_SELECT = (
     "onboarding_completed, onboarding_completed_at, onboarding_skipped, "
-    "declared_goal, initial_confidence, helper_mode_enabled, dismissed_tips"
+    "declared_goal, initial_confidence, helper_mode_enabled, dismissed_tips, "
+    "fiche_signals_enabled"
 )
 
 
@@ -222,6 +224,7 @@ def _onboarding_defaults() -> dict:
         "initial_confidence": None,
         "helper_mode_enabled": True,
         "dismissed_tips": [],
+        "fiche_signals_enabled": False,
     }
 
 
@@ -247,6 +250,7 @@ def _normalize_profile_row(row: Optional[dict]) -> dict:
         "initial_confidence": row.get("initial_confidence"),
         "helper_mode_enabled": row.get("helper_mode_enabled", True) is not False,
         "dismissed_tips": dismissed,
+        "fiche_signals_enabled": row.get("fiche_signals_enabled") is True,
     }
 
 
@@ -263,6 +267,7 @@ def _attach_profile(user: dict) -> dict:
     user["onboarding_level"] = flags.get("onboarding_level")
     user["helper_mode_enabled"] = flags.get("helper_mode_enabled", True) is not False
     user["dismissed_tips"] = flags.get("dismissed_tips") or []
+    user["fiche_signals_enabled"] = flags.get("fiche_signals_enabled") is True
     return user
 
 

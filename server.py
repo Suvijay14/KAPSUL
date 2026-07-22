@@ -122,6 +122,7 @@ from content_lang import (
 from weakness_engine import fetch_course_weakness_display, fetch_prior_concept_events
 from learning_event_models import LearningEventCreate, LearningEventResponse
 from learning_event_store import insert_learning_event, fetch_recent_learning_events
+import fiche_signals_api
 from knowledge_graph_models import ValidateEdgeRequest
 from knowledge_graph_ingest import ingest_course
 from knowledge_graph_store import get_course_graph, validate_relation
@@ -2279,6 +2280,20 @@ async def socratic_chat(
                         validated["turn_id"] = bundle["turn_id"]
                     if bundle.get("concept_id"):
                         validated["concept_id"] = bundle["concept_id"]
+                    try:
+                        db = get_db()
+                        if db:
+                            fiche_signals_api.maybe_emit_socratic_reflection(
+                                db,
+                                user_id=str(user["id"]),
+                                course_id=bundle.get("course_id") or "unknown",
+                                session_id=session_id,
+                                synthesis_text=(validated.get("validationMessage") or "").strip(),
+                                concept_id=bundle.get("concept_id"),
+                                turn_id=bundle.get("turn_id") or str(uuid.uuid4()),
+                            )
+                    except Exception as e:
+                        print(f"[socratic] reflection.submitted emit failed: {e}")
                 except HTTPException:
                     raise
                 except Exception as e:
@@ -2901,6 +2916,15 @@ def grade_library_practice_attempt(
             score=score_norm,
             guidance_level=0,
         )
+        fiche_signals_api.maybe_emit_transfer_on_grade(
+            db,
+            user_id=user_id,
+            course_id=course_id or "unknown",
+            session_id=session_id,
+            turn_id=turn_id,
+            exercise=exercise,
+            graded=graded,
+        )
     except Exception as e:
         logger.warning("[analytics] practice answer_submitted emit failed: %s", e)
     return result
@@ -3103,17 +3127,14 @@ def complete_library_revision_deck(
                 session_id=session_id,
                 score=recall_ratio,
             )
-        # session_completed: no dedicated end-of-session hook; emit on deck completion (spec substitution)
-        emit_analytics_event(
+        # session_completed + learning_mode.used roll-ups (Wave 1.6)
+        from analytics_session_modes import emit_session_completed_with_rollups
+        emit_session_completed_with_rollups(
             get_db(),
             user_id=user_id,
-            course_id=bundle.get("course_id") or "unknown",
-            event_type="session_completed",
-            idempotency_key=f"{session_id}:completed",
-            activity_type="flashcard",
-            target_type="session",
-            target_id=session_id,
             session_id=session_id,
+            course_id=bundle.get("course_id") or "unknown",
+            activity_type="flashcard",
         )
     except Exception as e:
         logger.warning("[analytics] flashcard_reviewed emit failed: %s", e)
@@ -4696,6 +4717,59 @@ def student_profile_patch(
     if not result.get("success"):
         raise HTTPException(500, result.get("error", "Update failed"))
     return {"success": True}
+
+
+@app.post("/api/v1/fiche-signals/help-requested")
+def fiche_help_requested(body: dict = Body(...), authorization: str = Header(default="")):
+    return fiche_signals_api.post_help_requested(body, authorization)
+
+
+@app.post("/api/v1/fiche-signals/confidence")
+def fiche_confidence(body: dict = Body(...), authorization: str = Header(default="")):
+    return fiche_signals_api.post_confidence_submitted(body, authorization)
+
+
+@app.post("/api/v1/fiche-signals/effort")
+def fiche_effort(body: dict = Body(...), authorization: str = Header(default="")):
+    return fiche_signals_api.post_mental_effort_submitted(body, authorization)
+
+
+@app.post("/api/v1/fiche-signals/reflection")
+def fiche_reflection(body: dict = Body(...), authorization: str = Header(default="")):
+    return fiche_signals_api.post_reflection_submitted(body, authorization)
+
+
+@app.post("/api/library/{session_id}/complete")
+def library_session_complete(
+    session_id: str,
+    body: dict = Body(default={}),
+    authorization: str = Header(default=""),
+):
+    return fiche_signals_api.post_session_complete(session_id, body, authorization)
+
+
+@app.get("/api/v1/courses/{course_id}/pretest-questions")
+def course_pretest_questions(course_id: str, authorization: str = Header(default="")):
+    return fiche_signals_api.get_pretest_questions(course_id, authorization)
+
+
+@app.get("/api/v1/courses/{course_id}/pretest-status")
+def course_pretest_status(course_id: str, authorization: str = Header(default="")):
+    return fiche_signals_api.get_pretest_status(course_id, authorization)
+
+
+@app.post("/api/v1/courses/{course_id}/pretest-decline")
+def course_pretest_decline(course_id: str, authorization: str = Header(default="")):
+    return fiche_signals_api.post_pretest_decline(course_id, authorization)
+
+
+@app.post("/api/v1/courses/{course_id}/pretest-complete")
+def course_pretest_complete(
+    course_id: str,
+    body: dict = Body(...),
+    authorization: str = Header(default=""),
+):
+    return fiche_signals_api.post_pretest_complete(course_id, body, authorization)
 
 
 @app.patch("/api/v1/students/{user_id}/onboarding")

@@ -75,3 +75,39 @@ def retention_display(has_delayed: bool, value: float | None) -> str | None:
     if not has_delayed or value is None:
         return "Rétention non mesurée"
     return None
+
+
+# ── Fiche tab — 4 statuses (Victor Sheet 3) ──────────────────────────────────
+
+FICHE_STATUS_RULES_VERSION = "status-fiche-1.0"
+
+FICHE_STATUT_LABELS = {
+    "developpe": "Développé",
+    "intermediaire": "Intermédiaire",
+    "a_consolider": "À consolider",
+    "donnees_insuffisantes": "Données insuffisantes",
+}
+
+# Mapping Doc 2 §6.4 (5 statuses, Tableau pédagogique) ↔ Fiche (4 statuses):
+#   maitrise_maintenue / en_consolidation → developpe or intermediaire (score-based)
+#   a_etayer → a_consolider
+#   a_observer → intermediaire (observation, not dispositional)
+#   donnees_insuffisantes → donnees_insuffisantes (shared)
+
+
+def compute_fiche_statut(
+    score: float | None,
+    confidence: float,
+    n_obs: int,
+) -> str:
+    """
+    Fiche-only status vocabulary — version status-fiche-1.0.
+    Doc 2 §7.3: n < 3 → donnees_insuffisantes and score hidden in UI.
+    """
+    if n_obs < MIN_OBS_FOR_TREND or confidence < 0.5 or score is None:
+        return "donnees_insuffisantes"
+    if score >= 75 and confidence >= 0.75:
+        return "developpe"
+    if score < 50:
+        return "a_consolider"
+    return "intermediaire"

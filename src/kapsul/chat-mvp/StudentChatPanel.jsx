@@ -446,6 +446,8 @@ export function StudentChatPanel({
   seedPromptKey = 0,
   onSeedPromptApplied,
   sessionKey = 'no-session',
+  ficheSignalsEnabled = false,
+  courseId = null,
 }) {
   const { t } = useKapsul();
   const { showTip } = useHelperTips();
@@ -828,6 +830,10 @@ export function StudentChatPanel({
                     data={data}
                     messageId={m.id}
                     onSubmit={onPracticeSubmit}
+                    ficheSignalsEnabled={ficheSignalsEnabled}
+                    sessionId={sessionId}
+                    courseId={courseId}
+                    conceptId={m.concept_id}
                     onAddDoc={() => {
                       if (!sessionId) return;
                       addDocumentBlock(sessionId, 'exercise', {
@@ -862,6 +868,10 @@ export function StudentChatPanel({
                     messageId={m.id}
                     fr={fr}
                     onSubmit={onVerifySubmit}
+                    ficheSignalsEnabled={ficheSignalsEnabled}
+                    sessionId={sessionId}
+                    courseId={courseId}
+                    conceptId={m.concept_id}
                     onAddDoc={() => {
                       if (!sessionId) return;
                       addDocumentBlock(sessionId, 'quiz', {
@@ -982,6 +992,10 @@ export function StudentChatPanel({
                           messageId={m.id}
                           onSubmit={onPracticeSubmit}
                           isEmbedded
+                          ficheSignalsEnabled={ficheSignalsEnabled}
+                          sessionId={sessionId}
+                          courseId={courseId}
+                          conceptId={m.concept_id}
                         />
                       )}
                       {!isStreamingThis && m.content && (

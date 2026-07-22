@@ -210,3 +210,38 @@ export function exportReport(type, lang) {
   if (lang) path += `&lang=${encodeURIComponent(lang)}`;
   return adminFetch(path);
 }
+
+/** GET /api/v1/admin/students/{user_id}/fiche/competencies */
+export function fetchStudentFicheCompetencies(userId, { periodStart, periodEnd } = {}) {
+  const params = new URLSearchParams();
+  if (periodStart) params.set('period_start', `${periodStart}T00:00:00Z`);
+  if (periodEnd) params.set('period_end', `${periodEnd}T23:59:59Z`);
+  const q = params.toString();
+  return adminFetch(
+    `/api/v1/admin/students/${encodeURIComponent(userId)}/fiche/competencies${q ? `?${q}` : ''}`,
+  );
+}
+
+/** GET /api/v1/admin/students/{user_id}/fiche — audit logged server-side (W3.7) */
+export function fetchStudentFiche(userId, { competencyId, periodStart, periodEnd } = {}) {
+  const params = new URLSearchParams();
+  if (competencyId) params.set('competency_id', competencyId);
+  if (periodStart) params.set('period_start', `${periodStart}T00:00:00Z`);
+  if (periodEnd) params.set('period_end', `${periodEnd}T23:59:59Z`);
+  const q = params.toString();
+  return adminFetch(
+    `/api/v1/admin/students/${encodeURIComponent(userId)}/fiche${q ? `?${q}` : ''}`,
+  );
+}
+
+/** POST /api/v1/admin/fiche-configurations/{id}/validate */
+export function validateFicheConfiguration(configId, { decision, note }) {
+  return adminFetch(
+    `/api/v1/admin/fiche-configurations/${encodeURIComponent(configId)}/validate`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ decision, note: note || null }),
+    },
+  );
+}

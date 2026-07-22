@@ -40,6 +40,7 @@ def emit_analytics_event(
     time_spent_sec: Optional[int] = None,
     attempts: int = 1,
     metadata: Optional[dict[str, Any]] = None,
+    payload: Optional[dict[str, Any]] = None,
 ) -> Optional[dict]:
     """Insert one analytics event; never raises to callers."""
     if not db or not user_id or not event_type or not idempotency_key:
@@ -72,6 +73,8 @@ def emit_analytics_event(
         if metadata:
             import json
             row["misconception"] = json.dumps(metadata, ensure_ascii=False)[:500]
+        if payload is not None:
+            row["payload"] = payload
         result = insert_learning_event_row(db, row)
         return result
     except Exception as e:

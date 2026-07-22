@@ -255,6 +255,7 @@ Réponds UNIQUEMENT en JSON valide :
     "Question 3"
   ],
   "hint": "Indice court pour débloquer l'étudiant",
+  "transfer_level": "trained",
   "correction": [
     "Correction détaillée étape par étape pour Q1",
     "Correction Q2",
@@ -266,6 +267,9 @@ RÈGLES :
 - Le contexte et les questions portent sur le concept demandé par l'étudiant et le CONTEXTE DU COURS
 - Le contexte doit avoir des données chiffrées réalistes tirées du cours (pas d'exemple générique seuil de rentabilité)
 - difficulty doit être "facile", "moyen" ou "difficile" selon la demande
+- transfer_level: "trained" | "near" | "intermediate" | "far" — distance du concept source
+  ("trained" = même concept/format entraîné; "near" = concept voisin; "intermediate" = module
+  connexe; "far" = contexte éloigné). Par défaut "trained".
 - Les corrections doivent être pédagogiques, pas juste la réponse
 - Chaque correction doit faire maximum 3-4 phrases (reste concis même avec formules LaTeX)
 - Toujours en JSON strict, rien d'autre

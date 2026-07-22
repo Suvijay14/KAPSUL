@@ -1053,11 +1053,13 @@ def write_retention_snapshot(
         return None
     if source_episode_id is None:
         source_episode_id = _find_source_episode_id(db, user_id, target_id)
+    is_delayed = int(delay_days or 0) >= 2
     row = {
         "user_id": user_id,
         "target_id": target_id,
         "source_episode_id": source_episode_id,
         "delay_days": int(delay_days or 0),
+        "is_delayed": is_delayed,
         "score": round(max(0.0, min(1.0, float(score))), 3),
         "assistance": assistance,
         "item_equivalent": item_equivalent,
@@ -1085,6 +1087,33 @@ def write_retention_snapshot(
                 )
             except Exception:
                 pass
+            if is_delayed:
+                try:
+                    from fiche_events import emit_delayed_assessment_completed
+
+                    course_id = "unknown"
+                    if source_episode_id:
+                        src_evt = (
+                            db.table("learning_events")
+                            .select("course_id, session_id")
+                            .eq("id", source_episode_id)
+                            .limit(1)
+                            .execute()
+                        )
+                        if src_evt.data:
+                            course_id = src_evt.data[0].get("course_id") or course_id
+                    emit_delayed_assessment_completed(
+                        db,
+                        user_id=user_id,
+                        course_id=course_id,
+                        concept_id=target_id,
+                        delay_days=int(delay_days or 0),
+                        score=float(score),
+                        immediate_ref=str(source_episode_id) if source_episode_id else None,
+                        session_id=None,
+                    )
+                except Exception:
+                    pass
             return snapshot
     except Exception as e:
         print(f"[learning] write_retention_snapshot failed: {e}")

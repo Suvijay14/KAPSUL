@@ -40,6 +40,7 @@
     "accept": "Accepter",
     "refuse": "Refuser",
     "modify": "Modifier",
+    "apply": "Appliquer",
     "send": "Envoyer",
     "view": "Voir",
     "detail": "Détail",
@@ -388,6 +389,53 @@
         "alternative": "Autre explication",
         "suggestedAction": "Action suggérée",
         "objective": "Objectif"
+      },
+      "tabs": {
+        "situation": "Situation actuelle",
+        "fiche": "Fiche pédagogique",
+        "trajectory": "Trajectoire",
+        "recommendations": "Recommandations"
+      },
+      "fiche": {
+        "learnerId": "Identifiant apprenant",
+        "competency": "Compétence",
+        "module": "Module",
+        "period": "Période",
+        "calculatedAt": "Date du calcul",
+        "confidenceThreshold": "Seuil de confiance",
+        "noCompetency": "Aucune compétence observée sur la période",
+        "dimensionsTitle": "Dimensions pédagogiques",
+        "configurationsTitle": "Configurations d'apprentissage compatibles",
+        "compteRenduTitle": "Compte rendu général généré",
+        "compteRenduEmpty": "Données insuffisantes pour générer un compte rendu détaillé sur cette période.",
+        "disclaimer": "Cette fiche décrit la période observée et ne constitue ni un diagnostic ni une mesure générale du potentiel.",
+        "export": "Exporter la fiche",
+        "loadError": "Impossible de charger la fiche pédagogique",
+        "compatible": "Compatible",
+        "notActivated": "Non activé",
+        "force": "Force",
+        "whatItMeans": "Ce que cela signifie",
+        "suggestedAction": "Action",
+        "reevaluation": "Réévaluation",
+        "viewDetail": "Voir le détail",
+        "traceability": "Traçabilité",
+        "sentencesUsed": "Modèles de phrases utilisés",
+        "metricVersions": "Versions métriques",
+        "modifyNoteRequired": "Note requise pour une modification…",
+        "columns": {
+          "dimension": "Dimension",
+          "score": "Score 0-100",
+          "confidence": "Confiance",
+          "nObs": "Nb observations",
+          "statut": "Statut",
+          "reading": "Lecture concrète"
+        },
+        "validation": {
+          "pending": "À valider",
+          "accepted": "Acceptée le {{date}}",
+          "modified": "Modifiée le {{date}}",
+          "rejected": "Refusée le {{date}}"
+        }
       }
     }
   },
@@ -534,6 +582,12 @@
     "en_consolidation": "En consolidation",
     "a_etayer": "À étayer",
     "a_observer": "À observer davantage",
+    "donnees_insuffisantes": "Données insuffisantes"
+  },
+  "ficheStatus": {
+    "developpe": "Développé",
+    "intermediaire": "Intermédiaire",
+    "a_consolider": "À consolider",
     "donnees_insuffisantes": "Données insuffisantes"
   },
   "ruleModal": {

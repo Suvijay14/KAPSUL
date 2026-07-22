@@ -40,6 +40,7 @@
     "accept": "Accept",
     "refuse": "Decline",
     "modify": "Modify",
+    "apply": "Apply",
     "send": "Send",
     "view": "View",
     "detail": "Details",
@@ -388,6 +389,53 @@
         "alternative": "Alternative explanation",
         "suggestedAction": "Suggested action",
         "objective": "Objective"
+      },
+      "tabs": {
+        "situation": "Current situation",
+        "fiche": "Pedagogical record",
+        "trajectory": "Trajectory",
+        "recommendations": "Recommendations"
+      },
+      "fiche": {
+        "learnerId": "Learner ID",
+        "competency": "Competence",
+        "module": "Module",
+        "period": "Period",
+        "calculatedAt": "Calculated on",
+        "confidenceThreshold": "Confidence threshold",
+        "noCompetency": "No competence observed in this period",
+        "dimensionsTitle": "Pedagogical dimensions",
+        "configurationsTitle": "Compatible learning configurations",
+        "compteRenduTitle": "Generated summary report",
+        "compteRenduEmpty": "Insufficient data to generate a detailed report for this period.",
+        "disclaimer": "This record describes the observed period and is neither a diagnosis nor a general measure of potential.",
+        "export": "Export record",
+        "loadError": "Unable to load pedagogical record",
+        "compatible": "Compatible",
+        "notActivated": "Not activated",
+        "force": "Strength",
+        "whatItMeans": "What this means",
+        "suggestedAction": "Action",
+        "reevaluation": "Re-evaluation",
+        "viewDetail": "View detail",
+        "traceability": "Traceability",
+        "sentencesUsed": "Sentence templates used",
+        "metricVersions": "Metric versions",
+        "modifyNoteRequired": "Note required for a modification…",
+        "columns": {
+          "dimension": "Dimension",
+          "score": "Score 0-100",
+          "confidence": "Confidence",
+          "nObs": "Observations",
+          "statut": "Status",
+          "reading": "Concrete reading"
+        },
+        "validation": {
+          "pending": "Pending validation",
+          "accepted": "Accepted on {{date}}",
+          "modified": "Modified on {{date}}",
+          "rejected": "Declined on {{date}}"
+        }
       }
     }
   },
@@ -534,6 +582,12 @@
     "en_consolidation": "Consolidating",
     "a_etayer": "Needs reinforcement",
     "a_observer": "Needs further observation",
+    "donnees_insuffisantes": "Insufficient data"
+  },
+  "ficheStatus": {
+    "developpe": "Developed",
+    "intermediaire": "Intermediate",
+    "a_consolider": "To consolidate",
     "donnees_insuffisantes": "Insufficient data"
   },
   "ruleModal": {
