@@ -6,7 +6,9 @@ import { buildApiUrl } from '../api-base.js';
 
 const DEV = import.meta.env.DEV;
 
-async function adminFetch(path, options = {}) {
+const ADMIN_FETCH_401_RETRY_DELAY_MS = 1000;
+
+async function adminFetch(path, options = {}, retryAttempt = 0) {
   const url = buildApiUrl(path);
   const headers = {
     Accept: 'application/json',
@@ -19,6 +21,7 @@ async function adminFetch(path, options = {}) {
     console.debug('[kapsul/admin] adminFetch', {
       path,
       hasAuthorization: Boolean(authHeader && String(authHeader).trim()),
+      retryAttempt,
     });
   }
 
@@ -36,6 +39,13 @@ async function adminFetch(path, options = {}) {
   }
 
   if (!res.ok) {
+    if (res.status === 401 && retryAttempt === 0) {
+      await new Promise((resolve) => {
+        setTimeout(resolve, ADMIN_FETCH_401_RETRY_DELAY_MS);
+      });
+      return adminFetch(path, options, retryAttempt + 1);
+    }
+
     const err = await res.json().catch(() => ({}));
     const message = err.detail || `HTTP ${res.status}`;
     const error = new Error(typeof message === 'string' ? message : 'Request failed');

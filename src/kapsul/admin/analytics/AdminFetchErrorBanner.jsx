@@ -16,10 +16,6 @@ export function normalizeFetchError(err) {
   };
 }
 
-export function isAuthFetchError(status) {
-  return status === 401 || status === 403;
-}
-
 export function isServerFetchError(status) {
   return status === 0 || status >= 500;
 }
@@ -29,19 +25,10 @@ export function AdminFetchErrorBanner({ error, onRetry }) {
   if (!error) return null;
 
   const { status } = error;
-  const isAuth = isAuthFetchError(status);
-  const title = isAuth ? t('errors.auth.title') : t('errors.server.title');
-  const body = isAuth ? t('errors.auth.body') : t('errors.server.body');
-  const actionLabel = isAuth ? t('errors.auth.action') : t('errors.server.action');
-
-  const handleAction = () => {
-    if (isAuth) {
-      localStorage.removeItem('kapsul_token');
-      window.location.href = '/admin';
-      return;
-    }
-    onRetry?.();
-  };
+  const isServer = isServerFetchError(status);
+  const title = isServer ? t('errors.server.title') : t('errors.panel.title');
+  const body = isServer ? t('errors.server.body') : t('errors.panel.body');
+  const actionLabel = isServer ? t('errors.server.action') : t('errors.panel.action');
 
   return (
     <div
@@ -52,8 +39,8 @@ export function AdminFetchErrorBanner({ error, onRetry }) {
         gap: 12,
         padding: '14px 16px',
         borderRadius: 12,
-        border: `1px solid ${isAuth ? '#FDE68A' : '#FECACA'}`,
-        background: isAuth ? '#FFFBEB' : '#FEF2F2',
+        border: `1px solid ${isServer ? '#FECACA' : '#E5E7EB'}`,
+        background: isServer ? '#FEF2F2' : '#F8FAFC',
         marginBottom: 14,
       }}
     >
@@ -61,7 +48,7 @@ export function AdminFetchErrorBanner({ error, onRetry }) {
         width: 32,
         height: 32,
         borderRadius: 9,
-        background: isAuth ? '#FEF3C7' : '#FEE2E2',
+        background: isServer ? '#FEE2E2' : '#E2E8F0',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
@@ -69,9 +56,9 @@ export function AdminFetchErrorBanner({ error, onRetry }) {
       }}
       >
         <AdminIcon
-          name={isAuth ? 'lock' : 'alert-circle'}
+          name="alert-circle"
           size={16}
-          color={isAuth ? '#B45309' : '#DC2626'}
+          color={isServer ? '#DC2626' : '#64748B'}
         />
       </div>
       <div style={{ flex: 1, minWidth: 0 }}>
@@ -83,7 +70,7 @@ export function AdminFetchErrorBanner({ error, onRetry }) {
         </div>
         <button
           type="button"
-          onClick={handleAction}
+          onClick={() => onRetry?.()}
           style={{
             display: 'inline-flex',
             alignItems: 'center',
@@ -91,7 +78,7 @@ export function AdminFetchErrorBanner({ error, onRetry }) {
             padding: '7px 12px',
             borderRadius: 8,
             border: 'none',
-            background: isAuth ? '#B45309' : '#DC2626',
+            background: isServer ? '#DC2626' : '#475569',
             color: '#fff',
             fontWeight: 600,
             fontSize: 12,

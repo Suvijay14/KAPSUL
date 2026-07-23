@@ -70,6 +70,11 @@
       "title": "Erreur serveur — réessayez dans un instant.",
       "body": "Les indicateurs n'ont pas pu être chargés. Vérifiez votre connexion ou réessayez dans quelques secondes.",
       "action": "Réessayer"
+    },
+    "panel": {
+      "title": "Impossible de charger les données",
+      "body": "Cette section n'a pas pu être chargée pour le moment. Le reste de la page peut rester disponible.",
+      "action": "Réessayer"
     }
   },
   "brand": {
