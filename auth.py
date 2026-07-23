@@ -134,23 +134,47 @@ def get_all_users_for_analytics(role_filter: str = "student") -> list[dict]:
             q = q.eq("role", role_filter)
         users = q.execute()
         rows = users.data or []
-        for student in rows:
+        if not rows:
+            return []
+
+        user_ids = [str(r["id"]) for r in rows if r.get("id")]
+        session_counts = {uid: 0 for uid in user_ids}
+        last_activity: dict[str, str | None] = {}
+
+        if user_ids:
             try:
-                s = db.table("student_sessions").select("id", count="exact").eq(
-                    "user_id", student["id"],
-                ).execute()
-                student["session_count"] = s.count or 0
-            except Exception:
-                student["session_count"] = 0
-            try:
-                ev = db.table("learning_events").select("created_at").eq(
-                    "user_id", student["id"],
-                ).order("created_at", desc=True).limit(1).execute()
-                student["last_activity_at"] = (
-                    ev.data[0]["created_at"] if ev.data else None
+                sess = (
+                    db.table("student_sessions")
+                    .select("user_id")
+                    .in_("user_id", user_ids)
+                    .execute()
                 )
+                for row in sess.data or []:
+                    uid = str(row.get("user_id") or "")
+                    if uid in session_counts:
+                        session_counts[uid] += 1
             except Exception:
-                student["last_activity_at"] = None
+                pass
+
+            try:
+                ev = (
+                    db.table("learning_events")
+                    .select("user_id,created_at")
+                    .in_("user_id", user_ids)
+                    .order("created_at", desc=True)
+                    .execute()
+                )
+                for row in ev.data or []:
+                    uid = str(row.get("user_id") or "")
+                    if uid and uid not in last_activity:
+                        last_activity[uid] = row.get("created_at")
+            except Exception:
+                pass
+
+        for student in rows:
+            uid = str(student.get("id") or "")
+            student["session_count"] = session_counts.get(uid, 0)
+            student["last_activity_at"] = last_activity.get(uid)
         return rows
     except Exception as e:
         print(f"[auth] get_all_users_for_analytics failed: {e}")

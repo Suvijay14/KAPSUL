@@ -3,8 +3,7 @@ import {
   AdminBadge, AdminCard, EmptyState, GhostBtn, PrimaryBtn,
 } from './adminPrimitives.jsx';
 import { PageKPI } from './shared/PageKPI.jsx';
-import { fetchUsersKpis } from '../analytics-api.js';
-import { fetchAdminStudents } from './teacher-analytics-api.js';
+import { fetchAdminStudents } from '../analytics-api.js';
 import { ProfilApprenantModal } from './ProfilApprenantModal.jsx';
 import { useAdminTranslation, adminLocaleFor } from '../i18n/useAdminTranslation.js';
 
@@ -21,9 +20,6 @@ export function UtilisateursView() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [profileStudent, setProfileStudent] = useState(null);
-  const [usersKpis, setUsersKpis] = useState(null);
-
-  const totalSessions = students.reduce((sum, u) => sum + (Number(u.session_count) || 0), 0);
 
   const formatLastActivity = (student) => {
     if (student.last_activity_label) return student.last_activity_label;
@@ -38,10 +34,6 @@ export function UtilisateursView() {
   };
 
   useEffect(() => {
-    fetchUsersKpis().then(setUsersKpis);
-  }, []);
-
-  useEffect(() => {
     let cancelled = false;
     setLoading(true);
     setError(null);
@@ -49,7 +41,7 @@ export function UtilisateursView() {
     const load = async () => {
       try {
         const res = await fetchAdminStudents();
-        if (!cancelled) setStudents(res.students || []);
+        if (!cancelled) setStudents(res?.students || res?.items || []);
       } catch (err) {
         if (!cancelled) {
           setStudents([]);
@@ -67,9 +59,13 @@ export function UtilisateursView() {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
       <PageKPI items={[
-        { label: t('users.kpi.enrolled'), value: usersKpis?.total ?? (students.length || '—'), icon: 'users', iconBg: '#EFF6FF', iconColor: '#2563EB' },
-        { label: t('users.kpi.totalSessions'), value: totalSessions || '—', icon: 'activity', iconBg: '#F0FDF4', iconColor: '#16A34A' },
-        { label: t('users.kpi.messagesExchanged'), value: '—', icon: 'message-square', iconBg: '#F5F3FF', iconColor: '#7C3AED' },
+        {
+          label: t('users.kpi.enrolled'),
+          value: loading ? null : (students.length || 0),
+          icon: 'users',
+          iconBg: '#EFF6FF',
+          iconColor: '#2563EB',
+        },
       ]} />
 
       <AdminCard>

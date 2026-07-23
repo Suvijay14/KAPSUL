@@ -177,6 +177,11 @@ export function fetchUsersKpis() {
   return adminFetch('/api/v1/admin/users/kpis');
 }
 
+/** GET /api/v1/admin/students — student roster for admin Users page */
+export function fetchAdminStudents() {
+  return adminFetch('/api/v1/admin/students');
+}
+
 /** GET /api/v1/admin/classes */
 export function fetchClasses() {
   return adminFetch('/api/v1/admin/classes');
