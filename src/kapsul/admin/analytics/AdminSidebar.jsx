@@ -6,38 +6,16 @@ import { useAdminTranslation } from '../i18n/useAdminTranslation.js';
 const NAV = [
   { sectionKey: 'pilotage', items: [
     { id: 'overview', icon: 'home' },
-    { id: 'alerts', icon: 'alert-triangle' },
-    { id: 'reports', icon: 'bar-chart-2' },
   ]},
   { sectionKey: 'mesure', items: [
-    { id: 'pedagogie', icon: 'target' },
-    { id: 'audit', icon: 'scale' },
     { id: 'referentiel', icon: 'grid' },
-    { id: 'export-center', icon: 'download' },
   ]},
   { sectionKey: 'apprenants', items: [
     { id: 'users', icon: 'users' },
-    { id: 'classes', icon: 'graduation-cap' },
-    { id: 'groups', icon: 'layers' },
-  ]},
-  { sectionKey: 'apprentissage', items: [
-    { id: 'progress', icon: 'trending-up' },
-    { id: 'revisions', icon: 'repeat' },
-    { id: 'evals', icon: 'clipboard-check' },
-  ]},
-  { sectionKey: 'ia', items: [
-    { id: 'ai-activity', icon: 'activity' },
-    { id: 'ai-courses', icon: 'pie-chart' },
-    { id: 'ai-control', icon: 'sliders' },
   ]},
   { sectionKey: 'contenus', items: [
     { id: 'docs', icon: 'file-text' },
     { id: 'supports', icon: 'book-open' },
-  ]},
-  { sectionKey: 'administration', items: [
-    { id: 'roles', icon: 'shield' },
-    { id: 'integrations', icon: 'cpu' },
-    { id: 'params', icon: 'settings' },
   ]},
 ];
 
