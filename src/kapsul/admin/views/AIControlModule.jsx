@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { AdminIcon, AdminCard, SectionHeader, StatusBadge, PrimaryBtn, GhostBtn } from '../design/primitives.jsx';
+import { AdminIcon, AdminCard, SectionHeader, StatusBadge, PrimaryBtn, GhostBtn, DemoDataBadge } from '../design/primitives.jsx';
 import { useAdminTranslation, translateAgent } from '../i18n/useAdminTranslation.js';
 
 const RULES = [
@@ -38,11 +38,13 @@ export const AIControlModule = ({ onCreateRule }) => {
   const { t } = useAdminTranslation();
   return (
     <AdminCard>
-      <SectionHeader
-        title={t('views.ia.control.title')}
-        subtitle={t('views.ia.control.subtitle')}
-        action={<PrimaryBtn icon="plus" onClick={onCreateRule}>{t('views.ia.control.createRule')}</PrimaryBtn>}
-      />
+      <div style={{ position: 'relative' }}>
+        <DemoDataBadge />
+        <SectionHeader
+          title={t('views.ia.control.title')}
+          subtitle={t('views.ia.control.subtitle')}
+          action={<PrimaryBtn icon="plus" onClick={onCreateRule}>{t('views.ia.control.createRule')}</PrimaryBtn>}
+        />
 
       <div style={{ overflowX: 'auto' }}>
         <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
@@ -97,6 +99,7 @@ export const AIControlModule = ({ onCreateRule }) => {
             ))}
           </tbody>
         </table>
+      </div>
       </div>
     </AdminCard>
   );

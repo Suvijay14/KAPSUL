@@ -1,5 +1,5 @@
 import React from 'react';
-import { AdminIcon, AdminCard, SectionHeader, PrimaryBtn, GhostBtn } from '../design/primitives.jsx';
+import { AdminIcon, AdminCard, SectionHeader, PrimaryBtn, GhostBtn, DemoDataBadge } from '../design/primitives.jsx';
 import { useAdminTranslation, translateAgent } from '../i18n/useAdminTranslation.js';
 
 const COURSES = [
@@ -66,16 +66,18 @@ export const AgentsModule = ({ onActivateRule }) => {
 
   return (
     <AdminCard>
-      <SectionHeader
-        title={t('dashboard.agents.title')}
-        subtitle={t('dashboard.agents.subtitle')}
-        action={
-          <div style={{ display: 'flex', gap: 8 }}>
-            <GhostBtn icon="download" small>{t('common.export')}</GhostBtn>
-            <GhostBtn icon="eye" small>{t('common.detail')}</GhostBtn>
-          </div>
-        }
-      />
+      <div style={{ position: 'relative' }}>
+        <DemoDataBadge />
+        <SectionHeader
+          title={t('dashboard.agents.title')}
+          subtitle={t('dashboard.agents.subtitle')}
+          action={
+            <div style={{ display: 'flex', gap: 8 }}>
+              <GhostBtn icon="download" small>{t('common.export')}</GhostBtn>
+              <GhostBtn icon="eye" small>{t('common.detail')}</GhostBtn>
+            </div>
+          }
+        />
 
       <div style={{ display: 'flex', gap: 14, marginBottom: 20, flexWrap: 'wrap' }}>
         {LEGEND_AGENTS.map(agent => (
@@ -165,6 +167,7 @@ export const AgentsModule = ({ onActivateRule }) => {
             </div>
           </div>
         </div>
+      </div>
       </div>
     </AdminCard>
   );

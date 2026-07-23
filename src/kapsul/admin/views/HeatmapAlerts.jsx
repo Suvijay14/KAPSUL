@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { AdminIcon, AdminBadge, AdminCard, SectionHeader } from '../design/primitives.jsx';
+import { AdminIcon, AdminBadge, AdminCard, SectionHeader, DemoDataBadge } from '../design/primitives.jsx';
 import { useAdminTranslation } from '../i18n/useAdminTranslation.js';
 
 const NOTION_KEYS = ['intrinsicLoad', 'extrinsicLoad', 'germaneLoad', 'workingMemory', 'deepLearning'];
@@ -28,24 +28,26 @@ export const HeatmapModule = () => {
 
   return (
     <AdminCard>
-      <SectionHeader
-        title={t('dashboard.heatmap.title')}
-        subtitle={t('dashboard.heatmap.subtitle')}
-        action={
-          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-            <div style={{ display: 'flex', gap: 8, fontSize: 11 }}>
-              {legend.map(l => (
-                <div key={l.labelKey} style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                  <div style={{ width: 10, height: 10, borderRadius: 3, background: l.bg, border: `1px solid ${l.border}` }} />
-                  <span style={{ color: l.text, fontWeight: 600 }}>{t(`dashboard.heatmap.legend.${l.labelKey}`)}</span>
-                </div>
-              ))}
+      <div style={{ position: 'relative' }}>
+        <DemoDataBadge />
+        <SectionHeader
+          title={t('dashboard.heatmap.title')}
+          subtitle={t('dashboard.heatmap.subtitle')}
+          action={
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+              <div style={{ display: 'flex', gap: 8, fontSize: 11 }}>
+                {legend.map(l => (
+                  <div key={l.labelKey} style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                    <div style={{ width: 10, height: 10, borderRadius: 3, background: l.bg, border: `1px solid ${l.border}` }} />
+                    <span style={{ color: l.text, fontWeight: 600 }}>{t(`dashboard.heatmap.legend.${l.labelKey}`)}</span>
+                  </div>
+                ))}
+              </div>
             </div>
-          </div>
-        }
-      />
-      <div style={{ overflowX: 'auto' }}>
-        <table style={{ width: '100%', borderCollapse: 'separate', borderSpacing: 4 }}>
+          }
+        />
+        <div style={{ overflowX: 'auto' }}>
+          <table style={{ width: '100%', borderCollapse: 'separate', borderSpacing: 4 }}>
           <thead>
             <tr>
               <th style={{ width: 200, textAlign: 'left', padding: '4px 8px', fontSize: 11, color: '#9CA3AF', fontWeight: 600 }}>{t('dashboard.heatmap.notionColumn')}</th>
@@ -81,6 +83,7 @@ export const HeatmapModule = () => {
             ))}
           </tbody>
         </table>
+      </div>
       </div>
     </AdminCard>
   );
@@ -132,21 +135,24 @@ export const AlertsModule = ({ onCreateRule }) => {
   const { t } = useAdminTranslation();
   return (
     <AdminCard>
-      <SectionHeader
-        title={t('dashboard.alerts.title')}
-        subtitle={t('dashboard.alerts.subtitle')}
-        action={<AdminBadge color="#DC2626" bg="#FEF2F2" border="#FECACA" dot>{t('dashboard.alerts.activeCount', { count: 4 })}</AdminBadge>}
-      />
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-        {ALERT_KEYS.map(key => (
-          <AlertCard
-            key={key}
-            alertKey={key}
-            meta={ALERT_META[key]}
-            t={t}
-            onAction={ALERT_META[key].ruleAction ? onCreateRule : undefined}
-          />
-        ))}
+      <div style={{ position: 'relative' }}>
+        <DemoDataBadge />
+        <SectionHeader
+          title={t('dashboard.alerts.title')}
+          subtitle={t('dashboard.alerts.subtitle')}
+          action={<AdminBadge color="#DC2626" bg="#FEF2F2" border="#FECACA" dot>{t('dashboard.alerts.activeCount', { count: 4 })}</AdminBadge>}
+        />
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+          {ALERT_KEYS.map(key => (
+            <AlertCard
+              key={key}
+              alertKey={key}
+              meta={ALERT_META[key]}
+              t={t}
+              onAction={ALERT_META[key].ruleAction ? onCreateRule : undefined}
+            />
+          ))}
+        </div>
       </div>
     </AdminCard>
   );

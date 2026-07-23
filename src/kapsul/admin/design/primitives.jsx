@@ -79,6 +79,33 @@ const AdminBadge = ({ children, color = '#2563EB', bg = '#EFF6FF', border = '#BF
   </span>
 );
 
+const DemoDataBadge = ({ style = {} }) => {
+  const { t } = useAdminTranslation();
+  return (
+    <span
+      title={t('common.demoData')}
+      style={{
+        position: 'absolute',
+        top: 10,
+        right: 10,
+        zIndex: 1,
+        fontSize: 10,
+        fontWeight: 600,
+        color: '#9CA3AF',
+        background: '#F9FAFB',
+        border: '1px solid #E5E7EB',
+        padding: '2px 7px',
+        borderRadius: 9999,
+        letterSpacing: '0.02em',
+        pointerEvents: 'none',
+        ...style,
+      }}
+    >
+      {t('common.demoData')}
+    </span>
+  );
+};
+
 const AdminCard = ({ children, style = {}, padding = 20, hover = false }) => {
   const [hovered, setHovered] = useState(false);
   return (
@@ -186,4 +213,5 @@ const AGENT_COLORS = {
 export {
   AdminIcon, AdminBadge, AdminCard, SectionHeader, StatusBadge,
   PrimaryBtn, GhostBtn, AGENT_COLORS, PEDAGO_STATUS, PedagoStatusBadge,
+  DemoDataBadge,
 };
