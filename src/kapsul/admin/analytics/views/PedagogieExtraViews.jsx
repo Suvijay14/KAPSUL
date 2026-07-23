@@ -33,17 +33,24 @@ function useDoc2Dimensions(t) {
 
 export function AuditPedagogiqueView() {
   const { t } = useAdminTranslation();
-  const [content, setContent] = useState(null);
+  const [sections, setSections] = useState(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     let cancelled = false;
-    fetchTechnicalFile().then((res) => {
-      if (!cancelled) {
-        setContent(res?.content || res?.markdown || null);
-        setLoading(false);
-      }
-    });
+    fetchTechnicalFile()
+      .then((res) => {
+        if (!cancelled) {
+          setSections(Array.isArray(res?.sections) && res.sections.length > 0 ? res.sections : null);
+          setLoading(false);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setSections(null);
+          setLoading(false);
+        }
+      });
     return () => { cancelled = true; };
   }, []);
 
@@ -55,18 +62,38 @@ export function AuditPedagogiqueView() {
           subtitle={t('views.pedagogieExtra.audit.subtitle')}
         />
         {loading && <EmptyState message={t('common.loading')} />}
-        {!loading && !content && (
+        {!loading && !sections && (
           <EmptyState message={t('views.pedagogieExtra.audit.unavailable')} />
         )}
-        {!loading && content && (
-          <pre style={{
-            whiteSpace: 'pre-wrap', fontFamily: 'inherit', fontSize: 13,
-            color: '#374151', lineHeight: 1.65, margin: 0,
-            background: '#F8FAFC', padding: 16, borderRadius: 12, border: '1px solid #F1F5F9',
-          }}
-          >
-            {content}
-          </pre>
+        {!loading && sections && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+            {sections.map((section) => (
+              <div
+                key={section.id || section.title}
+                style={{
+                  background: '#F8FAFC', padding: 16, borderRadius: 12, border: '1px solid #F1F5F9',
+                }}
+              >
+                <div style={{ fontWeight: 700, fontSize: 15, color: '#111827', marginBottom: 10 }}>
+                  {section.title}
+                </div>
+                {section.items?.length > 0 ? (
+                  <ul style={{
+                    margin: 0, paddingLeft: 20, fontSize: 13, color: '#374151', lineHeight: 1.65,
+                  }}
+                  >
+                    {section.items.map((item, idx) => (
+                      <li key={`${section.id}-${idx}`}>{item}</li>
+                    ))}
+                  </ul>
+                ) : (
+                  <div style={{ fontSize: 13, color: '#9CA3AF', fontStyle: 'italic' }}>
+                    {t('common.empty')}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
         )}
       </AdminCard>
     </div>

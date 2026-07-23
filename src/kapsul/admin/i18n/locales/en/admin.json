@@ -646,10 +646,55 @@
   "views": {
     "pilotage": {
       "alerts": {
-        "empty": "No data yet."
+        "empty": "No data yet.",
+        "activeAlerts": "Active alerts",
+        "totalSessions": "Total sessions",
+        "messagesExchanged": "Messages exchanged",
+        "indexedDocuments": "Indexed documents",
+        "allAlerts": "All alerts",
+        "subtitle": "Detected pedagogical signals · actionable",
+        "filters": {
+          "all": "All",
+          "critical": "Critical",
+          "important": "Important",
+          "watch": "Watch",
+          "resolved": "Resolved"
+        }
       },
       "reports": {
-        "empty": "No data yet."
+        "empty": "No data yet.",
+        "templatesAvailable": "Available templates",
+        "reportsGenerated": "Reports generated",
+        "templatesTitle": "Report templates",
+        "templatesSub": "Generate a new report in one click",
+        "customReport": "Custom report",
+        "recentTitle": "Recent reports",
+        "items": {
+          "class": {
+            "name": "Class report",
+            "desc": "Progress, engagement, and alerts by class"
+          },
+          "student": {
+            "name": "Student report",
+            "desc": "Individual sheet with mastery and AI history"
+          },
+          "aiActivity": {
+            "name": "AI activity",
+            "desc": "AI agent usage by course and agent"
+          },
+          "progression": {
+            "name": "Pedagogical progress",
+            "desc": "Evolution of concept mastery"
+          },
+          "evaluations": {
+            "name": "Assessment results",
+            "desc": "Aggregated scores and pass rates"
+          },
+          "agentsByCourse": {
+            "name": "Agent usage by course",
+            "desc": "Distribution and AI imbalances by course"
+          }
+        }
       }
     },
     "pedagogieExtra": {

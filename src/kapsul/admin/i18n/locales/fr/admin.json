@@ -646,10 +646,55 @@
   "views": {
     "pilotage": {
       "alerts": {
-        "empty": "Aucune donnée pour l'instant."
+        "empty": "Aucune donnée pour l'instant.",
+        "activeAlerts": "Alertes actives",
+        "totalSessions": "Sessions totales",
+        "messagesExchanged": "Messages échangés",
+        "indexedDocuments": "Documents indexés",
+        "allAlerts": "Toutes les alertes",
+        "subtitle": "Signaux pédagogiques détectés · actionnables",
+        "filters": {
+          "all": "Toutes",
+          "critical": "Critique",
+          "important": "Important",
+          "watch": "À surveiller",
+          "resolved": "Résolu"
+        }
       },
       "reports": {
-        "empty": "Aucune donnée pour l'instant."
+        "empty": "Aucune donnée pour l'instant.",
+        "templatesAvailable": "Templates disponibles",
+        "reportsGenerated": "Rapports générés",
+        "templatesTitle": "Templates de rapports",
+        "templatesSub": "Générer un nouveau rapport en un clic",
+        "customReport": "Rapport personnalisé",
+        "recentTitle": "Rapports récents",
+        "items": {
+          "class": {
+            "name": "Rapport de classe",
+            "desc": "Progression, engagement et alertes par classe"
+          },
+          "student": {
+            "name": "Rapport étudiant",
+            "desc": "Fiche individuelle avec maîtrise et historique IA"
+          },
+          "aiActivity": {
+            "name": "Activité IA",
+            "desc": "Usage des agents IA par cours et par agent"
+          },
+          "progression": {
+            "name": "Progression pédagogique",
+            "desc": "Évolution de la maîtrise des notions"
+          },
+          "evaluations": {
+            "name": "Résultats d'évaluations",
+            "desc": "Scores et taux de réussite agrégés"
+          },
+          "agentsByCourse": {
+            "name": "Usage agents par cours",
+            "desc": "Répartition et déséquilibres IA par cours"
+          }
+        }
       }
     },
     "pedagogieExtra": {

@@ -24,7 +24,7 @@ function mapActivityApiToSeries(apiSeries, locale, t) {
   });
   const series = SERIES_KEYS.map((key) => ({
     key,
-    label: t(`dashboard.charts.series.${key}`),
+    label: t(`dashboard.charts.activity.series.${key}`),
     color: SERIES_COLORS[key],
     data: apiSeries.map((row) => row[key] || 0),
   }));
@@ -57,8 +57,8 @@ function ActivityLineChart({ series, days, t }) {
     <div>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
         <div>
-          <div style={{ fontWeight: 700, fontSize: 15, color: '#111827' }}>{t('dashboard.charts.weeklyActivity')}</div>
-          <div style={{ fontSize: 12, color: '#9CA3AF' }}>{t('dashboard.charts.weeklyActivitySub')}</div>
+          <div style={{ fontWeight: 700, fontSize: 15, color: '#111827' }}>{t('dashboard.charts.activity.title')}</div>
+          <div style={{ fontSize: 12, color: '#9CA3AF' }}>{t('dashboard.charts.activity.subtitle')}</div>
         </div>
         <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap' }}>
           {series.map((s) => (
@@ -107,8 +107,8 @@ function DonutChart({ segments, total, t, locale }) {
 
   return (
     <div>
-      <div style={{ fontWeight: 700, fontSize: 15, color: '#111827', marginBottom: 4 }}>{t('dashboard.charts.agentDistribution')}</div>
-      <div style={{ fontSize: 12, color: '#9CA3AF', marginBottom: 16 }}>{t('dashboard.charts.agentDistributionSub')}</div>
+      <div style={{ fontWeight: 700, fontSize: 15, color: '#111827', marginBottom: 4 }}>{t('dashboard.charts.agentsDonut.title')}</div>
+      <div style={{ fontSize: 12, color: '#9CA3AF', marginBottom: 16 }}>{t('dashboard.charts.agentsDonut.subtitle')}</div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 20 }}>
         <div style={{ position: 'relative', flexShrink: 0 }}>
           <div style={{
@@ -152,8 +152,8 @@ function FunnelChart({ steps, t }) {
 
   return (
     <div>
-      <div style={{ fontWeight: 700, fontSize: 15, color: '#111827', marginBottom: 4 }}>{t('dashboard.charts.learningFunnel')}</div>
-      <div style={{ fontSize: 12, color: '#9CA3AF', marginBottom: 16 }}>{t('dashboard.charts.learningFunnelSub')}</div>
+      <div style={{ fontWeight: 700, fontSize: 15, color: '#111827', marginBottom: 4 }}>{t('dashboard.charts.funnel.title')}</div>
+      <div style={{ fontSize: 12, color: '#9CA3AF', marginBottom: 16 }}>{t('dashboard.charts.funnel.subtitle')}</div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
         {steps.map((s, i) => {
           const count = s.count ?? s.n ?? 0;
@@ -244,7 +244,7 @@ export function ActivityCharts() {
   }, [load, token, reloadKey]);
 
   if (loading) {
-    return <EmptyState message={t('dashboard.charts.loading')} />;
+    return <EmptyState message={t('common.loadingCharts')} />;
   }
 
   if (error) {

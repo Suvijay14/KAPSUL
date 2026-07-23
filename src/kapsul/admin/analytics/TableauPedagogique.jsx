@@ -10,7 +10,7 @@ import {
 } from './teacher-analytics-api.js';
 import { useAdminTranslation } from '../i18n/useAdminTranslation.js';
 
-const METRIC_KEYS = ['mastery', 'retention', 'transfer'];
+const METRIC_I18N = { mastery: 'mastery', retention: 'retentionJ7', transfer: 'transfer' };
 const QUALITY_COLUMN_KEYS = ['competence', 'volume', 'diversity', 'temporality', 'traceability', 'comparability', 'signal'];
 
 function CompetenceCard({ c, t }) {
@@ -29,9 +29,9 @@ function CompetenceCard({ c, t }) {
           <PedagoStatusBadge status={c.statut || c.status} />
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10 }}>
-          {METRIC_KEYS.map((key) => (
+          {Object.entries(METRIC_I18N).map(([key, i18nKey]) => (
             <div key={key}>
-              <div style={{ fontSize: 10, color: '#9CA3AF', marginBottom: 3 }}>{t(`pedagogie.metrics.${key}`)}</div>
+              <div style={{ fontSize: 10, color: '#9CA3AF', marginBottom: 3 }}>{t(`pedagogy.competence.${i18nKey}`)}</div>
               {values[key] != null ? (
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                   <div style={{ flex: 1, height: 5, background: '#F1F5F9', borderRadius: 3 }}>
@@ -64,7 +64,7 @@ function CompetenceCard({ c, t }) {
 function EvolutionBars({ items, t }) {
   if (!items?.length) {
     return (
-      <EmptyState message={t('pedagogie.evolution.empty')} />
+      <EmptyState message={t('pedagogy.evolution.empty')} />
     );
   }
   return (
@@ -92,7 +92,7 @@ function EvolutionBars({ items, t }) {
         </div>
       ))}
       <div style={{ fontSize: 11, color: '#9CA3AF' }}>
-        {t('pedagogie.evolution.footnote')}
+        {t('common.cohortDisclaimer')}
       </div>
     </div>
   );
@@ -153,14 +153,14 @@ function RecommendationCard({ r, onDecision, t }) {
           </div>
         )}
         <div style={{ display: 'flex', gap: 8 }}>
-          <GhostBtn small disabled={saving || !!decision} onClick={() => handleDecision('refused')}>{t('pedagogie.actionPlan.reject')}</GhostBtn>
-          <GhostBtn small disabled={saving || !!decision} onClick={() => handleDecision('modified')}>{t('pedagogie.actionPlan.modify')}</GhostBtn>
-          <PrimaryBtn icon="check" small disabled={saving || !!decision} onClick={() => handleDecision('accepted')}>{t('pedagogie.actionPlan.accept')}</PrimaryBtn>
+          <GhostBtn small disabled={saving || !!decision} onClick={() => handleDecision('refused')}>{t('common.refuse')}</GhostBtn>
+          <GhostBtn small disabled={saving || !!decision} onClick={() => handleDecision('modified')}>{t('common.modify')}</GhostBtn>
+          <PrimaryBtn icon="check" small disabled={saving || !!decision} onClick={() => handleDecision('accepted')}>{t('common.accept')}</PrimaryBtn>
         </div>
       </div>
       {decision && (
         <div style={{ marginTop: 8, fontSize: 11.5, color: '#1D4ED8' }}>
-          {t('pedagogie.actionPlan.decisionRecorded', { decision })}
+          {t('common.decisionRecorded', { decision })}
         </div>
       )}
     </div>
@@ -197,7 +197,7 @@ export function TableauPedagogique() {
       .catch((err) => {
         if (!cancelled) {
           setData(null);
-          setError(err.message || t('users.loadError'));
+          setError(err.message || t('users.errors.loadFailed'));
         }
       })
       .finally(() => { if (!cancelled) setLoading(false); });
@@ -221,7 +221,7 @@ export function TableauPedagogique() {
         border: '1px solid #F1F5F9', borderRadius: 10, padding: '10px 14px', lineHeight: 1.6,
       }}
       >
-        {t('pedagogie.intro')}
+        {t('pedagogy.disclaimer')}
       </div>
 
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
@@ -250,29 +250,29 @@ export function TableauPedagogique() {
           </div>
         ) : (
           <span style={{ fontSize: 13, color: '#6B7280' }}>
-            {selectedClass?.name || t('pedagogie.noClass')}
+            {selectedClass?.name || t('pedagogy.noClassAvailable')}
           </span>
         )}
-        <GhostBtn icon="download" small disabled>{t('pedagogie.exportSummary')}</GhostBtn>
+        <GhostBtn icon="download" small disabled>{t('pedagogy.exportSummary')}</GhostBtn>
       </div>
 
       {loading && (
-        <EmptyState message={t('pedagogie.loading')} />
+        <EmptyState message={t('common.loadingPedagogyTable')} />
       )}
 
       {!loading && error && (
-        <EmptyState message={`${error}. ${t('pedagogie.loadErrorHint')}`} />
+        <EmptyState message={t('pedagogy.loadErrorHint', { error })} />
       )}
 
       {!loading && !error && (
         <>
           <div>
             <SectionHeader
-              title={t('pedagogie.competenceMap.title')}
-              subtitle={t('pedagogie.competenceMap.subtitle')}
+              title={t('pedagogy.competence.mapTitle')}
+              subtitle={t('pedagogy.competence.mapSubtitle')}
             />
             {competences.length === 0 ? (
-              <EmptyState message={t('pedagogie.competenceMap.empty')} />
+              <EmptyState message={t('pedagogy.competence.empty')} />
             ) : (
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: 14 }}>
                 {competences.map((c) => (
@@ -283,9 +283,9 @@ export function TableauPedagogique() {
           </div>
 
           <AdminCard>
-            <SectionHeader title={t('pedagogie.collectiveNeeds.title')} subtitle={t('pedagogie.collectiveNeeds.subtitle')} />
+            <SectionHeader title={t('pedagogy.collectiveNeeds.title')} subtitle={t('pedagogy.collectiveNeeds.subtitle')} />
             {(erreurs.length === 0 && aides.length === 0) ? (
-              <EmptyState message={t('pedagogie.collectiveNeeds.empty')} />
+              <EmptyState message={t('pedagogy.collectiveNeeds.empty')} />
             ) : (
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 20 }}>
                 <div>
@@ -294,10 +294,10 @@ export function TableauPedagogique() {
                     letterSpacing: '0.06em', marginBottom: 10,
                   }}
                   >
-                    {t('pedagogie.collectiveNeeds.errorsTitle')}
+                    {t('pedagogy.collectiveNeeds.recurringErrors')}
                   </div>
                   {erreurs.length === 0 ? (
-                    <div style={{ fontSize: 12, color: '#9CA3AF', fontStyle: 'italic' }}>{t('pedagogie.collectiveNeeds.noErrors')}</div>
+                    <div style={{ fontSize: 12, color: '#9CA3AF', fontStyle: 'italic' }}>{t('pedagogy.collectiveNeeds.noDominantErrors')}</div>
                   ) : (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                       {erreurs.map((e) => (
@@ -326,10 +326,10 @@ export function TableauPedagogique() {
                     letterSpacing: '0.06em', marginBottom: 10,
                   }}
                   >
-                    {t('pedagogie.collectiveNeeds.aidsTitle')}
+                    {t('pedagogy.collectiveNeeds.confirmedAids')}
                   </div>
                   {aides.length === 0 ? (
-                    <div style={{ fontSize: 12, color: '#9CA3AF', fontStyle: 'italic' }}>{t('pedagogie.collectiveNeeds.noAids')}</div>
+                    <div style={{ fontSize: 12, color: '#9CA3AF', fontStyle: 'italic' }}>{t('pedagogy.collectiveNeeds.noConfirmedAids')}</div>
                   ) : (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                       {aides.map((a) => (
@@ -351,18 +351,18 @@ export function TableauPedagogique() {
           </AdminCard>
 
           <AdminCard>
-            <SectionHeader title={t('pedagogie.evolution.title')} subtitle={t('pedagogie.evolution.subtitle')} />
+            <SectionHeader title={t('pedagogy.evolution.title')} subtitle={t('pedagogy.evolution.subtitle')} />
             <EvolutionBars items={evolution} t={t} />
           </AdminCard>
 
           <AdminCard>
             <SectionHeader
-              title={t('pedagogie.dataQuality.title')}
-              subtitle={t('pedagogie.dataQuality.subtitle')}
-              action={<GhostBtn icon="calendar" small disabled>{t('pedagogie.dataQuality.scheduleMeasure')}</GhostBtn>}
+              title={t('pedagogy.quality.title')}
+              subtitle={t('pedagogy.quality.subtitle')}
+              action={<GhostBtn icon="calendar" small disabled>{t('pedagogy.quality.scheduleMeasure')}</GhostBtn>}
             />
             {qualite.length === 0 ? (
-              <EmptyState message={t('pedagogie.dataQuality.empty')} />
+              <EmptyState message={t('pedagogy.quality.empty')} />
             ) : (
               <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
                 <thead>
@@ -373,7 +373,7 @@ export function TableauPedagogique() {
                         color: '#9CA3AF', textTransform: 'uppercase', letterSpacing: '0.05em',
                       }}
                       >
-                        {t(`pedagogie.dataQuality.columns.${key}`)}
+                        {t(`pedagogy.quality.columns.${key}`)}
                       </th>
                     ))}
                   </tr>
@@ -401,11 +401,11 @@ export function TableauPedagogique() {
 
           <div>
             <SectionHeader
-              title={t('pedagogie.actionPlan.title')}
-              subtitle={t('pedagogie.actionPlan.subtitle')}
+              title={t('pedagogy.actionPlan.title')}
+              subtitle={t('pedagogy.actionPlan.subtitle')}
             />
             {recos.length === 0 ? (
-              <EmptyState message={t('pedagogie.actionPlan.empty')} />
+              <EmptyState message={t('pedagogy.actionPlan.empty')} />
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
                 {recos.map((r) => (

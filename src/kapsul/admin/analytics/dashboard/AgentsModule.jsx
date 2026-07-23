@@ -73,7 +73,7 @@ export function AgentsModule({ compact = false }) {
           <div key={agent} style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
             <div style={{ width: 10, height: 10, borderRadius: 2, background: LEGEND_COLORS[agent] }} />
             <span style={{ fontSize: 11.5, color: '#6B7280', fontWeight: 500 }}>
-              {t(`dashboard.agents.legend.${agent}`, { defaultValue: agent })}
+              {t(`agents.${agent}`)}
             </span>
           </div>
         ))}
@@ -82,7 +82,7 @@ export function AgentsModule({ compact = false }) {
       {loading && <EmptyState message={t('common.loading')} />}
 
       {!loading && !courses?.length && (
-        <EmptyState message={t('dashboard.agents.insufficientData')} />
+        <EmptyState message={t('dashboard.agents.insufficientByCourse')} />
       )}
 
       {!loading && courses?.length > 0 && (
@@ -99,7 +99,7 @@ export function AgentsModule({ compact = false }) {
                         border: '1px solid #FDE68A', padding: '2px 6px', borderRadius: 9999, fontWeight: 700,
                       }}
                       >
-                        {t('dashboard.agents.needsReview')}
+                        {t('dashboard.agents.toAnalyze')}
                       </span>
                     )}
                   </div>
@@ -129,12 +129,12 @@ export function AgentsModule({ compact = false }) {
                       textTransform: 'uppercase', letterSpacing: '0.07em',
                     }}
                     >
-                      {t('dashboard.agents.recommendation')}
+                      {t('dashboard.agents.recommendationTitle')}
                     </div>
                     <p style={{ margin: 0, fontSize: 12, color: '#374151', lineHeight: 1.55 }}>{insight.recommendation}</p>
                   </div>
                 )}
-                <PrimaryBtn icon="flag" small onClick={openRuleModal}>{t('dashboard.agents.activateRule')}</PrimaryBtn>
+                <PrimaryBtn icon="flag" small onClick={openRuleModal}>{t('dashboard.agents.activateRecommendedRule')}</PrimaryBtn>
               </div>
             </div>
           )}

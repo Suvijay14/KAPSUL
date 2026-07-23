@@ -3,8 +3,8 @@ import {
   AdminBadge, AdminCard, EmptyState, GhostBtn, PrimaryBtn,
 } from './adminPrimitives.jsx';
 import { PageKPI } from './shared/PageKPI.jsx';
-import { fetchKPIs } from '../analytics-api.js';
-import { fetchAdminStudents, fetchTeacherStudents } from './teacher-analytics-api.js';
+import { fetchUsersKpis } from '../analytics-api.js';
+import { fetchAdminStudents } from './teacher-analytics-api.js';
 import { ProfilApprenantModal } from './ProfilApprenantModal.jsx';
 import { useAdminTranslation, adminLocaleFor } from '../i18n/useAdminTranslation.js';
 
@@ -21,7 +21,9 @@ export function UtilisateursView() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [profileStudent, setProfileStudent] = useState(null);
-  const [kpis, setKpis] = useState(null);
+  const [usersKpis, setUsersKpis] = useState(null);
+
+  const totalSessions = students.reduce((sum, u) => sum + (Number(u.session_count) || 0), 0);
 
   const formatLastActivity = (student) => {
     if (student.last_activity_label) return student.last_activity_label;
@@ -36,7 +38,7 @@ export function UtilisateursView() {
   };
 
   useEffect(() => {
-    fetchKPIs().then(setKpis);
+    fetchUsersKpis().then(setUsersKpis);
   }, []);
 
   useEffect(() => {
@@ -46,19 +48,12 @@ export function UtilisateursView() {
 
     const load = async () => {
       try {
-        const res = await fetchTeacherStudents();
-        if (!cancelled) setStudents(res.students || res.items || []);
-        return;
-      } catch {
-        /* fall through to admin roster */
-      }
-      try {
         const res = await fetchAdminStudents();
         if (!cancelled) setStudents(res.students || []);
       } catch (err) {
         if (!cancelled) {
           setStudents([]);
-          setError(err.message || t('users.loadError'));
+          setError(err.message || t('users.errors.loadFailed'));
         }
       } finally {
         if (!cancelled) setLoading(false);
@@ -72,9 +67,9 @@ export function UtilisateursView() {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
       <PageKPI items={[
-        { label: t('users.enrolled'), value: students.length || '—', icon: 'users', iconBg: '#EFF6FF', iconColor: '#2563EB' },
-        { label: t('users.totalSessions'), value: kpis?.total_sessions, icon: 'activity', iconBg: '#F0FDF4', iconColor: '#16A34A' },
-        { label: t('users.messagesExchanged'), value: kpis?.total_messages, icon: 'message-square', iconBg: '#F5F3FF', iconColor: '#7C3AED' },
+        { label: t('users.kpi.enrolled'), value: usersKpis?.total ?? (students.length || '—'), icon: 'users', iconBg: '#EFF6FF', iconColor: '#2563EB' },
+        { label: t('users.kpi.totalSessions'), value: totalSessions || '—', icon: 'activity', iconBg: '#F0FDF4', iconColor: '#16A34A' },
+        { label: t('users.kpi.messagesExchanged'), value: '—', icon: 'message-square', iconBg: '#F5F3FF', iconColor: '#7C3AED' },
       ]} />
 
       <AdminCard>
@@ -86,19 +81,19 @@ export function UtilisateursView() {
             </div>
           </div>
           <div style={{ display: 'flex', gap: 8 }}>
-            <GhostBtn icon="download" small disabled>{t('common.csv')}</GhostBtn>
+            <GhostBtn icon="download" small disabled>{t('users.buttons.csv')}</GhostBtn>
             <PrimaryBtn icon="users" disabled>{t('common.invite')}</PrimaryBtn>
           </div>
         </div>
 
-        {loading && <EmptyState message={t('users.loading')} />}
+        {loading && <EmptyState message={t('common.loadingStudents')} />}
 
         {!loading && error && (
-          <EmptyState message={`${error}. ${t('users.loadErrorHint')}`} />
+          <EmptyState message={t('users.errors.emptyWithHint', { error })} />
         )}
 
         {!loading && !error && students.length === 0 && (
-          <EmptyState message={t('users.empty')} />
+          <EmptyState message={t('users.errors.noStudents')} />
         )}
 
         {!loading && !error && students.length > 0 && (
@@ -145,11 +140,11 @@ export function UtilisateursView() {
                     <td style={{ padding: '12px 12px', fontWeight: 600, color: '#374151' }}>{u.session_count ?? '—'}</td>
                     <td style={{ padding: '12px 12px' }}>
                       <AdminBadge {...statusColors} dot>
-                        {status === 'disabled' ? t('common.inactive') : t('common.active')}
+                        {status === 'disabled' ? t('users.status.inactive') : t('users.status.active')}
                       </AdminBadge>
                     </td>
                     <td style={{ padding: '12px 12px' }}>
-                      <GhostBtn icon="eye" small onClick={() => setProfileStudent(u)}>{t('common.profile')}</GhostBtn>
+                      <GhostBtn icon="eye" small onClick={() => setProfileStudent(u)}>{t('users.buttons.profile')}</GhostBtn>
                     </td>
                   </tr>
                 );

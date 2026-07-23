@@ -26,20 +26,37 @@ export async function fetchAdminStudents() {
   return teacherFetch('/api/v1/admin/students');
 }
 
-/** GET /api/v1/teacher/classes */
+/** GET /api/v1/admin/classes (+ groups) — class list for admin dashboard. */
 export async function fetchTeacherClasses() {
-  return teacherFetch('/api/v1/teacher/classes');
+  const [classesRes, groupsRes] = await Promise.all([
+    teacherFetch('/api/v1/admin/classes'),
+    teacherFetch('/api/v1/admin/groups').catch(() => ({ items: [] })),
+  ]);
+  const items = classesRes?.items || classesRes?.classes || [];
+  const groups = groupsRes?.items || groupsRes?.groups || [];
+  return {
+    classes: items,
+    items,
+    groups,
+    total: classesRes?.total ?? items.length,
+  };
 }
 
-/** GET /api/v1/teacher/pedagogie?class_id=… */
+/** GET /api/v1/admin/progression?class_id=… — cohort progression (pedagogical dashboard). */
 export async function fetchTableauPedagogique(classId) {
   const q = classId ? `?class_id=${encodeURIComponent(classId)}` : '';
-  return teacherFetch(`/api/v1/teacher/pedagogie${q}`);
+  const res = await teacherFetch(`/api/v1/admin/progression${q}`);
+  const competencies = res?.competencies || [];
+  return {
+    ...res,
+    competences: competencies,
+    competencies,
+  };
 }
 
-/** GET /api/v1/teacher/students */
+/** GET /api/v1/admin/students — alias kept for roster callers. */
 export async function fetchTeacherStudents() {
-  return teacherFetch('/api/v1/teacher/students');
+  return fetchAdminStudents();
 }
 
 /** GET /api/v1/teacher/students/{id}/profile */

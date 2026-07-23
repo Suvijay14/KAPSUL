@@ -61,10 +61,10 @@ export function AlertesView() {
     : alerts.filter((a) => a.priority === apiFilter);
 
   const kpiItems = [
-    { label: t('pilotage.alerts.activeAlerts'), value: alerts.length || '—', icon: 'alert-circle', iconBg: '#FFFBEB', iconColor: CRITICAL_AMBER },
-    { label: t('pilotage.alerts.totalSessions'), value: kpis?.total_sessions, icon: 'activity', iconBg: '#EFF6FF', iconColor: '#2563EB' },
-    { label: t('pilotage.alerts.messagesExchanged'), value: kpis?.total_messages, icon: 'message-square', iconBg: '#F5F3FF', iconColor: '#7C3AED' },
-    { label: t('pilotage.alerts.indexedDocuments'), value: kpis?.indexed_documents, icon: 'file-text', iconBg: '#F0FDF4', iconColor: '#16A34A' },
+    { label: t('views.pilotage.alerts.activeAlerts'), value: alerts.length || '—', icon: 'alert-circle', iconBg: '#FFFBEB', iconColor: CRITICAL_AMBER },
+    { label: t('views.pilotage.alerts.totalSessions'), value: kpis?.total_sessions, icon: 'activity', iconBg: '#EFF6FF', iconColor: '#2563EB' },
+    { label: t('views.pilotage.alerts.messagesExchanged'), value: kpis?.total_messages, icon: 'message-square', iconBg: '#F5F3FF', iconColor: '#7C3AED' },
+    { label: t('views.pilotage.alerts.indexedDocuments'), value: kpis?.indexed_documents, icon: 'file-text', iconBg: '#F0FDF4', iconColor: '#16A34A' },
   ];
 
   return (
@@ -74,8 +74,8 @@ export function AlertesView() {
       <AdminCard>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16, flexWrap: 'wrap', gap: 10 }}>
           <div>
-            <div style={{ fontWeight: 700, fontSize: 16, color: '#111827' }}>{t('pilotage.alerts.allAlerts')}</div>
-            <div style={{ fontSize: 13, color: '#6B7280', marginTop: 2 }}>{t('pilotage.alerts.subtitle')}</div>
+            <div style={{ fontWeight: 700, fontSize: 16, color: '#111827' }}>{t('views.pilotage.alerts.allAlerts')}</div>
+            <div style={{ fontSize: 13, color: '#6B7280', marginTop: 2 }}>{t('views.pilotage.alerts.subtitle')}</div>
           </div>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
             <div style={{ display: 'flex', gap: 4, background: '#F1F5F9', borderRadius: 10, padding: 4 }}>
@@ -94,7 +94,7 @@ export function AlertesView() {
                       color: filter === f ? (p?.color || '#1D4ED8') : '#6B7280',
                     }}
                   >
-                    {t(`pilotage.alerts.filters.${f}`)}
+                    {t(`views.pilotage.alerts.filters.${f}`)}
                   </button>
                 );
               })}
@@ -114,7 +114,7 @@ export function AlertesView() {
             {shown.map((a, i) => {
               const p = PRIORITY_STYLES[a.priority] || PRIORITY_STYLES['À surveiller'];
               const priorityLabel = p.filterKey
-                ? t(`pilotage.alerts.filters.${p.filterKey}`)
+                ? t(`views.pilotage.alerts.filters.${p.filterKey}`)
                 : a.priority;
               return (
                 <div
@@ -175,16 +175,16 @@ export function RapportsView() {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
       <PageKPI items={[
-        { label: t('pilotage.reports.templatesAvailable'), value: REPORT_TEMPLATE_KEYS.length, icon: 'file-text', iconBg: '#EFF6FF', iconColor: '#2563EB' },
-        { label: t('pilotage.reports.reportsGenerated'), value: recent.length || '—', icon: 'download', iconBg: '#F5F3FF', iconColor: '#7C3AED' },
+        { label: t('views.pilotage.reports.templatesAvailable'), value: REPORT_TEMPLATE_KEYS.length, icon: 'file-text', iconBg: '#EFF6FF', iconColor: '#2563EB' },
+        { label: t('views.pilotage.reports.reportsGenerated'), value: recent.length || '—', icon: 'download', iconBg: '#F5F3FF', iconColor: '#7C3AED' },
       ]} />
 
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 340px', gap: 16 }}>
         <AdminCard>
           <SectionHeader
-            title={t('pilotage.reports.templatesTitle')}
-            subtitle={t('pilotage.reports.templatesSub')}
-            action={<PrimaryBtn icon="plus" disabled>{t('pilotage.reports.customReport')}</PrimaryBtn>}
+            title={t('views.pilotage.reports.templatesTitle')}
+            subtitle={t('views.pilotage.reports.templatesSub')}
+            action={<PrimaryBtn icon="plus" disabled>{t('views.pilotage.reports.customReport')}</PrimaryBtn>}
           />
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             {REPORT_TEMPLATE_KEYS.map((key) => {
@@ -206,10 +206,10 @@ export function RapportsView() {
                   </div>
                   <div>
                     <div style={{ fontWeight: 700, fontSize: 13, color: '#111827', marginBottom: 3 }}>
-                      {t(`pilotage.reports.items.${key}.name`)}
+                      {t(`views.pilotage.reports.items.${key}.name`)}
                     </div>
                     <div style={{ fontSize: 12, color: '#6B7280', lineHeight: 1.5 }}>
-                      {t(`pilotage.reports.items.${key}.desc`)}
+                      {t(`views.pilotage.reports.items.${key}.desc`)}
                     </div>
                     <GhostBtn small disabled style={{ marginTop: 8 }}>{t('common.generate')}</GhostBtn>
                   </div>
@@ -220,7 +220,7 @@ export function RapportsView() {
         </AdminCard>
 
         <AdminCard>
-          <SectionHeader title={t('pilotage.reports.recentTitle')} subtitle="" />
+          <SectionHeader title={t('views.pilotage.reports.recentTitle')} subtitle="" />
           {recent.length === 0 ? (
             <EmptyState message={t('common.noData')} />
           ) : (

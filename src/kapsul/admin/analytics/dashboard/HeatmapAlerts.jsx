@@ -165,8 +165,8 @@ export function HeatmapAlerts() {
   }
 
   const alertsBadgeLabel = alerts.length === 1
-    ? t('dashboard.heatmap.alertsActive', { count: alerts.length })
-    : t('dashboard.heatmap.alertsActivePlural', { count: alerts.length });
+    ? t('common.activeAlerts_one', { count: alerts.length })
+    : t('common.activeAlerts_other', { count: alerts.length });
 
   return (
     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
@@ -183,8 +183,8 @@ export function HeatmapAlerts() {
       {hasAlerts && (
         <AdminCard>
           <SectionHeader
-            title={t('dashboard.heatmap.alertsTitle')}
-            subtitle={t('dashboard.heatmap.alertsSubtitle')}
+            title={t('dashboard.alerts.title')}
+            subtitle={t('dashboard.alerts.subtitle')}
             action={<AdminBadge color={CRITICAL_AMBER} bg="#FFFBEB" border="#FDE68A" dot>{alertsBadgeLabel}</AdminBadge>}
           />
           <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: 12 }}>

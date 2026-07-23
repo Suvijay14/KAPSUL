@@ -7,12 +7,12 @@ import { AdminIcon, EmptyState } from '../adminPrimitives.jsx';
 import { useAdminTranslation, adminLocaleFor } from '../../i18n/useAdminTranslation.js';
 
 const KPI_DEFS = [
-  { key: 'active_users', deltaKey: 'deltaPrevious', icon: 'users', color: '#2563EB', bg: '#EFF6FF' },
-  { key: 'engagement_rate', deltaKey: 'deltaPrevious', icon: 'activity', color: '#0891B2', bg: '#ECFEFF', pct: true },
-  { key: 'avg_progression', deltaKey: 'deltaCohort', icon: 'trending-up', color: '#16A34A', bg: '#F0FDF4', pct: true },
-  { key: 'students_needing_support', deltaKey: 'deltaPeriod', icon: 'user-check', color: '#F97316', bg: '#FFF7ED', notMeasured: true },
-  { key: 'ai_interactions', deltaKey: 'deltaPrevious', icon: 'zap', color: '#7C3AED', bg: '#F5F3FF' },
-  { key: 'docs_created', deltaKey: 'deltaPrevious', icon: 'file-text', color: '#6D28D9', bg: '#F5F3FF' },
+  { key: 'active_users', deltaKey: 'vsPreviousPeriod', icon: 'users', color: '#2563EB', bg: '#EFF6FF' },
+  { key: 'engagement_rate', deltaKey: 'vsPreviousPeriod', icon: 'activity', color: '#0891B2', bg: '#ECFEFF', pct: true },
+  { key: 'avg_progression', deltaKey: 'cohort', icon: 'trending-up', color: '#16A34A', bg: '#F0FDF4', pct: true },
+  { key: 'students_needing_support', deltaKey: 'thisPeriod', icon: 'user-check', color: '#F97316', bg: '#FFF7ED', notMeasured: true },
+  { key: 'ai_interactions', deltaKey: 'vsPreviousPeriod', icon: 'zap', color: '#7C3AED', bg: '#F5F3FF' },
+  { key: 'docs_created', deltaKey: 'vsPreviousPeriod', icon: 'file-text', color: '#6D28D9', bg: '#F5F3FF' },
 ];
 
 function formatValue(metric, pct, locale) {
@@ -84,7 +84,7 @@ function KPICard({ def, metric, t, locale }) {
         {value}
       </div>
       <div style={{ fontSize: 13, color: '#6B7280', fontWeight: 500 }}>{t(`dashboard.kpi.${def.key}`)}</div>
-      <div style={{ fontSize: 11, color: '#9CA3AF', marginTop: 2 }}>{t(`dashboard.kpi.${def.deltaKey}`)}</div>
+      <div style={{ fontSize: 11, color: '#9CA3AF', marginTop: 2 }}>{t(`dashboard.delta.${def.deltaKey}`)}</div>
     </div>
   );
 }
@@ -126,7 +126,7 @@ export function KPISection() {
   }, [load, token, reloadKey]);
 
   if (loading) {
-    return <EmptyState message={t('dashboard.kpi.loading')} />;
+    return <EmptyState message={t('common.loadingIndicators')} />;
   }
 
   if (error) {
