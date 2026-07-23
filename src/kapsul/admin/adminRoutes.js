@@ -8,26 +8,15 @@ export const LEGACY_ADMIN_SCREENS = ['pulse', 'store', 'rag', 'license', 'apikey
 
 export const VIEW_PATHS = {
   overview: '/admin/vue-ensemble',
-  alerts: '/admin/alertes',
-  reports: '/admin/rapports',
   pedagogie: '/admin/pedagogie',
   audit: '/admin/mesure/audit',
   referentiel: '/admin/mesure/referentiel',
   'export-center': '/admin/mesure/exports',
-  users: '/admin/apprenants/utilisateurs',
-  classes: '/admin/apprenants/classes',
-  groups: '/admin/apprenants/groupes',
-  progress: '/admin/apprentissage/progression',
-  revisions: '/admin/apprentissage/revisions',
-  evals: '/admin/apprentissage/evaluations',
+  docs: '/admin/contenus/documents',
+  supports: '/admin/contenus/supports',
   'ai-activity': '/admin/ia/activite',
   'ai-courses': '/admin/ia/usage-cours',
   'ai-control': '/admin/ia/controle',
-  docs: '/admin/contenus/documents',
-  supports: '/admin/contenus/supports',
-  roles: '/admin/administration/roles',
-  integrations: '/admin/administration/integrations',
-  params: '/admin/administration/parametres',
 };
 
 const PATH_TO_VIEW = Object.fromEntries(
@@ -37,9 +26,31 @@ const PATH_TO_VIEW = Object.fromEntries(
   ]),
 );
 
-/** Legacy paths kept for bookmarks. */
-PATH_TO_VIEW['/admin/users'] = 'users';
-PATH_TO_VIEW['/admin/users/'] = 'users';
+/** Legacy paths kept for bookmarks — redirect to nearest active view. */
+PATH_TO_VIEW['/admin/alertes'] = 'overview';
+PATH_TO_VIEW['/admin/alertes/'] = 'overview';
+PATH_TO_VIEW['/admin/rapports'] = 'overview';
+PATH_TO_VIEW['/admin/rapports/'] = 'overview';
+PATH_TO_VIEW['/admin/apprenants/utilisateurs'] = 'overview';
+PATH_TO_VIEW['/admin/apprenants/utilisateurs/'] = 'overview';
+PATH_TO_VIEW['/admin/apprenants/classes'] = 'overview';
+PATH_TO_VIEW['/admin/apprenants/classes/'] = 'overview';
+PATH_TO_VIEW['/admin/apprenants/groupes'] = 'overview';
+PATH_TO_VIEW['/admin/apprenants/groupes/'] = 'overview';
+PATH_TO_VIEW['/admin/apprentissage/progression'] = 'overview';
+PATH_TO_VIEW['/admin/apprentissage/progression/'] = 'overview';
+PATH_TO_VIEW['/admin/apprentissage/revisions'] = 'overview';
+PATH_TO_VIEW['/admin/apprentissage/revisions/'] = 'overview';
+PATH_TO_VIEW['/admin/apprentissage/evaluations'] = 'overview';
+PATH_TO_VIEW['/admin/apprentissage/evaluations/'] = 'overview';
+PATH_TO_VIEW['/admin/administration/roles'] = 'overview';
+PATH_TO_VIEW['/admin/administration/roles/'] = 'overview';
+PATH_TO_VIEW['/admin/administration/integrations'] = 'overview';
+PATH_TO_VIEW['/admin/administration/integrations/'] = 'overview';
+PATH_TO_VIEW['/admin/administration/parametres'] = 'overview';
+PATH_TO_VIEW['/admin/administration/parametres/'] = 'overview';
+PATH_TO_VIEW['/admin/users'] = 'overview';
+PATH_TO_VIEW['/admin/users/'] = 'overview';
 
 export function viewToPath(viewId) {
   return VIEW_PATHS[viewId] || ADMIN_ANALYTICS_HOME;

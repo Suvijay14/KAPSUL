@@ -1,70 +1,16 @@
 import {
-  createContext, useCallback, useContext, useEffect, useMemo, useState,
+  createContext, useCallback, useContext, useMemo, useState,
 } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { viewToPath, VIEW_PATHS } from '../adminRoutes.js';
-import { fetchAdminClasses } from './admin-api.js';
-import { fetchNotificationsCount } from '../analytics-api.js';
-import { ALL_CLASSES_KEY } from '../i18n/constants.js';
 
 const AdminShellContext = createContext(null);
 
-function normalizeClassOptions(payload) {
-  const raw = payload?.items ?? payload?.classes ?? payload ?? [];
-  const list = Array.isArray(raw) ? raw : [];
-  const names = list
-    .map((item) => {
-      if (typeof item === 'string') return item;
-      return item?.name || item?.label || item?.title || item?.id || null;
-    })
-    .filter(Boolean);
-  return [ALL_CLASSES_KEY, ...names];
-}
-
 export function AdminShellProvider({ children }) {
   const navigate = useNavigate();
-  const [period, setPeriod] = useState('week');
-  const [selectedClass, setSelectedClass] = useState(ALL_CLASSES_KEY);
-  const [classOptions, setClassOptions] = useState([ALL_CLASSES_KEY]);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [notificationCount, setNotificationCount] = useState(0);
+  const [period, setPeriod] = useState('Cette semaine');
+  const [selectedClass, setSelectedClass] = useState('Toutes les classes');
   const [openRuleModal, setOpenRuleModal] = useState(false);
-
-  useEffect(() => {
-    let cancelled = false;
-
-    async function loadClasses() {
-      try {
-        const data = await fetchAdminClasses();
-        if (cancelled) return;
-        const options = normalizeClassOptions(data);
-        setClassOptions(options);
-        setSelectedClass((prev) => (options.includes(prev) ? prev : ALL_CLASSES_KEY));
-      } catch {
-        if (!cancelled) setClassOptions([ALL_CLASSES_KEY]);
-      }
-    }
-
-    loadClasses();
-    return () => { cancelled = true; };
-  }, []);
-
-  useEffect(() => {
-    let cancelled = false;
-
-    async function loadNotifications() {
-      try {
-        const data = await fetchNotificationsCount();
-        if (cancelled) return;
-        setNotificationCount(typeof data?.count === 'number' ? data.count : 0);
-      } catch {
-        if (!cancelled) setNotificationCount(0);
-      }
-    }
-
-    loadNotifications();
-    return () => { cancelled = true; };
-  }, []);
 
   const openRule = useCallback(() => setOpenRuleModal(true), []);
   const closeRule = useCallback(() => setOpenRuleModal(false), []);
@@ -78,10 +24,6 @@ export function AdminShellProvider({ children }) {
     setPeriod,
     selectedClass,
     setSelectedClass,
-    classOptions,
-    searchQuery,
-    setSearchQuery,
-    notificationCount,
     ruleModalOpen: openRuleModal,
     setOpenRuleModal,
     openRule,
@@ -93,9 +35,6 @@ export function AdminShellProvider({ children }) {
   }), [
     period,
     selectedClass,
-    classOptions,
-    searchQuery,
-    notificationCount,
     openRuleModal,
     openRule,
     closeRule,

@@ -5,30 +5,53 @@ import { AuthProvider } from '../auth/AuthContext.jsx';
 import { LoginModal } from '../auth/LoginModal.jsx';
 import { AdminLayout } from './analytics/AdminLayout.jsx';
 import { AdminShellProvider, useAdminShell } from './analytics/AdminShellContext.jsx';
-import { DashboardView } from './analytics/dashboard/DashboardView.jsx';
-import { RuleModal } from './analytics/dashboard/RuleModal.jsx';
-import { TableauPedagogique } from './analytics/TableauPedagogique.jsx';
-import { UtilisateursView } from './analytics/UtilisateursView.jsx';
-import { AlertesView, RapportsView } from './analytics/views/PilotageViews.jsx';
-import {
-  AuditPedagogiqueView, ExportCenterView, ReferentielMesureView,
-} from './analytics/views/PedagogieExtraViews.jsx';
-import { ClassesView, GroupesView } from './analytics/views/ApprenantsViews.jsx';
-import {
-  ProgressionView, RevisionsView, EvaluationsView,
-} from './analytics/views/ApprentissageViews.jsx';
-import {
-  ActiviteIAView, ControleModesView, UsageParCoursView,
-} from './analytics/views/IAViews.jsx';
-import { DocumentsView, SupportsView } from './analytics/views/ContenusViews.jsx';
-import {
-  IntegrationsView, ParametresView, RolesView,
-} from './analytics/views/AdministrationViews.jsx';
+import { DashboardView } from './views/DashboardView.jsx';
+import { TableauPedagogique } from './views/TableauPedagogique.jsx';
+import { AuditPedagogique } from './views/AuditPedagogique.jsx';
+import { Referentiel } from './views/Referentiel.jsx';
+import { ExportCenter } from './views/ExportCenter.jsx';
+import { DocumentsView, CourseMaterialsView } from './views/ContenusViews.jsx';
+import { ActiviteIAView, ReglesView } from './views/ViewsIA.jsx';
+import { AgentsModule } from './views/AgentsModule.jsx';
+import { RuleModal } from './views/AIControlModule.jsx';
 import {
   ADMIN_ANALYTICS_HOME, pathToView, VIEW_PATHS,
 } from './adminRoutes.js';
 import { AdminLanguageProvider } from './i18n/AdminLanguageProvider.jsx';
 import { useAdminTranslation } from './i18n/useAdminTranslation.js';
+
+function AdminViewRouter() {
+  const { openRule } = useAdminShell();
+  const location = useLocation();
+  const activeView = pathToView(location.pathname);
+
+  const ruleProps = { onCreateRule: openRule, onActivateRule: openRule };
+
+  switch (activeView) {
+    case 'overview':
+      return <DashboardView {...ruleProps} />;
+    case 'pedagogie':
+      return <TableauPedagogique />;
+    case 'audit':
+      return <AuditPedagogique />;
+    case 'referentiel':
+      return <Referentiel />;
+    case 'export-center':
+      return <ExportCenter />;
+    case 'docs':
+      return <DocumentsView />;
+    case 'supports':
+      return <CourseMaterialsView />;
+    case 'ai-activity':
+      return <ActiviteIAView {...ruleProps} />;
+    case 'ai-courses':
+      return <AgentsModule {...ruleProps} />;
+    case 'ai-control':
+      return <ReglesView {...ruleProps} />;
+    default:
+      return <DashboardView {...ruleProps} />;
+  }
+}
 
 function AdminAnalyticsShellInner() {
   const { user, loading } = useAuth();
@@ -80,29 +103,23 @@ function AdminAnalyticsShellInner() {
     <AdminLayout activeView={activeView} onNavigate={goToView}>
       <Routes>
         <Route index element={<Navigate to="vue-ensemble" replace />} />
-        <Route path="vue-ensemble" element={<DashboardView />} />
-        <Route path="alertes" element={<AlertesView />} />
-        <Route path="rapports" element={<RapportsView />} />
-        <Route path="pedagogie" element={<TableauPedagogique />} />
-        <Route path="mesure/audit" element={<AuditPedagogiqueView />} />
-        <Route path="mesure/referentiel" element={<ReferentielMesureView />} />
-        <Route path="mesure/exports" element={<ExportCenterView />} />
-        <Route path="apprenants/utilisateurs" element={<UtilisateursView />} />
-        <Route path="apprenants/classes" element={<ClassesView />} />
-        <Route path="apprenants/groupes" element={<GroupesView />} />
-        <Route path="apprentissage/progression" element={<ProgressionView />} />
-        <Route path="apprentissage/revisions" element={<RevisionsView />} />
-        <Route path="apprentissage/evaluations" element={<EvaluationsView />} />
-        <Route path="ia/activite" element={<ActiviteIAView />} />
-        <Route path="ia/usage-cours" element={<UsageParCoursView />} />
-        <Route path="ia/controle" element={<ControleModesView />} />
-        <Route path="contenus/documents" element={<DocumentsView />} />
-        <Route path="contenus/supports" element={<SupportsView />} />
-        <Route path="administration/roles" element={<RolesView />} />
-        <Route path="administration/integrations" element={<IntegrationsView />} />
-        <Route path="administration/parametres" element={<ParametresView />} />
+        <Route path="vue-ensemble" element={<AdminViewRouter />} />
+        <Route path="pedagogie" element={<AdminViewRouter />} />
+        <Route path="mesure/audit" element={<AdminViewRouter />} />
+        <Route path="mesure/referentiel" element={<AdminViewRouter />} />
+        <Route path="mesure/exports" element={<AdminViewRouter />} />
+        <Route path="contenus/documents" element={<AdminViewRouter />} />
+        <Route path="contenus/supports" element={<AdminViewRouter />} />
+        <Route path="ia/activite" element={<AdminViewRouter />} />
+        <Route path="ia/usage-cours" element={<AdminViewRouter />} />
+        <Route path="ia/controle" element={<AdminViewRouter />} />
         {/* Legacy path redirects */}
-        <Route path="users" element={<Navigate to="/admin/apprenants/utilisateurs" replace />} />
+        <Route path="alertes" element={<Navigate to={ADMIN_ANALYTICS_HOME} replace />} />
+        <Route path="rapports" element={<Navigate to={ADMIN_ANALYTICS_HOME} replace />} />
+        <Route path="apprenants/*" element={<Navigate to={ADMIN_ANALYTICS_HOME} replace />} />
+        <Route path="apprentissage/*" element={<Navigate to={ADMIN_ANALYTICS_HOME} replace />} />
+        <Route path="administration/*" element={<Navigate to={ADMIN_ANALYTICS_HOME} replace />} />
+        <Route path="users" element={<Navigate to={ADMIN_ANALYTICS_HOME} replace />} />
         <Route path="*" element={<Navigate to={ADMIN_ANALYTICS_HOME} replace />} />
       </Routes>
       {ruleModalOpen && <RuleModal onClose={closeRuleModal} />}
