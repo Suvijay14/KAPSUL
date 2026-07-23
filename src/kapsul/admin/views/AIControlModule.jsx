@@ -7,27 +7,27 @@ const RULES = [
     course: 'Charge cognitive CM3',
     mode: 'Explication',
     modeColor: '#2563EB',
-    population: 'Toute la classe',
-    period: "Aujourd'hui 08:00–12:00",
-    motif: "Activité d'autonomie",
+    popKey: 'wholeClass',
+    periodKey: 'todayMorning',
+    motifKey: 'autonomyActivity',
     status: 'Actif',
   },
   {
     course: 'Statistiques L3',
     mode: 'Vérification',
     modeColor: '#16A34A',
-    population: 'Toute la classe',
-    period: '20 mai – 24 mai',
-    motif: 'Évaluation continue',
+    popKey: 'wholeClass',
+    periodKey: 'may20to24',
+    motifKey: 'continuousAssessment',
     status: 'Planifié',
   },
   {
     course: 'Méthodologie M1',
     mode: 'Révision',
     modeColor: '#6D28D9',
-    population: 'Groupe B',
-    period: "Jusqu'au 18 juin",
-    motif: 'Entraînement actif',
+    popKey: 'groupB',
+    periodKey: 'untilJune18',
+    motifKey: 'activePractice',
     status: 'Actif',
   },
 ];
@@ -75,12 +75,12 @@ export const AIControlModule = ({ onCreateRule }) => {
                     <AdminIcon name="lock" size={10} color={r.modeColor} /> {t('dashboard.agents.limitedMode', { mode: translateAgent(t, r.mode) })}
                   </span>
                 </td>
-                <td style={{ padding: '12px 12px', color: '#374151' }}>{r.population}</td>
+                <td style={{ padding: '12px 12px', color: '#374151' }}>{t(`iaViews.ruleSeed.population.${r.popKey}`)}</td>
                 <td style={{ padding: '12px 12px', color: '#6B7280', whiteSpace: 'nowrap' }}>
-                  <AdminIcon name="clock" size={12} color="#9CA3AF" style={{ marginRight: 4 }} /> {r.period}
+                  <AdminIcon name="clock" size={12} color="#9CA3AF" style={{ marginRight: 4 }} /> {t(`iaViews.ruleSeed.period.${r.periodKey}`)}
                 </td>
                 <td style={{ padding: '12px 12px', color: '#6B7280', maxWidth: 200 }}>
-                  <span style={{ fontSize: 12, fontStyle: 'italic' }}>{r.motif}</span>
+                  <span style={{ fontSize: 12, fontStyle: 'italic' }}>{t(`iaViews.ruleSeed.motif.${r.motifKey}`)}</span>
                 </td>
                 <td style={{ padding: '12px 12px' }}><StatusBadge status={r.status} /></td>
                 <td style={{ padding: '12px 12px' }}>

@@ -299,12 +299,27 @@
       "activateRecommendedRule": "Activer une règle recommandée",
       "interactionsCount": "{{count}} interactions",
       "limitedMode": "Limité · {{mode}}",
-      "insufficientByCourse": "Données insuffisantes pour afficher la répartition par cours."
+      "insufficientByCourse": "Données insuffisantes pour afficher la répartition par cours.",
+      "insightBody": "{{course}} — {{explanationPct}}% Explication, {{verificationPct}}% Vérification seulement. Les étudiants cherchent à comprendre mais se testent très peu.",
+      "insightRecommendation": "Activer une question de vérification automatique après chaque explication ou limiter temporairement le mode Explication."
     },
     "heatmap": {
       "title": "Maîtrise des notions par classe",
       "subtitle": "Score de maîtrise moyen par notion et par groupe",
       "notionColumn": "Notion",
+      "notions": {
+        "intrinsicLoad": "Charge intrinsèque",
+        "extrinsicLoad": "Charge extrinsèque",
+        "germaneLoad": "Charge essentielle",
+        "workingMemory": "Mémoire de travail",
+        "deepLearning": "Apprentissage profond"
+      },
+      "groups": {
+        "groupA": "Groupe A",
+        "groupB": "Groupe B",
+        "groupC": "Groupe C",
+        "average": "Moyenne"
+      },
       "legend": {
         "mastered": "Maîtrisé ≥75%",
         "consolidating": "À consolider",
@@ -446,6 +461,286 @@
       "confidenceBasedOn": "Basé sur {{count}} déclaration(s) de confiance suivie(s) d'un exercice noté",
       "transferObserved": "Transfert observé",
       "transferNotEstablished": "Transfert non établi",
+      "retentionImmediateToJ7": "(immédiat → J+7)",
+      "evidenceDetail": "{{evidence}} · n = {{count}} observation(s) · dernière aide : {{aidType}} (niveau {{aidLevel}}/7)",
+      "seed": {
+        "shared": {
+          "aidTypes": {
+            "generalHint": "Indice général",
+            "analogExample": "Exemple analogue",
+            "reformulation": "Reformulation",
+            "taskDecomposition": "Décomposition de la tâche",
+            "instructionRepeat": "Répétition de la consigne",
+            "none": "Aucune",
+            "noneSolutionConsulted": "Aucune (solution consultée)"
+          },
+          "transferContext": {
+            "near": "proche"
+          }
+        },
+        "thomasLebrun": {
+          "updated": "Il y a 4h",
+          "configuration": {
+            "label": "Réactif à la médiation",
+            "indices": "Progresse fortement après reformulation, indice ou exemple analogue — la mise en route initiale sans aide reste fragile.",
+            "action": "Retrait progressif de l'aide, puis vérification de transfert sans support.",
+            "dimensions": {
+              "responseToAid": "Réponse à l'aide",
+              "cognitiveLoad": "Charge cognitive",
+              "transfer": "Transfert"
+            }
+          },
+          "dataQuality": {
+            "volume": "Suffisant (≥3 obs. sur 2 concepts / 3)",
+            "diversite": "2 formats testés (QCM, cas pratique)",
+            "temporalite": "1 mesure différée disponible (J+7)",
+            "confiance": "Moyenne"
+          },
+          "concepts": {
+            "chargeCognitive": {
+              "label": "Charge cognitive (Sweller)",
+              "subject": "Cours 3",
+              "pente": "+8 pts / occasion",
+              "evidence": "5/7 exercices corrects · dernière preuve QCM du 16/07 · 1 tâche de transfert proche testée"
+            },
+            "memoireTravail": {
+              "label": "Mémoire de travail",
+              "subject": "Cours 2",
+              "pente": "+3 pts / occasion",
+              "evidence": "3/8 exercices corrects · dernière preuve Cas pratique du 15/07 · rétention en net recul à J+7"
+            },
+            "effetGeneration": {
+              "label": "Effet de génération",
+              "subject": "Cours 4",
+              "pente": "Non calculable (< 3 obs.)",
+              "evidence": "2 tentatives enregistrées — sous le seuil de 3 observations comparables (§3.2)"
+            }
+          },
+          "trajectoire": {
+            "0": {
+              "activite": "Exercice — Charge cognitive",
+              "aide": "Aucune"
+            },
+            "1": {
+              "activite": "QCM — Charge cognitive",
+              "aide": "Indice général"
+            },
+            "2": {
+              "activite": "Cas pratique — Mémoire de travail",
+              "aide": "Exemple analogue"
+            },
+            "3": {
+              "activite": "Cas pratique — Mémoire de travail (2)",
+              "aide": "Décomposition de la tâche"
+            },
+            "4": {
+              "activite": "QCM — Charge cognitive (différé J+7)",
+              "aide": "Aucune"
+            }
+          },
+          "strategies": {
+            "0": {
+              "concept": "Charge cognitive",
+              "gain": "Gain de 2 items sur 5, transfert observé sur 1 cas proche"
+            },
+            "1": {
+              "concept": "Mémoire de travail",
+              "gain": "Gain de 2 items sur 8, transfert non encore établi"
+            }
+          },
+          "feedback": {
+            "0": {
+              "concept": "Charge cognitive",
+              "lecture": "Principe expliqué — compréhension déclarative"
+            },
+            "1": {
+              "concept": "Mémoire de travail",
+              "lecture": "Correction copiée — substitution possible"
+            }
+          },
+          "confidence": {
+            "0": {
+              "concept": "Mémoire de travail"
+            },
+            "1": {
+              "concept": "Charge cognitive"
+            },
+            "2": {
+              "concept": "Effet de génération"
+            }
+          },
+          "load": {
+            "0": {
+              "concept": "Mémoire de travail"
+            },
+            "1": {
+              "concept": "Charge cognitive"
+            },
+            "2": {
+              "concept": "Effet de génération"
+            }
+          },
+          "explication": "Sur « Charge cognitive », l'étudiant progresse après un indice général et maintient l'acquis à sept jours (68% contre 74% en immédiat). Sur « Mémoire de travail », la réussite reste basse malgré une aide plus poussée (exemple analogue) et la rétention à J+7 diminue franchement : l'aide actuelle ne semble pas encore internalisée. Le transfert vers un cas nouveau reste à établir sur les deux concepts.",
+          "prochaineEtape": {
+            "constat": "Gain observé après exemple analogue sur « Mémoire de travail », sans confirmation de rétention ni de transfert.",
+            "elements": "8 tentatives suivies, 1 mesure différée à J+7, aucune tâche de transfert éloigné",
+            "confiance": "Moyenne",
+            "alternative": "Le recul à J+7 peut aussi refléter une tâche différée non strictement comparable à la tâche immédiate.",
+            "action": "Reformulation + décomposition de la tâche, puis un cas de transfert proche sans aide",
+            "objectif": "Réussite ≥ 60% sans aide sur un cas proche"
+          }
+        },
+        "lucasBernard": {
+          "updated": "3 jours",
+          "configuration": {
+            "label": "Évitement observé, réflexion limitée",
+            "indices": "Commence tard, consulte rapidement la solution, sollicite peu d'aide intermédiaire avant d'abandonner après une erreur.",
+            "action": "Tâches courtes, droit à l'erreur explicite, aide graduée, entretien humain à programmer.",
+            "dimensions": {
+              "helpSeeking": "Recherche d'aide",
+              "selfRegulation": "Autorégulation",
+              "mastery": "Maîtrise"
+            }
+          },
+          "dataQuality": {
+            "volume": "Suffisant (≥3 obs. sur les 3 concepts)",
+            "diversite": "1 seul format testé (QCM)",
+            "temporalite": "Aucune mesure différée — rétention non mesurée",
+            "confiance": "Faible"
+          },
+          "concepts": {
+            "loiNormale": {
+              "label": "Loi normale",
+              "subject": "Cours 2",
+              "pente": "+3 pts / occasion",
+              "evidence": "2/8 exercices corrects · dernière preuve QCM du 08/07 · aide peu sollicitée avant abandon"
+            },
+            "intervalleConfiance": {
+              "label": "Intervalle de confiance",
+              "subject": "Cours 3",
+              "pente": "+2 pts / occasion",
+              "evidence": "2/9 exercices corrects · dernière preuve Cas pratique du 07/07 · rétention non mesurée"
+            },
+            "testHypothese": {
+              "label": "Test d'hypothèse",
+              "subject": "Cours 4",
+              "pente": "+3 pts / occasion",
+              "evidence": "3/8 exercices corrects · dernière preuve QCM du 06/07 · résultats variables selon le format"
+            }
+          },
+          "trajectoire": {
+            "0": {
+              "activite": "Exercice — Régression linéaire",
+              "aide": "Aucune"
+            },
+            "1": {
+              "activite": "QCM — Test d'hypothèse",
+              "aide": "Reformulation"
+            },
+            "2": {
+              "activite": "Cas pratique — Intervalle de confiance",
+              "aide": "Aucune (solution consultée)"
+            },
+            "3": {
+              "activite": "QCM — Loi normale",
+              "aide": "Répétition de la consigne"
+            }
+          },
+          "strategies": {
+            "0": {
+              "concept": "Test d'hypothèse",
+              "gain": "Gain marginal, non confirmé sur plusieurs tentatives"
+            }
+          },
+          "feedback": {
+            "0": {
+              "concept": "Loi normale",
+              "lecture": "Feedback non consulté ou non utilisé"
+            },
+            "1": {
+              "concept": "Intervalle de confiance",
+              "lecture": "Correction copiée — substitution possible"
+            }
+          },
+          "confidence": {
+            "0": {
+              "concept": "Intervalle de confiance"
+            },
+            "1": {
+              "concept": "Test d'hypothèse"
+            },
+            "2": {
+              "concept": "Régression linéaire"
+            }
+          },
+          "load": {
+            "0": {
+              "concept": "Loi normale"
+            },
+            "1": {
+              "concept": "Intervalle de confiance"
+            },
+            "2": {
+              "concept": "Test d'hypothèse"
+            }
+          },
+          "explication": "Sur les trois concepts observés, la réussite reste basse malgré un effort déclaré élevé et un temps de résolution long. L'aide graduée est peu sollicitée avant l'abandon ou la consultation directe de la solution : l'écart ne semble pas provenir d'un manque d'effort mais d'un déclenchement tardif de l'aide. Aucune mesure différée n'est disponible : la rétention n'est pas établie sur ce module.",
+          "prochaineEtape": {
+            "constat": "Résultat faible associé à un effort élevé et à une aide sollicitée tardivement ou pas du tout.",
+            "elements": "25 tentatives suivies sur 3 concepts, 0 mesure différée, aide de niveau 1 dans 80% des cas",
+            "confiance": "Faible — couverture des données incomplète (aucune rétention, un seul format testé)",
+            "alternative": "Un prérequis non consolidé sur « Loi normale » peut aussi expliquer la difficulté sur « Intervalle de confiance ».",
+            "action": "Tâche courte avec droit à l'erreur explicite, aide graduée proposée avant tout abandon, entretien court avec l'enseignant",
+            "objectif": "Solliciter une aide avant abandon sur au moins 3 tentatives consécutives"
+          }
+        },
+        "generic": {
+          "updated": "",
+          "configuration": {
+            "label": "Trajectoire irrégulière",
+            "indices": "Données encore limitées pour caractériser une configuration stable.",
+            "action": "Poursuivre l'observation avant toute recommandation.",
+            "reeval": "À définir",
+            "dimensions": {
+              "mastery": "Maîtrise"
+            }
+          },
+          "dataQuality": {
+            "volume": "Sous le seuil de 3 observations comparables",
+            "diversite": "1 format testé",
+            "temporalite": "Aucune mesure différée",
+            "confiance": "Faible"
+          },
+          "concepts": {
+            "keyConcept1": {
+              "label": "Concept clé 1",
+              "subject": "",
+              "pente": "Non calculable (< 3 obs.)",
+              "evidence": "Basé sur les derniers exercices notés — volume insuffisant pour une tendance"
+            }
+          },
+          "confidence": {
+            "0": {
+              "concept": "Concept clé 1"
+            }
+          },
+          "load": {
+            "0": {
+              "concept": "Concept clé 1"
+            }
+          },
+          "explication": "Données encore insuffisantes pour formuler une explication contextualisée fiable.",
+          "prochaineEtape": {
+            "constat": "Volume d'observations sous le seuil requis.",
+            "elements": "2 tentatives suivies",
+            "confiance": "Faible",
+            "alternative": "—",
+            "action": "Programmer de nouvelles occasions comparables",
+            "objectif": "Atteindre 3 observations comparables",
+            "reeval": "À définir"
+          }
+        }
+      },
       "tabs": {
         "situation": "Situation actuelle",
         "fiche": "Fiche pédagogique",
@@ -558,6 +853,89 @@
     },
     "filters": {
       "classSelector": "Sélection de classe"
+    },
+    "seed": {
+      "concepts": {
+        "cognitiveLoad": "Charge cognitive",
+        "cognitiveLoadSweller": "Charge cognitive (Sweller)",
+        "workingMemory": "Mémoire de travail",
+        "generationEffect": "Effet de génération",
+        "forgettingCurve": "Courbe de l'oubli",
+        "dynamicAssessment": "Évaluation dynamique",
+        "dynamicAssessmentNear": "Évaluation dynamique (transfert proche)"
+      },
+      "slopes": {
+        "plus6": "+6 pts / occasion",
+        "plus3": "+3 pts / occasion",
+        "plus5": "+5 pts / occasion",
+        "plus7": "+7 pts / occasion",
+        "unstableByGroup": "Instable selon les groupes"
+      },
+      "errors": {
+        "intrinsicExtrinsic": "Confond charge intrinsèque et charge extrinsèque",
+        "durationVsRecall": "Attribue l'oubli à la durée plutôt qu'à l'absence de rappel actif",
+        "passiveVsActive": "Considère la répétition passive équivalente au rappel actif"
+      },
+      "aids": {
+        "partialExample": "Exemple partiellement complété puis retiré",
+        "taskDecomposition": "Décomposition de la tâche",
+        "guidedQuestion": "Question guidée avant correction"
+      },
+      "aidEffects": {
+        "confirmed71": "Gain confirmé chez 71% des étudiants exposés",
+        "partialNoTransfer": "Gain partiel, transfert non encore établi",
+        "confirmed64": "Gain confirmé chez 64% des étudiants exposés"
+      },
+      "qualityValues": {
+        "sufficient": "Suffisant",
+        "belowThreshold": "Sous le seuil (12 obs.)",
+        "formats3": "3 formats",
+        "formats2": "2 formats",
+        "formats1": "1 format",
+        "d7Available": "J+7 disponible",
+        "noDelayedMeasure": "Aucune mesure différée",
+        "none": "Aucune",
+        "complete": "Complète",
+        "partial": "Partielle",
+        "enabled": "Activée",
+        "restricted": "Restreinte",
+        "disabled": "Désactivée",
+        "provenanceAvailable": "Provenance consultable",
+        "retentionNotMeasured": "Rétention non mesurée",
+        "insufficientData": "Données insuffisantes"
+      },
+      "recoPatterns": {
+        "highMasteryLowTransfer": "Maîtrise élevée + transfert faible",
+        "lowResultHighEffort": "Résultat faible + effort élevé",
+        "frequentAidNoTransfer": "Aide fréquente + aucun transfert"
+      },
+      "confidence": {
+        "high": "Élevée",
+        "medium": "Moyenne"
+      },
+      "recos": {
+        "1": {
+          "interpretation": "Procédure apprise, reconnaissance du principe encore fragile.",
+          "elements": "44 étudiants, 3 formats testés, 1 mesure de transfert proche",
+          "alternative": "Le format de transfert testé peut différer trop peu de l'entraînement pour être discriminant.",
+          "action": "Varier les contextes et comparer des cas",
+          "objective": "Transfert ≥ 65% sur cas proche"
+        },
+        "2": {
+          "interpretation": "Surcharge, prérequis manquant ou stratégie inefficace possibles — à distinguer par entretien.",
+          "elements": "44 étudiants, effort déclaré moyen 5.6/7, indices sollicités 1.8/exercice",
+          "alternative": "Un déficit de prérequis en charge cognitive peut aussi expliquer la surcharge observée.",
+          "action": "Simplifier la présentation et tester les prérequis",
+          "objective": "Réduire le temps moyen de résolution de 20%"
+        },
+        "3": {
+          "interpretation": "Aide possiblement de substitution ou compréhension déclarative insuffisante.",
+          "elements": "41 étudiants, aide de niveau ≥4 dans 52% des tentatives",
+          "alternative": "L'absence de tâche de transfert éloigné empêche de trancher entre substitution et compréhension partielle.",
+          "action": "Modifier le type d'aide et demander une verbalisation du principe",
+          "objective": "Transfert observé chez ≥ 50% des étudiants aidés"
+        }
+      }
     }
   },
   "reports": {
@@ -763,7 +1141,666 @@
     "analysisConfidence": "Confiance de l'analyse",
     "dataQuality": "Qualité des données",
     "reevaluationOn": "Réévaluation le {{date}}",
-    "trajectorySubtitle": "Chronologie horodatée des évènements et de la fonctionnalité Kapsul impliquée"
+    "trajectorySubtitle": "Chronologie horodatée des évènements et de la fonctionnalité Kapsul impliquée",
+    "seed": {
+      "features": {
+        "editorExplanation": "Kapsul Editor — Mode Explanation",
+        "progressDashboard": "Tableau de bord de progression",
+        "editorVerification": "Kapsul Editor — Mode Verification",
+        "calendarFreeRecall": "Calendrier — Session Free recall",
+        "editorPractice": "Kapsul Editor — Mode Practice",
+        "editorSocratic": "Kapsul Editor — Mode Socratic",
+        "editorSessionEnd": "Kapsul Editor — fin de session",
+        "editorPreExercise": "Kapsul Editor — déclaration pré-exercice",
+        "askKapsul": "Ask Kapsul",
+        "autoGraderQcm": "Auto-Grader / QCM",
+        "browseFilesCorrected": "Browse files — corrigé type",
+        "calendarFlashcard": "Calendrier — Session Flashcard"
+      },
+      "confidence": {
+        "high": "Élevée",
+        "medium": "Moyenne",
+        "low": "Faible",
+        "lowIncomplete": "Faible — couverture incomplète (aucune rétention mesurée)"
+      },
+      "apr0417": {
+        "configuration": "Réactif à la médiation",
+        "resume": "Progresse fortement après reformulation, indice ou exemple analogue — la mise en route initiale sans aide reste fragile. Rétention à J+7 maintenue sur « Charge cognitive », en recul sur « Mémoire de travail ».",
+        "confidence": "medium",
+        "compatibleProfiles": [
+          "Réactif à la médiation (0.81)",
+          "Autonome mais isolé (0.44)",
+          "Évitement observé (0.09)"
+        ],
+        "qualite": {
+          "volume": "Suffisant (7 obs. / concept)",
+          "diversite": "2 formats (QCM, cas pratique)",
+          "temporalite": "1 mesure différée (J+7)",
+          "tracabilite": "Complète",
+          "comparabilite": "Activée"
+        },
+        "dimensions": {
+          "initialLevel": {
+            "value": "38% (Charge cognitive)",
+            "evidence": "Prétest ciblé avant intervention"
+          },
+          "progression": {
+            "value": "+8 pts / occasion",
+            "evidence": "Régression linéaire sur 7 points de mesure comparables"
+          },
+          "mastery": {
+            "value": "71% (Charge cognitive)",
+            "evidence": "5/7 exercices corrects, critères multiples"
+          },
+          "retention": {
+            "value": "74% → 68% (J+7)",
+            "evidence": "Rétention relative = 0.92 — comparabilité vérifiée"
+          },
+          "transfer": {
+            "value": "62% (contexte proche)",
+            "evidence": "1 cas pratique non entraîné, indice de transfert 0.62"
+          },
+          "aidResponse": {
+            "value": "4/5 — indice général (niveau 3/7)",
+            "evidence": "Gain de 2 items après indice général"
+          },
+          "cognitiveLoad": {
+            "value": "Effort 3.1/7, temps moyen 2 min 05",
+            "evidence": "Auto-déclaration croisée avec le résultat"
+          },
+          "metacognition": {
+            "value": "Calibration +4 pts (confiance 75% / réussite 71%)",
+            "evidence": "Confiance déclarée avant réponse, écart calculé"
+          },
+          "selfRegulation": {
+            "value": "Planifie ses sessions, ajuste après échec",
+            "evidence": "Traces de planification + verbalisation en session Socratic"
+          },
+          "feedback": {
+            "value": "Niveau 3/5 — principe expliqué",
+            "evidence": "Compréhension déclarative après correction"
+          },
+          "helpSeeking": {
+            "value": "Sollicitée après 2 essais infructueux, usage instrumental",
+            "evidence": "Journal des appels à Ask Kapsul, résultat ultérieur positif"
+          }
+        },
+        "trajectory": [
+          {
+            "event": "Prétest — Charge cognitive : niveau initial 38%",
+            "featureKey": "editorExplanation"
+          },
+          {
+            "event": "QCM — Charge cognitive : 4/5 (indice général sollicité)",
+            "featureKey": "askKapsul"
+          },
+          {
+            "event": "Cas pratique — Mémoire de travail : 3/8",
+            "featureKey": "editorPractice"
+          },
+          {
+            "event": "Cas pratique — Mémoire de travail (2) : 5/8",
+            "featureKey": "editorVerification"
+          },
+          {
+            "event": "QCM différé J+7 — Charge cognitive : 5/7",
+            "featureKey": "calendarFreeRecall"
+          }
+        ],
+        "validations": {
+          "v1": {
+            "hypothese": "Maîtrise élevée + transfert encore modéré : procédure apprise, reconnaissance du principe en cours de consolidation.",
+            "elements": "5 observations, gain confirmé après aide, rétention maintenue à J+7",
+            "confidence": "high",
+            "alternative": "Un nouveau format d'exercice pourrait masquer un progrès réel de manière temporaire.",
+            "action": "Varier les contextes et comparer des cas (§5, ligne « Maîtrise élevée + transfert faible »)"
+          },
+          "v2": {
+            "hypothese": "Aide fréquente + transfert non encore établi sur « Mémoire de travail » : aide productive mais internalisation non confirmée.",
+            "elements": "8 tentatives, rétention en recul à J+7 (51% → 33%)",
+            "confidence": "medium",
+            "alternative": "La tâche différée peut ne pas être strictement comparable à la tâche immédiate.",
+            "action": "Reformuler l'aide et tester un cas de transfert proche sans aide"
+          }
+        }
+      },
+      "apr0592": {
+        "configuration": "Évitement observé, réflexion limitée",
+        "resume": "Résultat faible malgré un effort déclaré élevé. L'aide graduée est peu sollicitée avant l'abandon ou la consultation directe de la solution. Aucune mesure différée disponible — rétention non établie.",
+        "confidence": "low",
+        "compatibleProfiles": [
+          "Évitement observé (0.68)",
+          "Exécution efficace, anticipation faible (0.51)",
+          "Réactif à la médiation (0.12)"
+        ],
+        "qualite": {
+          "volume": "Suffisant (8-9 obs. / concept)",
+          "diversite": "1 seul format testé (QCM)",
+          "temporalite": "Aucune mesure différée",
+          "tracabilite": "Complète",
+          "comparabilite": "Restreinte"
+        },
+        "dimensions": {
+          "initialLevel": {
+            "value": "12% (Loi normale)",
+            "evidence": "Prétest ciblé avant intervention"
+          },
+          "progression": {
+            "value": "+3 pts / occasion",
+            "evidence": "Régression linéaire sur 8 points de mesure"
+          },
+          "mastery": {
+            "value": "34% (Loi normale)",
+            "evidence": "2/8 exercices corrects"
+          },
+          "retention": {
+            "value": "Non mesurée",
+            "evidence": "Aucune session de rappel espacé programmée — critère §3.2 non atteint"
+          },
+          "transfer": {
+            "value": "Non établi",
+            "evidence": "Aucune tâche de transfert testée — 1 seul format (QCM)"
+          },
+          "aidResponse": {
+            "value": "0/5 — répétition de la consigne (niveau 1/7)",
+            "evidence": "Aucun gain mesuré après aide de niveau 1"
+          },
+          "cognitiveLoad": {
+            "value": "Effort 6.2/7, temps moyen 6 min 45",
+            "evidence": "Effort déclaré élevé malgré résultat faible"
+          },
+          "metacognition": {
+            "value": "Calibration +41 pts (confiance 70% / réussite 29%)",
+            "evidence": "Confiance très supérieure au résultat observé"
+          },
+          "selfRegulation": {
+            "value": "Commence tard, peu de planification visible",
+            "evidence": "Horodatage des sessions + absence de traces de planification"
+          },
+          "feedback": {
+            "value": "Niveau 1/5 — correction copiée",
+            "evidence": "Solution consultée avant relance de l'aide (substitution possible)"
+          },
+          "helpSeeking": {
+            "value": "Aide de niveau 1 dans 80% des cas, sollicitée tardivement",
+            "evidence": "Journal d'aides : demande après abandon dans la majorité des cas"
+          }
+        },
+        "trajectory": [
+          {
+            "event": "Exercice — Régression linéaire : 4/7",
+            "featureKey": "editorPractice"
+          },
+          {
+            "event": "QCM — Test d'hypothèse : 3/8 (reformulation sollicitée)",
+            "featureKey": "askKapsul"
+          },
+          {
+            "event": "Cas pratique — Intervalle de confiance : 2/9 (solution consultée)",
+            "featureKey": "browseFilesCorrected"
+          },
+          {
+            "event": "QCM — Loi normale : 2/8",
+            "featureKey": "editorVerification"
+          }
+        ],
+        "validations": {
+          "v3": {
+            "hypothese": "Résultat faible + effort élevé : surcharge, prérequis manquant ou stratégie inefficace possibles — à distinguer par entretien.",
+            "elements": "25 tentatives, effort déclaré moyen 5.8/7, aide de niveau 1 dans 80% des cas",
+            "confidence": "lowIncomplete",
+            "alternative": "Un prérequis non consolidé sur « Loi normale » peut aussi expliquer la difficulté sur « Intervalle de confiance ».",
+            "action": "Proposer une aide graduée avant tout abandon et programmer un entretien court"
+          }
+        }
+      },
+      "apr0103": {
+        "configuration": "Acquisition progressive, rétention solide",
+        "resume": "Progression régulière sur l'ensemble des concepts suivis, sans pic ni décrochage. Rétention élevée à J+7 et transfert confirmé sur cas proche. Recherche d'aide ciblée et rare.",
+        "confidence": "high",
+        "compatibleProfiles": [
+          "Acquisition progressive, rétention solide (0.86)",
+          "Autorégulation complète et réflexive (0.58)",
+          "Autonome mais isolé (0.21)"
+        ],
+        "qualite": {
+          "volume": "Suffisant (9 obs. / concept)",
+          "diversite": "3 formats testés",
+          "temporalite": "2 mesures différées (J+7, J+30)",
+          "tracabilite": "Complète",
+          "comparabilite": "Activée"
+        },
+        "dimensions": {
+          "initialLevel": {
+            "value": "45% (Effet de génération)",
+            "evidence": "Prétest ciblé"
+          },
+          "progression": {
+            "value": "+7 pts / occasion",
+            "evidence": "Courbe d'apprentissage sur 9 points"
+          },
+          "mastery": {
+            "value": "82% (Effet de génération)",
+            "evidence": "8/9 exercices corrects, critères multiples"
+          },
+          "retention": {
+            "value": "85% → 79% (J+7), 74% (J+30)",
+            "evidence": "Rétention relative = 0.93 puis 0.87"
+          },
+          "transfer": {
+            "value": "71% (contexte proche), 55% (intermédiaire)",
+            "evidence": "2 formats testés, indice de transfert calculé sur les deux"
+          },
+          "aidResponse": {
+            "value": "5/5 — question guidée (niveau 4/7), rare",
+            "evidence": "Aide sollicitée 1 seule fois sur 9 occasions"
+          },
+          "cognitiveLoad": {
+            "value": "Effort 2.8/7, temps moyen 1 min 40",
+            "evidence": "Effort faible, résultat élevé — cohérent"
+          },
+          "metacognition": {
+            "value": "Calibration −2 pts (confiance 80% / réussite 82%)",
+            "evidence": "Bien calibrée"
+          },
+          "selfRegulation": {
+            "value": "Planifie, contrôle et ajuste sa stratégie",
+            "evidence": "Verbalisation en session + comparaison plan/réalité"
+          },
+          "feedback": {
+            "value": "Niveau 4/5 — principe transféré",
+            "evidence": "Réutilise le principe corrigé sur une tâche différente"
+          },
+          "helpSeeking": {
+            "value": "Ciblée, une seule sollicitation en 9 occasions",
+            "evidence": "Journal d'aides : usage instrumental, pas de substitution"
+          }
+        },
+        "trajectory": [
+          {
+            "event": "Prétest — Effet de génération : niveau initial 45%",
+            "featureKey": "editorExplanation"
+          },
+          {
+            "event": "Exercice — Effet de génération : 6/9 (question guidée)",
+            "featureKey": "askKapsul"
+          },
+          {
+            "event": "Cas pratique (transfert proche) : 71%",
+            "featureKey": "editorPractice"
+          },
+          {
+            "event": "QCM — Effet de génération : 8/9",
+            "featureKey": "autoGraderQcm"
+          },
+          {
+            "event": "Rappel différé J+7 : 79%",
+            "featureKey": "calendarFlashcard"
+          }
+        ],
+        "validations": {
+          "v4": {
+            "hypothese": "Maîtrise élevée + rétention élevée + transfert élevé : compétence consolidée dans les contextes testés.",
+            "elements": "9 observations, 3 formats, 2 mesures différées",
+            "confidence": "high",
+            "alternative": "Le transfert intermédiaire (55%) reste à confirmer sur un troisième format.",
+            "action": "Proposer une tâche plus complexe ou un rôle de tutorat entre pairs"
+          }
+        }
+      },
+      "apr0284": {
+        "configuration": "Autorégulation complète et réflexive",
+        "resume": "Planifie, contrôle et transfère de manière autonome. Sollicite une aide ciblée uniquement lorsque nécessaire. Rétention et transfert élevés sur l'ensemble des concepts suivis.",
+        "confidence": "high",
+        "compatibleProfiles": [
+          "Autorégulation complète et réflexive (0.90)",
+          "Acquisition progressive, rétention solide (0.62)",
+          "Autonome mais isolé (0.30)"
+        ],
+        "qualite": {
+          "volume": "Suffisant (10 obs. / concept)",
+          "diversite": "3 formats testés",
+          "temporalite": "2 mesures différées",
+          "tracabilite": "Complète",
+          "comparabilite": "Activée"
+        },
+        "dimensions": {
+          "initialLevel": {
+            "value": "52% (Méthodologie de recherche)",
+            "evidence": "Prétest ciblé"
+          },
+          "progression": {
+            "value": "+6 pts / occasion",
+            "evidence": "Courbe d'apprentissage sur 10 points"
+          },
+          "mastery": {
+            "value": "88% (Méthodologie de recherche)",
+            "evidence": "9/10 exercices corrects"
+          },
+          "retention": {
+            "value": "90% → 86% (J+7)",
+            "evidence": "Rétention relative = 0.96"
+          },
+          "transfer": {
+            "value": "78% (contexte proche), 64% (éloigné)",
+            "evidence": "3 formats testés"
+          },
+          "aidResponse": {
+            "value": "5/5 — reformulation (niveau 2/7), rare",
+            "evidence": "1 sollicitation sur 10 occasions"
+          },
+          "cognitiveLoad": {
+            "value": "Effort 2.4/7, temps moyen 1 min 30",
+            "evidence": "Effort faible, cohérent avec le résultat"
+          },
+          "metacognition": {
+            "value": "Calibration +1 pt (confiance 89% / réussite 88%)",
+            "evidence": "Très bien calibrée"
+          },
+          "selfRegulation": {
+            "value": "Planifie, contrôle, réflexion post-tâche systématique",
+            "evidence": "Verbalisation détaillée en session"
+          },
+          "feedback": {
+            "value": "Niveau 5/5 — principe réutilisé spontanément",
+            "evidence": "Réutilise un principe corrigé plusieurs jours après"
+          },
+          "helpSeeking": {
+            "value": "Ciblée et rare, usage strictement instrumental",
+            "evidence": "Journal d'aides"
+          }
+        },
+        "trajectory": [
+          {
+            "event": "Prétest — Méthodologie de recherche : niveau initial 52%",
+            "featureKey": "editorExplanation"
+          },
+          {
+            "event": "Exercice : 7/10 (reformulation sollicitée)",
+            "featureKey": "askKapsul"
+          },
+          {
+            "event": "Cas pratique (transfert éloigné) : 64%",
+            "featureKey": "editorPractice"
+          },
+          {
+            "event": "QCM : 9/10",
+            "featureKey": "autoGraderQcm"
+          }
+        ],
+        "validations": {
+          "v5": {
+            "hypothese": "Maîtrise élevée + rétention élevée + transfert élevé : compétence consolidée, prête pour une complexification.",
+            "elements": "10 observations, 3 formats, 2 mesures différées",
+            "confidence": "high",
+            "alternative": "Aucune donnée contradictoire identifiée sur la période.",
+            "action": "Ouvrir une tâche complexe ou un rôle de tutorat entre pairs"
+          }
+        }
+      },
+      "apr0355": {
+        "configuration": "Exécution efficace, anticipation faible",
+        "resume": "Réussit les tâches structurées mais organise mal les tâches ouvertes. Bonne réponse à l'aide et bon transfert proche ; l'autorégulation en amont de la tâche reste à renforcer.",
+        "confidence": "medium",
+        "compatibleProfiles": [
+          "Exécution efficace, anticipation faible (0.74)",
+          "Réactif à la médiation (0.40)",
+          "Planification forte, exécution fragile (0.15)"
+        ],
+        "qualite": {
+          "volume": "Suffisant (6 obs. / concept)",
+          "diversite": "2 formats testés",
+          "temporalite": "1 mesure différée",
+          "tracabilite": "Complète",
+          "comparabilite": "Activée"
+        },
+        "dimensions": {
+          "initialLevel": {
+            "value": "40% (Analyse des écarts)",
+            "evidence": "Prétest ciblé"
+          },
+          "progression": {
+            "value": "+6 pts / occasion",
+            "evidence": "Courbe d'apprentissage sur 6 points"
+          },
+          "mastery": {
+            "value": "76% (Analyse des écarts)",
+            "evidence": "5/6 exercices corrects sur tâches structurées"
+          },
+          "retention": {
+            "value": "78% → 70% (J+7)",
+            "evidence": "Rétention relative = 0.90"
+          },
+          "transfer": {
+            "value": "58% (contexte proche)",
+            "evidence": "1 cas pratique non structuré, réussite plus faible"
+          },
+          "aidResponse": {
+            "value": "4/5 — indice général (niveau 3/7)",
+            "evidence": "Bon gain après indice sur tâche ouverte"
+          },
+          "cognitiveLoad": {
+            "value": "Effort 3.6/7, temps moyen 2 min 50",
+            "evidence": "Effort plus élevé sur tâches ouvertes"
+          },
+          "metacognition": {
+            "value": "Calibration +6 pts (confiance 82% / réussite 76%)",
+            "evidence": "Légère surestimation sur tâches ouvertes"
+          },
+          "selfRegulation": {
+            "value": "Anticipation faible sur tâche ouverte, bonne exécution",
+            "evidence": "Absence d'objectif préalable observée en session"
+          },
+          "feedback": {
+            "value": "Niveau 3/5 — principe expliqué",
+            "evidence": "Compréhension déclarative confirmée"
+          },
+          "helpSeeking": {
+            "value": "Sollicitée au bon moment sur tâche structurée",
+            "evidence": "Journal d'aides : usage instrumental"
+          }
+        },
+        "trajectory": [
+          {
+            "event": "Prétest — Analyse des écarts : niveau initial 40%",
+            "featureKey": "editorExplanation"
+          },
+          {
+            "event": "Exercice structuré : 5/6 (indice général sollicité)",
+            "featureKey": "editorSocratic"
+          },
+          {
+            "event": "Cas pratique ouvert (transfert proche) : 58%",
+            "featureKey": "editorPractice"
+          },
+          {
+            "event": "Rappel différé J+7 : 70%",
+            "featureKey": "calendarFreeRecall"
+          }
+        ],
+        "validations": {
+          "v6": {
+            "hypothese": "Exécution efficace sur tâche structurée, anticipation faible sur tâche ouverte : besoin d'un objectif préalable explicite.",
+            "elements": "6 observations, écart de 18 pts entre tâche structurée et tâche ouverte",
+            "confidence": "medium",
+            "alternative": "La tâche ouverte testée pourrait aussi être plus difficile intrinsèquement, indépendamment de l'anticipation.",
+            "action": "Introduire une étape d'estimation du temps et de choix de stratégie avant la tâche ouverte"
+          }
+        }
+      },
+      "apr0611": {
+        "configuration": "Trajectoire irrégulière",
+        "resume": "Résultats très variables selon les formats et 14 jours sans activité récente. Le volume d'observations est sous le seuil requis pour toute tendance fiable — aucune conclusion ne doit être tirée en l'état.",
+        "confidence": "low",
+        "compatibleProfiles": [
+          "Trajectoire irrégulière (0.55)",
+          "Évitement observé (0.33)",
+          "Données insuffisantes pour trancher"
+        ],
+        "qualite": {
+          "volume": "Sous le seuil (2 obs. / concept)",
+          "diversite": "1 format testé",
+          "temporalite": "Aucune mesure différée",
+          "tracabilite": "Partielle",
+          "comparabilite": "Désactivée"
+        },
+        "dimensions": {
+          "initialLevel": {
+            "value": "Non établi",
+            "evidence": "Prétest non complété"
+          },
+          "progression": {
+            "value": "Non calculable (< 3 observations)",
+            "evidence": "Règle de non-calcul §7.3 appliquée"
+          },
+          "mastery": {
+            "value": "24% (dernières traces disponibles)",
+            "evidence": "1/2 exercices corrects — volume insuffisant pour une tendance"
+          },
+          "retention": {
+            "value": "Non mesurée",
+            "evidence": "Aucune session de rappel programmée"
+          },
+          "transfer": {
+            "value": "Non établi",
+            "evidence": "Aucune tâche de transfert testée"
+          },
+          "aidResponse": {
+            "value": "Non établi (1 seule occasion)",
+            "evidence": "Une seule sollicitation, non généralisable"
+          },
+          "cognitiveLoad": {
+            "value": "Effort 5.0/7 déclaré une fois",
+            "evidence": "Une seule auto-déclaration disponible"
+          },
+          "metacognition": {
+            "value": "Non établi",
+            "evidence": "Volume insuffisant pour calculer une calibration fiable"
+          },
+          "selfRegulation": {
+            "value": "Non observable",
+            "evidence": "Aucune trace de planification sur la période récente"
+          },
+          "feedback": {
+            "value": "Niveau 0/5 — non consulté",
+            "evidence": "Dernier feedback envoyé non ouvert"
+          },
+          "helpSeeking": {
+            "value": "Une seule occasion, non généralisable",
+            "evidence": "Journal d'aides quasi vide sur la période"
+          }
+        },
+        "trajectory": [
+          {
+            "event": "Exercice : 3/7 (aide sollicitée une fois)",
+            "featureKey": "askKapsul"
+          },
+          {
+            "event": "Exercice : 1/2, dernière activité connue",
+            "featureKey": "editorPractice"
+          }
+        ],
+        "validations": {
+          "v7": {
+            "hypothese": "Données incohérentes / volume insuffisant : aucune recommandation automatique ne doit être générée (§7.3, §8.2).",
+            "elements": "2 observations sur 14 jours, aucune mesure différée",
+            "confidence": "low",
+            "alternative": "L'absence d'activité peut relever de causes hors plateforme (accès, contexte personnel) et non d'une difficulté pédagogique.",
+            "action": "Programmer un entretien court avant toute nouvelle mesure automatisée"
+          }
+        }
+      },
+      "apr0470": {
+        "configuration": "Planification forte, exécution fragile",
+        "resume": "Prépare bien ses sessions mais perd le fil ou persiste avec une stratégie inefficace en cours de tâche. Bonne réponse à l'aide une fois sollicitée ; le contrôle en cours d'exécution reste à renforcer.",
+        "confidence": "medium",
+        "compatibleProfiles": [
+          "Planification forte, exécution fragile (0.70)",
+          "Répétitif, faiblement réflexif (0.35)",
+          "Réactif à la médiation (0.28)"
+        ],
+        "qualite": {
+          "volume": "Suffisant (6 obs. / concept)",
+          "diversite": "2 formats testés",
+          "temporalite": "1 mesure différée",
+          "tracabilite": "Complète",
+          "comparabilite": "Activée"
+        },
+        "dimensions": {
+          "initialLevel": {
+            "value": "35% (Tests d'hypothèse)",
+            "evidence": "Prétest ciblé"
+          },
+          "progression": {
+            "value": "+5 pts / occasion",
+            "evidence": "Courbe d'apprentissage sur 6 points, irrégulière"
+          },
+          "mastery": {
+            "value": "63% (Tests d'hypothèse)",
+            "evidence": "4/6 exercices corrects, résultats variables en cours de tâche"
+          },
+          "retention": {
+            "value": "65% → 57% (J+7)",
+            "evidence": "Rétention relative = 0.88"
+          },
+          "transfer": {
+            "value": "48% (contexte proche)",
+            "evidence": "1 cas pratique testé, réussite partielle"
+          },
+          "aidResponse": {
+            "value": "4/5 — question guidée (niveau 4/7)",
+            "evidence": "Bon gain une fois l'aide sollicitée"
+          },
+          "cognitiveLoad": {
+            "value": "Effort 4.4/7, temps moyen 3 min 40",
+            "evidence": "Temps long malgré une bonne préparation initiale"
+          },
+          "metacognition": {
+            "value": "Calibration +9 pts (confiance 72% / réussite 63%)",
+            "evidence": "Légère surestimation en cours d'exécution"
+          },
+          "selfRegulation": {
+            "value": "Planifie mais perd le fil en cours d'exécution",
+            "evidence": "Plan initial détaillé, verbalisation d'un abandon de stratégie en cours"
+          },
+          "feedback": {
+            "value": "Niveau 2/5 — correction réussie sur la même tâche",
+            "evidence": "Compréhension locale, transfert non confirmé"
+          },
+          "helpSeeking": {
+            "value": "Sollicitée tardivement mais efficacement",
+            "evidence": "Journal d'aides : demande après plusieurs essais"
+          }
+        },
+        "trajectory": [
+          {
+            "event": "Prétest — Tests d'hypothèse : niveau initial 35%",
+            "featureKey": "editorExplanation"
+          },
+          {
+            "event": "Exercice : 4/6 (question guidée sollicitée)",
+            "featureKey": "editorSocratic"
+          },
+          {
+            "event": "Cas pratique (transfert proche) : 48%",
+            "featureKey": "editorPractice"
+          },
+          {
+            "event": "Rappel différé J+7 : 57%",
+            "featureKey": "calendarFreeRecall"
+          }
+        ],
+        "validations": {
+          "v8": {
+            "hypothese": "Planification forte, exécution fragile : besoin de jalons intermédiaires et d'auto-questionnement en cours de tâche.",
+            "elements": "6 observations, écart entre plan initial et exécution observé sur 3 sessions",
+            "confidence": "medium",
+            "alternative": "La variabilité pourrait aussi provenir d'une difficulté de la tâche non calibrée entre les exercices.",
+            "action": "Introduire des jalons et un auto-questionnement en cours d'exécution"
+          }
+        }
+      }
+    }
   },
   "exportPage": {
     "intro": "Tout paquet exporté conserve la preuve, la date et la fonctionnalité source de chaque mesure — aucun agrégat ne quitte le système sans sa justification. Chaque génération est journalisée avec l'identité de l'émetteur.",
@@ -778,6 +1815,12 @@
     "generatePackage": "Générer le paquet d'audit",
     "historyTitle": "Historique des exports",
     "historySub": "Paquets générés, scellés et horodatés",
+    "historyScopes": {
+      "fullAudit": "{{id}} · Audit complet",
+      "classPedagogy": "L3 Sciences Cognitives · Tableau pédagogique",
+      "dimensionsTrajectory": "{{id}} · Dimensions + Trajectoire",
+      "targetedAudit": "{{target}} · Audit ciblé"
+    },
     "columns": {
       "package": "Paquet",
       "scope": "Périmètre",
@@ -840,6 +1883,537 @@
       "selfRegulation": "Autorégulation",
       "pedagogicalProductivity": "Productivité pédagogique",
       "helpSeeking": "Recherche d'aide"
+    },
+    "configs": {
+      "A": {
+        "label": "Niveau initial élevé, progression régulière",
+        "teacherNote": "je constate un départ déjà solide sur les prérequis (Niveau initial {{ini}}/100), qui explique en partie la progression régulière que je vois sur les exercices (Progression {{pro}}/100)",
+        "action": "complexifier les tâches et vérifier que la rétention suit dans la durée."
+      },
+      "B": {
+        "label": "Niveau initial faible, forte réponse à l'aide",
+        "teacherNote": "je remarque un départ partiel sur les prérequis (Niveau initial {{ini}}/100), largement comblé par une très forte réactivité dès que j'apporte une médiation (Réponse à l'aide {{aid}}/100) — c'est l'accompagnement ciblé qui fait la différence ici, pas un manque de potentiel",
+        "action": "retirer l'aide progressivement et tester le transfert sans étayage."
+      },
+      "C": {
+        "label": "Acquisition rapide, rétention fragile",
+        "teacherNote": "j'observe une acquisition rapide sur les tâches entraînées (Maîtrise {{mai}}/100), mais le maintien à sept jours reste fragile (Rétention {{ret}}/100)",
+        "action": "programmer un espacement et une récupération active à J+2 / J+7 / J+21."
+      },
+      "D": {
+        "label": "Acquisition progressive, rétention solide",
+        "teacherNote": "l'acquisition est plus progressive (Maîtrise {{mai}}/100), mais ce qui est appris tient dans la durée (Rétention {{ret}}/100)",
+        "action": "respecter ce rythme et augmenter la difficulté par paliers."
+      },
+      "E": {
+        "label": "Progression limitée avec l'étayage actuel",
+        "teacherNote": "je vois une progression encore limitée (Progression {{pro}}/100) que mon accompagnement actuel ne débloque pas franchement (Réponse à l'aide {{aid}}/100) — sans conclure à une incapacité",
+        "action": "changer la nature de l'aide proposée et retester les prérequis."
+      },
+      "F": {
+        "label": "Trajectoire irrégulière",
+        "teacherNote": "ce qui me frappe, c'est l'écart entre les dimensions (de {{min}} à {{max}}/100) : une trajectoire encore irrégulière plutôt qu'un profil homogène",
+        "action": "observer davantage et rechercher les conditions qui expliquent ces écarts."
+      }
+    },
+    "dimReading": {
+      "INI": "Prérequis partiellement disponibles",
+      "PRO": "Progression régulière sur les exercices comparables",
+      "MAI": "Procédure maîtrisée dans les tâches entraînées",
+      "RET": "Maintien à sept jours encore fragile",
+      "TRA": "Application dans un nouveau cas à consolider",
+      "AID": "Forte progression après médiation",
+      "COG": "Effort intermédiaire, à croiser avec la difficulté",
+      "MET": "Auto-évaluation partiellement calibrée",
+      "AUT": "Planification et contrôle intermédiaires",
+      "PRD": "Efficience correcte dans ce module",
+      "REC": "Recherche d'aide encore peu documentée"
+    },
+    "dimMeaning": {
+      "INI": "ce que l'étudiant peut mobiliser seul au démarrage",
+      "PRO": "sa dynamique d'apprentissage d'une séance à l'autre",
+      "MAI": "la fiabilité de sa procédure une fois entraînée",
+      "RET": "ce qui lui reste disponible après un délai, sans révision",
+      "TRA": "sa capacité à réutiliser un principe hors du cadre entraîné",
+      "AID": "l'efficacité d'un accompagnement ciblé pour lui",
+      "COG": "le coût mental que la tâche représente pour lui",
+      "MET": "la justesse de son auto-évaluation",
+      "AUT": "sa capacité à planifier et ajuster seul son travail",
+      "PRD": "son efficience dans ce contexte précis",
+      "REC": "la manière dont il sollicite de l'aide"
+    },
+    "dimPosture": {
+      "strength": "un point sur lequel je peux m'appuyer pour la suite",
+      "underDevelopment": "un point encore instable à mes yeux, à consolider avant de le considérer acquis",
+      "watch": "un point qui mérite, de ma part, un accompagnement ciblé — sans y voir une difficulté générale"
+    },
+    "profileSummary": "Ce que j'observe : {{reading}} ({{score}}/100). Pour ETU-001, cette dimension éclaire {{meaning}} — je le retiens comme {{posture}}.",
+    "dimInfo": {
+      "INI": {
+        "def": "Connaissances et prérequis disponibles avant l'intervention pédagogique.",
+        "risk": "Ne pas confondre prérequis manquants et potentiel limité."
+      },
+      "PRO": {
+        "def": "Évolution de la performance entre deux occasions comparables.",
+        "risk": "Une seule mesure ne suffit jamais à conclure."
+      },
+      "MAI": {
+        "def": "Capacité à réussir une tâche selon des critères définis.",
+        "risk": "Éviter un seuil unique pour des compétences différentes."
+      },
+      "RET": {
+        "def": "Maintien de la performance après un délai.",
+        "risk": "Toujours afficher le délai associé à la mesure."
+      },
+      "TRA": {
+        "def": "Réutilisation d'un principe dans une situation nouvelle.",
+        "risk": "Ne pas confondre transfert et simple répétition."
+      },
+      "AID": {
+        "def": "Gain de performance produit par une médiation graduée.",
+        "risk": "Une aide efficace n'est pas une dépendance."
+      },
+      "COG": {
+        "def": "Effort mental et difficulté de traitement perçus par l'étudiant.",
+        "risk": "Une auto-déclaration n'est pas un diagnostic clinique."
+      },
+      "MET": {
+        "def": "Qualité de l'estimation que l'étudiant fait de sa propre maîtrise.",
+        "risk": "Ne jamais y lire un trait de personnalité."
+      },
+      "AUT": {
+        "def": "Planification, contrôle et réflexion sur son propre travail.",
+        "risk": "Ne pas réduire à la seule connexion à la plateforme."
+      },
+      "PRD": {
+        "def": "Efficience de l'apprentissage dans son contexte d'usage.",
+        "risk": "Ce n'est pas une mesure de vitesse cognitive générale."
+      },
+      "REC": {
+        "def": "Moment, précision et usage de la demande d'aide.",
+        "risk": "Demander de l'aide n'est pas un signe de faiblesse."
+      }
+    },
+    "measures": {
+      "INI": {
+        "0": {
+          "mesure": "Score au prétest",
+          "methode": "Prétest court et ciblé par compétence",
+          "dit": "Situe le point de départ avant enseignement",
+          "risque": "Ne mesure pas le potentiel général"
+        },
+        "1": {
+          "mesure": "Prérequis disponibles",
+          "methode": "Tester chaque prérequis avec 1 à 3 items et une tâche courte",
+          "dit": "Montre quelles briques sont déjà mobilisables",
+          "risque": "Dépend de la qualité du référentiel"
+        },
+        "2": {
+          "mesure": "Qualité d'explication initiale",
+          "methode": "Question ouverte ou explication écrite, rubrique 0 à 4",
+          "dit": "Distingue réponse juste et compréhension",
+          "risque": "Validation humaine nécessaire"
+        },
+        "3": {
+          "mesure": "Conceptions erronées initiales",
+          "methode": "Problème représentatif et distracteurs diagnostiques",
+          "dit": "Oriente précisément la remédiation",
+          "risque": "Ne pas inférer une incapacité"
+        },
+        "4": {
+          "mesure": "Calibration initiale",
+          "methode": "Demander la confiance 0 à 100 après chaque réponse",
+          "dit": "Repère sous-estimation ou illusion de maîtrise",
+          "risque": "Auto-déclaration subjective"
+        }
+      },
+      "PRO": {
+        "0": {
+          "mesure": "Gain brut",
+          "methode": "Comparer deux tâches parallèles : score après moins score avant",
+          "dit": "Quantifie la progression entre deux occasions",
+          "risque": "Une seule paire ne suffit pas"
+        },
+        "1": {
+          "mesure": "Pente d'apprentissage",
+          "methode": "Suivre plusieurs exercices calibrés et la progression par occasion",
+          "dit": "Montre si la progression est régulière",
+          "risque": "Contrôler la difficulté des tâches"
+        },
+        "2": {
+          "mesure": "Occasions jusqu'à maîtrise",
+          "methode": "Compter les tentatives nécessaires pour atteindre le seuil",
+          "dit": "Distingue distance initiale et parcours",
+          "risque": "Ne pas qualifier de rapide ou lent"
+        },
+        "3": {
+          "mesure": "Progression contextuelle",
+          "methode": "Comparer QCM, flashcards, cas et problèmes ouverts",
+          "dit": "Montre la stabilité selon le format",
+          "risque": "Besoin d'un volume suffisant"
+        },
+        "4": {
+          "mesure": "Qualité des occasions",
+          "methode": "Documenter feedback, difficulté, aide et délai entre activités",
+          "dit": "Évite d'attribuer tout le résultat à l'étudiant",
+          "risque": "Doit être défini par des pédagogues"
+        }
+      },
+      "MAI": {
+        "0": {
+          "mesure": "Taux de réussite",
+          "methode": "Quiz, exercices et cas alignés sur la compétence",
+          "dit": "Indique le niveau actuel",
+          "risque": "Ne suffit pas seul"
+        },
+        "1": {
+          "mesure": "Qualité de justification",
+          "methode": "Rubrique sur l'explication de la procédure",
+          "dit": "Montre si la procédure est comprise",
+          "risque": "Évaluation humaine ou auditée"
+        },
+        "2": {
+          "mesure": "Autonomie à la maîtrise",
+          "methode": "Mesurer réussite et niveau d'aide sur la dernière tentative",
+          "dit": "Distingue réussite aidée et autonome",
+          "risque": "Une aide productive n'est pas une faiblesse"
+        },
+        "3": {
+          "mesure": "Stabilité de maîtrise",
+          "methode": "Exiger plusieurs réussites sur des tâches distinctes",
+          "dit": "Réduit l'effet du hasard",
+          "risque": "Minimum trois observations"
+        },
+        "4": {
+          "mesure": "Maîtrise par compétence",
+          "methode": "Calculer séparément chaque composante de connaissance",
+          "dit": "Localise précisément les acquis",
+          "risque": "Ne pas écraser dans une moyenne globale"
+        }
+      },
+      "RET": {
+        "0": {
+          "mesure": "Rétention J+2",
+          "methode": "Tâche parallèle deux jours après",
+          "dit": "Mesure la première consolidation",
+          "risque": "Ne pas répéter exactement le même item"
+        },
+        "1": {
+          "mesure": "Rétention J+7",
+          "methode": "Rappel différé après une semaine",
+          "dit": "Mesure la durabilité intermédiaire",
+          "risque": "Toujours afficher le délai"
+        },
+        "2": {
+          "mesure": "Rétention J+30",
+          "methode": "Test différé après un mois",
+          "dit": "Mesure la durabilité longue",
+          "risque": "Contexte et attrition à considérer"
+        },
+        "3": {
+          "mesure": "Taux d'oubli",
+          "methode": "Comparer performance différée et immédiate",
+          "dit": "Repère un apprentissage fragile",
+          "risque": "Peut devenir négatif après réapprentissage"
+        },
+        "4": {
+          "mesure": "Vitesse de réapprentissage",
+          "methode": "Compter les occasions nécessaires pour retrouver la maîtrise",
+          "dit": "Reflète la disponibilité résiduelle",
+          "risque": "Dépend de l'activité"
+        },
+        "5": {
+          "mesure": "Effet d'espacement",
+          "methode": "Comparer pratique massée et J0/J2/J7/J21",
+          "dit": "Montre si l'espacement stabilise la performance",
+          "risque": "Exiger des activités équivalentes"
+        },
+        "6": {
+          "mesure": "Effet de récupération",
+          "methode": "Flashcards ou quiz sans support, puis rappel différé",
+          "dit": "Montre si le rappel actif améliore le maintien",
+          "risque": "Préférence d'usage et efficacité sont différentes"
+        }
+      },
+      "TRA": {
+        "0": {
+          "mesure": "Transfert proche",
+          "methode": "Même principe avec une présentation différente",
+          "dit": "Montre une première généralisation",
+          "risque": "Ne pas confondre avec répétition"
+        },
+        "1": {
+          "mesure": "Transfert intermédiaire",
+          "methode": "Cas avec données et contexte différents",
+          "dit": "Montre l'application dans une nouvelle situation",
+          "risque": "Calibrer la difficulté"
+        },
+        "2": {
+          "mesure": "Transfert éloigné",
+          "methode": "Projet ou problème ouvert nécessitant de reconnaître le principe",
+          "dit": "Indique une compréhension plus profonde",
+          "risque": "Données plus rares"
+        },
+        "3": {
+          "mesure": "Choix autonome de méthode",
+          "methode": "Cas sans méthode imposée, justification du choix",
+          "dit": "Distingue exécution et diagnostic",
+          "risque": "Validation humaine"
+        },
+        "4": {
+          "mesure": "Transfert après retrait de l'aide",
+          "methode": "Nouvelle tâche sans indice après médiation",
+          "dit": "Montre l'internalisation de l'aide",
+          "risque": "Ne pas retirer l'aide trop tôt"
+        }
+      },
+      "AID": {
+        "0": {
+          "mesure": "Gain après reformulation",
+          "methode": "Comparer le score avant et après reformulation",
+          "dit": "Repère une difficulté de consigne",
+          "risque": "Une occurrence ne suffit pas"
+        },
+        "1": {
+          "mesure": "Gain après indice général",
+          "methode": "Nouvelle tentative après un indice léger",
+          "dit": "Repère une aide légère efficace",
+          "risque": "Contrôler la difficulté"
+        },
+        "2": {
+          "mesure": "Gain après exemple résolu",
+          "methode": "Exemple analogue puis exercice comparable",
+          "dit": "Mesure la réactivité à une modélisation",
+          "risque": "Vérifier le maintien sans aide"
+        },
+        "3": {
+          "mesure": "Aide minimale efficace",
+          "methode": "Échelle 0 à 7 : aucune, reformulation, indice, question, exemple, décomposition, démonstration",
+          "dit": "Indique la dose d'étayage utile",
+          "risque": "Ne pas interpréter comme dépendance"
+        },
+        "4": {
+          "mesure": "Maintien après retrait",
+          "methode": "Tâche comparable sans aide après réussite aidée",
+          "dit": "Montre si l'aide est internalisée",
+          "risque": "Nécessite un suivi"
+        }
+      },
+      "COG": {
+        "0": {
+          "mesure": "Effort mental déclaré",
+          "methode": "Question 1 à 7 après l'activité",
+          "dit": "Indique le coût cognitif perçu",
+          "risque": "Pas un diagnostic"
+        },
+        "1": {
+          "mesure": "Erreurs de procédure",
+          "methode": "Tracer les erreurs par étape sur difficulté croissante",
+          "dit": "Localise surcharge ou stratégie inadaptée",
+          "risque": "Croiser avec niveau initial"
+        },
+        "2": {
+          "mesure": "Retours à la consigne",
+          "methode": "Compter les consultations répétées",
+          "dit": "Signale une consigne ou une tâche coûteuse",
+          "risque": "Peut être une bonne stratégie"
+        },
+        "3": {
+          "mesure": "Abandon après difficulté",
+          "methode": "Tracer l'étape, les erreurs et la reprise éventuelle",
+          "dit": "Repère une friction dans l'activité",
+          "risque": "Ne pas inférer la motivation"
+        },
+        "4": {
+          "mesure": "Temps actif par question",
+          "methode": "Mesurer le temps en excluant inactivité et onglet masqué",
+          "dit": "Localise les goulots",
+          "risque": "Temps long ne signifie pas faible capacité"
+        },
+        "5": {
+          "mesure": "Bénéfice de structuration",
+          "methode": "Comparer version encombrée et version structurée",
+          "dit": "Montre si le design augmente la difficulté",
+          "risque": "Équivalence des contenus indispensable"
+        }
+      },
+      "MET": {
+        "0": {
+          "mesure": "Erreur de calibration",
+          "methode": "Comparer confiance 0 à 100 et exactitude",
+          "dit": "Repère sous-estimation ou excès de confiance",
+          "risque": "Ne pas juger la personnalité"
+        },
+        "1": {
+          "mesure": "Prédiction de résultat",
+          "methode": "Demander le score prévu avant la tâche puis comparer",
+          "dit": "Mesure le réalisme de la planification",
+          "risque": "Auto-déclaration"
+        },
+        "2": {
+          "mesure": "Qualité de l'auto-explication",
+          "methode": "Faire expliquer stratégie, erreur et correction",
+          "dit": "Mesure la réflexion sur le processus",
+          "risque": "Rubrique validée"
+        },
+        "3": {
+          "mesure": "Choix de révision approprié",
+          "methode": "Comparer notions choisies pour réviser et notions réellement fragiles",
+          "dit": "Montre le contrôle de son apprentissage",
+          "risque": "Ne pas prescrire automatiquement"
+        },
+        "4": {
+          "mesure": "Discrimination de confiance",
+          "methode": "Comparer confiance sur réponses justes et fausses",
+          "dit": "Montre si l'étudiant distingue connu et inconnu",
+          "risque": "Volume minimum requis"
+        }
+      },
+      "AUT": {
+        "0": {
+          "mesure": "Objectif formulé",
+          "methode": "Demander un objectif avant la tâche",
+          "dit": "Mesure l'anticipation",
+          "risque": "Qualité plus importante que présence"
+        },
+        "1": {
+          "mesure": "Précision du temps estimé",
+          "methode": "Comparer temps prévu et temps actif réel",
+          "dit": "Mesure la planification temporelle",
+          "risque": "Temps actif doit être fiabilisé"
+        },
+        "2": {
+          "mesure": "Stratégie prévue",
+          "methode": "Faire choisir ou décrire une stratégie avant la tâche",
+          "dit": "Montre la planification stratégique",
+          "risque": "Préférence ne signifie pas efficacité"
+        },
+        "3": {
+          "mesure": "Changement adaptatif de stratégie",
+          "methode": "Tracer changement, raison et résultat",
+          "dit": "Mesure le contrôle en action",
+          "risque": "Ne pas valoriser tout changement"
+        },
+        "4": {
+          "mesure": "Persévérance productive",
+          "methode": "Observer poursuite avec ajustement plutôt que répétition identique",
+          "dit": "Distingue effort utile et répétition stérile",
+          "risque": "Ne pas récompenser l'acharnement"
+        },
+        "5": {
+          "mesure": "Vérification de compréhension",
+          "methode": "Tracer auto-tests et contrôles volontaires",
+          "dit": "Montre la supervision interne",
+          "risque": "Peut être imposé par l'interface"
+        },
+        "6": {
+          "mesure": "Sessions manquées",
+          "methode": "Comparer planning et sessions effectivement réalisées",
+          "dit": "Montre la régularité du travail",
+          "risque": "Contexte personnel inconnu"
+        },
+        "7": {
+          "mesure": "Révision juste avant examen",
+          "methode": "Analyser concentration du travail avant l'échéance",
+          "dit": "Repère pratique massée ou répartition",
+          "risque": "Ne pas assimiler à une personnalité"
+        },
+        "8": {
+          "mesure": "Usage du mode Helper",
+          "methode": "Comparer temps, conseils suivis et résultats avec/sans Helper",
+          "dit": "Montre l'usage du guidage Kapsul",
+          "risque": "Usage élevé ne signifie pas dépendance"
+        }
+      },
+      "PRD": {
+        "0": {
+          "mesure": "Concepts compris par heure",
+          "methode": "Nombre de concepts maîtrisés divisé par temps actif",
+          "dit": "Mesure l'efficience dans un contexte donné",
+          "risque": "Ne pas comparer sans difficulté équivalente"
+        },
+        "1": {
+          "mesure": "Temps par concept",
+          "methode": "Temps actif nécessaire avant maîtrise d'un concept",
+          "dit": "Localise les notions coûteuses",
+          "risque": "N'est pas une vitesse cognitive générale"
+        },
+        "2": {
+          "mesure": "Temps de correction",
+          "methode": "Temps actif entre feedback et correction valide",
+          "dit": "Montre la capacité à exploiter une correction",
+          "risque": "Correction rapide peut être copiée"
+        },
+        "3": {
+          "mesure": "Réussite après correction",
+          "methode": "Nouvelle tâche après correction",
+          "dit": "Montre si le feedback entraîne un apprentissage",
+          "risque": "Distinguer même tâche et transfert"
+        },
+        "4": {
+          "mesure": "Mode de travail efficace",
+          "methode": "Comparer score, rétention et transfert par QCM, flashcards, cas, vidéo",
+          "dit": "Montre les formats efficaces dans ce contexte",
+          "risque": "Ne pas créer un style d'apprentissage fixe"
+        }
+      },
+      "REC": {
+        "0": {
+          "mesure": "Délai avant demande",
+          "methode": "Temps actif avant première aide",
+          "dit": "Indique une demande précoce ou tardive contextualisée",
+          "risque": "Pas de délai idéal universel"
+        },
+        "1": {
+          "mesure": "Tentatives avant aide",
+          "methode": "Compter les essais avant demande",
+          "dit": "Montre l'effort préalable",
+          "risque": "Dépend de la difficulté"
+        },
+        "2": {
+          "mesure": "Précision de la demande",
+          "methode": "Rubrique : demande générale ou ciblée",
+          "dit": "Mesure la qualité de la recherche d'aide",
+          "risque": "Analyse de texte à valider"
+        },
+        "3": {
+          "mesure": "Aide instrumentale ou substitution",
+          "methode": "Distinguer indice, explication et réponse directe",
+          "dit": "Montre le type d'aide recherché",
+          "risque": "Une réponse directe peut parfois être justifiée"
+        },
+        "4": {
+          "mesure": "Utilisation effective de l'aide",
+          "methode": "Comparer avant, après et transfert",
+          "dit": "Montre si l'aide devient apprentissage",
+          "risque": "Contrôler la difficulté"
+        },
+        "5": {
+          "mesure": "Indépendance après retrait",
+          "methode": "Tâche sans aide après médiation",
+          "dit": "Montre l'autonomie acquise",
+          "risque": "Nécessite un suivi"
+        },
+        "6": {
+          "mesure": "Modes de travail utilisés",
+          "methode": "Logs QCM, flashcards, cas, pair et Helper",
+          "dit": "Décrit les usages réels",
+          "risque": "Usage ne signifie pas préférence stable"
+        }
+      }
+    },
+    "sessionActivities": {
+      "competenceQuiz": "Quiz de compétence",
+      "guidedExercise": "Exercice guidé",
+      "caseStudy": "Étude de cas",
+      "helperSession": "Session avec Helper",
+      "selfAssessment": "Auto-évaluation",
+      "gradedAssignment": "Devoir noté"
+    },
+    "measureInsight": {
+      "strength": "{{shows}}. Chez ETU-001, cette mesure ressort à {{score}}/100 : un acquis fiable sur ce point précis.",
+      "underDevelopment": "{{shows}}. À {{score}}/100 chez ETU-001, l'indicateur reste sensible au contexte — à consolider.",
+      "watch": "{{shows}}. À {{score}}/100 chez ETU-001, ce point mérite une attention particulière."
     }
   },
   "iaViews": {
@@ -857,6 +2431,7 @@
     "byClassTitle": "Activité IA par classe",
     "byClassSub": "Sessions et agent dominant",
     "globalInsightTitle": "Insight IA global",
+    "globalInsightBody": "L'agent Explication représente 42% des interactions globales — en hausse de 8 pts ce mois. Le mode Socratique reste très sous-utilisé (6%) malgré son impact démontré sur l'autonomie. Envisager une règle pédagogique favorisant Socratique sur les cours à fort usage d'Explication.",
     "activateRule": "Activer une règle",
     "rulesKpi": {
       "totalRules": "Règles totales",
@@ -890,6 +2465,34 @@
       "preExamRevision": "Révision avant examen",
       "socraticBoost": "Socratique renforcé",
       "antiExplanationDependency": "Anti-dépendance Explication"
+    },
+    "templateDetail": {
+      "examMode": { "modes": "Explication désactivé", "target": "Vérification, Entraînement", "impact": "+15% autonomie" },
+      "autonomyMode": { "modes": "Explication limité", "target": "Socratique, Entraînement", "impact": "+12% engagement" },
+      "activePracticeMode": { "modes": "Révision désactivé", "target": "Entraînement, Vérification", "impact": "+18% maîtrise" },
+      "preExamRevision": { "modes": "Socratique renforcé", "target": "Révision activé prioritaire", "impact": "+9% rappel" },
+      "socraticBoost": { "modes": "Explication restreint", "target": "Socratique prioritaire", "impact": "+21% raisonnement" },
+      "antiExplanationDependency": { "modes": "Explication quotas 3/j", "target": "Socratique, Entraînement", "impact": "+14% autonomie" }
+    },
+    "ruleSeed": {
+      "population": {
+        "groupA": "Groupe A",
+        "groupB": "Groupe B",
+        "groupC": "Groupe C",
+        "wholeClass": "Toute la classe"
+      },
+      "period": {
+        "todayMorning": "Auj. 08:00–12:00",
+        "may20to24": "20–24 mai",
+        "untilJune18": "Jusqu'au 18 juin",
+        "expiredMay20": "Expiré 20 mai"
+      },
+      "motif": {
+        "autonomyActivity": "Activité d'autonomie",
+        "continuousAssessment": "Évaluation continue",
+        "activePractice": "Entraînement actif",
+        "makeupExam": "Contrôle de rattrapage"
+      }
     }
   },
   "contenusPage": {
@@ -1227,15 +2830,28 @@
         "defaultRoles": {
           "admin": {
             "name": "Administrateur",
-            "perms": ["Tout accès", "Gestion rôles", "Données"]
+            "perms": [
+              "Tout accès",
+              "Gestion rôles",
+              "Données"
+            ]
           },
           "professor": {
             "name": "Professeur",
-            "perms": ["Ses classes", "Alertes", "Règles IA", "Rapports"]
+            "perms": [
+              "Ses classes",
+              "Alertes",
+              "Règles IA",
+              "Rapports"
+            ]
           },
           "student": {
             "name": "Étudiant",
-            "perms": ["Chat IA", "Documents perso", "Révisions"]
+            "perms": [
+              "Chat IA",
+              "Documents perso",
+              "Révisions"
+            ]
           }
         },
         "permissions": {

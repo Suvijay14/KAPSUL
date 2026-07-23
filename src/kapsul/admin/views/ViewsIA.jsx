@@ -21,16 +21,6 @@ const GLOBAL_AGENTS = [
   { agent: 'Socratique',   pct: 6,  color: '#7C3AED' },
 ];
 
-const TEMPLATE_I18N_KEYS = ['examMode', 'autonomyMode', 'activePracticeMode', 'preExamRevision', 'socraticBoost', 'antiExplanationDependency'];
-
-const TEMPLATE_NAME_TO_KEY = {
-  'Mode examen': 'examMode',
-  'Mode autonomie': 'autonomyMode',
-  'Mode entraînement actif': 'activePracticeMode',
-  'Révision avant examen': 'preExamRevision',
-  'Socratique renforcé': 'socraticBoost',
-  'Anti-dépendance Explication': 'antiExplanationDependency',
-};
 
 const RULE_TABLE_COLUMN_KEYS = [
   'course', 'mode', 'population', 'period', 'motif',
@@ -126,7 +116,7 @@ export const ActiviteIAView = ({ onCreateRule }) => {
           <div style={{ flex: 1 }}>
             <div style={{ fontWeight: 700, fontSize: 14, color: '#4C1D95', marginBottom: 6 }}>{t('iaViews.globalInsightTitle')}</div>
             <p style={{ margin: 0, fontSize: 13, color: '#374151', lineHeight: 1.6 }}>
-              L'agent <strong>Explication</strong> représente 42% des interactions globales — en hausse de 8 pts ce mois. Le mode <strong>Socratique</strong> reste très sous-utilisé (6%) malgré son impact démontré sur l'autonomie. Envisager une règle pédagogique favorisant Socratique sur les cours à fort usage d'Explication.
+              {t('iaViews.globalInsightBody')}
             </p>
           </div>
           <PrimaryBtn icon="flag" onClick={onCreateRule}>{t('iaViews.activateRule')}</PrimaryBtn>
@@ -138,19 +128,19 @@ export const ActiviteIAView = ({ onCreateRule }) => {
 
 // ── RÈGLES PÉDAGOGIQUES ──────────────────────────────────────────────
 const RULE_TEMPLATES = [
-  { name: 'Mode examen',                icon: 'clipboard-check', color: '#DC2626', bg: '#FEF2F2', modes: 'Explication désactivé', target: 'Vérification, Entraînement', duration: '2–4h', impact: '+15% autonomie' },
-  { name: 'Mode autonomie',             icon: 'compass',         color: '#7C3AED', bg: '#F5F3FF', modes: 'Explication limité',    target: 'Socratique, Entraînement', duration: '1 semaine', impact: '+12% engagement' },
-  { name: 'Mode entraînement actif',    icon: 'dumbbell',        color: '#F97316', bg: '#FFF7ED', modes: 'Révision désactivé',   target: 'Entraînement, Vérification', duration: '2 semaines', impact: '+18% maîtrise' },
-  { name: 'Révision avant examen',      icon: 'repeat',          color: '#6D28D9', bg: '#F5F3FF', modes: 'Socratique renforcé',  target: 'Révision activé prioritaire', duration: '3–5 jours', impact: '+9% rappel' },
-  { name: 'Socratique renforcé',        icon: 'message-square',  color: '#7C3AED', bg: '#F5F3FF', modes: 'Explication restreint', target: 'Socratique prioritaire', duration: 'Libre', impact: '+21% raisonnement' },
-  { name: 'Anti-dépendance Explication', icon: 'shield',         color: '#0891B2', bg: '#ECFEFF', modes: 'Explication quotas 3/j', target: 'Socratique, Entraînement', duration: 'Continue', impact: '+14% autonomie' },
+  { key: 'examMode', icon: 'clipboard-check', color: '#DC2626', bg: '#FEF2F2' },
+  { key: 'autonomyMode', icon: 'compass', color: '#7C3AED', bg: '#F5F3FF' },
+  { key: 'activePracticeMode', icon: 'dumbbell', color: '#F97316', bg: '#FFF7ED' },
+  { key: 'preExamRevision', icon: 'repeat', color: '#6D28D9', bg: '#F5F3FF' },
+  { key: 'socraticBoost', icon: 'message-square', color: '#7C3AED', bg: '#F5F3FF' },
+  { key: 'antiExplanationDependency', icon: 'shield', color: '#0891B2', bg: '#ECFEFF' },
 ];
 
 const ALL_RULES_EXT = [
-  { course: 'Charge cognitive CM3', mode: 'Explication', modeColor: '#2563EB', pop: 'Groupe A', period: "Auj. 08:00–12:00", motif: "Activité d'autonomie", status: 'Actif', impact: '+12 pts', template: 'Mode autonomie' },
-  { course: 'Statistiques L3',      mode: 'Vérification', modeColor: '#16A34A', pop: 'Toute la classe', period: "20–24 mai", motif: 'Évaluation continue', status: 'Planifié', impact: '—', template: 'Mode examen' },
-  { course: 'Méthodologie M1',      mode: 'Révision',     modeColor: '#6D28D9', pop: 'Groupe B', period: "Jusqu'au 18 juin", motif: 'Entraînement actif', status: 'Actif', impact: '+8 pts', template: 'Mode entraînement actif' },
-  { course: 'Neuro L3',             mode: 'Explication', modeColor: '#2563EB', pop: 'Groupe C', period: "Expiré 20 mai", motif: 'Contrôle de rattrapage', status: 'Expiré', impact: '+6 pts', template: 'Mode examen' },
+  { course: 'Charge cognitive CM3', mode: 'Explication', modeColor: '#2563EB', popKey: 'groupA', periodKey: 'todayMorning', motifKey: 'autonomyActivity', status: 'Actif', impact: '+12 pts', templateKey: 'autonomyMode' },
+  { course: 'Statistiques L3', mode: 'Vérification', modeColor: '#16A34A', popKey: 'wholeClass', periodKey: 'may20to24', motifKey: 'continuousAssessment', status: 'Planifié', impact: '—', templateKey: 'examMode' },
+  { course: 'Méthodologie M1', mode: 'Révision', modeColor: '#6D28D9', popKey: 'groupB', periodKey: 'untilJune18', motifKey: 'activePractice', status: 'Actif', impact: '+8 pts', templateKey: 'activePracticeMode' },
+  { course: 'Neuro L3', mode: 'Explication', modeColor: '#2563EB', popKey: 'groupC', periodKey: 'expiredMay20', motifKey: 'makeupExam', status: 'Expiré', impact: '+6 pts', templateKey: 'examMode' },
 ];
 
 const ruleColumnLabel = (t, key) => {
@@ -177,8 +167,8 @@ export const ReglesView = ({ onCreateRule }) => {
         <SectionHeader title={t('iaViews.templatesTitle')} subtitle={t('iaViews.templatesSub')}
           action={<PrimaryBtn icon="plus" onClick={onCreateRule}>{t('iaViews.createRule')}</PrimaryBtn>} />
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12 }}>
-          {RULE_TEMPLATES.map((tpl, i) => (
-            <div key={i} style={{
+          {RULE_TEMPLATES.map((tpl) => (
+            <div key={tpl.key} style={{
               border: '1px solid #E5E7EB', borderRadius: 12, padding: '14px 16px',
               cursor: 'pointer', transition: 'all 150ms',
             }}
@@ -188,12 +178,12 @@ export const ReglesView = ({ onCreateRule }) => {
                 <div style={{ width: 32, height: 32, borderRadius: 9, background: tpl.bg, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
                   <AdminIcon name={tpl.icon} size={15} color={tpl.color} />
                 </div>
-                <div style={{ fontWeight: 700, fontSize: 13, color: '#111827' }}>{t(`iaViews.templates.${TEMPLATE_I18N_KEYS[i]}`)}</div>
+                <div style={{ fontWeight: 700, fontSize: 13, color: '#111827' }}>{t(`iaViews.templates.${tpl.key}`)}</div>
               </div>
-              <div style={{ fontSize: 11, color: '#6B7280', marginBottom: 6 }}>{t('iaViews.limitLabel')} : <span style={{ fontWeight: 600 }}>{tpl.modes}</span></div>
-              <div style={{ fontSize: 11, color: '#6B7280', marginBottom: 6 }}>{t('iaViews.targetLabel')} : <span style={{ fontWeight: 600 }}>{tpl.target}</span></div>
+              <div style={{ fontSize: 11, color: '#6B7280', marginBottom: 6 }}>{t('iaViews.limitLabel')} : <span style={{ fontWeight: 600 }}>{t(`iaViews.templateDetail.${tpl.key}.modes`)}</span></div>
+              <div style={{ fontSize: 11, color: '#6B7280', marginBottom: 6 }}>{t('iaViews.targetLabel')} : <span style={{ fontWeight: 600 }}>{t(`iaViews.templateDetail.${tpl.key}.target`)}</span></div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <AdminBadge color={tpl.color} bg={tpl.bg} border={tpl.color + '44'}>{tpl.impact}</AdminBadge>
+                <AdminBadge color={tpl.color} bg={tpl.bg} border={tpl.color + '44'}>{t(`iaViews.templateDetail.${tpl.key}.impact`)}</AdminBadge>
                 <GhostBtn small>{t('iaViews.useTemplate')}</GhostBtn>
               </div>
             </div>
@@ -221,10 +211,10 @@ export const ReglesView = ({ onCreateRule }) => {
                     <AdminIcon name="lock" size={10} color={r.modeColor} /> {translateAgent(t, r.mode)}
                   </span>
                 </td>
-                <td style={{ padding: '11px 10px', color: '#6B7280' }}>{r.pop}</td>
-                <td style={{ padding: '11px 10px', color: '#9CA3AF', fontSize: 12 }}>{r.period}</td>
-                <td style={{ padding: '11px 10px', color: '#6B7280', fontStyle: 'italic', fontSize: 12 }}>{r.motif}</td>
-                <td style={{ padding: '11px 10px' }}><AdminBadge color="#7C3AED" bg="#F5F3FF" border="#DDD6FE">{t(`iaViews.templates.${TEMPLATE_NAME_TO_KEY[r.template]}`)}</AdminBadge></td>
+                <td style={{ padding: '11px 10px', color: '#6B7280' }}>{t(`iaViews.ruleSeed.population.${r.popKey}`)}</td>
+                <td style={{ padding: '11px 10px', color: '#9CA3AF', fontSize: 12 }}>{t(`iaViews.ruleSeed.period.${r.periodKey}`)}</td>
+                <td style={{ padding: '11px 10px', color: '#6B7280', fontStyle: 'italic', fontSize: 12 }}>{t(`iaViews.ruleSeed.motif.${r.motifKey}`)}</td>
+                <td style={{ padding: '11px 10px' }}><AdminBadge color="#7C3AED" bg="#F5F3FF" border="#DDD6FE">{t(`iaViews.templates.${r.templateKey}`)}</AdminBadge></td>
                 <td style={{ padding: '11px 10px', fontWeight: 700, color: r.impact !== '—' ? '#16A34A' : '#9CA3AF' }}>{r.impact}</td>
                 <td style={{ padding: '11px 10px' }}><StatusBadge status={r.status} /></td>
                 <td style={{ padding: '11px 10px' }}>

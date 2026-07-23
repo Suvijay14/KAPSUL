@@ -121,13 +121,16 @@ export const AgentsModule = ({ onActivateRule }) => {
               <span style={{ fontWeight: 700, fontSize: 13, color: '#4C1D95' }}>{t('dashboard.agents.insightTitle')}</span>
             </div>
             <p style={{ margin: 0, fontSize: 12.5, color: '#374151', lineHeight: 1.6 }}>
-              <strong>Charge cognitive CM3</strong> — 58% Explication, 7% Vérification seulement.
-              Les étudiants cherchent à comprendre mais <strong>se testent très peu</strong>.
+              {t('dashboard.agents.insightBody', {
+                course: 'Charge cognitive CM3',
+                explanationPct: 58,
+                verificationPct: 7,
+              })}
             </p>
             <div style={{ background: '#fff', borderRadius: 10, padding: '10px 12px', border: '1px solid #E5E7EB' }}>
               <div style={{ fontSize: 11, fontWeight: 700, color: '#6D28D9', marginBottom: 4, textTransform: 'uppercase', letterSpacing: '0.07em' }}>{t('dashboard.agents.recommendationTitle')}</div>
               <p style={{ margin: 0, fontSize: 12, color: '#374151', lineHeight: 1.55 }}>
-                Activer une question de vérification automatique après chaque explication ou limiter temporairement le mode Explication.
+                {t('dashboard.agents.insightRecommendation')}
               </p>
             </div>
             <div style={{ background: '#fff', borderRadius: 10, padding: '10px 12px', border: '1px solid #E5E7EB' }}>

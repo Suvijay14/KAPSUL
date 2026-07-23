@@ -8,140 +8,230 @@ import { useAdminTranslation, translateValidationStatus } from '../i18n/useAdmin
 // Nomenclature UI (§12.3) : "En consolidation" / "À étayer" / "Données insuffisantes" —
 // jamais "slow learner", "faible", "non motivé", "potentiel", "dépendant".
 
+const PROFILE_BY_STUDENT_NAME = {
+  'Thomas Lebrun': 'thomasLebrun',
+  'Lucas Bernard': 'lucasBernard',
+};
+
+const sk = (t, profileKey, path) => t(`users.profile.seed.${profileKey}.${path}`);
+
+const resolveProfile = (t, profileKey, seed) => {
+  const p = (path) => sk(t, profileKey, path);
+  const aidType = (key) => sk(t, 'shared', `aidTypes.${key}`);
+  const transferContext = (key) => (key ? sk(t, 'shared', `transferContext.${key}`) : null);
+
+  return {
+    class: seed.class,
+    updated: p('updated'),
+    configuration: {
+      label: p('configuration.label'),
+      indices: p('configuration.indices'),
+      action: p('configuration.action'),
+      dimensions: seed.configuration.dimensionIds.map((id) => p(`configuration.dimensions.${id}`)),
+      reeval: seed.configuration.reeval,
+    },
+    dataQuality: {
+      volume: p('dataQuality.volume'),
+      diversite: p('dataQuality.diversite'),
+      temporalite: p('dataQuality.temporalite'),
+      confiance: p('dataQuality.confiance'),
+    },
+    concepts: seed.concepts.map((c) => ({
+      label: p(`concepts.${c.id}.label`),
+      subject: p(`concepts.${c.id}.subject`),
+      n: c.n,
+      niveauInitial: c.niveauInitial,
+      maitrise: c.maitrise,
+      pente: p(`concepts.${c.id}.pente`),
+      retention: c.retention,
+      transfert: { ratio: c.transfert.ratio, contexte: transferContext(c.transfert.contexteKey) },
+      aide: { niveau: c.aide.niveau, type: aidType(c.aide.typeKey) },
+      reponseAide: c.reponseAide,
+      statut: c.statut,
+      evidence: p(`concepts.${c.id}.evidence`),
+    })),
+    trajectoire: seed.trajectoire.map((row, i) => ({
+      date: row.date,
+      activite: p(`trajectoire.${i}.activite`),
+      aide: p(`trajectoire.${i}.aide`),
+      resultat: row.resultat,
+    })),
+    strategies: seed.strategies.map((s, i) => ({
+      aide: aidType(s.aideKey),
+      concept: p(`strategies.${i}.concept`),
+      gain: p(`strategies.${i}.gain`),
+      transfert: s.transfert,
+    })),
+    feedback: seed.feedback.map((f, i) => ({
+      concept: p(`feedback.${i}.concept`),
+      niveau: f.niveau,
+      lecture: p(`feedback.${i}.lecture`),
+    })),
+    confidence: seed.confidence.map((c, i) => ({
+      concept: p(`confidence.${i}.concept`),
+      declared: c.declared,
+      actual: c.actual,
+      n: c.n,
+    })),
+    load: seed.load.map((l, i) => ({
+      concept: p(`load.${i}.concept`),
+      avgTime: l.avgTime,
+      attempts: l.attempts,
+      hints: l.hints,
+      effort: l.effort,
+    })),
+    explication: p('explication'),
+    prochaineEtape: {
+      constat: p('prochaineEtape.constat'),
+      elements: p('prochaineEtape.elements'),
+      confiance: p('prochaineEtape.confiance'),
+      alternative: p('prochaineEtape.alternative'),
+      action: p('prochaineEtape.action'),
+      objectif: p('prochaineEtape.objectif'),
+      reeval: seed.prochaineEtape.reeval,
+    },
+  };
+};
+
 const STUDENT_PROFILES = {
-  'Thomas Lebrun': {
-    class: 'L3 Cognitives', updated: 'Il y a 4h',
+  thomasLebrun: {
+    class: 'L3 Cognitives',
     configuration: {
-      label: 'Réactif à la médiation',
-      indices: 'Progresse fortement après reformulation, indice ou exemple analogue — la mise en route initiale sans aide reste fragile.',
-      action: 'Retrait progressif de l\'aide, puis vérification de transfert sans support.',
-      dimensions: ['Réponse à l\'aide', 'Charge cognitive', 'Transfert'],
+      dimensionIds: ['responseToAid', 'cognitiveLoad', 'transfer'],
       reeval: '27/07/2026',
     },
-    dataQuality: { volume: 'Suffisant (≥3 obs. sur 2 concepts / 3)', diversite: '2 formats testés (QCM, cas pratique)', temporalite: '1 mesure différée disponible (J+7)', confiance: 'Moyenne' },
     concepts: [
-      { label: 'Charge cognitive (Sweller)', subject: 'Cours 3', n: 7, niveauInitial: 38, maitrise: 71, pente: '+8 pts / occasion',
-        retention: { immediate: 74, j7: 68 }, transfert: { ratio: 0.62, contexte: 'proche' }, aide: { niveau: 3, type: 'Indice général' }, reponseAide: 4,
-        statut: 'En consolidation', evidence: '5/7 exercices corrects · dernière preuve QCM du 16/07 · 1 tâche de transfert proche testée' },
-      { label: 'Mémoire de travail', subject: 'Cours 2', n: 8, niveauInitial: 22, maitrise: 48, pente: '+3 pts / occasion',
-        retention: { immediate: 51, j7: 33 }, transfert: { ratio: 0.2, contexte: 'proche' }, aide: { niveau: 5, type: 'Exemple analogue' }, reponseAide: 2,
-        statut: 'À étayer', evidence: '3/8 exercices corrects · dernière preuve Cas pratique du 15/07 · rétention en net recul à J+7' },
-      { label: 'Effet de génération', subject: 'Cours 4', n: 2, niveauInitial: 40, maitrise: 55, pente: 'Non calculable (< 3 obs.)',
-        retention: { immediate: 55, j7: null }, transfert: { ratio: null, contexte: null }, aide: { niveau: 2, type: 'Reformulation' }, reponseAide: null,
-        statut: 'Données insuffisantes', evidence: '2 tentatives enregistrées — sous le seuil de 3 observations comparables (§3.2)' },
+      {
+        id: 'chargeCognitive', n: 7, niveauInitial: 38, maitrise: 71,
+        retention: { immediate: 74, j7: 68 }, transfert: { ratio: 0.62, contexteKey: 'near' },
+        aide: { niveau: 3, typeKey: 'generalHint' }, reponseAide: 4, statut: 'En consolidation',
+      },
+      {
+        id: 'memoireTravail', n: 8, niveauInitial: 22, maitrise: 48,
+        retention: { immediate: 51, j7: 33 }, transfert: { ratio: 0.2, contexteKey: 'near' },
+        aide: { niveau: 5, typeKey: 'analogExample' }, reponseAide: 2, statut: 'À étayer',
+      },
+      {
+        id: 'effetGeneration', n: 2, niveauInitial: 40, maitrise: 55,
+        retention: { immediate: 55, j7: null }, transfert: { ratio: null, contexteKey: null },
+        aide: { niveau: 2, typeKey: 'reformulation' }, reponseAide: null, statut: 'Données insuffisantes',
+      },
     ],
     trajectoire: [
-      { date: '10/07', activite: 'Exercice — Charge cognitive', aide: 'Aucune', resultat: '2/5' },
-      { date: '12/07', activite: 'QCM — Charge cognitive', aide: 'Indice général', resultat: '4/5' },
-      { date: '14/07', activite: 'Cas pratique — Mémoire de travail', aide: 'Exemple analogue', resultat: '3/8' },
-      { date: '15/07', activite: 'Cas pratique — Mémoire de travail (2)', aide: 'Décomposition de la tâche', resultat: '5/8' },
-      { date: '16/07', activite: 'QCM — Charge cognitive (différé J+7)', aide: 'Aucune', resultat: '5/7' },
+      { date: '10/07', resultat: '2/5' },
+      { date: '12/07', resultat: '4/5' },
+      { date: '14/07', resultat: '3/8' },
+      { date: '15/07', resultat: '5/8' },
+      { date: '16/07', resultat: '5/7' },
     ],
     strategies: [
-      { aide: 'Indice général', concept: 'Charge cognitive', gain: 'Gain de 2 items sur 5, transfert observé sur 1 cas proche', transfert: true },
-      { aide: 'Exemple analogue', concept: 'Mémoire de travail', gain: 'Gain de 2 items sur 8, transfert non encore établi', transfert: false },
+      { aideKey: 'generalHint', transfert: true },
+      { aideKey: 'analogExample', transfert: false },
     ],
     feedback: [
-      { concept: 'Charge cognitive', niveau: 3, lecture: 'Principe expliqué — compréhension déclarative' },
-      { concept: 'Mémoire de travail', niveau: 1, lecture: 'Correction copiée — substitution possible' },
+      { niveau: 3 },
+      { niveau: 1 },
     ],
     confidence: [
-      { concept: 'Mémoire de travail', declared: 82, actual: 48, n: 8 },
-      { concept: 'Charge cognitive',   declared: 75, actual: 71, n: 7 },
-      { concept: 'Effet de génération', declared: 55, actual: 55, n: 2 },
+      { declared: 82, actual: 48, n: 8 },
+      { declared: 75, actual: 71, n: 7 },
+      { declared: 55, actual: 55, n: 2 },
     ],
     load: [
-      { concept: 'Mémoire de travail', avgTime: '4 min 40', attempts: 2.8, hints: 2.1, effort: 5.4 },
-      { concept: 'Charge cognitive',   avgTime: '2 min 05', attempts: 1.3, hints: 0.4, effort: 3.1 },
-      { concept: 'Effet de génération', avgTime: '3 min 20', attempts: 1.9, hints: 1.2, effort: 4.0 },
+      { avgTime: '4 min 40', attempts: 2.8, hints: 2.1, effort: 5.4 },
+      { avgTime: '2 min 05', attempts: 1.3, hints: 0.4, effort: 3.1 },
+      { avgTime: '3 min 20', attempts: 1.9, hints: 1.2, effort: 4.0 },
     ],
-    explication: 'Sur « Charge cognitive », l\'étudiant progresse après un indice général et maintient l\'acquis à sept jours (68% contre 74% en immédiat). Sur « Mémoire de travail », la réussite reste basse malgré une aide plus poussée (exemple analogue) et la rétention à J+7 diminue franchement : l\'aide actuelle ne semble pas encore internalisée. Le transfert vers un cas nouveau reste à établir sur les deux concepts.',
-    prochaineEtape: {
-      constat: 'Gain observé après exemple analogue sur « Mémoire de travail », sans confirmation de rétention ni de transfert.',
-      elements: '8 tentatives suivies, 1 mesure différée à J+7, aucune tâche de transfert éloigné',
-      confiance: 'Moyenne',
-      alternative: 'Le recul à J+7 peut aussi refléter une tâche différée non strictement comparable à la tâche immédiate.',
-      action: 'Reformulation + décomposition de la tâche, puis un cas de transfert proche sans aide',
-      objectif: 'Réussite ≥ 60% sans aide sur un cas proche',
-      reeval: '27/07/2026',
-    },
+    prochaineEtape: { reeval: '27/07/2026' },
   },
-  'Lucas Bernard': {
-    class: 'Statistiques L3', updated: '3 jours',
+  lucasBernard: {
+    class: 'Statistiques L3',
     configuration: {
-      label: 'Évitement observé, réflexion limitée',
-      indices: 'Commence tard, consulte rapidement la solution, sollicite peu d\'aide intermédiaire avant d\'abandonner après une erreur.',
-      action: 'Tâches courtes, droit à l\'erreur explicite, aide graduée, entretien humain à programmer.',
-      dimensions: ['Recherche d\'aide', 'Autorégulation', 'Maîtrise'],
+      dimensionIds: ['helpSeeking', 'selfRegulation', 'mastery'],
       reeval: '24/07/2026',
     },
-    dataQuality: { volume: 'Suffisant (≥3 obs. sur les 3 concepts)', diversite: '1 seul format testé (QCM)', temporalite: 'Aucune mesure différée — rétention non mesurée', confiance: 'Faible' },
     concepts: [
-      { label: 'Loi normale', subject: 'Cours 2', n: 8, niveauInitial: 12, maitrise: 34, pente: '+3 pts / occasion',
-        retention: { immediate: 34, j7: null }, transfert: { ratio: null, contexte: null }, aide: { niveau: 1, type: 'Répétition de la consigne' }, reponseAide: 0,
-        statut: 'À étayer', evidence: '2/8 exercices corrects · dernière preuve QCM du 08/07 · aide peu sollicitée avant abandon' },
-      { label: 'Intervalle de confiance', subject: 'Cours 3', n: 9, niveauInitial: 9, maitrise: 29, pente: '+2 pts / occasion',
-        retention: { immediate: 29, j7: null }, transfert: { ratio: null, contexte: null }, aide: { niveau: 1, type: 'Répétition de la consigne' }, reponseAide: 1,
-        statut: 'À étayer', evidence: '2/9 exercices corrects · dernière preuve Cas pratique du 07/07 · rétention non mesurée' },
-      { label: 'Test d\'hypothèse', subject: 'Cours 4', n: 8, niveauInitial: 15, maitrise: 41, pente: '+3 pts / occasion',
-        retention: { immediate: 41, j7: null }, transfert: { ratio: null, contexte: null }, aide: { niveau: 2, type: 'Reformulation' }, reponseAide: 1,
-        statut: 'À observer davantage', evidence: '3/8 exercices corrects · dernière preuve QCM du 06/07 · résultats variables selon le format' },
+      {
+        id: 'loiNormale', n: 8, niveauInitial: 12, maitrise: 34,
+        retention: { immediate: 34, j7: null }, transfert: { ratio: null, contexteKey: null },
+        aide: { niveau: 1, typeKey: 'instructionRepeat' }, reponseAide: 0, statut: 'À étayer',
+      },
+      {
+        id: 'intervalleConfiance', n: 9, niveauInitial: 9, maitrise: 29,
+        retention: { immediate: 29, j7: null }, transfert: { ratio: null, contexteKey: null },
+        aide: { niveau: 1, typeKey: 'instructionRepeat' }, reponseAide: 1, statut: 'À étayer',
+      },
+      {
+        id: 'testHypothese', n: 8, niveauInitial: 15, maitrise: 41,
+        retention: { immediate: 41, j7: null }, transfert: { ratio: null, contexteKey: null },
+        aide: { niveau: 2, typeKey: 'reformulation' }, reponseAide: 1, statut: 'À observer davantage',
+      },
     ],
     trajectoire: [
-      { date: '05/07', activite: 'Exercice — Régression linéaire', aide: 'Aucune', resultat: '4/7' },
-      { date: '06/07', activite: 'QCM — Test d\'hypothèse', aide: 'Reformulation', resultat: '3/8' },
-      { date: '07/07', activite: 'Cas pratique — Intervalle de confiance', aide: 'Aucune (solution consultée)', resultat: '2/9' },
-      { date: '08/07', activite: 'QCM — Loi normale', aide: 'Répétition de la consigne', resultat: '2/8' },
+      { date: '05/07', resultat: '4/7' },
+      { date: '06/07', resultat: '3/8' },
+      { date: '07/07', resultat: '2/9' },
+      { date: '08/07', resultat: '2/8' },
     ],
-    strategies: [
-      { aide: 'Reformulation', concept: 'Test d\'hypothèse', gain: 'Gain marginal, non confirmé sur plusieurs tentatives', transfert: false },
-    ],
-    feedback: [
-      { concept: 'Loi normale', niveau: 0, lecture: 'Feedback non consulté ou non utilisé' },
-      { concept: 'Intervalle de confiance', niveau: 1, lecture: 'Correction copiée — substitution possible' },
-    ],
+    strategies: [{ aideKey: 'reformulation', transfert: false }],
+    feedback: [{ niveau: 0 }, { niveau: 1 }],
     confidence: [
-      { concept: 'Intervalle de confiance', declared: 70, actual: 29, n: 9 },
-      { concept: 'Test d\'hypothèse',        declared: 60, actual: 41, n: 8 },
-      { concept: 'Régression linéaire',      declared: 45, actual: 52, n: 7 },
+      { declared: 70, actual: 29, n: 9 },
+      { declared: 60, actual: 41, n: 8 },
+      { declared: 45, actual: 52, n: 7 },
     ],
     load: [
-      { concept: 'Loi normale',             avgTime: '5 min 10', attempts: 3.1, hints: 0.6, effort: 5.8 },
-      { concept: 'Intervalle de confiance', avgTime: '6 min 45', attempts: 3.6, hints: 0.4, effort: 6.2 },
-      { concept: 'Test d\'hypothèse',    avgTime: '4 min 55', attempts: 2.7, hints: 1.1, effort: 5.1 },
+      { avgTime: '5 min 10', attempts: 3.1, hints: 0.6, effort: 5.8 },
+      { avgTime: '6 min 45', attempts: 3.6, hints: 0.4, effort: 6.2 },
+      { avgTime: '4 min 55', attempts: 2.7, hints: 1.1, effort: 5.1 },
     ],
-    explication: 'Sur les trois concepts observés, la réussite reste basse malgré un effort déclaré élevé et un temps de résolution long. L\'aide graduée est peu sollicitée avant l\'abandon ou la consultation directe de la solution : l\'écart ne semble pas provenir d\'un manque d\'effort mais d\'un déclenchement tardif de l\'aide. Aucune mesure différée n\'est disponible : la rétention n\'est pas établie sur ce module.',
-    prochaineEtape: {
-      constat: 'Résultat faible associé à un effort élevé et à une aide sollicitée tardivement ou pas du tout.',
-      elements: '25 tentatives suivies sur 3 concepts, 0 mesure différée, aide de niveau 1 dans 80% des cas',
-      confiance: 'Faible — couverture des données incomplète (aucune rétention, un seul format testé)',
-      alternative: 'Un prérequis non consolidé sur « Loi normale » peut aussi expliquer la difficulté sur « Intervalle de confiance ».',
-      action: 'Tâche courte avec droit à l\'erreur explicite, aide graduée proposée avant tout abandon, entretien court avec l\'enseignant',
-      objectif: 'Solliciter une aide avant abandon sur au moins 3 tentatives consécutives',
-      reeval: '24/07/2026',
-    },
+    prochaineEtape: { reeval: '24/07/2026' },
   },
 };
 
-const genericProfile = (u) => {
+const GENERIC_PROFILE_SEED = {
+  configuration: { dimensionIds: ['mastery'], reeval: 'À définir' },
+  concepts: [{
+    id: 'keyConcept1',
+    n: 2,
+    retention: { immediate: null, j7: null },
+    transfert: { ratio: null, contexteKey: null },
+    aide: { niveau: 1, typeKey: 'reformulation' },
+    reponseAide: null,
+    statut: 'Données insuffisantes',
+  }],
+  trajectoire: [],
+  strategies: [],
+  feedback: [],
+  confidence: [{ n: 2 }],
+  load: [{ avgTime: '3 min 00', attempts: 2.0, hints: 1.0, effort: 4.0 }],
+  prochaineEtape: { reeval: 'À définir' },
+};
+
+const genericProfile = (u, t) => {
   const m = u.mastery ?? 60;
-  return {
-    class: u.class, updated: u.last,
-    configuration: { label: 'Trajectoire irrégulière', indices: 'Données encore limitées pour caractériser une configuration stable.', action: 'Poursuivre l\'observation avant toute recommandation.', dimensions: ['Maîtrise'], reeval: 'À définir' },
-    dataQuality: { volume: 'Sous le seuil de 3 observations comparables', diversite: '1 format testé', temporalite: 'Aucune mesure différée', confiance: 'Faible' },
-    concepts: [
-      { label: 'Concept clé 1', subject: u.class, n: 2, niveauInitial: Math.max(10, m - 30), maitrise: m, pente: 'Non calculable (< 3 obs.)',
-        retention: { immediate: m, j7: null }, transfert: { ratio: null, contexte: null }, aide: { niveau: 1, type: 'Reformulation' }, reponseAide: null,
-        statut: 'Données insuffisantes', evidence: 'Basé sur les derniers exercices notés — volume insuffisant pour une tendance' },
-    ],
-    trajectoire: [],
-    strategies: [],
-    feedback: [],
-    confidence: [{ concept: 'Concept clé 1', declared: u.engagement ?? 60, actual: m, n: 2 }],
-    load: [{ concept: 'Concept clé 1', avgTime: '3 min 00', attempts: 2.0, hints: 1.0, effort: 4.0 }],
-    explication: 'Données encore insuffisantes pour formuler une explication contextualisée fiable.',
-    prochaineEtape: { constat: 'Volume d\'observations sous le seuil requis.', elements: '2 tentatives suivies', confiance: 'Faible', alternative: '—', action: 'Programmer de nouvelles occasions comparables', objectif: 'Atteindre 3 observations comparables', reeval: 'À définir' },
+  const seed = {
+    ...GENERIC_PROFILE_SEED,
+    class: u.class,
+    concepts: [{
+      ...GENERIC_PROFILE_SEED.concepts[0],
+      niveauInitial: Math.max(10, m - 30),
+      maitrise: m,
+      retention: { immediate: m, j7: null },
+    }],
+    confidence: [{ declared: u.engagement ?? 60, actual: m, n: 2 }],
   };
+  const data = resolveProfile(t, 'generic', seed);
+  data.updated = u.last;
+  data.configuration.reeval = sk(t, 'generic', 'configuration.reeval');
+  data.prochaineEtape.reeval = sk(t, 'generic', 'prochaineEtape.reeval');
+  data.concepts[0].subject = u.class;
+  data.confidence[0].declared = u.engagement ?? 60;
+  data.confidence[0].actual = m;
+  data.concepts[0].niveauInitial = Math.max(10, m - 30);
+  data.concepts[0].maitrise = m;
+  data.concepts[0].retention.immediate = m;
+  return data;
 };
 
 const PBar = ({ value, color }) => (
@@ -175,7 +265,10 @@ export const ProfilApprenantModal = ({ student, onClose }) => {
   const [decision, setDecision] = useState(null);
 
   if (!student) return null;
-  const data = STUDENT_PROFILES[student.name] || genericProfile(student);
+  const profileKey = PROFILE_BY_STUDENT_NAME[student.name];
+  const data = profileKey
+    ? resolveProfile(t, profileKey, STUDENT_PROFILES[profileKey])
+    : genericProfile(student, t);
   const nextStepRows = [
     { label: t('users.profile.nextStepFields.finding'), value: data.prochaineEtape.constat },
     { label: t('users.profile.nextStepFields.elements'), value: data.prochaineEtape.elements },
@@ -283,7 +376,7 @@ export const ProfilApprenantModal = ({ student, onClose }) => {
                       <div style={{ fontSize: 10, color: '#9CA3AF', marginTop: 3 }}>{c.pente}</div>
                     </div>
                     <div>
-                      <div style={{ fontSize: 10, color: '#9CA3AF', marginBottom: 4 }}>{t('referentielPage.dimensions.retention')} (immédiat → J+7)</div>
+                      <div style={{ fontSize: 10, color: '#9CA3AF', marginBottom: 4 }}>{t('referentielPage.dimensions.retention')} {t('users.profile.retentionImmediateToJ7')}</div>
                       {c.retention.j7 != null ? (
                         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                           <span style={{ fontSize: 11, color: '#9CA3AF' }}>{c.retention.immediate}%</span>
@@ -311,7 +404,9 @@ export const ProfilApprenantModal = ({ student, onClose }) => {
                       ) : <NA />}
                     </div>
                   </div>
-                  <div style={{ fontSize: 11, color: '#9CA3AF' }}>{t('common.evidence')} : {c.evidence} · n = {c.n} observation(s) · dernière aide : {c.aide.type} (niveau {c.aide.niveau}/7)</div>
+                  <div style={{ fontSize: 11, color: '#9CA3AF' }}>
+                    {t('common.evidence')} : {t('users.profile.evidenceDetail', { evidence: c.evidence, count: c.n, aidType: c.aide.type, aidLevel: c.aide.niveau })}
+                  </div>
                 </div>
               ))}
             </div>
@@ -379,13 +474,13 @@ export const ProfilApprenantModal = ({ student, onClose }) => {
             <SectionTitle icon="activity" color="#7C3AED" title={t('users.profile.trajectory')} />
             {data.trajectoire.length === 0 ? <div style={{ fontSize: 12, color: '#9CA3AF', fontStyle: 'italic' }}>{t('users.profile.noTrajectory')}</div> : (
               <div style={{ display: 'flex', flexDirection: 'column' }}>
-                {data.trajectoire.map((t, i) => (
+                {data.trajectoire.map((row, i) => (
                   <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '8px 0', borderBottom: i < data.trajectoire.length - 1 ? '1px solid #F8FAFC' : 'none' }}>
-                    <div style={{ fontSize: 11, color: '#9CA3AF', width: 44, flexShrink: 0 }}>{t.date}</div>
+                    <div style={{ fontSize: 11, color: '#9CA3AF', width: 44, flexShrink: 0 }}>{row.date}</div>
                     <div style={{ width: 6, height: 6, borderRadius: '50%', background: '#7C3AED', flexShrink: 0 }} />
-                    <div style={{ flex: 1, fontSize: 12.5, color: '#111827', fontWeight: 500 }}>{t.activite}</div>
-                    <AdminBadge color="#7C3AED" bg="#F5F3FF" border="#DDD6FE">{t.aide}</AdminBadge>
-                    <div style={{ fontSize: 12.5, fontWeight: 700, color: '#111827', width: 40, textAlign: 'right' }}>{t.resultat}</div>
+                    <div style={{ flex: 1, fontSize: 12.5, color: '#111827', fontWeight: 500 }}>{row.activite}</div>
+                    <AdminBadge color="#7C3AED" bg="#F5F3FF" border="#DDD6FE">{row.aide}</AdminBadge>
+                    <div style={{ fontSize: 12.5, fontWeight: 700, color: '#111827', width: 40, textAlign: 'right' }}>{row.resultat}</div>
                   </div>
                 ))}
               </div>

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { AdminIcon, AdminBadge, AdminCard, SectionHeader } from '../design/primitives.jsx';
-import { useAdminTranslation } from '../i18n/useAdminTranslation.js';
+import { useAdminTranslation, adminLocaleFor } from '../i18n/useAdminTranslation.js';
 
 // affichées dans l'Audit pédagogique. Chaque mesure du dashboard doit pouvoir être reliée à cette
 // page — c'est la condition de justification exigée par le Cahier technique (§2, §3, §12.2).
@@ -140,57 +140,31 @@ const scoreTier = (s, t) => s >= 75
 
 const dimLabel = (dm, t) => t(`referentielPage.dimensions.${dm.dimKey}`, dm.label);
 
-// Lecture concrète par dimension pour ETU-001 — transcrite de Fiche_Etudiant!F12:F22 (classeur fourni).
-const DIM_READING = {
-  INI: "Prérequis partiellement disponibles", PRO: "Progression régulière sur les exercices comparables",
-  MAI: "Procédure maîtrisée dans les tâches entraînées", RET: "Maintien à sept jours encore fragile",
-  TRA: "Application dans un nouveau cas à consolider", AID: "Forte progression après médiation",
-  COG: "Effort intermédiaire, à croiser avec la difficulté", MET: "Auto-évaluation partiellement calibrée",
-  AUT: "Planification et contrôle intermédiaires", PRD: "Efficience correcte dans ce module",
-  REC: "Recherche d'aide encore peu documentée",
-};
-
-// Ce que chaque dimension éclaire dans la manière dont l'étudiant apprend — jamais un trait de personnalité.
-const DIM_MEANING = {
-  INI: "ce que l'étudiant peut mobiliser seul au démarrage", PRO: "sa dynamique d'apprentissage d'une séance à l'autre",
-  MAI: "la fiabilité de sa procédure une fois entraînée", RET: "ce qui lui reste disponible après un délai, sans révision",
-  TRA: "sa capacité à réutiliser un principe hors du cadre entraîné", AID: "l'efficacité d'un accompagnement ciblé pour lui",
-  COG: "le coût mental que la tâche représente pour lui", MET: "la justesse de son auto-évaluation",
-  AUT: "sa capacité à planifier et ajuster seul son travail", PRD: "son efficience dans ce contexte précis",
-  REC: "la manière dont il sollicite de l'aide",
-};
+const dimReading = (key, t) => t(`referentielPage.dimReading.${key}`);
+const dimMeaning = (key, t) => t(`referentielPage.dimMeaning.${key}`);
 
 const profileSummary = (dm, score, t) => {
   const tier = scoreTier(score, t);
-  const posture = tier.tier === 'strength' ? "un point sur lequel je peux m'appuyer pour la suite"
-    : tier.tier === 'underDevelopment' ? "un point encore instable à mes yeux, à consolider avant de le considérer acquis"
-    : "un point qui mérite, de ma part, un accompagnement ciblé — sans y voir une difficulté générale";
-  const reading = DIM_READING[dm.key];
-  return `Ce que j'observe : ${reading.charAt(0).toLowerCase() + reading.slice(1)} (${score}/100). Pour ETU-001, cette dimension éclaire ${DIM_MEANING[dm.key]} — je le retiens comme ${posture}.`;
+  const postureKey = tier.tier === 'strength' ? 'strength'
+    : tier.tier === 'underDevelopment' ? 'underDevelopment' : 'watch';
+  const reading = dimReading(dm.key, t);
+  return t('referentielPage.profileSummary', {
+    reading: reading.charAt(0).toLowerCase() + reading.slice(1),
+    score,
+    meaning: dimMeaning(dm.key, t),
+    posture: t(`referentielPage.dimPosture.${postureKey}`),
+  });
 };
 
 // Configurations d'apprentissage compatibles — transcrites de Fiche_Etudiant!A26:J32 (classeur fourni).
-// Chaque configuration est un croisement de dimensions, jamais une dimension isolée ; plusieurs peuvent
-// s'appliquer en même temps (§10 de l'architecture : "plusieurs profils possibles").
 const CONFIGS = [
-  { code: 'A', label: "Niveau initial élevé, progression régulière", test: s => s.INI>=75 && s.PRO>=65,
-    teacherNote: s => `je constate un départ déjà solide sur les prérequis (Niveau initial ${s.INI}/100), qui explique en partie la progression régulière que je vois sur les exercices (Progression ${s.PRO}/100)`,
-    action: "complexifier les tâches et vérifier que la rétention suit dans la durée." },
-  { code: 'B', label: "Niveau initial faible, forte réponse à l'aide", test: s => s.INI<55 && s.AID>=75,
-    teacherNote: s => `je remarque un départ partiel sur les prérequis (Niveau initial ${s.INI}/100), largement comblé par une très forte réactivité dès que j'apporte une médiation (Réponse à l'aide ${s.AID}/100) — c'est l'accompagnement ciblé qui fait la différence ici, pas un manque de potentiel`,
-    action: "retirer l'aide progressivement et tester le transfert sans étayage." },
-  { code: 'C', label: "Acquisition rapide, rétention fragile", test: s => s.MAI>=75 && s.RET<75,
-    teacherNote: s => `j'observe une acquisition rapide sur les tâches entraînées (Maîtrise ${s.MAI}/100), mais le maintien à sept jours reste fragile (Rétention ${s.RET}/100)`,
-    action: "programmer un espacement et une récupération active à J+2 / J+7 / J+21." },
-  { code: 'D', label: "Acquisition progressive, rétention solide", test: s => s.MAI<75 && s.RET>=75,
-    teacherNote: s => `l'acquisition est plus progressive (Maîtrise ${s.MAI}/100), mais ce qui est appris tient dans la durée (Rétention ${s.RET}/100)`,
-    action: "respecter ce rythme et augmenter la difficulté par paliers." },
-  { code: 'E', label: "Progression limitée avec l'étayage actuel", test: s => s.PRO<55 && s.AID<65,
-    teacherNote: s => `je vois une progression encore limitée (Progression ${s.PRO}/100) que mon accompagnement actuel ne débloque pas franchement (Réponse à l'aide ${s.AID}/100) — sans conclure à une incapacité`,
-    action: "changer la nature de l'aide proposée et retester les prérequis." },
-  { code: 'F', label: "Trajectoire irrégulière", test: s => (Math.max(...Object.values(s)) - Math.min(...Object.values(s))) >= 40,
-    teacherNote: s => `ce qui me frappe, c'est l'écart entre les dimensions (de ${Math.min(...Object.values(s))} à ${Math.max(...Object.values(s))}/100) : une trajectoire encore irrégulière plutôt qu'un profil homogène`,
-    action: "observer davantage et rechercher les conditions qui expliquent ces écarts." },
+  { code: 'A', test: s => s.INI >= 75 && s.PRO >= 65, params: s => ({ ini: s.INI, pro: s.PRO }) },
+  { code: 'B', test: s => s.INI < 55 && s.AID >= 75, params: s => ({ ini: s.INI, aid: s.AID }) },
+  { code: 'C', test: s => s.MAI >= 75 && s.RET < 75, params: s => ({ mai: s.MAI, ret: s.RET }) },
+  { code: 'D', test: s => s.MAI < 75 && s.RET >= 75, params: s => ({ mai: s.MAI, ret: s.RET }) },
+  { code: 'E', test: s => s.PRO < 55 && s.AID < 65, params: s => ({ pro: s.PRO, aid: s.AID }) },
+  { code: 'F', test: s => (Math.max(...Object.values(s)) - Math.min(...Object.values(s))) >= 40,
+    params: s => ({ min: Math.min(...Object.values(s)), max: Math.max(...Object.values(s)) }) },
 ];
 const matchConfigs = (scores) => CONFIGS.filter(c => c.test(scores));
 
@@ -211,19 +185,22 @@ const StudentProfileSummary = () => {
       </div>
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 16 }}>
-        {matched.map(c => (
+        {matched.map(c => {
+          const note = t(`referentielPage.configs.${c.code}.teacherNote`, c.params(scores));
+          const capped = note.charAt(0).toUpperCase() + note.slice(1);
+          return (
           <div key={c.code} style={{ background: '#fff', border: '1px solid #E8EEFB', borderRadius: 14, padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: 8 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
               <span style={{ fontSize: 10, fontWeight: 800, color: '#fff', background: '#2563EB', borderRadius: 6, width: 20, height: 20, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>{c.code}</span>
-              <div style={{ fontSize: 13.5, fontWeight: 700, color: '#111827' }}>{c.label}</div>
+              <div style={{ fontSize: 13.5, fontWeight: 700, color: '#111827' }}>{t(`referentielPage.configs.${c.code}.label`)}</div>
             </div>
-            <div style={{ fontSize: 13, color: '#374151', lineHeight: 1.65, paddingLeft: 29 }}>{c.teacherNote(scores).charAt(0).toUpperCase() + c.teacherNote(scores).slice(1)}.</div>
+            <div style={{ fontSize: 13, color: '#374151', lineHeight: 1.65, paddingLeft: 29 }}>{capped}.</div>
             <div style={{ marginLeft: 29, display: 'flex', alignItems: 'flex-start', gap: 7, background: '#EFF6FF', border: '1px solid #DBEAFE', borderRadius: 9, padding: '7px 11px' }}>
               <AdminIcon name="target" size={13} color="#2563EB" />
-              <div style={{ fontSize: 12, color: '#1D4ED8', fontWeight: 600, lineHeight: 1.5 }}>{c.action}</div>
+              <div style={{ fontSize: 12, color: '#1D4ED8', fontWeight: 600, lineHeight: 1.5 }}>{t(`referentielPage.configs.${c.code}.action`)}</div>
             </div>
           </div>
-        ))}
+        );})}
       </div>
 
       <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 16 }}>
@@ -237,12 +214,25 @@ const StudentProfileSummary = () => {
 // Dates synthétiques déterministes pour illustrer la traçabilité (§11 / §12.2) — à raccorder
 // aux dates réelles des observations une fois le pipeline de mesure branché.
 const BASE_DATE = new Date('2026-07-21T00:00:00');
-const measureDate = (dimKey, idx) => {
+const measureDate = (dimKey, idx, locale) => {
   const seed = dimKey.charCodeAt(0) * 7 + dimKey.charCodeAt(1) * 3 + idx * 11;
   const d = new Date(BASE_DATE);
   d.setDate(d.getDate() - (2 + (seed % 26)));
-  return d.toLocaleDateString('fr-FR', { day: '2-digit', month: 'short' });
+  return d.toLocaleDateString(locale, { day: '2-digit', month: 'short' });
 };
+
+const getMeasure = (dimKey, idx, t) => ({
+  mesure: t(`referentielPage.measures.${dimKey}.${idx}.mesure`),
+  methode: t(`referentielPage.measures.${dimKey}.${idx}.methode`),
+  dit: t(`referentielPage.measures.${dimKey}.${idx}.dit`),
+  risque: t(`referentielPage.measures.${dimKey}.${idx}.risque`),
+});
+
+const MEASURE_COUNTS = Object.fromEntries(
+  Object.entries(EXCEL_MESURES).map(([k, v]) => [k, v.length]),
+);
+
+const SESSION_ACTIVITY_KEYS = ['competenceQuiz', 'guidedExercise', 'caseStudy', 'helperSession', 'selfAssessment', 'gradedAssignment'];
 
 const RADAR_LABEL_SHORT = { PRD: 'productivityShort' };
 
@@ -396,16 +386,15 @@ const measureScores = (dimKey) => {
 };
 
 // Journal de sessions — les observations datées qui alimentent la note d'une mesure.
-const SESSION_ACTIVITIES = ['Quiz de compétence', 'Exercice guidé', 'Étude de cas', 'Session avec Helper', 'Auto-évaluation', 'Devoir noté'];
-const measureSessions = (dimKey, idx, mScore) => {
+const measureSessions = (dimKey, idx, mScore, lang, t) => {
   const seed0 = dimKey.charCodeAt(0) * 5 + dimKey.charCodeAt(1) * 3 + idx * 19;
   const count = 3 + (seed0 % 3);
   return Array.from({ length: count }, (_, j) => {
     const seed = seed0 + j * 29;
     const drift = (seed % 17) - 8;
     return {
-      date: measureDate(dimKey, idx * 12 + j + 1),
-      activite: SESSION_ACTIVITIES[seed % SESSION_ACTIVITIES.length],
+      date: measureDate(dimKey, idx * 12 + j + 1, adminLocaleFor(lang)),
+      activite: t(`referentielPage.sessionActivities.${SESSION_ACTIVITY_KEYS[seed % SESSION_ACTIVITY_KEYS.length]}`),
       score: Math.max(0, Math.min(100, mScore + drift)),
     };
   });
@@ -414,9 +403,7 @@ const measureSessions = (dimKey, idx, mScore) => {
 // Lecture personnalisée d'une mesure : relie l'indicateur générique (dit) à la note de l'étudiant.
 const measureInsight = (m, score, t) => {
   const tier = scoreTier(score, t);
-  if (tier.tier === 'strength') return `${m.dit}. Chez ETU-001, cette mesure ressort à ${score}/100 : un acquis fiable sur ce point précis.`;
-  if (tier.tier === 'underDevelopment') return `${m.dit}. À ${score}/100 chez ETU-001, l'indicateur reste sensible au contexte — à consolider.`;
-  return `${m.dit}. À ${score}/100 chez ETU-001, ce point mérite une attention particulière.`;
+  return t(`referentielPage.measureInsight.${tier.tier}`, { shows: m.dit, score });
 };
 
 const MeasureCard = ({ m, score, color, onOpen }) => {
@@ -441,11 +428,11 @@ const MeasureCard = ({ m, score, color, onOpen }) => {
 };
 
 const SessionBackend = ({ dimKey, measureIdx, onBack }) => {
-  const { t } = useAdminTranslation();
+  const { t, lang } = useAdminTranslation();
   const dm = EXCEL_DIMENSIONS.find(d => d.key === dimKey);
-  const m = EXCEL_MESURES[dimKey][measureIdx];
+  const m = getMeasure(dimKey, measureIdx, t);
   const score = measureScores(dimKey)[measureIdx];
-  const sessions = measureSessions(dimKey, measureIdx, score);
+  const sessions = measureSessions(dimKey, measureIdx, score, lang, t);
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       <button onClick={onBack} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, alignSelf: 'flex-start', background: 'none', border: 'none', cursor: 'pointer', color: '#6B7280', fontSize: 12.5, fontWeight: 600, fontFamily: 'inherit', padding: 0 }}>
@@ -488,8 +475,7 @@ const DimensionDetail = ({ dimKey, onBack, onOpenMeasure }) => {
   const dm = EXCEL_DIMENSIONS.find(d => d.key === dimKey);
   const score = EXCEL_PROFILE_SCORES[dimKey];
   const tier = scoreTier(score, t);
-  const info = DIM_INFO[dimKey];
-  const mesures = EXCEL_MESURES[dimKey];
+  const mesureCount = MEASURE_COUNTS[dimKey];
   const scores = measureScores(dimKey);
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
@@ -505,7 +491,7 @@ const DimensionDetail = ({ dimKey, onBack, onOpenMeasure }) => {
           </div>
           <div style={{ flex: 1, minWidth: 240 }}>
             <div style={{ fontSize: 18, fontWeight: 800, color: '#111827' }}>{dimLabel(dm, t)}</div>
-            <div style={{ fontSize: 12.5, color: '#6B7280', marginTop: 3, lineHeight: 1.5 }}>{info.def}</div>
+            <div style={{ fontSize: 12.5, color: '#6B7280', marginTop: 3, lineHeight: 1.5 }}>{t(`referentielPage.dimInfo.${dimKey}.def`)}</div>
           </div>
           <div style={{ textAlign: 'center', flexShrink: 0 }}>
             <div style={{ fontSize: 26, fontWeight: 800, color: dm.color, lineHeight: 1 }}>{score}</div>
@@ -514,9 +500,12 @@ const DimensionDetail = ({ dimKey, onBack, onOpenMeasure }) => {
         </div>
       </AdminCard>
 
-      <div style={{ fontSize: 11, fontWeight: 700, color: '#9CA3AF', textTransform: 'uppercase', letterSpacing: '0.06em' }}>{t('referentielPage.measuresCount', { count: mesures.length })}</div>
+      <div style={{ fontSize: 11, fontWeight: 700, color: '#9CA3AF', textTransform: 'uppercase', letterSpacing: '0.06em' }}>{t('referentielPage.measuresCount', { count: mesureCount })}</div>
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
-        {mesures.map((m,i) => <MeasureCard key={i} m={m} score={scores[i]} color={dm.color} onOpen={() => onOpenMeasure(i)} />)}
+        {Array.from({ length: mesureCount }, (_, i) => {
+          const m = getMeasure(dimKey, i, t);
+          return <MeasureCard key={i} m={m} score={scores[i]} color={dm.color} onOpen={() => onOpenMeasure(i)} />;
+        })}
       </div>
 
       <AdminCard style={{ borderColor: dm.color + '40', background: dm.color + '0D' }}>
@@ -525,7 +514,7 @@ const DimensionDetail = ({ dimKey, onBack, onOpenMeasure }) => {
           <div>
             <div style={{ fontSize: 11, fontWeight: 700, color: dm.color, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 4 }}>{t('referentielPage.profileMeaning')}</div>
             <div style={{ fontSize: 13, color: '#111827', fontWeight: 600, lineHeight: 1.6 }}>{profileSummary(dm, score, t)}</div>
-            <div style={{ fontSize: 11.5, color: '#92400E', marginTop: 8 }}>⚠ {info.risk}</div>
+            <div style={{ fontSize: 11.5, color: '#92400E', marginTop: 8 }}>⚠ {t(`referentielPage.dimInfo.${dimKey}.risk`)}</div>
           </div>
         </div>
       </AdminCard>

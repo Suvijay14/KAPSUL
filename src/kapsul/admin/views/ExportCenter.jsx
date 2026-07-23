@@ -9,9 +9,9 @@ import { AUDIT_LEARNERS } from './AuditPedagogique.jsx';
 // à des fins de gouvernance responsable et de justification externe (RGPD, conseil pédagogique).
 
 const EXPORT_HISTORY_SEED = [
-  { id: 'PKG-2026-0071', scope: 'APR-2026-0417 · Audit complet', dims: 11, format: 'DOCX (OpenXML)', created: '18/07/2026 17:02', by: 'Marie Aubert', status: 'Généré' },
-  { id: 'PKG-2026-0070', scope: 'L3 Sciences Cognitives · Tableau pédagogique', dims: 5, format: 'XLSX (OpenXML)', created: '15/07/2026 11:20', by: 'Marie Aubert', status: 'Généré' },
-  { id: 'PKG-2026-0069', scope: 'APR-2026-0592 · Dimensions + Trajectoire', dims: 7, format: 'DOCX (OpenXML)', created: '12/07/2026 09:45', by: 'J. Petit (RGPD)', status: 'Généré' },
+  { id: 'PKG-2026-0071', scopeKey: 'fullAudit', scopeParams: { id: 'APR-2026-0417' }, dims: 11, format: 'DOCX (OpenXML)', created: '18/07/2026 17:02', by: 'Marie Aubert' },
+  { id: 'PKG-2026-0070', scopeKey: 'classPedagogy', dims: 5, format: 'XLSX (OpenXML)', created: '15/07/2026 11:20', by: 'Marie Aubert' },
+  { id: 'PKG-2026-0069', scopeKey: 'dimensionsTrajectory', scopeParams: { id: 'APR-2026-0592' }, dims: 7, format: 'DOCX (OpenXML)', created: '12/07/2026 09:45', by: 'J. Petit (RGPD)' },
 ];
 
 const DIM_OPTIONS = [
@@ -51,7 +51,15 @@ export const ExportCenter = () => {
       const now = new Date();
       const pad = n => String(n).padStart(2, '0');
       const created = `${pad(now.getDate())}/${pad(now.getMonth() + 1)}/${now.getFullYear()} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
-      setHistory(h => [{ id: `PKG-2026-${String(1000 + h.length).slice(-4)}`, scope: scope === 'learner' ? `${target} · Audit ciblé` : 'L3 Sciences Cognitives · Tableau pédagogique', dims: dims.length, format, created, by: 'Marie Aubert', status: 'Généré' }, ...h]);
+      setHistory(h => [{
+        id: `PKG-2026-${String(1000 + h.length).slice(-4)}`,
+        scopeKey: scope === 'learner' ? 'targetedAudit' : 'classPedagogy',
+        scopeParams: scope === 'learner' ? { target } : undefined,
+        dims: dims.length,
+        format,
+        created,
+        by: 'Marie Aubert',
+      }, ...h]);
       setGenerating(false);
     }, 700);
   };
@@ -134,7 +142,7 @@ export const ExportCenter = () => {
             {history.map(p => (
               <tr key={p.id} style={{ borderBottom: '1px solid #F8FAFC' }}>
                 <td style={{ padding: '9px 10px', fontWeight: 700, color: '#111827', fontFamily: 'ui-monospace, monospace' }}>{p.id}</td>
-                <td style={{ padding: '9px 10px', color: '#374151' }}>{p.scope}</td>
+                <td style={{ padding: '9px 10px', color: '#374151' }}>{t(`exportPage.historyScopes.${p.scopeKey}`, p.scopeParams || {})}</td>
                 <td style={{ padding: '9px 10px', color: '#374151' }}>{p.dims}</td>
                 <td style={{ padding: '9px 10px' }}><AdminBadge color="#475569" bg="#F1F5F9" border="#E2E8F0">{p.format}</AdminBadge></td>
                 <td style={{ padding: '9px 10px', color: '#6B7280' }}>{p.created}</td>

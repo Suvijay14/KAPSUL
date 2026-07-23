@@ -2,8 +2,8 @@ import React, { useState } from 'react';
 import { AdminIcon, AdminBadge, AdminCard, SectionHeader } from '../design/primitives.jsx';
 import { useAdminTranslation } from '../i18n/useAdminTranslation.js';
 
-const NOTIONS = ['Charge intrinsèque','Charge extrinsèque','Charge essentielle','Mémoire de travail','Apprentissage profond'];
-const GROUPS = ['Groupe A','Groupe B','Groupe C','Moyenne'];
+const NOTION_KEYS = ['intrinsicLoad', 'extrinsicLoad', 'germaneLoad', 'workingMemory', 'deepLearning'];
+const GROUP_KEYS = ['groupA', 'groupB', 'groupC', 'average'];
 const HEAT_DATA = [
   [82, 74, 61, 72],
   [58, 63, 49, 56],
@@ -49,15 +49,15 @@ export const HeatmapModule = () => {
           <thead>
             <tr>
               <th style={{ width: 200, textAlign: 'left', padding: '4px 8px', fontSize: 11, color: '#9CA3AF', fontWeight: 600 }}>{t('dashboard.heatmap.notionColumn')}</th>
-              {GROUPS.map(g => (
-                <th key={g} style={{ textAlign: 'center', padding: '4px 8px', fontSize: 11, color: '#374151', fontWeight: 700 }}>{g}</th>
+              {GROUP_KEYS.map(g => (
+                <th key={g} style={{ textAlign: 'center', padding: '4px 8px', fontSize: 11, color: '#374151', fontWeight: 700 }}>{t(`dashboard.heatmap.groups.${g}`)}</th>
               ))}
             </tr>
           </thead>
           <tbody>
-            {NOTIONS.map((n, ni) => (
+            {NOTION_KEYS.map((n, ni) => (
               <tr key={n}>
-                <td style={{ padding: '4px 8px', fontSize: 13, color: '#374151', fontWeight: 500, whiteSpace: 'nowrap' }}>{n}</td>
+                <td style={{ padding: '4px 8px', fontSize: 13, color: '#374151', fontWeight: 500, whiteSpace: 'nowrap' }}>{t(`dashboard.heatmap.notions.${n}`)}</td>
                 {HEAT_DATA[ni].map((v, gi) => {
                   const c = heatColor(v);
                   const isAvg = gi === 3;

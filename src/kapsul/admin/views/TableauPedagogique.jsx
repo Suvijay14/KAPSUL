@@ -4,51 +4,53 @@ import { useAdminTranslation, translateValidationStatus } from '../i18n/useAdmin
 
 const PEDA_CLASSES = ['L3 Sciences Cognitives', 'M1 Méthodologie', 'Statistiques L3'];
 
+const sk = (path) => `pedagogy.seed.${path}`;
+
 const COMPETENCES = [
-  { name: 'Charge cognitive (Sweller)', maitrise: 66, pente: '+6 pts / occasion', retention: 71, transfert: 54, n: 44, statut: 'En consolidation' },
-  { name: 'Mémoire de travail', maitrise: 49, pente: '+3 pts / occasion', retention: 38, transfert: 22, n: 44, statut: 'À étayer' },
-  { name: 'Effet de génération', maitrise: 61, pente: '+5 pts / occasion', retention: 66, transfert: 58, n: 41, statut: 'En consolidation' },
-  { name: 'Courbe de l\'oubli', maitrise: 73, pente: '+7 pts / occasion', retention: 77, transfert: 69, n: 39, statut: 'Maîtrisé et maintenu' },
-  { name: 'Évaluation dynamique (transfert proche)', maitrise: 44, pente: 'Instable selon les groupes', retention: null, transfert: null, n: 12, statut: 'Données insuffisantes' },
+  { nameKey: 'concepts.cognitiveLoadSweller', maitrise: 66, penteKey: 'slopes.plus6', retention: 71, transfert: 54, n: 44, statut: 'En consolidation' },
+  { nameKey: 'concepts.workingMemory', maitrise: 49, penteKey: 'slopes.plus3', retention: 38, transfert: 22, n: 44, statut: 'À étayer' },
+  { nameKey: 'concepts.generationEffect', maitrise: 61, penteKey: 'slopes.plus5', retention: 66, transfert: 58, n: 41, statut: 'En consolidation' },
+  { nameKey: 'concepts.forgettingCurve', maitrise: 73, penteKey: 'slopes.plus7', retention: 77, transfert: 69, n: 39, statut: 'Maîtrisé et maintenu' },
+  { nameKey: 'concepts.dynamicAssessmentNear', maitrise: 44, penteKey: 'slopes.unstableByGroup', retention: null, transfert: null, n: 12, statut: 'Données insuffisantes' },
 ];
 
 const BESOINS = {
   erreurs: [
-    { label: 'Confond charge intrinsèque et charge extrinsèque', concept: 'Charge cognitive', freq: 61 },
-    { label: 'Attribue l\'oubli à la durée plutôt qu\'à l\'absence de rappel actif', concept: 'Courbe de l\'oubli', freq: 34 },
-    { label: 'Considère la répétition passive équivalente au rappel actif', concept: 'Effet de génération', freq: 28 },
+    { labelKey: 'errors.intrinsicExtrinsic', conceptKey: 'concepts.cognitiveLoad', freq: 61 },
+    { labelKey: 'errors.durationVsRecall', conceptKey: 'concepts.forgettingCurve', freq: 34 },
+    { labelKey: 'errors.passiveVsActive', conceptKey: 'concepts.generationEffect', freq: 28 },
   ],
   aidesEfficaces: [
-    { aide: 'Exemple partiellement complété puis retiré', concept: 'Charge cognitive', effet: 'Gain confirmé chez 71% des étudiants exposés' },
-    { aide: 'Décomposition de la tâche', concept: 'Mémoire de travail', effet: 'Gain partiel, transfert non encore établi' },
-    { aide: 'Question guidée avant correction', concept: 'Effet de génération', effet: 'Gain confirmé chez 64% des étudiants exposés' },
+    { aideKey: 'aids.partialExample', conceptKey: 'concepts.cognitiveLoad', effetKey: 'aidEffects.confirmed71' },
+    { aideKey: 'aids.taskDecomposition', conceptKey: 'concepts.workingMemory', effetKey: 'aidEffects.partialNoTransfer' },
+    { aideKey: 'aids.guidedQuestion', conceptKey: 'concepts.generationEffect', effetKey: 'aidEffects.confirmed64' },
   ],
 };
 
 const EVOLUTION = [
-  { name: 'Charge cognitive', avant: 41, apres: 66 },
-  { name: 'Mémoire de travail', avant: 33, apres: 49 },
-  { name: 'Effet de génération', avant: 38, apres: 61 },
-  { name: 'Courbe de l\'oubli', avant: 52, apres: 73 },
+  { nameKey: 'concepts.cognitiveLoad', avant: 41, apres: 66 },
+  { nameKey: 'concepts.workingMemory', avant: 33, apres: 49 },
+  { nameKey: 'concepts.generationEffect', avant: 38, apres: 61 },
+  { nameKey: 'concepts.forgettingCurve', avant: 52, apres: 73 },
 ];
 
 const QUALITE = [
-  { concept: 'Charge cognitive', volume: 'Suffisant', diversite: '3 formats', temporalite: 'J+7 disponible', tracabilite: 'Complète', comparabilite: 'Activée', signal: 'Provenance consultable' },
-  { concept: 'Mémoire de travail', volume: 'Suffisant', diversite: '2 formats', temporalite: 'J+7 disponible', tracabilite: 'Complète', comparabilite: 'Activée', signal: 'Provenance consultable' },
-  { concept: 'Effet de génération', volume: 'Suffisant', diversite: '1 format', temporalite: 'Aucune mesure différée', tracabilite: 'Partielle', comparabilite: 'Restreinte', signal: 'Rétention non mesurée' },
-  { concept: 'Évaluation dynamique', volume: 'Sous le seuil (12 obs.)', diversite: '1 format', temporalite: 'Aucune', tracabilite: 'Partielle', comparabilite: 'Désactivée', signal: 'Données insuffisantes' },
+  { conceptKey: 'concepts.cognitiveLoad', volumeKey: 'qualityValues.sufficient', diversiteKey: 'qualityValues.formats3', temporaliteKey: 'qualityValues.d7Available', tracabiliteKey: 'qualityValues.complete', comparabiliteKey: 'qualityValues.enabled', signalKey: 'qualityValues.provenanceAvailable' },
+  { conceptKey: 'concepts.workingMemory', volumeKey: 'qualityValues.sufficient', diversiteKey: 'qualityValues.formats2', temporaliteKey: 'qualityValues.d7Available', tracabiliteKey: 'qualityValues.complete', comparabiliteKey: 'qualityValues.enabled', signalKey: 'qualityValues.provenanceAvailable' },
+  { conceptKey: 'concepts.generationEffect', volumeKey: 'qualityValues.sufficient', diversiteKey: 'qualityValues.formats1', temporaliteKey: 'qualityValues.noDelayedMeasure', tracabiliteKey: 'qualityValues.partial', comparabiliteKey: 'qualityValues.restricted', signalKey: 'qualityValues.retentionNotMeasured' },
+  { conceptKey: 'concepts.dynamicAssessment', volumeKey: 'qualityValues.belowThreshold', diversiteKey: 'qualityValues.formats1', temporaliteKey: 'qualityValues.none', tracabiliteKey: 'qualityValues.partial', comparabiliteKey: 'qualityValues.disabled', signalKey: 'qualityValues.insufficientData' },
 ];
 
 const RECOS = [
-  { id: 1, combinaison: 'Maîtrise élevée + transfert faible', concept: 'Charge cognitive', interpretation: 'Procédure apprise, reconnaissance du principe encore fragile.',
-    elements: '44 étudiants, 3 formats testés, 1 mesure de transfert proche', confiance: 'Élevée', alternative: 'Le format de transfert testé peut différer trop peu de l\'entraînement pour être discriminant.',
-    action: 'Varier les contextes et comparer des cas', objectif: 'Transfert ≥ 65% sur cas proche', reeval: '03/08/2026' },
-  { id: 2, combinaison: 'Résultat faible + effort élevé', concept: 'Mémoire de travail', interpretation: 'Surcharge, prérequis manquant ou stratégie inefficace possibles — à distinguer par entretien.',
-    elements: '44 étudiants, effort déclaré moyen 5.6/7, indices sollicités 1.8/exercice', confiance: 'Moyenne', alternative: 'Un déficit de prérequis en charge cognitive peut aussi expliquer la surcharge observée.',
-    action: 'Simplifier la présentation et tester les prérequis', objectif: 'Réduire le temps moyen de résolution de 20%', reeval: '30/07/2026' },
-  { id: 3, combinaison: 'Aide fréquente + aucun transfert', concept: 'Effet de génération', interpretation: 'Aide possiblement de substitution ou compréhension déclarative insuffisante.',
-    elements: '41 étudiants, aide de niveau ≥4 dans 52% des tentatives', confiance: 'Moyenne', alternative: 'L\'absence de tâche de transfert éloigné empêche de trancher entre substitution et compréhension partielle.',
-    action: 'Modifier le type d\'aide et demander une verbalisation du principe', objectif: 'Transfert observé chez ≥ 50% des étudiants aidés', reeval: '05/08/2026' },
+  { id: 1, combinaisonKey: 'recoPatterns.highMasteryLowTransfer', conceptKey: 'concepts.cognitiveLoad', interpretationKey: 'recos.1.interpretation',
+    elementsKey: 'recos.1.elements', confianceKey: 'confidence.high', alternativeKey: 'recos.1.alternative',
+    actionKey: 'recos.1.action', objectifKey: 'recos.1.objective', reeval: '03/08/2026' },
+  { id: 2, combinaisonKey: 'recoPatterns.lowResultHighEffort', conceptKey: 'concepts.workingMemory', interpretationKey: 'recos.2.interpretation',
+    elementsKey: 'recos.2.elements', confianceKey: 'confidence.medium', alternativeKey: 'recos.2.alternative',
+    actionKey: 'recos.2.action', objectifKey: 'recos.2.objective', reeval: '30/07/2026' },
+  { id: 3, combinaisonKey: 'recoPatterns.frequentAidNoTransfer', conceptKey: 'concepts.generationEffect', interpretationKey: 'recos.3.interpretation',
+    elementsKey: 'recos.3.elements', confianceKey: 'confidence.medium', alternativeKey: 'recos.3.alternative',
+    actionKey: 'recos.3.action', objectifKey: 'recos.3.objective', reeval: '05/08/2026' },
 ];
 
 const QUALITY_COLUMN_KEYS = ['competence', 'volume', 'diversity', 'temporality', 'traceability', 'comparability', 'signal'];
@@ -64,7 +66,7 @@ const CompetenceCard = ({ c, t }) => {
     <AdminCard style={{ cursor: 'pointer' }} hover>
       <div onClick={() => setOpen(!open)}>
         <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8, marginBottom: 10 }}>
-          <div style={{ fontWeight: 700, fontSize: 13.5, color: '#111827' }}>{c.name}</div>
+          <div style={{ fontWeight: 700, fontSize: 13.5, color: '#111827' }}>{t(sk(c.nameKey))}</div>
           <PedagoStatusBadge status={c.statut} />
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10 }}>
@@ -85,7 +87,7 @@ const CompetenceCard = ({ c, t }) => {
       </div>
       {open && (
         <div style={{ marginTop: 12, paddingTop: 12, borderTop: '1px solid #F1F5F9', fontSize: 11.5, color: '#6B7280', lineHeight: 1.6 }}>
-          {t('pedagogy.competence.observationDetail', { slope: c.pente, count: c.n })}
+          {t('pedagogy.competence.observationDetail', { slope: t(sk(c.penteKey)), count: c.n })}
         </div>
       )}
     </AdminCard>
@@ -97,7 +99,7 @@ const EvolutionBars = ({ t }) => (
     {EVOLUTION.map((e, i) => (
       <div key={i}>
         <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, marginBottom: 5 }}>
-          <span style={{ fontWeight: 600, color: '#111827' }}>{e.name}</span>
+          <span style={{ fontWeight: 600, color: '#111827' }}>{t(sk(e.nameKey))}</span>
           <span style={{ color: '#9CA3AF' }}>{e.avant}% → <strong style={{ color: '#16A34A' }}>{e.apres}%</strong></span>
         </div>
         <div style={{ position: 'relative', height: 10, background: '#F1F5F9', borderRadius: 5 }}>
@@ -117,24 +119,24 @@ const EvolutionBars = ({ t }) => (
 const RecommendationCard = ({ r, t }) => {
   const [decision, setDecision] = useState(null);
   const fields = [
-    { key: 'finding', value: r.interpretation },
-    { key: 'elements', value: r.elements },
-    { key: 'confidenceLevel', value: r.confiance },
-    { key: 'alternative', value: r.alternative },
-    { key: 'proposedAction', value: r.action },
-    { key: 'objective', value: r.objectif },
+    { key: 'finding', contentKey: r.interpretationKey },
+    { key: 'elements', contentKey: r.elementsKey },
+    { key: 'confidenceLevel', contentKey: r.confianceKey },
+    { key: 'alternative', contentKey: r.alternativeKey },
+    { key: 'proposedAction', contentKey: r.actionKey },
+    { key: 'objective', contentKey: r.objectifKey },
   ];
   return (
     <div style={{ border: '1px solid #DBEAFE', borderRadius: 12, padding: 16, background: '#F8FAFF' }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8, flexWrap: 'wrap', gap: 6 }}>
-        <AdminBadge color="#1D4ED8" bg="#EFF6FF" border="#BFDBFE">{r.combinaison}</AdminBadge>
-        <span style={{ fontSize: 11.5, color: '#6B7280' }}>{r.concept}</span>
+        <AdminBadge color="#1D4ED8" bg="#EFF6FF" border="#BFDBFE">{t(sk(r.combinaisonKey))}</AdminBadge>
+        <span style={{ fontSize: 11.5, color: '#6B7280' }}>{t(sk(r.conceptKey))}</span>
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         {fields.map((row, i) => (
           <div key={i} style={{ display: 'flex', gap: 12 }}>
             <div style={{ fontSize: 10.5, fontWeight: 700, color: '#1D4ED8', width: 160, flexShrink: 0, textTransform: 'uppercase', letterSpacing: '0.04em' }}>{t(`pedagogy.actionPlan.fields.${row.key}`)}</div>
-            <div style={{ fontSize: 12.5, color: '#374151', lineHeight: 1.5 }}>{row.value}</div>
+            <div style={{ fontSize: 12.5, color: '#374151', lineHeight: 1.5 }}>{t(sk(row.contentKey))}</div>
           </div>
         ))}
       </div>
@@ -192,8 +194,8 @@ export const TableauPedagogique = () => {
               {BESOINS.erreurs.map((e, i) => (
                 <div key={i} style={{ border: '1px solid #FECACA', background: '#FEF2F2', borderRadius: 10, padding: '9px 12px', display: 'flex', justifyContent: 'space-between', gap: 10 }}>
                   <div>
-                    <div style={{ fontSize: 12.5, fontWeight: 600, color: '#111827' }}>{e.label}</div>
-                    <div style={{ fontSize: 11, color: '#9CA3AF', marginTop: 1 }}>{e.concept}</div>
+                    <div style={{ fontSize: 12.5, fontWeight: 600, color: '#111827' }}>{t(sk(e.labelKey))}</div>
+                    <div style={{ fontSize: 11, color: '#9CA3AF', marginTop: 1 }}>{t(sk(e.conceptKey))}</div>
                   </div>
                   <AdminBadge color="#DC2626" bg="#fff" border="#FECACA">{t('pedagogy.competence.studentsPercent', { percent: e.freq })}</AdminBadge>
                 </div>
@@ -206,8 +208,8 @@ export const TableauPedagogique = () => {
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               {BESOINS.aidesEfficaces.map((a, i) => (
                 <div key={i} style={{ border: '1px solid #BBF7D0', background: '#F0FDF4', borderRadius: 10, padding: '9px 12px' }}>
-                  <div style={{ fontSize: 12.5, fontWeight: 600, color: '#111827' }}>{a.aide} · {a.concept}</div>
-                  <div style={{ fontSize: 11, color: '#6B7280', marginTop: 1 }}>{a.effet}</div>
+                  <div style={{ fontSize: 12.5, fontWeight: 600, color: '#111827' }}>{t(sk(a.aideKey))} · {t(sk(a.conceptKey))}</div>
+                  <div style={{ fontSize: 11, color: '#6B7280', marginTop: 1 }}>{t(sk(a.effetKey))}</div>
                 </div>
               ))}
             </div>
@@ -234,13 +236,13 @@ export const TableauPedagogique = () => {
           <tbody>
             {QUALITE.map((q, i) => (
               <tr key={i} style={{ borderBottom: '1px solid #F8FAFC' }}>
-                <td style={{ padding: '9px 10px', fontWeight: 600, color: '#111827' }}>{q.concept}</td>
-                <td style={{ padding: '9px 10px', color: '#374151' }}>{q.volume}</td>
-                <td style={{ padding: '9px 10px', color: '#374151' }}>{q.diversite}</td>
-                <td style={{ padding: '9px 10px', color: '#374151' }}>{q.temporalite}</td>
-                <td style={{ padding: '9px 10px', color: '#374151' }}>{q.tracabilite}</td>
-                <td style={{ padding: '9px 10px', color: '#374151' }}>{q.comparabilite}</td>
-                <td style={{ padding: '9px 10px' }}><AdminBadge color="#475569" bg="#F1F5F9" border="#E2E8F0">{q.signal}</AdminBadge></td>
+                <td style={{ padding: '9px 10px', fontWeight: 600, color: '#111827' }}>{t(sk(q.conceptKey))}</td>
+                <td style={{ padding: '9px 10px', color: '#374151' }}>{t(sk(q.volumeKey))}</td>
+                <td style={{ padding: '9px 10px', color: '#374151' }}>{t(sk(q.diversiteKey))}</td>
+                <td style={{ padding: '9px 10px', color: '#374151' }}>{t(sk(q.temporaliteKey))}</td>
+                <td style={{ padding: '9px 10px', color: '#374151' }}>{t(sk(q.tracabiliteKey))}</td>
+                <td style={{ padding: '9px 10px', color: '#374151' }}>{t(sk(q.comparabiliteKey))}</td>
+                <td style={{ padding: '9px 10px' }}><AdminBadge color="#475569" bg="#F1F5F9" border="#E2E8F0">{t(sk(q.signalKey))}</AdminBadge></td>
               </tr>
             ))}
           </tbody>
