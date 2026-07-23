@@ -1,5 +1,27 @@
 import React, { useState } from 'react';
 import { AdminIcon, AdminBadge, AdminCard, SectionHeader, PrimaryBtn, GhostBtn, PedagoStatusBadge } from '../design/primitives.jsx';
+import { useAdminTranslation, translateValidationStatus } from '../i18n/useAdminTranslation.js';
+
+const DIM_LABEL_KEYS = {
+  'Niveau initial': 'initialLevel',
+  Progression: 'progression',
+  Maîtrise: 'mastery',
+  Rétention: 'retention',
+  Transfert: 'transfer',
+  'Réponse à l\'aide': 'aidResponse',
+  'Charge cognitive': 'cognitiveLoad',
+  Métacognition: 'metacognition',
+  Autorégulation: 'selfRegulation',
+  Feedback: 'feedback',
+  'Recherche d\'aide': 'helpSeeking',
+};
+
+const CLUSTER_KEYS = {
+  Acquisition: 'acquisition',
+  Durabilité: 'durability',
+  Régulation: 'regulation',
+  Soutien: 'support',
+};
 
 // Un profil d'apprentissage par étudiant, structuré sur les 11 dimensions officielles du
 // référentiel de mesure (§3 du Cahier technique). Chaque valeur est datée, reliée à une preuve
@@ -263,7 +285,7 @@ export const AUDIT_LEARNERS = [
 ];
 
 const TABS = ['Synthesis', 'Dimensions', 'Trajectory', 'Validations'];
-const TAB_LABELS = { Synthesis: 'Synthèse', Dimensions: 'Dimensions', Trajectory: 'Trajectoire', Validations: 'Validations' };
+const TAB_KEYS = { Synthesis: 'synthesis', Dimensions: 'dimensions', Trajectory: 'trajectory', Validations: 'validations' };
 
 const DIM_CLUSTERS = [
   { name: 'Acquisition', color: '#2563EB', dims: ['Niveau initial', 'Progression', 'Maîtrise'] },
@@ -273,16 +295,22 @@ const DIM_CLUSTERS = [
 ];
 
 const LearnerDetail = ({ learner, onBack }) => {
+  const { t } = useAdminTranslation();
   const [tab, setTab] = useState('Synthesis');
   const [revealed, setRevealed] = useState(false);
   const [validations, setValidations] = useState(learner.validations);
 
   const decide = (id, statut) => setValidations(vs => vs.map(v => v.id === id ? { ...v, statut } : v));
+  const dimLabel = (label) => {
+    const key = DIM_LABEL_KEYS[label];
+    if (key === 'feedback') return t('exportPage.dimOptions.feedback', label);
+    return key ? t(`referentielPage.dimensions.${key}`, label) : label;
+  };
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-        <GhostBtn icon="arrow-left" small onClick={onBack}>Retour à la liste</GhostBtn>
+        <GhostBtn icon="arrow-left" small onClick={onBack}>{t('auditPage.backToList')}</GhostBtn>
       </div>
 
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
@@ -291,9 +319,9 @@ const LearnerDetail = ({ learner, onBack }) => {
             <div style={{ fontSize: 18, fontWeight: 800, color: '#111827', fontFamily: 'ui-monospace, monospace' }}>{revealed ? learner.name : learner.id}</div>
             <PedagoStatusBadge status={learner.statut} />
           </div>
-          <div style={{ fontSize: 12, color: '#6B7280', marginTop: 2 }}>{learner.class} · dernier évènement {learner.lastEvent}</div>
+          <div style={{ fontSize: 12, color: '#6B7280', marginTop: 2 }}>{learner.class} · {t('auditPage.lastEventPrefix')} {learner.lastEvent}</div>
         </div>
-        <GhostBtn icon={revealed ? 'eye-off' : 'eye'} small onClick={() => setRevealed(r => !r)}>{revealed ? 'Masquer l\'identité' : 'Lever l\'anonymisation'}</GhostBtn>
+        <GhostBtn icon={revealed ? 'eye-off' : 'eye'} small onClick={() => setRevealed(r => !r)}>{revealed ? t('auditPage.hideIdentity') : t('auditPage.revealIdentity')}</GhostBtn>
       </div>
 
       <div style={{ display: 'flex', gap: 4, background: '#F1F5F9', borderRadius: 10, padding: 4, width: 'fit-content' }}>
@@ -304,7 +332,7 @@ const LearnerDetail = ({ learner, onBack }) => {
             background: tab === t ? '#fff' : 'transparent',
             color: tab === t ? '#1D4ED8' : '#6B7280',
             boxShadow: tab === t ? '0 1px 4px rgba(15,23,42,.08)' : 'none',
-          }}>{TAB_LABELS[t]}</button>
+          }}>{t(`auditPage.tabs.${TAB_KEYS[t]}`)}</button>
         ))}
       </div>
 
@@ -313,31 +341,31 @@ const LearnerDetail = ({ learner, onBack }) => {
           <div style={{ border: '1px solid #DBEAFE', background: '#EFF6FF', borderRadius: 14, padding: 16 }}>
             <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
               <div>
-                <div style={{ fontSize: 10, fontWeight: 700, color: '#1D4ED8', textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: 4 }}>Configuration observée · non une identité</div>
+                <div style={{ fontSize: 10, fontWeight: 700, color: '#1D4ED8', textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: 4 }}>{t('users.profile.configurationLabel')}</div>
                 <div style={{ fontSize: 15, fontWeight: 800, color: '#111827' }}>{learner.synthesis.configuration}</div>
               </div>
-              <AdminBadge color="#1D4ED8" bg="#fff" border="#BFDBFE">Réévaluation le {learner.synthesis.reeval}</AdminBadge>
+              <AdminBadge color="#1D4ED8" bg="#fff" border="#BFDBFE">{t('auditPage.reevaluationOn', { date: learner.synthesis.reeval })}</AdminBadge>
             </div>
             <div style={{ fontSize: 12.5, color: '#374151', marginTop: 8, lineHeight: 1.6 }}>{learner.synthesis.resume}</div>
-            <div style={{ fontSize: 11, color: '#6B7280', marginTop: 8 }}>Confiance de l'analyse : {learner.synthesis.confiance} · Qualité des données : {learner.synthesis.qualite.volume}, {learner.synthesis.qualite.diversite}, {learner.synthesis.qualite.temporalite}</div>
+            <div style={{ fontSize: 11, color: '#6B7280', marginTop: 8 }}>{t('auditPage.analysisConfidence')} : {learner.synthesis.confiance} · {t('auditPage.dataQuality')} : {learner.synthesis.qualite.volume}, {learner.synthesis.qualite.diversite}, {learner.synthesis.qualite.temporalite}</div>
           </div>
-          <div style={{ fontSize: 12, color: '#6B7280' }}>Profil le plus proche : <strong style={{ color: '#111827' }}>{learner.synthesis.compatibleProfiles[0]}</strong></div>
+          <div style={{ fontSize: 12, color: '#6B7280' }}>{t('auditPage.closestProfile')} : <strong style={{ color: '#111827' }}>{learner.synthesis.compatibleProfiles[0]}</strong></div>
         </div>
       )}
 
       {tab === 'Dimensions' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <div style={{ fontSize: 11.5, color: '#9CA3AF' }}>Les 11 dimensions du référentiel de mesure, regroupées en 4 axes du profil d'apprentissage — définitions et formules dans Référentiel de mesure.</div>
+          <div style={{ fontSize: 11.5, color: '#9CA3AF' }}>{t('auditPage.dimensionsIntro')}</div>
           {DIM_CLUSTERS.map((cl, ci) => (
             <AdminCard key={ci}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
                 <div style={{ width: 8, height: 8, borderRadius: '50%', background: cl.color }} />
-                <div style={{ fontSize: 13, fontWeight: 700, color: '#111827' }}>{cl.name}</div>
+                <div style={{ fontSize: 13, fontWeight: 700, color: '#111827' }}>{t(`auditPage.clusters.${CLUSTER_KEYS[cl.name]}`)}</div>
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                 {learner.dimensions.filter(d => cl.dims.includes(d.label)).map((d, i) => (
                   <div key={i} style={{ display: 'flex', alignItems: 'baseline', gap: 10, flexWrap: 'wrap' }}>
-                    <span style={{ fontSize: 12, fontWeight: 600, color: '#374151', width: 130, flexShrink: 0 }}>{d.label}</span>
+                    <span style={{ fontSize: 12, fontWeight: 600, color: '#374151', width: 130, flexShrink: 0 }}>{dimLabel(d.label)}</span>
                     <span style={{ fontSize: 12.5, fontWeight: 700, color: '#111827' }}>{d.value}</span>
                     <span style={{ fontSize: 11, color: '#9CA3AF', flex: 1, minWidth: 160 }}>{d.evidence}</span>
                     <span style={{ fontSize: 10.5, color: '#9CA3AF', whiteSpace: 'nowrap' }}>{d.date}</span>
@@ -352,7 +380,7 @@ const LearnerDetail = ({ learner, onBack }) => {
 
       {tab === 'Trajectory' && (
         <AdminCard>
-          <SectionHeader title="Trajectoire" subtitle="Chronologie horodatée des évènements et de la fonctionnalité Kapsul impliquée" />
+          <SectionHeader title={t('auditPage.tabs.trajectory')} subtitle={t('auditPage.trajectorySubtitle')} />
           <div style={{ display: 'flex', flexDirection: 'column' }}>
             {learner.trajectory.map((t, i) => (
               <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 0', borderBottom: i < learner.trajectory.length - 1 ? '1px solid #F8FAFC' : 'none' }}>
@@ -368,20 +396,20 @@ const LearnerDetail = ({ learner, onBack }) => {
 
       {tab === 'Validations' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          <div style={{ fontSize: 12, color: '#6B7280' }}>File d'attente des hypothèses à valider par un humain avant toute application (Matrice d'interprétation §5).</div>
+          <div style={{ fontSize: 12, color: '#6B7280' }}>{t('auditPage.validationsIntro')}</div>
           {validations.map(v => (
             <div key={v.id} style={{ border: '1px solid #DBEAFE', borderRadius: 12, padding: 16, background: '#F8FAFF' }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8, flexWrap: 'wrap', gap: 6 }}>
                 <div style={{ fontSize: 13, fontWeight: 700, color: '#111827' }}>{v.hypothese}</div>
                 <AdminBadge color={v.statut === 'En attente' ? '#B45309' : v.statut === 'Accepté' ? '#15803D' : v.statut === 'Modifié' ? '#1D4ED8' : '#6B7280'}
-                  bg={v.statut === 'En attente' ? '#FFFBEB' : '#fff'} border={v.statut === 'En attente' ? '#FDE68A' : '#E5E7EB'}>{v.statut}</AdminBadge>
+                  bg={v.statut === 'En attente' ? '#FFFBEB' : '#fff'} border={v.statut === 'En attente' ? '#FDE68A' : '#E5E7EB'}>{translateValidationStatus(t, v.statut)}</AdminBadge>
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                 {[
-                  { label: 'Éléments utilisés', value: v.elements },
-                  { label: 'Niveau de confiance', value: v.confiance },
-                  { label: 'Autre explication possible', value: v.alternative },
-                  { label: 'Action proposée', value: v.action },
+                  { label: t('auditPage.validationFields.elements'), value: v.elements },
+                  { label: t('auditPage.validationFields.confidence'), value: v.confiance },
+                  { label: t('auditPage.validationFields.alternative'), value: v.alternative },
+                  { label: t('auditPage.validationFields.proposedAction'), value: v.action },
                 ].map((r, i) => (
                   <div key={i} style={{ display: 'flex', gap: 12 }}>
                     <div style={{ fontSize: 10.5, fontWeight: 700, color: '#1D4ED8', width: 168, flexShrink: 0, textTransform: 'uppercase', letterSpacing: '0.04em' }}>{r.label}</div>
@@ -390,11 +418,11 @@ const LearnerDetail = ({ learner, onBack }) => {
                 ))}
               </div>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 12, paddingTop: 12, borderTop: '1px solid #DBEAFE', flexWrap: 'wrap', gap: 8 }}>
-                <div style={{ fontSize: 11, color: '#6B7280' }}>Proposée le {v.date}</div>
+                <div style={{ fontSize: 11, color: '#6B7280' }}>{t('auditPage.proposedOn', { date: v.date })}</div>
                 <div style={{ display: 'flex', gap: 8 }}>
-                  <GhostBtn small onClick={() => decide(v.id, 'Refusé')}>Refuser</GhostBtn>
-                  <GhostBtn small onClick={() => decide(v.id, 'Modifié')}>Modifier</GhostBtn>
-                  <PrimaryBtn icon="check" small onClick={() => decide(v.id, 'Accepté')}>Accepter</PrimaryBtn>
+                  <GhostBtn small onClick={() => decide(v.id, 'Refusé')}>{t('common.refuse')}</GhostBtn>
+                  <GhostBtn small onClick={() => decide(v.id, 'Modifié')}>{t('common.modify')}</GhostBtn>
+                  <PrimaryBtn icon="check" small onClick={() => decide(v.id, 'Accepté')}>{t('common.accept')}</PrimaryBtn>
                 </div>
               </div>
             </div>
@@ -406,30 +434,33 @@ const LearnerDetail = ({ learner, onBack }) => {
 };
 
 export const AuditPedagogique = () => {
+  const { t } = useAdminTranslation();
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState(null);
 
   if (selected) return <LearnerDetail learner={selected} onBack={() => setSelected(null)} />;
 
   const filtered = AUDIT_LEARNERS.filter(l => l.id.toLowerCase().includes(query.toLowerCase()) || l.class.toLowerCase().includes(query.toLowerCase()));
+  const columns = ['code', 'class', 'status', 'lastEvent'];
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
       <div style={{ fontSize: 12, color: '#6B7280', background: '#F8FAFC', border: '1px solid #F1F5F9', borderRadius: 10, padding: '10px 14px', lineHeight: 1.6 }}>
-        Un profil d'apprentissage par étudiant, structuré sur les 11 dimensions du référentiel de mesure. Liste anonymisée par défaut ; l'identité n'est levée qu'à la demande explicite, action journalisée.
+        {t('auditPage.intro')}
       </div>
       <div style={{ position: 'relative', maxWidth: 420 }}>
         <div style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)' }}><AdminIcon name="search" size={15} color="#9CA3AF" /></div>
-        <input value={query} onChange={e => setQuery(e.target.value)} placeholder="Rechercher un code d'audit ou une classe…"
+        <input value={query} onChange={e => setQuery(e.target.value)} placeholder={t('auditPage.searchPlaceholder')}
           style={{ width: '100%', padding: '9px 12px 9px 34px', border: '1px solid #E5E7EB', borderRadius: 10, fontFamily: 'inherit', fontSize: 13 }} />
       </div>
       <AdminCard>
         <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
           <thead>
             <tr style={{ borderBottom: '1px solid #F1F5F9' }}>
-              {['Code d\'audit', 'Classe', 'Statut', 'Dernier évènement', ''].map(h => (
-                <th key={h} style={{ padding: '8px 10px', textAlign: 'left', fontSize: 10.5, fontWeight: 700, color: '#9CA3AF', textTransform: 'uppercase', letterSpacing: '0.05em' }}>{h}</th>
+              {columns.map(h => (
+                <th key={h} style={{ padding: '8px 10px', textAlign: 'left', fontSize: 10.5, fontWeight: 700, color: '#9CA3AF', textTransform: 'uppercase', letterSpacing: '0.05em' }}>{t(`auditPage.columns.${h}`)}</th>
               ))}
+              <th style={{ padding: '8px 10px', textAlign: 'left', fontSize: 10.5, fontWeight: 700, color: '#9CA3AF', textTransform: 'uppercase', letterSpacing: '0.05em' }} />
             </tr>
           </thead>
           <tbody>

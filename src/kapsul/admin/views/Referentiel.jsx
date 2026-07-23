@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { AdminIcon, AdminBadge, AdminCard, SectionHeader } from '../design/primitives.jsx';
+import { useAdminTranslation } from '../i18n/useAdminTranslation.js';
 
 // affichées dans l'Audit pédagogique. Chaque mesure du dashboard doit pouvoir être reliée à cette
 // page — c'est la condition de justification exigée par le Cahier technique (§2, §3, §12.2).
@@ -11,17 +12,17 @@ import { AdminIcon, AdminBadge, AdminCard, SectionHeader } from '../design/primi
 // Détail des sous-mesures par dimension — transcrit du référentiel xlsx fourni
 // (Kapsul_Dimensions_Mesures_Architecture_Fiche_Etudiant.xlsx, onglet Mesures_11_Dimensions).
 const EXCEL_DIMENSIONS = [
-  { key:'INI', label:"Niveau initial",           color:'#475569', num:1 },
-  { key:'PRO', label:"Progression",               color:'#2563EB', num:2 },
-  { key:'MAI', label:"Maîtrise",                  color:'#059669', num:3 },
-  { key:'RET', label:"Rétention",                 color:'#0891B2', num:4 },
-  { key:'TRA', label:"Transfert",                  color:'#7C3AED', num:5 },
-  { key:'AID', label:"Réponse à l'aide",           color:'#EA580C', num:6 },
-  { key:'COG', label:"Charge cognitive",           color:'#DC2626', num:7 },
-  { key:'MET', label:"Métacognition",              color:'#6D28D9', num:8 },
-  { key:'AUT', label:"Autorégulation",             color:'#F59E0B', num:9 },
-  { key:'PRD', label:"Productivité pédagogique",   color:'#16A34A', num:10 },
-  { key:'REC', label:"Recherche d'aide",           color:'#0369A1', num:11 },
+  { key:'INI', dimKey:'initialLevel', label:"Niveau initial",           color:'#475569', num:1 },
+  { key:'PRO', dimKey:'progression', label:"Progression",               color:'#2563EB', num:2 },
+  { key:'MAI', dimKey:'mastery', label:"Maîtrise",                  color:'#059669', num:3 },
+  { key:'RET', dimKey:'retention', label:"Rétention",                 color:'#0891B2', num:4 },
+  { key:'TRA', dimKey:'transfer', label:"Transfert",                  color:'#7C3AED', num:5 },
+  { key:'AID', dimKey:'aidResponse', label:"Réponse à l'aide",           color:'#EA580C', num:6 },
+  { key:'COG', dimKey:'cognitiveLoad', label:"Charge cognitive",           color:'#DC2626', num:7 },
+  { key:'MET', dimKey:'metacognition', label:"Métacognition",              color:'#6D28D9', num:8 },
+  { key:'AUT', dimKey:'selfRegulation', label:"Autorégulation",             color:'#F59E0B', num:9 },
+  { key:'PRD', dimKey:'pedagogicalProductivity', label:"Productivité pédagogique",   color:'#16A34A', num:10 },
+  { key:'REC', dimKey:'helpSeeking', label:"Recherche d'aide",           color:'#0369A1', num:11 },
 ];
 
 // Une phrase de définition et le risque d'interprétation à garder en tête pour chaque dimension.
@@ -131,11 +132,13 @@ const EXCEL_MESURES = {
 // Exemple chiffré (ETU-001, onglet Fiche_Etudiant) — reproduit le graphique radar rempli du classeur
 const EXCEL_PROFILE_SCORES = { INI:42, PRO:81, MAI:78, RET:67, TRA:49, AID:86, COG:56, MET:64, AUT:61, PRD:72, REC:58 };
 
-const scoreTier = (s) => s >= 75
-  ? { label: "Point d'appui", color: '#059669', bg: '#ECFDF5', border: '#A7F3D0' }
+const scoreTier = (s, t) => s >= 75
+  ? { label: t('referentielPage.strength'), tier: 'strength', color: '#059669', bg: '#ECFDF5', border: '#A7F3D0' }
   : s >= 55
-  ? { label: 'En construction', color: '#2563EB', bg: '#EFF6FF', border: '#BFDBFE' }
-  : { label: 'À surveiller', color: '#D97706', bg: '#FFFBEB', border: '#FDE68A' };
+  ? { label: t('referentielPage.underDevelopment'), tier: 'underDevelopment', color: '#2563EB', bg: '#EFF6FF', border: '#BFDBFE' }
+  : { label: t('referentielPage.watch'), tier: 'watch', color: '#D97706', bg: '#FFFBEB', border: '#FDE68A' };
+
+const dimLabel = (dm, t) => t(`referentielPage.dimensions.${dm.dimKey}`, dm.label);
 
 // Lecture concrète par dimension pour ETU-001 — transcrite de Fiche_Etudiant!F12:F22 (classeur fourni).
 const DIM_READING = {
@@ -157,10 +160,10 @@ const DIM_MEANING = {
   REC: "la manière dont il sollicite de l'aide",
 };
 
-const profileSummary = (dm, score) => {
-  const tier = scoreTier(score);
-  const posture = tier.label === "Point d'appui" ? "un point sur lequel je peux m'appuyer pour la suite"
-    : tier.label === 'En construction' ? "un point encore instable à mes yeux, à consolider avant de le considérer acquis"
+const profileSummary = (dm, score, t) => {
+  const tier = scoreTier(score, t);
+  const posture = tier.tier === 'strength' ? "un point sur lequel je peux m'appuyer pour la suite"
+    : tier.tier === 'underDevelopment' ? "un point encore instable à mes yeux, à consolider avant de le considérer acquis"
     : "un point qui mérite, de ma part, un accompagnement ciblé — sans y voir une difficulté générale";
   const reading = DIM_READING[dm.key];
   return `Ce que j'observe : ${reading.charAt(0).toLowerCase() + reading.slice(1)} (${score}/100). Pour ETU-001, cette dimension éclaire ${DIM_MEANING[dm.key]} — je le retiens comme ${posture}.`;
@@ -192,6 +195,7 @@ const CONFIGS = [
 const matchConfigs = (scores) => CONFIGS.filter(c => c.test(scores));
 
 const StudentProfileSummary = () => {
+  const { t } = useAdminTranslation();
   const scores = EXCEL_PROFILE_SCORES;
   const matched = matchConfigs(scores);
   return (
@@ -201,8 +205,8 @@ const StudentProfileSummary = () => {
           <AdminIcon name="user-check" size={18} color="#fff" />
         </div>
         <div>
-          <div style={{ fontSize: 14, fontWeight: 800, color: '#111827' }}>Ce que j'observe chez ETU-001</div>
-          <div style={{ fontSize: 11.5, color: '#6B7280', marginTop: 1 }}>Note de suivi — croisement des 11 dimensions sur ce module</div>
+          <div style={{ fontSize: 14, fontWeight: 800, color: '#111827' }}>{t('referentielPage.observationTitle')}</div>
+          <div style={{ fontSize: 11.5, color: '#6B7280', marginTop: 1 }}>{t('referentielPage.observationSub')}</div>
         </div>
       </div>
 
@@ -224,7 +228,7 @@ const StudentProfileSummary = () => {
 
       <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 16 }}>
         <AdminIcon name="shield" size={12} color="#9CA3AF" />
-        <div style={{ fontSize: 10.5, color: '#9CA3AF' }}>Lecture descriptive, non diagnostique — configurations du référentiel Kapsul ; validation humaine requise avant toute action.</div>
+        <div style={{ fontSize: 10.5, color: '#9CA3AF' }}>{t('referentielPage.disclaimer')}</div>
       </div>
     </AdminCard>
   );
@@ -240,9 +244,10 @@ const measureDate = (dimKey, idx) => {
   return d.toLocaleDateString('fr-FR', { day: '2-digit', month: 'short' });
 };
 
-const RADAR_LABEL_SHORT = { PRD: "Productivité" };
+const RADAR_LABEL_SHORT = { PRD: 'productivityShort' };
 
 const ProfilRadarChart = ({ onSelect }) => {
+  const { t } = useAdminTranslation();
   const [hoverKey, setHoverKey] = useState(null);
   const cx = 250, cy = 195, maxR = 132;
   const n = EXCEL_DIMENSIONS.length;
@@ -281,7 +286,7 @@ const ProfilRadarChart = ({ onSelect }) => {
             <circle cx={p[0]} cy={p[1]} r={19} fill="transparent" />
             {isHover && <circle cx={p[0]} cy={p[1]} r={10} fill={dm.color} fillOpacity={0.18} />}
             <circle cx={p[0]} cy={p[1]} r={isHover ? 6.5 : 4} fill={isHover ? dm.color : '#fff'} stroke={isHover ? dm.color : '#1E4C85'} strokeWidth={2} />
-            <text x={lx} y={ly} textAnchor={anchor} dominantBaseline="middle" fontSize={10.5} fontWeight={700} fill={isHover ? dm.color : '#374151'}>{RADAR_LABEL_SHORT[dm.key] || dm.label}</text>
+            <text x={lx} y={ly} textAnchor={anchor} dominantBaseline="middle" fontSize={10.5} fontWeight={700} fill={isHover ? dm.color : '#374151'}>{RADAR_LABEL_SHORT[dm.key] ? t(`referentielPage.${RADAR_LABEL_SHORT[dm.key]}`) : dimLabel(dm, t)}</text>
           </g>
         );
       })}
@@ -290,14 +295,15 @@ const ProfilRadarChart = ({ onSelect }) => {
 };
 
 const DimensionRow = ({ dm, score, onClick }) => {
+  const { t } = useAdminTranslation();
   const [hover, setHover] = useState(false);
-  const tier = scoreTier(score);
+  const tier = scoreTier(score, t);
   return (
     <button onClick={onClick} onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)}
       style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 12, padding: '11px 12px', background: hover ? '#F8FAFC' : 'transparent', border: 'none', borderBottom: '1px solid #F8FAFC', cursor: 'pointer', fontFamily: 'inherit', textAlign: 'left', borderRadius: 10, transition: 'background 150ms ease' }}>
       <span style={{ width: 8, height: 8, borderRadius: '50%', background: dm.color, flexShrink: 0 }} />
       <span style={{ fontSize: 10, fontWeight: 700, color: '#CBD5E1', width: 16, flexShrink: 0 }}>{String(dm.num).padStart(2,'0')}</span>
-      <span style={{ fontWeight: 700, fontSize: 13, color: '#111827', width: 160, flexShrink: 0 }}>{dm.label}</span>
+      <span style={{ fontWeight: 700, fontSize: 13, color: '#111827', width: 160, flexShrink: 0 }}>{dimLabel(dm, t)}</span>
       <div style={{ flex: 1, height: 6, borderRadius: 4, background: '#F1F5F9', overflow: 'hidden' }}>
         <div style={{ width: `${score}%`, height: '100%', borderRadius: 4, background: dm.color, transition: 'width 500ms ease' }} />
       </div>
@@ -309,19 +315,21 @@ const DimensionRow = ({ dm, score, onClick }) => {
 };
 
 const InsightChip = ({ type, dm, score }) => {
+  const { t } = useAdminTranslation();
   const isForce = type === 'force';
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 14px', borderRadius: 12, border: `1px solid ${isForce ? '#A7F3D0' : '#FDE68A'}`, background: isForce ? '#ECFDF5' : '#FFFBEB', flex: '1 1 220px' }}>
       <AdminIcon name={isForce ? 'trending-up' : 'alert-triangle'} size={16} color={isForce ? '#059669' : '#D97706'} />
       <div>
-        <div style={{ fontSize: 9, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: isForce ? '#059669' : '#B45309' }}>{isForce ? "Point d'appui" : 'À surveiller'}</div>
-        <div style={{ fontSize: 12.5, fontWeight: 700, color: '#111827' }}>{dm.label} — {score}/100</div>
+        <div style={{ fontSize: 9, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: isForce ? '#059669' : '#B45309' }}>{isForce ? t('referentielPage.strength') : t('referentielPage.watch')}</div>
+        <div style={{ fontSize: 12.5, fontWeight: 700, color: '#111827' }}>{dimLabel(dm, t)} — {score}/100</div>
       </div>
     </div>
   );
 };
 
 const ReferentielMaster = ({ onSelect }) => {
+  const { t } = useAdminTranslation();
   const sorted = [...EXCEL_DIMENSIONS].sort((a,b) => EXCEL_PROFILE_SCORES[b.key] - EXCEL_PROFILE_SCORES[a.key]);
   const top2 = sorted.slice(0,2);
   const bottom2 = sorted.slice(-2).reverse();
@@ -330,17 +338,17 @@ const ReferentielMaster = ({ onSelect }) => {
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
         <div>
-          <div style={{ fontSize: 11, fontWeight: 700, color: '#2563EB', textTransform: 'uppercase', letterSpacing: '0.08em' }}>Référentiel de mesure — profil apprenant</div>
+          <div style={{ fontSize: 11, fontWeight: 700, color: '#2563EB', textTransform: 'uppercase', letterSpacing: '0.08em' }}>{t('referentielPage.title')}</div>
           <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, marginTop: 4 }}>
             <div style={{ fontSize: 25, fontWeight: 800, color: '#111827', letterSpacing: '-0.01em' }}>ETU-001</div>
-            <AdminBadge color="#475569" bg="#F1F5F9" border="#E2E8F0">Identité anonymisée</AdminBadge>
+            <AdminBadge color="#475569" bg="#F1F5F9" border="#E2E8F0">{t('referentielPage.anonymisedIdentity')}</AdminBadge>
           </div>
-          <div style={{ fontSize: 13, color: '#6B7280', marginTop: 6, maxWidth: 560, lineHeight: 1.5 }}>Ce que l'étudiant parvient à faire, dans quelles conditions et avec quelle autonomie — 11 dimensions, 64 mesures sources.</div>
+          <div style={{ fontSize: 13, color: '#6B7280', marginTop: 6, maxWidth: 560, lineHeight: 1.5 }}>{t('referentielPage.intro')}</div>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, background: '#fff', border: '1px solid #F1F5F9', borderRadius: 12, padding: '8px 16px', boxShadow: '0 1px 2px rgba(15,23,42,0.04)' }}>
           <AdminIcon name="activity" size={18} color="#2563EB" />
           <div>
-            <div style={{ fontSize: 9, color: '#9CA3AF', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em' }}>Score moyen</div>
+            <div style={{ fontSize: 9, color: '#9CA3AF', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em' }}>{t('referentielPage.averageScore')}</div>
             <div style={{ fontSize: 19, fontWeight: 800, color: '#111827', lineHeight: 1.1 }}>{avg}<span style={{ fontSize: 11, color: '#9CA3AF', fontWeight: 600 }}>/100</span></div>
           </div>
         </div>
@@ -350,20 +358,20 @@ const ReferentielMaster = ({ onSelect }) => {
 
       <div style={{ display: 'grid', gridTemplateColumns: '1.3fr 1fr', gap: 20, alignItems: 'start' }}>
         <AdminCard padding={8}>
-          <div style={{ padding: '8px 10px 2px', fontSize: 10, fontWeight: 700, color: '#9CA3AF', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Les 11 dimensions</div>
+          <div style={{ padding: '8px 10px 2px', fontSize: 10, fontWeight: 700, color: '#9CA3AF', textTransform: 'uppercase', letterSpacing: '0.06em' }}>{t('referentielPage.elevenDimensions')}</div>
           <div style={{ padding: '6px 6px 2px' }}>
             {EXCEL_DIMENSIONS.map(dm => <DimensionRow key={dm.key} dm={dm} score={EXCEL_PROFILE_SCORES[dm.key]} onClick={() => onSelect(dm.key)} />)}
           </div>
         </AdminCard>
 
         <AdminCard style={{ position: 'sticky', top: 16 }}>
-          <SectionHeader title="Profil radar" subtitle="Exemple chiffré, jamais un score global" />
+          <SectionHeader title={t('referentielPage.radarTitle')} subtitle={t('referentielPage.radarSubtitle')} />
           <ProfilRadarChart onSelect={onSelect} />
         </AdminCard>
       </div>
 
       <AdminCard>
-        <SectionHeader title="Synthèse dynamique du profil" subtitle="Générée à partir des 11 scores — points d'appui et de vigilance à date" />
+        <SectionHeader title={t('referentielPage.dynamicSummaryTitle')} subtitle={t('referentielPage.dynamicSummarySub')} />
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
           {top2.map(d => <InsightChip key={d.key} type="force" dm={d} score={EXCEL_PROFILE_SCORES[d.key]} />)}
           {bottom2.map(d => <InsightChip key={d.key} type="watch" dm={d} score={EXCEL_PROFILE_SCORES[d.key]} />)}
@@ -404,16 +412,17 @@ const measureSessions = (dimKey, idx, mScore) => {
 };
 
 // Lecture personnalisée d'une mesure : relie l'indicateur générique (dit) à la note de l'étudiant.
-const measureInsight = (m, score) => {
-  const tier = scoreTier(score);
-  if (tier.label === "Point d'appui") return `${m.dit}. Chez ETU-001, cette mesure ressort à ${score}/100 : un acquis fiable sur ce point précis.`;
-  if (tier.label === 'En construction') return `${m.dit}. À ${score}/100 chez ETU-001, l'indicateur reste sensible au contexte — à consolider.`;
+const measureInsight = (m, score, t) => {
+  const tier = scoreTier(score, t);
+  if (tier.tier === 'strength') return `${m.dit}. Chez ETU-001, cette mesure ressort à ${score}/100 : un acquis fiable sur ce point précis.`;
+  if (tier.tier === 'underDevelopment') return `${m.dit}. À ${score}/100 chez ETU-001, l'indicateur reste sensible au contexte — à consolider.`;
   return `${m.dit}. À ${score}/100 chez ETU-001, ce point mérite une attention particulière.`;
 };
 
 const MeasureCard = ({ m, score, color, onOpen }) => {
+  const { t } = useAdminTranslation();
   const [hover, setHover] = useState(false);
-  const tier = scoreTier(score);
+  const tier = scoreTier(score, t);
   return (
     <button onClick={onOpen} onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)}
       style={{ textAlign: 'left', fontFamily: 'inherit', cursor: 'pointer', position: 'relative', border: hover ? `1px solid ${color}66` : '1px solid #F1F5F9', background: '#fff', borderRadius: 14, padding: '14px 16px 14px 20px', display: 'flex', flexDirection: 'column', gap: 9, boxShadow: hover ? '0 8px 20px rgba(15,23,42,0.08)' : '0 1px 2px rgba(15,23,42,0.03)', transform: hover ? 'translateY(-2px)' : 'none', transition: 'all 180ms ease' }}>
@@ -425,13 +434,14 @@ const MeasureCard = ({ m, score, color, onOpen }) => {
           <AdminIcon name="chevron-right" size={13} color={hover ? color : '#CBD5E1'} />
         </div>
       </div>
-      <div style={{ fontSize: 11.5, color: '#475569', lineHeight: 1.5 }}>{measureInsight(m, score)}</div>
-      <span style={{ fontSize: 9.5, fontWeight: 700, color: tier.color, alignSelf: 'flex-start', display: 'inline-flex', alignItems: 'center', gap: 4 }}><AdminIcon name="clock" size={11} color={tier.color} />Voir les sessions</span>
+      <div style={{ fontSize: 11.5, color: '#475569', lineHeight: 1.5 }}>{measureInsight(m, score, t)}</div>
+      <span style={{ fontSize: 9.5, fontWeight: 700, color: tier.color, alignSelf: 'flex-start', display: 'inline-flex', alignItems: 'center', gap: 4 }}><AdminIcon name="clock" size={11} color={tier.color} />{t('referentielPage.viewSessions')}</span>
     </button>
   );
 };
 
 const SessionBackend = ({ dimKey, measureIdx, onBack }) => {
+  const { t } = useAdminTranslation();
   const dm = EXCEL_DIMENSIONS.find(d => d.key === dimKey);
   const m = EXCEL_MESURES[dimKey][measureIdx];
   const score = measureScores(dimKey)[measureIdx];
@@ -440,24 +450,24 @@ const SessionBackend = ({ dimKey, measureIdx, onBack }) => {
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       <button onClick={onBack} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, alignSelf: 'flex-start', background: 'none', border: 'none', cursor: 'pointer', color: '#6B7280', fontSize: 12.5, fontWeight: 600, fontFamily: 'inherit', padding: 0 }}>
         <span style={{ display: 'inline-flex', transform: 'rotate(180deg)' }}><AdminIcon name="arrow-right" size={14} color="#6B7280" /></span>
-        {dm.label}
+        {dimLabel(dm, t)}
       </button>
 
       <AdminCard>
         <div style={{ display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
           <div style={{ flex: 1, minWidth: 220 }}>
-            <div style={{ fontSize: 10, fontWeight: 700, color: '#9CA3AF', textTransform: 'uppercase', letterSpacing: '0.06em' }}>{dm.label}</div>
+            <div style={{ fontSize: 10, fontWeight: 700, color: '#9CA3AF', textTransform: 'uppercase', letterSpacing: '0.06em' }}>{dimLabel(dm, t)}</div>
             <div style={{ fontSize: 17, fontWeight: 800, color: '#111827', marginTop: 2 }}>{m.mesure}</div>
-            <div style={{ fontSize: 12, color: '#6B7280', marginTop: 4 }}><strong style={{ color: '#475569' }}>Méthode : </strong>{m.methode}</div>
+            <div style={{ fontSize: 12, color: '#6B7280', marginTop: 4 }}><strong style={{ color: '#475569' }}>{t('referentielPage.method')} : </strong>{m.methode}</div>
           </div>
           <div style={{ textAlign: 'center', flexShrink: 0 }}>
             <div style={{ fontSize: 24, fontWeight: 800, color: dm.color, lineHeight: 1 }}>{score}</div>
-            <div style={{ fontSize: 10, color: '#9CA3AF', marginTop: 2 }}>note actuelle</div>
+            <div style={{ fontSize: 10, color: '#9CA3AF', marginTop: 2 }}>{t('referentielPage.currentScore')}</div>
           </div>
         </div>
       </AdminCard>
 
-      <div style={{ fontSize: 11, fontWeight: 700, color: '#9CA3AF', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Sessions ayant produit cette note — {sessions.length} observations</div>
+      <div style={{ fontSize: 11, fontWeight: 700, color: '#9CA3AF', textTransform: 'uppercase', letterSpacing: '0.06em' }}>{t('referentielPage.sessionsProduced', { count: sessions.length })}</div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         {sessions.map((s, i) => (
           <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 12, border: '1px solid #F1F5F9', borderRadius: 10, padding: '10px 14px' }}>
@@ -474,9 +484,10 @@ const SessionBackend = ({ dimKey, measureIdx, onBack }) => {
 };
 
 const DimensionDetail = ({ dimKey, onBack, onOpenMeasure }) => {
+  const { t } = useAdminTranslation();
   const dm = EXCEL_DIMENSIONS.find(d => d.key === dimKey);
   const score = EXCEL_PROFILE_SCORES[dimKey];
-  const tier = scoreTier(score);
+  const tier = scoreTier(score, t);
   const info = DIM_INFO[dimKey];
   const mesures = EXCEL_MESURES[dimKey];
   const scores = measureScores(dimKey);
@@ -484,7 +495,7 @@ const DimensionDetail = ({ dimKey, onBack, onOpenMeasure }) => {
     <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
       <button onClick={onBack} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, alignSelf: 'flex-start', background: 'none', border: 'none', cursor: 'pointer', color: '#6B7280', fontSize: 12.5, fontWeight: 600, fontFamily: 'inherit', padding: 0 }}>
         <span style={{ display: 'inline-flex', transform: 'rotate(180deg)' }}><AdminIcon name="arrow-right" size={14} color="#6B7280" /></span>
-        Référentiel de mesure
+        {t('referentielPage.backToReferentiel')}
       </button>
 
       <AdminCard>
@@ -493,7 +504,7 @@ const DimensionDetail = ({ dimKey, onBack, onOpenMeasure }) => {
             <span style={{ fontSize: 20, fontWeight: 800, color: dm.color }}>{String(dm.num).padStart(2,'0')}</span>
           </div>
           <div style={{ flex: 1, minWidth: 240 }}>
-            <div style={{ fontSize: 18, fontWeight: 800, color: '#111827' }}>{dm.label}</div>
+            <div style={{ fontSize: 18, fontWeight: 800, color: '#111827' }}>{dimLabel(dm, t)}</div>
             <div style={{ fontSize: 12.5, color: '#6B7280', marginTop: 3, lineHeight: 1.5 }}>{info.def}</div>
           </div>
           <div style={{ textAlign: 'center', flexShrink: 0 }}>
@@ -503,7 +514,7 @@ const DimensionDetail = ({ dimKey, onBack, onOpenMeasure }) => {
         </div>
       </AdminCard>
 
-      <div style={{ fontSize: 11, fontWeight: 700, color: '#9CA3AF', textTransform: 'uppercase', letterSpacing: '0.06em' }}>{mesures.length} mesures — moyenne = note de la dimension · cliquer pour voir les sessions</div>
+      <div style={{ fontSize: 11, fontWeight: 700, color: '#9CA3AF', textTransform: 'uppercase', letterSpacing: '0.06em' }}>{t('referentielPage.measuresCount', { count: mesures.length })}</div>
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
         {mesures.map((m,i) => <MeasureCard key={i} m={m} score={scores[i]} color={dm.color} onOpen={() => onOpenMeasure(i)} />)}
       </div>
@@ -512,8 +523,8 @@ const DimensionDetail = ({ dimKey, onBack, onOpenMeasure }) => {
         <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
           <AdminIcon name="zap" size={18} color={dm.color} />
           <div>
-            <div style={{ fontSize: 11, fontWeight: 700, color: dm.color, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 4 }}>Ce que cela signifie pour le profil</div>
-            <div style={{ fontSize: 13, color: '#111827', fontWeight: 600, lineHeight: 1.6 }}>{profileSummary(dm, score)}</div>
+            <div style={{ fontSize: 11, fontWeight: 700, color: dm.color, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 4 }}>{t('referentielPage.profileMeaning')}</div>
+            <div style={{ fontSize: 13, color: '#111827', fontWeight: 600, lineHeight: 1.6 }}>{profileSummary(dm, score, t)}</div>
             <div style={{ fontSize: 11.5, color: '#92400E', marginTop: 8 }}>⚠ {info.risk}</div>
           </div>
         </div>

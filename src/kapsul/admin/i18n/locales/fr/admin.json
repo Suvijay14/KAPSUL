@@ -86,6 +86,7 @@
     "sections": {
       "pilotage": "PILOTAGE",
       "mesure": "MESURE PÉDAGOGIQUE",
+      "auditGovernance": "AUDIT & GOUVERNANCE",
       "apprenants": "APPRENANTS",
       "apprentissage": "APPRENTISSAGE",
       "ia": "IA & AGENTS",
@@ -159,7 +160,7 @@
       },
       "audit": {
         "title": "Audit pédagogique",
-        "sub": "Fiche technique analytics — formules et limites"
+        "sub": "Profils anonymisés, 11 dimensions datées, trajectoire et validations"
       },
       "referentiel-mesure": {
         "title": "Référentiel de mesure",
@@ -167,11 +168,11 @@
       },
       "referentiel": {
         "title": "Référentiel de mesure",
-        "sub": "11 dimensions Doc 2 §3 — statut de mesurabilité"
+        "sub": "Définitions, formules et règles de qualité des données — fondement de chaque mesure affichée"
       },
       "export-center": {
         "title": "Centre d'export",
-        "sub": "Exporter les données agrégées disponibles"
+        "sub": "Génération de paquets d'audit OpenXML, scellés et horodatés"
       },
       "users": {
         "title": "Utilisateurs",
@@ -255,6 +256,11 @@
     },
     "delta": {
       "vsPreviousPeriod": "vs période précédente",
+      "vsWeek": "vs semaine",
+      "vsMonth": "vs mois",
+      "thisSemester": "ce semestre",
+      "thisWeek": "cette semaine",
+      "thisMonth": "ce mois",
       "cohort": "cohorte",
       "thisPeriod": "cette période"
     },
@@ -262,6 +268,7 @@
       "activity": {
         "title": "Activité hebdomadaire",
         "subtitle": "Messages utilisateur · 7 jours",
+        "subtitleWeek": "Cette semaine · 7 jours",
         "series": {
           "ia": "Interactions IA",
           "connexions": "Connexions",
@@ -271,11 +278,13 @@
       },
       "agentsDonut": {
         "title": "Répartition agents IA",
-        "subtitle": "Toutes classes · période sélectionnée"
+        "subtitle": "Toutes classes · période sélectionnée",
+        "subtitleWeek": "Toutes classes · cette semaine"
       },
       "funnel": {
         "title": "Funnel d'apprentissage",
-        "subtitle": "Étapes agrégées · cohorte"
+        "subtitle": "Étapes agrégées · cohorte",
+        "subtitleDropoff": "Où décrochent les étudiants"
       }
     },
     "agents": {
@@ -284,16 +293,50 @@
       "toAnalyze": "À analyser",
       "insightTitle": "Insight pédagogique",
       "recommendationTitle": "Recommandation",
+      "estimatedImpact": "Impact estimé",
+      "estimatedProgress": "Progression estimée : +12 pts",
+      "viewCourseDetail": "Voir le détail du cours",
       "activateRecommendedRule": "Activer une règle recommandée",
+      "interactionsCount": "{{count}} interactions",
+      "limitedMode": "Limité · {{mode}}",
       "insufficientByCourse": "Données insuffisantes pour afficher la répartition par cours."
     },
     "heatmap": {
-      "title": "Activité par jour et heure",
-      "subtitle": "Messages utilisateur · matrice hebdomadaire"
+      "title": "Maîtrise des notions par classe",
+      "subtitle": "Score de maîtrise moyen par notion et par groupe",
+      "notionColumn": "Notion",
+      "legend": {
+        "mastered": "Maîtrisé ≥75%",
+        "consolidating": "À consolider",
+        "critical": "Critique"
+      }
     },
     "alerts": {
       "title": "Alertes intelligentes",
-      "subtitle": "Signaux détectés · action recommandée"
+      "subtitle": "Signaux détectés · action recommandée",
+      "activeCount": "{{count}} actives",
+      "items": {
+        "notion": {
+          "title": "Notion à consolider",
+          "body": "62% des étudiants ont échoué aux questions liées à la Charge extrinsèque.",
+          "action": "Créer un exercice ciblé"
+        },
+        "groupActivity": {
+          "title": "Groupe B · −24% d'activité",
+          "body": "L'activité du Groupe B diminue depuis 7 jours consécutifs.",
+          "action": "Voir les étudiants"
+        },
+        "aiImbalance": {
+          "title": "Usage IA déséquilibré",
+          "body": "Charge cognitive CM3 · 58% Explication / 7% Vérification. Déséquilibre détecté.",
+          "action": "Activer une règle"
+        },
+        "revision": {
+          "title": "Révisions insuffisantes",
+          "body": "Seulement 31% des étudiants ont utilisé le mode Révision cette semaine.",
+          "action": "Planifier une session"
+        }
+      }
     },
     "weekdays": {
       "mon": "Lun",
@@ -395,6 +438,14 @@
         "suggestedAction": "Action suggérée",
         "objective": "Objectif"
       },
+      "calibrationTags": {
+        "confidenceHigher": "Confiance supérieure aux résultats",
+        "masteryUnderestimated": "Maîtrise sous-estimée",
+        "aligned": "Calibration alignée"
+      },
+      "confidenceBasedOn": "Basé sur {{count}} déclaration(s) de confiance suivie(s) d'un exercice noté",
+      "transferObserved": "Transfert observé",
+      "transferNotEstablished": "Transfert non établi",
       "tabs": {
         "situation": "Situation actuelle",
         "fiche": "Fiche pédagogique",
@@ -455,7 +506,9 @@
       "empty": "Aucune compétence mesurée pour cette cohorte. Les cartes s'afficheront après suffisamment d'observations comparables.",
       "mastery": "Maîtrise",
       "retentionJ7": "Rétention J+7",
-      "transfer": "Transfert"
+      "transfer": "Transfert",
+      "observationDetail": "{{slope}} · n = {{count}} étudiants avec au moins une observation sur cette compétence, période en cours.",
+      "studentsPercent": "{{percent}}% des étudiants"
     },
     "collectiveNeeds": {
       "title": "Besoins collectifs",
@@ -464,12 +517,15 @@
       "recurringErrors": "Erreurs récurrentes observées",
       "noDominantErrors": "Aucune erreur dominante recensée.",
       "confirmedAids": "Aides à l'effet confirmé",
-      "noConfirmedAids": "Aucune aide confirmée pour l'instant."
+      "noConfirmedAids": "Aucune aide confirmée pour l'instant.",
+      "createRemediation": "Créer une activité de remédiation"
     },
     "evolution": {
       "title": "Évolution",
       "subtitle": "Comparaison avant / après intervention, par cohorte",
-      "empty": "Aucune évolution comparée disponible pour cette cohorte."
+      "empty": "Aucune évolution comparée disponible pour cette cohorte.",
+      "beforeIntervention": "Avant intervention",
+      "afterIntervention": "Après intervention"
     },
     "quality": {
       "title": "Qualité des données",
@@ -646,7 +702,288 @@
     "previewTitle": "Aperçu du message étudiant",
     "previewWithMode": "Le mode {{mode}} est temporairement indisponible pour ce cours. Objectif : t'aider à raisonner par toi-même.",
     "previewEmpty": "Sélectionne au moins un mode pour voir le message.",
-    "activateRule": "Activer la règle"
+    "activateRule": "Activer la règle",
+    "saveDraft": "Enregistrer brouillon",
+    "studentPreviewHint": "Ce texte s'affichera lorsque l'étudiant tentera d'utiliser le mode encadré",
+    "limitedLabel": "Limité",
+    "wholeClass": "Toute la classe",
+    "specificGroup": "Groupe spécifique",
+    "selectedStudents": "Étudiants sélectionnés"
+  },
+  "statusLabels": {
+    "active": "Actif",
+    "scheduled": "Planifié",
+    "expired": "Expiré",
+    "suspended": "Suspendu",
+    "conflict": "Conflit",
+    "pending": "En attente",
+    "accepted": "Accepté",
+    "modified": "Modifié",
+    "declined": "Refusé",
+    "generated": "Généré",
+    "analyzed": "Analysé",
+    "waiting": "En attente"
+  },
+  "auditPage": {
+    "intro": "Un profil d'apprentissage par étudiant, structuré sur les 11 dimensions du référentiel de mesure. Liste anonymisée par défaut ; l'identité n'est levée qu'à la demande explicite, action journalisée.",
+    "searchPlaceholder": "Rechercher un code d'audit ou une classe…",
+    "columns": {
+      "code": "Code d'audit",
+      "class": "Classe",
+      "status": "Statut",
+      "lastEvent": "Dernier évènement"
+    },
+    "backToList": "Retour à la liste",
+    "lastEventPrefix": "dernier évènement",
+    "revealIdentity": "Lever l'anonymisation",
+    "hideIdentity": "Masquer l'identité",
+    "tabs": {
+      "synthesis": "Synthèse",
+      "dimensions": "Dimensions",
+      "trajectory": "Trajectoire",
+      "validations": "Validations"
+    },
+    "dimensionsIntro": "Les 11 dimensions du référentiel de mesure, regroupées en 4 axes du profil d'apprentissage — définitions et formules dans Référentiel de mesure.",
+    "clusters": {
+      "acquisition": "Acquisition",
+      "durability": "Durabilité",
+      "regulation": "Régulation",
+      "support": "Soutien"
+    },
+    "validationsIntro": "File d'attente des hypothèses à valider par un humain avant toute application (Matrice d'interprétation §5).",
+    "validationFields": {
+      "hypothesis": "Hypothèse",
+      "elements": "Éléments utilisés",
+      "confidence": "Niveau de confiance",
+      "alternative": "Autre explication possible",
+      "proposedAction": "Action proposée"
+    },
+    "proposedOn": "Proposée le {{date}}",
+    "closestProfile": "Profil le plus proche",
+    "analysisConfidence": "Confiance de l'analyse",
+    "dataQuality": "Qualité des données",
+    "reevaluationOn": "Réévaluation le {{date}}",
+    "trajectorySubtitle": "Chronologie horodatée des évènements et de la fonctionnalité Kapsul impliquée"
+  },
+  "exportPage": {
+    "intro": "Tout paquet exporté conserve la preuve, la date et la fonctionnalité source de chaque mesure — aucun agrégat ne quitte le système sans sa justification. Chaque génération est journalisée avec l'identité de l'émetteur.",
+    "newPackage": "Nouveau paquet d'audit",
+    "newPackageSub": "Sélectionnez le périmètre, le format et les dimensions à inclure",
+    "scopeLearner": "Apprenant individuel",
+    "scopeClass": "Classe (agrégé)",
+    "auditCode": "Code d'audit",
+    "dimensionsIncluded": "Dimensions incluses",
+    "format": "Format",
+    "generating": "Génération…",
+    "generatePackage": "Générer le paquet d'audit",
+    "historyTitle": "Historique des exports",
+    "historySub": "Paquets générés, scellés et horodatés",
+    "columns": {
+      "package": "Paquet",
+      "scope": "Périmètre",
+      "dimensions": "Dimensions",
+      "format": "Format",
+      "created": "Généré le",
+      "by": "Par"
+    },
+    "dimOptions": {
+      "synthesis": "Synthèse",
+      "elevenDimensions": "Les 11 dimensions",
+      "initialLevel": "Niveau initial",
+      "progression": "Progression",
+      "mastery": "Maîtrise",
+      "retention": "Rétention",
+      "transfer": "Transfert",
+      "aidResponse": "Réponse à l'aide",
+      "cognitiveLoad": "Charge cognitive",
+      "metacognition": "Métacognition",
+      "selfRegulation": "Autorégulation",
+      "feedback": "Feedback",
+      "helpSeeking": "Recherche d'aide",
+      "trajectory": "Trajectoire",
+      "validations": "Validations"
+    }
+  },
+  "referentielPage": {
+    "title": "Référentiel de mesure — profil apprenant",
+    "anonymisedIdentity": "Identité anonymisée",
+    "intro": "Ce que l'étudiant parvient à faire, dans quelles conditions et avec quelle autonomie — 11 dimensions, 64 mesures sources.",
+    "averageScore": "Score moyen",
+    "elevenDimensions": "Les 11 dimensions",
+    "radarTitle": "Profil radar",
+    "radarSubtitle": "Exemple chiffré, jamais un score global",
+    "dynamicSummaryTitle": "Synthèse dynamique du profil",
+    "dynamicSummarySub": "Générée à partir des 11 scores — points d'appui et de vigilance à date",
+    "strength": "Point d'appui",
+    "watch": "À surveiller",
+    "underDevelopment": "En construction",
+    "observationTitle": "Ce que j'observe chez ETU-001",
+    "observationSub": "Note de suivi — croisement des 11 dimensions sur ce module",
+    "disclaimer": "Lecture descriptive, non diagnostique — configurations du référentiel Kapsul ; validation humaine requise avant toute action.",
+    "backToReferentiel": "Référentiel de mesure",
+    "measuresCount": "{{count}} mesures — moyenne = note de la dimension · cliquer pour voir les sessions",
+    "profileMeaning": "Ce que cela signifie pour le profil",
+    "viewSessions": "Voir les sessions",
+    "method": "Méthode",
+    "currentScore": "note actuelle",
+    "sessionsProduced": "Sessions ayant produit cette note — {{count}} observations",
+    "productivityShort": "Productivité",
+    "dimensions": {
+      "initialLevel": "Niveau initial",
+      "progression": "Progression",
+      "mastery": "Maîtrise",
+      "retention": "Rétention",
+      "transfer": "Transfert",
+      "aidResponse": "Réponse à l'aide",
+      "cognitiveLoad": "Charge cognitive",
+      "metacognition": "Métacognition",
+      "selfRegulation": "Autorégulation",
+      "pedagogicalProductivity": "Productivité pédagogique",
+      "helpSeeking": "Recherche d'aide"
+    }
+  },
+  "iaViews": {
+    "activityKpi": {
+      "interactions": "Interactions IA",
+      "sessions": "Sessions IA",
+      "avgDuration": "Durée moy. session",
+      "perSession": "par session",
+      "dominantAgent": "Agent dominant",
+      "ofInteractions": "42% des interactions",
+      "docTransformRate": "Taux transformation doc",
+      "avgConfidence": "Confiance moy. réponses",
+      "avgAiScore": "score moyen IA"
+    },
+    "byClassTitle": "Activité IA par classe",
+    "byClassSub": "Sessions et agent dominant",
+    "globalInsightTitle": "Insight IA global",
+    "activateRule": "Activer une règle",
+    "rulesKpi": {
+      "totalRules": "Règles totales",
+      "activeCount": "8 actives",
+      "automaticRules": "Règles automatiques",
+      "triggeredByAi": "déclenchées par IA",
+      "manualRules": "Règles manuelles",
+      "createdManually": "créées manuellement",
+      "recommended": "Recommandées",
+      "pending": "en attente",
+      "avgEngagementImpact": "Impact moy. engagement",
+      "conflicts": "Conflits détectés",
+      "toResolve": "à résoudre"
+    },
+    "templatesTitle": "Templates de règles pédagogiques",
+    "templatesSub": "Appliquer un modèle prédéfini en un clic",
+    "createRule": "Créer une règle",
+    "limitLabel": "Limite",
+    "targetLabel": "Cible",
+    "useTemplate": "Utiliser",
+    "rulesHistoryTitle": "Règles en cours et historique",
+    "rulesHistorySub": "Suivi des règles pédagogiques actives",
+    "columns": {
+      "template": "Template",
+      "impact": "Impact"
+    },
+    "templates": {
+      "examMode": "Mode examen",
+      "autonomyMode": "Mode autonomie",
+      "activePracticeMode": "Mode entraînement actif",
+      "preExamRevision": "Révision avant examen",
+      "socraticBoost": "Socratique renforcé",
+      "antiExplanationDependency": "Anti-dépendance Explication"
+    }
+  },
+  "contenusPage": {
+    "documents": {
+      "kpi": {
+        "created": "Documents créés",
+        "active": "Documents actifs",
+        "activeSub": "consultés récemment",
+        "shared": "Documents partagés",
+        "sharedSub": "entre étudiants",
+        "transformRate": "Taux transformation IA",
+        "enriched": "Enrichis par suggestion",
+        "enrichedSub": "suggestions acceptées",
+        "highImpact": "Liés à forte progression",
+        "highImpactSub": "docs à fort impact"
+      },
+      "allDocuments": "Tous les documents",
+      "searchPlaceholder": "Rechercher un document ou auteur...",
+      "columns": {
+        "title": "Titre",
+        "author": "Auteur",
+        "class": "Classe",
+        "course": "Cours",
+        "modified": "Modifié",
+        "aiSuggestions": "Suggestions IA",
+        "views": "Vues",
+        "impact": "Impact",
+        "shared": "Partagé",
+        "actions": "Actions"
+      },
+      "flashcards": "Flashcards",
+      "impactLevels": {
+        "high": "Élevé",
+        "medium": "Moyen",
+        "low": "Faible"
+      }
+    },
+    "resources": {
+      "kpi": {
+        "total": "Ressources totales",
+        "totalSub": "6 types",
+        "consulted": "Consultées",
+        "consultationRate": "Taux de consultation",
+        "lowComprehension": "Faible compréhension",
+        "lowComprehensionSub": "score < 55%",
+        "highlyUseful": "Fortement utiles",
+        "highlyUsefulSub": "impact élevé",
+        "addedThisMonth": "Ajoutées ce mois",
+        "addedThisMonthSub": "nouvelles ressources"
+      }
+    },
+    "supports": {
+      "kpi": {
+        "imported": "Supports importés",
+        "importedSub": "tous formats",
+        "analyzed": "Analysés par IA",
+        "concepts": "Concepts extraits",
+        "toQuiz": "Transformés en quiz",
+        "toQuizSub": "quiz générés",
+        "toFlashcards": "Transformés en flashcards",
+        "toFlashcardsSub": "sets créés",
+        "toOptimize": "À optimiser",
+        "toOptimizeSub": "qualité < 65%"
+      },
+      "title": "Supports de cours",
+      "subtitle": "Analyse IA · concepts extraits · transformation pédagogique",
+      "libraryTitle": "Bibliothèque de ressources",
+      "librarySub": "Performance pédagogique et taux de compréhension",
+      "addResource": "Ajouter ressource",
+      "importSupport": "Importer un support",
+      "columns": {
+        "resource": "Ressource",
+        "type": "Type",
+        "course": "Cours",
+        "views": "Consultations",
+        "aiQuestions": "Questions IA",
+        "comprehension": "Compréhension",
+        "impact": "Impact",
+        "actions": "Actions",
+        "support": "Support",
+        "analysis": "Analyse IA",
+        "concepts": "Concepts",
+        "quiz": "Quiz",
+        "flashcards": "Flashcards",
+        "quality": "Qualité"
+      },
+      "analytics": "Analytics",
+      "analyze": "Analyser",
+      "generateQuiz": "Générer quiz",
+      "analysisStatus": {
+        "analyzed": "Analysé",
+        "pending": "En attente"
+      }
+    }
   },
   "views": {
     "pilotage": {

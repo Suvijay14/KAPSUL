@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { AdminIcon, AdminBadge, AdminCard, SectionHeader, PrimaryBtn, GhostBtn } from '../design/primitives.jsx';
 import { PageKPI } from '../design/PageKPI.jsx';
+import { useAdminTranslation } from '../i18n/useAdminTranslation.js';
 
 
 // ── DOCUMENTS ────────────────────────────────────────────────────────
@@ -16,40 +17,46 @@ const DOCS_DATA = [
 ];
 
 export function DocumentsView() {
+  const { t } = useAdminTranslation();
   const [search, setSearch] = useState('');
   const filtered = DOCS_DATA.filter(d =>
     d.title.toLowerCase().includes(search.toLowerCase()) ||
     d.author.toLowerCase().includes(search.toLowerCase())
   );
-  const impactColor = { 'Élevé': { color: '#16A34A', bg: '#F0FDF4', border: '#BBF7D0' }, 'Moyen': { color: '#F97316', bg: '#FFF7ED', border: '#FED7AA' }, 'Faible': { color: '#6B7280', bg: '#F9FAFB', border: '#E5E7EB' } };
+  const impactColor = {
+    'Élevé': { color: '#16A34A', bg: '#F0FDF4', border: '#BBF7D0', key: 'high' },
+    'Moyen': { color: '#F97316', bg: '#FFF7ED', border: '#FED7AA', key: 'medium' },
+    'Faible': { color: '#6B7280', bg: '#F9FAFB', border: '#E5E7EB', key: 'low' },
+  };
+  const docColumns = ['title', 'author', 'class', 'course', 'modified', 'aiSuggestions', 'views', 'impact', 'shared', 'actions'];
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
       <PageKPI items={[
-        { label: 'Documents créés',           value: '846',  icon: 'file-text',   iconBg: '#EFF6FF', iconColor: '#2563EB', delta: 1, deltaLabel: '+16% ce mois' },
-        { label: 'Documents actifs',          value: '512',  icon: 'eye',         iconBg: '#F0FDF4', iconColor: '#16A34A', sub: 'consultés récemment' },
-        { label: 'Documents partagés',        value: '184',  icon: 'send',        iconBg: '#ECFEFF', iconColor: '#0891B2', sub: 'entre étudiants' },
-        { label: 'Taux transformation IA',    value: '38%',  icon: 'zap',         iconBg: '#F5F3FF', iconColor: '#7C3AED', delta: 1, deltaLabel: '+6 pts' },
-        { label: 'Enrichis par suggestion',   value: '297',  icon: 'lightbulb',   iconBg: '#FFF7ED', iconColor: '#F97316', sub: 'suggestions acceptées' },
-        { label: 'Liés à forte progression',  value: '73',   icon: 'trending-up', iconBg: '#F0FDF4', iconColor: '#16A34A', sub: 'docs à fort impact' },
+        { label: t('contenusPage.documents.kpi.created'), value: '846', icon: 'file-text', iconBg: '#EFF6FF', iconColor: '#2563EB', delta: 1, deltaLabel: '+16% ce mois' },
+        { label: t('contenusPage.documents.kpi.active'), value: '512', icon: 'eye', iconBg: '#F0FDF4', iconColor: '#16A34A', sub: t('contenusPage.documents.kpi.activeSub') },
+        { label: t('contenusPage.documents.kpi.shared'), value: '184', icon: 'send', iconBg: '#ECFEFF', iconColor: '#0891B2', sub: t('contenusPage.documents.kpi.sharedSub') },
+        { label: t('contenusPage.documents.kpi.transformRate'), value: '38%', icon: 'zap', iconBg: '#F5F3FF', iconColor: '#7C3AED', delta: 1, deltaLabel: '+6 pts' },
+        { label: t('contenusPage.documents.kpi.enriched'), value: '297', icon: 'lightbulb', iconBg: '#FFF7ED', iconColor: '#F97316', sub: t('contenusPage.documents.kpi.enrichedSub') },
+        { label: t('contenusPage.documents.kpi.highImpact'), value: '73', icon: 'trending-up', iconBg: '#F0FDF4', iconColor: '#16A34A', sub: t('contenusPage.documents.kpi.highImpactSub') },
       ]} />
 
       <AdminCard>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
-          <div style={{ fontWeight: 700, fontSize: 16, color: '#111827' }}>Tous les documents</div>
+          <div style={{ fontWeight: 700, fontSize: 16, color: '#111827' }}>{t('contenusPage.documents.allDocuments')}</div>
           <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
             <input
               value={search} onChange={e => setSearch(e.target.value)}
-              placeholder="Rechercher un document ou auteur..."
+              placeholder={t('contenusPage.documents.searchPlaceholder')}
               style={{ border: '1px solid #E5E7EB', borderRadius: 10, padding: '8px 14px', fontSize: 13, color: '#111827', background: '#F8FAFC', fontFamily: 'inherit', width: 280, outline: 'none' }}
             />
-            <GhostBtn icon="download" small>Exporter</GhostBtn>
+            <GhostBtn icon="download" small>{t('common.export')}</GhostBtn>
           </div>
         </div>
         <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
           <thead>
             <tr style={{ borderBottom: '1px solid #F1F5F9' }}>
-              {['Titre', 'Auteur', 'Classe', 'Cours', 'Modifié', 'Suggestions IA', 'Vues', 'Impact', 'Partagé', 'Actions'].map(h => (
-                <th key={h} style={{ padding: '8px 10px', textAlign: 'left', fontSize: 11, fontWeight: 700, color: '#9CA3AF', textTransform: 'uppercase', letterSpacing: '0.06em', whiteSpace: 'nowrap' }}>{h}</th>
+              {docColumns.map(h => (
+                <th key={h} style={{ padding: '8px 10px', textAlign: 'left', fontSize: 11, fontWeight: 700, color: '#9CA3AF', textTransform: 'uppercase', letterSpacing: '0.06em', whiteSpace: 'nowrap' }}>{t(`contenusPage.documents.columns.${h}`)}</th>
               ))}
             </tr>
           </thead>
@@ -74,14 +81,14 @@ export function DocumentsView() {
                       : <span style={{ color: '#D1D5DB', fontSize: 12 }}>—</span>}
                   </td>
                   <td style={{ padding: '11px 10px', fontWeight: 600, color: '#374151', textAlign: 'center' }}>{d.views}</td>
-                  <td style={{ padding: '11px 10px' }}><AdminBadge color={ic.color} bg={ic.bg} border={ic.border}>{d.impact}</AdminBadge></td>
+                  <td style={{ padding: '11px 10px' }}><AdminBadge color={ic.color} bg={ic.bg} border={ic.border}>{t(`contenusPage.documents.impactLevels.${ic.key}`)}</AdminBadge></td>
                   <td style={{ padding: '11px 10px', textAlign: 'center' }}>
                     {d.shared ? <AdminIcon name="check" size={14} color="#16A34A" /> : <span style={{ color: '#D1D5DB' }}>—</span>}
                   </td>
                   <td style={{ padding: '11px 10px' }}>
                     <div style={{ display: 'flex', gap: 5 }}>
-                      <GhostBtn icon="eye" small>Voir</GhostBtn>
-                      <GhostBtn icon="layers" small>Flashcards</GhostBtn>
+                      <GhostBtn icon="eye" small>{t('common.view')}</GhostBtn>
+                      <GhostBtn icon="layers" small>{t('contenusPage.documents.flashcards')}</GhostBtn>
                     </div>
                   </td>
                 </tr>
@@ -107,25 +114,28 @@ const RESSOURCES = [
 const typeColor = { 'PDF': { color: '#DC2626', bg: '#FEF2F2', border: '#FECACA' }, 'Vidéo': { color: '#7C3AED', bg: '#F5F3FF', border: '#DDD6FE' }, 'PPT': { color: '#F97316', bg: '#FFF7ED', border: '#FED7AA' } };
 const impC2 = { 'Élevé': { color: '#16A34A', bg: '#F0FDF4', border: '#BBF7D0' }, 'Moyen': { color: '#F97316', bg: '#FFF7ED', border: '#FED7AA' }, 'Faible': { color: '#DC2626', bg: '#FEF2F2', border: '#FECACA' } };
 
-function RessourcesView() { return (
+function RessourcesView() {
+  const { t } = useAdminTranslation();
+  const resourceColumns = ['resource', 'type', 'course', 'views', 'aiQuestions', 'comprehension', 'impact', 'actions'];
+  return (
   <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
     <PageKPI items={[
-      { label: 'Ressources totales',         value: '392',  icon: 'book',          iconBg: '#EFF6FF', iconColor: '#2563EB', sub: '6 types' },
-      { label: 'Consultées',                 value: '274',  icon: 'eye',           iconBg: '#F0FDF4', iconColor: '#16A34A', delta: 1, deltaLabel: '+38 ce mois' },
-      { label: 'Taux de consultation',       value: '69%',  icon: 'bar-chart-2',   iconBg: '#ECFEFF', iconColor: '#0891B2', delta: 1, deltaLabel: '+9 pts' },
-      { label: 'Faible compréhension',       value: '21',   icon: 'alert-triangle', iconBg: '#FEF2F2', iconColor: '#DC2626', sub: 'score < 55%' },
-      { label: 'Fortement utiles',           value: '54',   icon: 'target',        iconBg: '#F5F3FF', iconColor: '#7C3AED', sub: 'impact élevé' },
-      { label: 'Ajoutées ce mois',           value: '38',   icon: 'plus',          iconBg: '#FFF7ED', iconColor: '#F97316', sub: 'nouvelles ressources' },
+      { label: t('contenusPage.resources.kpi.total'), value: '392', icon: 'book', iconBg: '#EFF6FF', iconColor: '#2563EB', sub: t('contenusPage.resources.kpi.totalSub') },
+      { label: t('contenusPage.resources.kpi.consulted'), value: '274', icon: 'eye', iconBg: '#F0FDF4', iconColor: '#16A34A', delta: 1, deltaLabel: '+38 ce mois' },
+      { label: t('contenusPage.resources.kpi.consultationRate'), value: '69%', icon: 'bar-chart-2', iconBg: '#ECFEFF', iconColor: '#0891B2', delta: 1, deltaLabel: '+9 pts' },
+      { label: t('contenusPage.resources.kpi.lowComprehension'), value: '21', icon: 'alert-triangle', iconBg: '#FEF2F2', iconColor: '#DC2626', sub: t('contenusPage.resources.kpi.lowComprehensionSub') },
+      { label: t('contenusPage.resources.kpi.highlyUseful'), value: '54', icon: 'target', iconBg: '#F5F3FF', iconColor: '#7C3AED', sub: t('contenusPage.resources.kpi.highlyUsefulSub') },
+      { label: t('contenusPage.resources.kpi.addedThisMonth'), value: '38', icon: 'plus', iconBg: '#FFF7ED', iconColor: '#F97316', sub: t('contenusPage.resources.kpi.addedThisMonthSub') },
     ]} />
 
     <AdminCard>
-      <SectionHeader title="Bibliothèque de ressources" subtitle="Performance pédagogique et taux de compréhension"
-        action={<div style={{ display: 'flex', gap: 8 }}><GhostBtn icon="download" small>Exporter</GhostBtn><PrimaryBtn icon="plus">Ajouter ressource</PrimaryBtn></div>} />
+      <SectionHeader title={t('contenusPage.supports.libraryTitle')} subtitle={t('contenusPage.supports.librarySub')}
+        action={<div style={{ display: 'flex', gap: 8 }}><GhostBtn icon="download" small>{t('common.export')}</GhostBtn><PrimaryBtn icon="plus">{t('contenusPage.supports.addResource')}</PrimaryBtn></div>} />
       <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
         <thead>
           <tr style={{ borderBottom: '1px solid #F1F5F9' }}>
-            {['Ressource', 'Type', 'Cours', 'Consultations', 'Questions IA', 'Compréhension', 'Impact', 'Actions'].map(h => (
-              <th key={h} style={{ padding: '8px 10px', textAlign: 'left', fontSize: 11, fontWeight: 700, color: '#9CA3AF', textTransform: 'uppercase', letterSpacing: '0.06em', whiteSpace: 'nowrap' }}>{h}</th>
+            {resourceColumns.map(h => (
+              <th key={h} style={{ padding: '8px 10px', textAlign: 'left', fontSize: 11, fontWeight: 700, color: '#9CA3AF', textTransform: 'uppercase', letterSpacing: '0.06em', whiteSpace: 'nowrap' }}>{t(`contenusPage.supports.columns.${h}`)}</th>
             ))}
           </tr>
         </thead>
@@ -153,8 +163,8 @@ function RessourcesView() { return (
                 <td style={{ padding: '12px 10px' }}><AdminBadge color={ic.color} bg={ic.bg} border={ic.border}>{r.impact}</AdminBadge></td>
                 <td style={{ padding: '12px 10px' }}>
                   <div style={{ display: 'flex', gap: 5 }}>
-                    <GhostBtn icon="eye" small>Voir</GhostBtn>
-                    <GhostBtn icon="bar-chart-2" small>Analytics</GhostBtn>
+                    <GhostBtn icon="eye" small>{t('common.view')}</GhostBtn>
+                    <GhostBtn icon="bar-chart-2" small>{t('contenusPage.supports.analytics')}</GhostBtn>
                   </div>
                 </td>
               </tr>
@@ -178,25 +188,27 @@ const SUPPORTS = [
 ];
 
 export function CourseMaterialsView() {
+  const { t } = useAdminTranslation();
+  const supportColumns = ['support', 'course', 'analysis', 'concepts', 'quiz', 'flashcards', 'quality', 'actions'];
   return (
   <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
     <PageKPI items={[
-      { label: 'Supports importés',         value: '186',  icon: 'book-open',    iconBg: '#EFF6FF', iconColor: '#2563EB', sub: 'tous formats' },
-      { label: 'Analysés par IA',           value: '142',  icon: 'cpu',          iconBg: '#F5F3FF', iconColor: '#7C3AED', delta: 1, deltaLabel: '+18 ce mois' },
-      { label: 'Concepts extraits',         value: '1 284', icon: 'layers',      iconBg: '#ECFEFF', iconColor: '#0891B2', delta: 1, deltaLabel: '+142' },
-      { label: 'Transformés en quiz',       value: '64',   icon: 'clipboard-check', iconBg: '#F0FDF4', iconColor: '#16A34A', sub: 'quiz générés' },
-      { label: 'Transformés en flashcards', value: '91',   icon: 'repeat',       iconBg: '#FFF7ED', iconColor: '#F97316', sub: 'sets créés' },
-      { label: 'À optimiser',              value: '17',   icon: 'alert-triangle', iconBg: '#FEF2F2', iconColor: '#DC2626', sub: 'qualité < 65%' },
+      { label: t('contenusPage.supports.kpi.imported'), value: '186', icon: 'book-open', iconBg: '#EFF6FF', iconColor: '#2563EB', sub: t('contenusPage.supports.kpi.importedSub') },
+      { label: t('contenusPage.supports.kpi.analyzed'), value: '142', icon: 'cpu', iconBg: '#F5F3FF', iconColor: '#7C3AED', delta: 1, deltaLabel: '+18 ce mois' },
+      { label: t('contenusPage.supports.kpi.concepts'), value: '1 284', icon: 'layers', iconBg: '#ECFEFF', iconColor: '#0891B2', delta: 1, deltaLabel: '+142' },
+      { label: t('contenusPage.supports.kpi.toQuiz'), value: '64', icon: 'clipboard-check', iconBg: '#F0FDF4', iconColor: '#16A34A', sub: t('contenusPage.supports.kpi.toQuizSub') },
+      { label: t('contenusPage.supports.kpi.toFlashcards'), value: '91', icon: 'repeat', iconBg: '#FFF7ED', iconColor: '#F97316', sub: t('contenusPage.supports.kpi.toFlashcardsSub') },
+      { label: t('contenusPage.supports.kpi.toOptimize'), value: '17', icon: 'alert-triangle', iconBg: '#FEF2F2', iconColor: '#DC2626', sub: t('contenusPage.supports.kpi.toOptimizeSub') },
     ]} />
 
     <AdminCard>
-      <SectionHeader title="Supports de cours" subtitle="Analyse IA · concepts extraits · transformation pédagogique"
-        action={<div style={{ display: 'flex', gap: 8 }}><GhostBtn icon="download" small>Exporter</GhostBtn><PrimaryBtn icon="plus">Importer un support</PrimaryBtn></div>} />
+      <SectionHeader title={t('contenusPage.supports.title')} subtitle={t('contenusPage.supports.subtitle')}
+        action={<div style={{ display: 'flex', gap: 8 }}><GhostBtn icon="download" small>{t('common.export')}</GhostBtn><PrimaryBtn icon="plus">{t('contenusPage.supports.importSupport')}</PrimaryBtn></div>} />
       <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
         <thead>
           <tr style={{ borderBottom: '1px solid #F1F5F9' }}>
-            {['Support', 'Cours', 'Analyse IA', 'Concepts', 'Quiz', 'Flashcards', 'Qualité', 'Actions'].map(h => (
-              <th key={h} style={{ padding: '8px 10px', textAlign: 'left', fontSize: 11, fontWeight: 700, color: '#9CA3AF', textTransform: 'uppercase', letterSpacing: '0.06em', whiteSpace: 'nowrap' }}>{h}</th>
+            {supportColumns.map(h => (
+              <th key={h} style={{ padding: '8px 10px', textAlign: 'left', fontSize: 11, fontWeight: 700, color: '#9CA3AF', textTransform: 'uppercase', letterSpacing: '0.06em', whiteSpace: 'nowrap' }}>{t(`contenusPage.supports.columns.${h}`)}</th>
             ))}
           </tr>
         </thead>
@@ -212,8 +224,8 @@ export function CourseMaterialsView() {
               <td style={{ padding: '12px 10px', color: '#6B7280', fontSize: 12 }}>{s.course}</td>
               <td style={{ padding: '12px 10px' }}>
                 {s.analyzed
-                  ? <AdminBadge color="#16A34A" bg="#F0FDF4" border="#BBF7D0" dot>Analysé</AdminBadge>
-                  : <AdminBadge color="#F97316" bg="#FFF7ED" border="#FED7AA" dot>En attente</AdminBadge>}
+                  ? <AdminBadge color="#16A34A" bg="#F0FDF4" border="#BBF7D0" dot>{t('contenusPage.supports.analysisStatus.analyzed')}</AdminBadge>
+                  : <AdminBadge color="#F97316" bg="#FFF7ED" border="#FED7AA" dot>{t('contenusPage.supports.analysisStatus.pending')}</AdminBadge>}
               </td>
               <td style={{ padding: '12px 10px', fontWeight: 700, color: s.concepts > 0 ? '#7C3AED' : '#D1D5DB', textAlign: 'center' }}>{s.concepts || '—'}</td>
               <td style={{ padding: '12px 10px', textAlign: 'center' }}><AdminBadge color="#2563EB" bg="#EFF6FF" border="#BFDBFE">{s.quizzes}</AdminBadge></td>
@@ -230,9 +242,9 @@ export function CourseMaterialsView() {
               </td>
               <td style={{ padding: '12px 10px' }}>
                 <div style={{ display: 'flex', gap: 5 }}>
-                  {!s.analyzed && <PrimaryBtn icon="cpu" small>Analyser</PrimaryBtn>}
-                  {s.analyzed && <GhostBtn icon="plus" small>Générer quiz</GhostBtn>}
-                  <GhostBtn icon="eye" small>Voir</GhostBtn>
+                  {!s.analyzed && <PrimaryBtn icon="cpu" small>{t('contenusPage.supports.analyze')}</PrimaryBtn>}
+                  {s.analyzed && <GhostBtn icon="plus" small>{t('contenusPage.supports.generateQuiz')}</GhostBtn>}
+                  <GhostBtn icon="eye" small>{t('common.view')}</GhostBtn>
                 </div>
               </td>
             </tr>

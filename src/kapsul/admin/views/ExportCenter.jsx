@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { AdminBadge, AdminCard, SectionHeader, PrimaryBtn } from '../design/primitives.jsx';
+import { useAdminTranslation } from '../i18n/useAdminTranslation.js';
 
 import { AUDIT_LEARNERS } from './AuditPedagogique.jsx';
 
@@ -13,9 +14,28 @@ const EXPORT_HISTORY_SEED = [
   { id: 'PKG-2026-0069', scope: 'APR-2026-0592 · Dimensions + Trajectoire', dims: 7, format: 'DOCX (OpenXML)', created: '12/07/2026 09:45', by: 'J. Petit (RGPD)', status: 'Généré' },
 ];
 
-const DIM_OPTIONS = ['Synthèse', 'Niveau initial', 'Progression', 'Maîtrise', 'Rétention', 'Transfert', 'Réponse à l\'aide', 'Charge cognitive', 'Métacognition', 'Autorégulation', 'Feedback', 'Recherche d\'aide', 'Trajectoire', 'Validations'];
+const DIM_OPTIONS = [
+  { seedLabel: 'Synthèse', key: 'synthesis' },
+  { seedLabel: 'Les 11 dimensions', key: 'elevenDimensions' },
+  { seedLabel: 'Niveau initial', key: 'initialLevel' },
+  { seedLabel: 'Progression', key: 'progression' },
+  { seedLabel: 'Maîtrise', key: 'mastery' },
+  { seedLabel: 'Rétention', key: 'retention' },
+  { seedLabel: 'Transfert', key: 'transfer' },
+  { seedLabel: 'Réponse à l\'aide', key: 'aidResponse' },
+  { seedLabel: 'Charge cognitive', key: 'cognitiveLoad' },
+  { seedLabel: 'Métacognition', key: 'metacognition' },
+  { seedLabel: 'Autorégulation', key: 'selfRegulation' },
+  { seedLabel: 'Feedback', key: 'feedback' },
+  { seedLabel: 'Recherche d\'aide', key: 'helpSeeking' },
+  { seedLabel: 'Trajectoire', key: 'trajectory' },
+  { seedLabel: 'Validations', key: 'validations' },
+];
+
+const HISTORY_COLUMN_KEYS = ['package', 'scope', 'dimensions', 'format', 'created', 'by'];
 
 export const ExportCenter = () => {
+  const { t } = useAdminTranslation();
   const [scope, setScope] = useState('learner');
   const [target, setTarget] = useState(AUDIT_LEARNERS?.[0]?.id || 'APR-2026-0417');
   const [format, setFormat] = useState('DOCX (OpenXML)');
@@ -39,27 +59,27 @@ export const ExportCenter = () => {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
       <div style={{ fontSize: 12, color: '#6B7280', background: '#F8FAFC', border: '1px solid #F1F5F9', borderRadius: 10, padding: '10px 14px', lineHeight: 1.6 }}>
-        Tout paquet exporté conserve la preuve, la date et la fonctionnalité source de chaque mesure — aucun agrégat ne quitte le système sans sa justification. Chaque génération est journalisée avec l'identité de l'émetteur.
+        {t('exportPage.intro')}
       </div>
 
       <AdminCard>
-        <SectionHeader title="Nouveau paquet d'audit" subtitle="Sélectionnez le périmètre, le format et les dimensions à inclure" />
+        <SectionHeader title={t('exportPage.newPackage')} subtitle={t('exportPage.newPackageSub')} />
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           <div style={{ display: 'flex', gap: 4, background: '#F1F5F9', borderRadius: 10, padding: 4, width: 'fit-content' }}>
-            {[{ id: 'learner', label: 'Apprenant individuel' }, { id: 'class', label: 'Classe (agrégé)' }].map(o => (
+            {[{ id: 'learner', labelKey: 'exportPage.scopeLearner' }, { id: 'class', labelKey: 'exportPage.scopeClass' }].map(o => (
               <button key={o.id} onClick={() => setScope(o.id)} style={{
                 padding: '7px 16px', borderRadius: 8, border: 'none', cursor: 'pointer',
                 fontFamily: 'inherit', fontWeight: 600, fontSize: 12.5, transition: 'all 150ms',
                 background: scope === o.id ? '#fff' : 'transparent',
                 color: scope === o.id ? '#1D4ED8' : '#6B7280',
                 boxShadow: scope === o.id ? '0 1px 4px rgba(15,23,42,.08)' : 'none',
-              }}>{o.label}</button>
+              }}>{t(o.labelKey)}</button>
             ))}
           </div>
 
           {scope === 'learner' && (
             <div>
-              <div style={{ fontSize: 11, fontWeight: 700, color: '#9CA3AF', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 6 }}>Code d'audit</div>
+              <div style={{ fontSize: 11, fontWeight: 700, color: '#9CA3AF', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 6 }}>{t('exportPage.auditCode')}</div>
               <select value={target} onChange={e => setTarget(e.target.value)} style={{ padding: '8px 12px', borderRadius: 10, border: '1px solid #E5E7EB', fontFamily: 'ui-monospace, monospace', fontSize: 12.5, minWidth: 220 }}>
                 {(AUDIT_LEARNERS || []).map(l => <option key={l.id} value={l.id}>{l.id} — {l.class}</option>)}
               </select>
@@ -67,21 +87,21 @@ export const ExportCenter = () => {
           )}
 
           <div>
-            <div style={{ fontSize: 11, fontWeight: 700, color: '#9CA3AF', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 6 }}>Dimensions incluses</div>
+            <div style={{ fontSize: 11, fontWeight: 700, color: '#9CA3AF', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 6 }}>{t('exportPage.dimensionsIncluded')}</div>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               {DIM_OPTIONS.map(d => (
-                <button key={d} onClick={() => toggleDim(d)} style={{
+                <button key={d.seedLabel} onClick={() => toggleDim(d.seedLabel)} style={{
                   padding: '6px 12px', borderRadius: 999, cursor: 'pointer', fontFamily: 'inherit', fontSize: 12, fontWeight: 600,
-                  border: dims.includes(d) ? '1px solid #BFDBFE' : '1px solid #E5E7EB',
-                  background: dims.includes(d) ? '#EFF6FF' : '#fff',
-                  color: dims.includes(d) ? '#1D4ED8' : '#6B7280',
-                }}>{d}</button>
+                  border: dims.includes(d.seedLabel) ? '1px solid #BFDBFE' : '1px solid #E5E7EB',
+                  background: dims.includes(d.seedLabel) ? '#EFF6FF' : '#fff',
+                  color: dims.includes(d.seedLabel) ? '#1D4ED8' : '#6B7280',
+                }}>{t(`exportPage.dimOptions.${d.key}`)}</button>
               ))}
             </div>
           </div>
 
           <div>
-            <div style={{ fontSize: 11, fontWeight: 700, color: '#9CA3AF', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 6 }}>Format</div>
+            <div style={{ fontSize: 11, fontWeight: 700, color: '#9CA3AF', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 6 }}>{t('exportPage.format')}</div>
             <div style={{ display: 'flex', gap: 8 }}>
               {['DOCX (OpenXML)', 'XLSX (OpenXML)'].map(f => (
                 <button key={f} onClick={() => setFormat(f)} style={{
@@ -95,18 +115,18 @@ export const ExportCenter = () => {
           </div>
 
           <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-            <PrimaryBtn icon="download" onClick={generate}>{generating ? 'Génération…' : 'Générer le paquet d\'audit'}</PrimaryBtn>
+            <PrimaryBtn icon="download" onClick={generate}>{generating ? t('exportPage.generating') : t('exportPage.generatePackage')}</PrimaryBtn>
           </div>
         </div>
       </AdminCard>
 
       <AdminCard>
-        <SectionHeader title="Historique des exports" subtitle="Paquets générés, scellés et horodatés" />
+        <SectionHeader title={t('exportPage.historyTitle')} subtitle={t('exportPage.historySub')} />
         <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
           <thead>
             <tr style={{ borderBottom: '1px solid #F1F5F9' }}>
-              {['Paquet', 'Périmètre', 'Dimensions', 'Format', 'Généré le', 'Par'].map(h => (
-                <th key={h} style={{ padding: '8px 10px', textAlign: 'left', fontSize: 10.5, fontWeight: 700, color: '#9CA3AF', textTransform: 'uppercase', letterSpacing: '0.05em' }}>{h}</th>
+              {HISTORY_COLUMN_KEYS.map(h => (
+                <th key={h} style={{ padding: '8px 10px', textAlign: 'left', fontSize: 10.5, fontWeight: 700, color: '#9CA3AF', textTransform: 'uppercase', letterSpacing: '0.05em' }}>{t(`exportPage.columns.${h}`)}</th>
               ))}
             </tr>
           </thead>

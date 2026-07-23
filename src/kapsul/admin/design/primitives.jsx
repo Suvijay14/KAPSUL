@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { useAdminTranslation, translatePedagoStatus, translateRuleStatus } from '../i18n/useAdminTranslation.js';
 
 
 const ICON_PATHS = {
@@ -109,6 +110,7 @@ const SectionHeader = ({ title, subtitle, action }) => (
 );
 
 const StatusBadge = ({ status }) => {
+  const { t } = useAdminTranslation();
   const map = {
     'Actif':      { color: '#16A34A', bg: '#F0FDF4', border: '#BBF7D0' },
     'Planifié':   { color: '#2563EB', bg: '#EFF6FF', border: '#BFDBFE' },
@@ -117,7 +119,7 @@ const StatusBadge = ({ status }) => {
     'Conflit':    { color: '#DC2626', bg: '#FEF2F2', border: '#FECACA' },
   };
   const s = map[status] || map['Actif'];
-  return <AdminBadge color={s.color} bg={s.bg} border={s.border} dot>{status}</AdminBadge>;
+  return <AdminBadge color={s.color} bg={s.bg} border={s.border} dot>{translateRuleStatus(t, status)}</AdminBadge>;
 };
 
 const PrimaryBtn = ({ children, onClick, icon, small = false }) => (
@@ -166,8 +168,9 @@ const PEDAGO_STATUS = {
 };
 
 const PedagoStatusBadge = ({ status }) => {
+  const { t } = useAdminTranslation();
   const s = PEDAGO_STATUS[status] || PEDAGO_STATUS['Données insuffisantes'];
-  return <AdminBadge color={s.color} bg={s.bg} border={s.border} dot>{status}</AdminBadge>;
+  return <AdminBadge color={s.color} bg={s.bg} border={s.border} dot>{translatePedagoStatus(t, status)}</AdminBadge>;
 };
 
 // Agent color map

@@ -12,3 +12,49 @@ export function useAdminTranslation() {
 export function adminLocaleFor(lang) {
   return lang === 'en' ? 'en-GB' : 'fr-FR';
 }
+
+const PEDAGO_STATUS_MAP = {
+  'Maîtrisé et maintenu': 'maitrise_maintenue',
+  'En consolidation': 'en_consolidation',
+  'À étayer': 'a_etayer',
+  'À observer davantage': 'a_observer',
+  'Données insuffisantes': 'donnees_insuffisantes',
+};
+
+const RULE_STATUS_MAP = {
+  Actif: 'active',
+  Planifié: 'scheduled',
+  Expiré: 'expired',
+  Suspendu: 'suspended',
+  Conflit: 'conflict',
+};
+
+const VALIDATION_STATUS_MAP = {
+  'En attente': 'pending',
+  Accepté: 'accepted',
+  Modifié: 'modified',
+  Refusé: 'declined',
+};
+
+/** Translate AI agent names used as seed-data keys. */
+export function translateAgent(t, agent) {
+  return t(`agents.${agent}`, agent);
+}
+
+/** Translate pedagogical status labels from French seed keys. */
+export function translatePedagoStatus(t, status) {
+  const key = PEDAGO_STATUS_MAP[status];
+  return key ? t(`pedagoStatus.${key}`) : status;
+}
+
+/** Translate AI rule status labels from French seed keys. */
+export function translateRuleStatus(t, status) {
+  const key = RULE_STATUS_MAP[status];
+  return key ? t(`statusLabels.${key}`) : status;
+}
+
+/** Translate human-validation status labels from French seed keys. */
+export function translateValidationStatus(t, status) {
+  const key = VALIDATION_STATUS_MAP[status];
+  return key ? t(`statusLabels.${key}`) : status;
+}

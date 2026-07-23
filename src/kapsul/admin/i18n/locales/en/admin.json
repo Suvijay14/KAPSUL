@@ -86,6 +86,7 @@
     "sections": {
       "pilotage": "OVERVIEW & CONTROL",
       "mesure": "PEDAGOGICAL MEASUREMENT",
+      "auditGovernance": "AUDIT & GOVERNANCE",
       "apprenants": "LEARNERS",
       "apprentissage": "LEARNING",
       "ia": "AI & AGENTS",
@@ -159,7 +160,7 @@
       },
       "audit": {
         "title": "Pedagogical audit",
-        "sub": "Analytics technical file — formulas and limitations"
+        "sub": "Anonymised profiles, 11 dated dimensions, trajectory and validations"
       },
       "referentiel-mesure": {
         "title": "Measurement framework",
@@ -167,11 +168,11 @@
       },
       "referentiel": {
         "title": "Measurement framework",
-        "sub": "11 dimensions Doc 2 §3 — measurability status"
+        "sub": "Definitions, formulas and data quality rules — foundation of every displayed measure"
       },
       "export-center": {
         "title": "Export centre",
-        "sub": "Export available aggregated data"
+        "sub": "OpenXML audit package generation, sealed and timestamped"
       },
       "users": {
         "title": "Users",
@@ -255,6 +256,11 @@
     },
     "delta": {
       "vsPreviousPeriod": "vs previous period",
+      "vsWeek": "vs week",
+      "vsMonth": "vs month",
+      "thisSemester": "this semester",
+      "thisWeek": "this week",
+      "thisMonth": "this month",
       "cohort": "cohort",
       "thisPeriod": "this period"
     },
@@ -262,6 +268,7 @@
       "activity": {
         "title": "Weekly activity",
         "subtitle": "User messages · 7 days",
+        "subtitleWeek": "This week · 7 days",
         "series": {
           "ia": "AI interactions",
           "connexions": "Logins",
@@ -271,11 +278,13 @@
       },
       "agentsDonut": {
         "title": "AI agent distribution",
-        "subtitle": "All classes · selected period"
+        "subtitle": "All classes · selected period",
+        "subtitleWeek": "All classes · this week"
       },
       "funnel": {
         "title": "Learning funnel",
-        "subtitle": "Aggregated steps · cohort"
+        "subtitle": "Aggregated steps · cohort",
+        "subtitleDropoff": "Where students drop off"
       }
     },
     "agents": {
@@ -284,16 +293,50 @@
       "toAnalyze": "Needs review",
       "insightTitle": "Pedagogical insight",
       "recommendationTitle": "Recommendation",
+      "estimatedImpact": "Estimated impact",
+      "estimatedProgress": "Estimated progress: +12 pts",
+      "viewCourseDetail": "View course details",
       "activateRecommendedRule": "Activate recommended rule",
+      "interactionsCount": "{{count}} interactions",
+      "limitedMode": "Limited · {{mode}}",
       "insufficientByCourse": "Insufficient data to display distribution by course."
     },
     "heatmap": {
-      "title": "Activity by day and hour",
-      "subtitle": "User messages · weekly matrix"
+      "title": "Concept mastery by class",
+      "subtitle": "Average mastery score by concept and group",
+      "notionColumn": "Concept",
+      "legend": {
+        "mastered": "Mastered ≥75%",
+        "consolidating": "Needs consolidation",
+        "critical": "Critical"
+      }
     },
     "alerts": {
       "title": "Smart alerts",
-      "subtitle": "Detected signals · recommended action"
+      "subtitle": "Detected signals · recommended action",
+      "activeCount": "{{count}} active",
+      "items": {
+        "notion": {
+          "title": "Concept needs consolidation",
+          "body": "62% of students failed questions related to extrinsic load.",
+          "action": "Create targeted exercise"
+        },
+        "groupActivity": {
+          "title": "Group B · −24% activity",
+          "body": "Group B activity has declined for 7 consecutive days.",
+          "action": "View students"
+        },
+        "aiImbalance": {
+          "title": "Unbalanced AI usage",
+          "body": "Cognitive Load CM3 · 58% Explanation / 7% Verification. Imbalance detected.",
+          "action": "Activate a rule"
+        },
+        "revision": {
+          "title": "Insufficient revision",
+          "body": "Only 31% of students used Revision mode this week.",
+          "action": "Schedule a session"
+        }
+      }
     },
     "weekdays": {
       "mon": "Mon",
@@ -395,6 +438,14 @@
         "suggestedAction": "Suggested action",
         "objective": "Objective"
       },
+      "calibrationTags": {
+        "confidenceHigher": "Confidence higher than results",
+        "masteryUnderestimated": "Mastery underestimated",
+        "aligned": "Calibration aligned"
+      },
+      "confidenceBasedOn": "Based on {{count}} confidence declaration(s) followed by a graded exercise",
+      "transferObserved": "Transfer observed",
+      "transferNotEstablished": "Transfer not established",
       "tabs": {
         "situation": "Current situation",
         "fiche": "Pedagogical record",
@@ -455,7 +506,9 @@
       "empty": "No competence measured for this cohort. Cards will appear after enough comparable observations.",
       "mastery": "Mastery",
       "retentionJ7": "Retention D+7",
-      "transfer": "Transfer"
+      "transfer": "Transfer",
+      "observationDetail": "{{slope}} · n = {{count}} students with at least one observation on this competence, current period.",
+      "studentsPercent": "{{percent}}% of students"
     },
     "collectiveNeeds": {
       "title": "Collective needs",
@@ -464,12 +517,15 @@
       "recurringErrors": "Observed recurring errors",
       "noDominantErrors": "No dominant error recorded.",
       "confirmedAids": "Supports with confirmed effect",
-      "noConfirmedAids": "No confirmed support yet."
+      "noConfirmedAids": "No confirmed support yet.",
+      "createRemediation": "Create remediation activity"
     },
     "evolution": {
       "title": "Evolution",
       "subtitle": "Before / after intervention comparison, by cohort",
-      "empty": "No comparative evolution available for this cohort."
+      "empty": "No comparative evolution available for this cohort.",
+      "beforeIntervention": "Before intervention",
+      "afterIntervention": "After intervention"
     },
     "quality": {
       "title": "Data quality",
@@ -646,7 +702,288 @@
     "previewTitle": "Student message preview",
     "previewWithMode": "The {{mode}} mode is temporarily unavailable for this course. Goal: help you reason on your own.",
     "previewEmpty": "Select at least one mode to preview the message.",
-    "activateRule": "Activate rule"
+    "activateRule": "Activate rule",
+    "saveDraft": "Save draft",
+    "studentPreviewHint": "This text will appear when the student tries to use the constrained mode",
+    "limitedLabel": "Limited",
+    "wholeClass": "Entire class",
+    "specificGroup": "Specific group",
+    "selectedStudents": "Selected students"
+  },
+  "statusLabels": {
+    "active": "Active",
+    "scheduled": "Scheduled",
+    "expired": "Expired",
+    "suspended": "Suspended",
+    "conflict": "Conflict",
+    "pending": "Pending",
+    "accepted": "Accepted",
+    "modified": "Modified",
+    "declined": "Declined",
+    "generated": "Generated",
+    "analyzed": "Analysed",
+    "waiting": "Pending"
+  },
+  "auditPage": {
+    "intro": "One learning profile per student, structured on the 11 dimensions of the measurement framework. Anonymised list by default; identity is revealed only on explicit request, action logged.",
+    "searchPlaceholder": "Search for an audit code or class…",
+    "columns": {
+      "code": "Audit code",
+      "class": "Class",
+      "status": "Status",
+      "lastEvent": "Last event"
+    },
+    "backToList": "Back to list",
+    "lastEventPrefix": "last event",
+    "revealIdentity": "Reveal identity",
+    "hideIdentity": "Hide identity",
+    "tabs": {
+      "synthesis": "Summary",
+      "dimensions": "Dimensions",
+      "trajectory": "Trajectory",
+      "validations": "Validations"
+    },
+    "dimensionsIntro": "The 11 dimensions of the measurement framework, grouped into 4 axes of the learning profile — definitions and formulas in Measurement Framework.",
+    "clusters": {
+      "acquisition": "Acquisition",
+      "durability": "Durability",
+      "regulation": "Regulation",
+      "support": "Support"
+    },
+    "validationsIntro": "Queue of hypotheses to be validated by a human before any application (Interpretation Matrix §5).",
+    "validationFields": {
+      "hypothesis": "Hypothesis",
+      "elements": "Elements used",
+      "confidence": "Confidence level",
+      "alternative": "Alternative explanation",
+      "proposedAction": "Proposed action"
+    },
+    "proposedOn": "Proposed on {{date}}",
+    "closestProfile": "Closest profile",
+    "analysisConfidence": "Analysis confidence",
+    "dataQuality": "Data quality",
+    "reevaluationOn": "Re-evaluation on {{date}}",
+    "trajectorySubtitle": "Timestamped chronology of events and the Kapsul feature involved"
+  },
+  "exportPage": {
+    "intro": "Every exported package preserves the evidence, date and source feature of each measure — no aggregate leaves the system without its justification. Each generation is logged with the sender's identity.",
+    "newPackage": "New audit package",
+    "newPackageSub": "Select scope, format and dimensions to include",
+    "scopeLearner": "Individual learner",
+    "scopeClass": "Class (aggregated)",
+    "auditCode": "Audit code",
+    "dimensionsIncluded": "Dimensions included",
+    "format": "Format",
+    "generating": "Generating…",
+    "generatePackage": "Generate audit package",
+    "historyTitle": "Export history",
+    "historySub": "Generated, sealed and timestamped packages",
+    "columns": {
+      "package": "Package",
+      "scope": "Scope",
+      "dimensions": "Dimensions",
+      "format": "Format",
+      "created": "Generated on",
+      "by": "By"
+    },
+    "dimOptions": {
+      "synthesis": "Summary",
+      "elevenDimensions": "The 11 dimensions",
+      "initialLevel": "Initial level",
+      "progression": "Progress",
+      "mastery": "Mastery",
+      "retention": "Retention",
+      "transfer": "Transfer",
+      "aidResponse": "Response to aid",
+      "cognitiveLoad": "Cognitive load",
+      "metacognition": "Metacognition",
+      "selfRegulation": "Self-regulation",
+      "feedback": "Feedback",
+      "helpSeeking": "Help seeking",
+      "trajectory": "Trajectory",
+      "validations": "Validations"
+    }
+  },
+  "referentielPage": {
+    "title": "Measurement framework — learner profile",
+    "anonymisedIdentity": "Anonymised identity",
+    "intro": "What the student can do, under which conditions and with what autonomy — 11 dimensions, 64 source measures.",
+    "averageScore": "Average score",
+    "elevenDimensions": "The 11 dimensions",
+    "radarTitle": "Radar profile",
+    "radarSubtitle": "Illustrative example, never an overall score",
+    "dynamicSummaryTitle": "Dynamic profile summary",
+    "dynamicSummarySub": "Generated from the 11 scores — strengths and watch points to date",
+    "strength": "Strength",
+    "watch": "To monitor",
+    "underDevelopment": "Under development",
+    "observationTitle": "What I observe for ETU-001",
+    "observationSub": "Follow-up note — cross-section of the 11 dimensions on this module",
+    "disclaimer": "Descriptive reading, not diagnostic — Kapsul framework configurations; human validation required before any action.",
+    "backToReferentiel": "Measurement framework",
+    "measuresCount": "{{count}} measures — average = dimension score · click to view sessions",
+    "profileMeaning": "What this means for the profile",
+    "viewSessions": "View sessions",
+    "method": "Method",
+    "currentScore": "current score",
+    "sessionsProduced": "Sessions that produced this score — {{count}} observations",
+    "productivityShort": "Productivity",
+    "dimensions": {
+      "initialLevel": "Initial level",
+      "progression": "Progress",
+      "mastery": "Mastery",
+      "retention": "Retention",
+      "transfer": "Transfer",
+      "aidResponse": "Response to aid",
+      "cognitiveLoad": "Cognitive load",
+      "metacognition": "Metacognition",
+      "selfRegulation": "Self-regulation",
+      "pedagogicalProductivity": "Pedagogical productivity",
+      "helpSeeking": "Help seeking"
+    }
+  },
+  "iaViews": {
+    "activityKpi": {
+      "interactions": "AI interactions",
+      "sessions": "AI sessions",
+      "avgDuration": "Avg. session duration",
+      "perSession": "per session",
+      "dominantAgent": "Dominant agent",
+      "ofInteractions": "42% of interactions",
+      "docTransformRate": "Document transformation rate",
+      "avgConfidence": "Avg. response confidence",
+      "avgAiScore": "average AI score"
+    },
+    "byClassTitle": "AI activity by class",
+    "byClassSub": "Sessions and dominant agent",
+    "globalInsightTitle": "Global AI insight",
+    "activateRule": "Activate a rule",
+    "rulesKpi": {
+      "totalRules": "Total rules",
+      "activeCount": "8 active",
+      "automaticRules": "Automatic rules",
+      "triggeredByAi": "AI-triggered",
+      "manualRules": "Manual rules",
+      "createdManually": "created manually",
+      "recommended": "Recommended",
+      "pending": "pending",
+      "avgEngagementImpact": "Avg. engagement impact",
+      "conflicts": "Conflicts detected",
+      "toResolve": "to resolve"
+    },
+    "templatesTitle": "Pedagogical rule templates",
+    "templatesSub": "Apply a predefined template in one click",
+    "createRule": "Create a rule",
+    "limitLabel": "Limit",
+    "targetLabel": "Target",
+    "useTemplate": "Use",
+    "rulesHistoryTitle": "Active rules and history",
+    "rulesHistorySub": "Tracking active pedagogical rules",
+    "columns": {
+      "template": "Template",
+      "impact": "Impact"
+    },
+    "templates": {
+      "examMode": "Exam mode",
+      "autonomyMode": "Autonomy mode",
+      "activePracticeMode": "Active practice mode",
+      "preExamRevision": "Pre-exam revision",
+      "socraticBoost": "Socratic boost",
+      "antiExplanationDependency": "Anti-explanation dependency"
+    }
+  },
+  "contenusPage": {
+    "documents": {
+      "kpi": {
+        "created": "Documents created",
+        "active": "Active documents",
+        "activeSub": "recently viewed",
+        "shared": "Shared documents",
+        "sharedSub": "between students",
+        "transformRate": "AI transformation rate",
+        "enriched": "Enriched by suggestion",
+        "enrichedSub": "suggestions accepted",
+        "highImpact": "Linked to strong progress",
+        "highImpactSub": "high-impact docs"
+      },
+      "allDocuments": "All documents",
+      "searchPlaceholder": "Search for a document or author...",
+      "columns": {
+        "title": "Title",
+        "author": "Author",
+        "class": "Class",
+        "course": "Course",
+        "modified": "Modified",
+        "aiSuggestions": "AI suggestions",
+        "views": "Views",
+        "impact": "Impact",
+        "shared": "Shared",
+        "actions": "Actions"
+      },
+      "flashcards": "Flashcards",
+      "impactLevels": {
+        "high": "High",
+        "medium": "Medium",
+        "low": "Low"
+      }
+    },
+    "resources": {
+      "kpi": {
+        "total": "Total resources",
+        "totalSub": "6 types",
+        "consulted": "Consulted",
+        "consultationRate": "Consultation rate",
+        "lowComprehension": "Low comprehension",
+        "lowComprehensionSub": "score < 55%",
+        "highlyUseful": "Highly useful",
+        "highlyUsefulSub": "high impact",
+        "addedThisMonth": "Added this month",
+        "addedThisMonthSub": "new resources"
+      }
+    },
+    "supports": {
+      "kpi": {
+        "imported": "Imported materials",
+        "importedSub": "all formats",
+        "analyzed": "AI-analysed",
+        "concepts": "Concepts extracted",
+        "toQuiz": "Converted to quizzes",
+        "toQuizSub": "quizzes generated",
+        "toFlashcards": "Converted to flashcards",
+        "toFlashcardsSub": "sets created",
+        "toOptimize": "To optimise",
+        "toOptimizeSub": "quality < 65%"
+      },
+      "title": "Course materials",
+      "subtitle": "AI analysis · extracted concepts · pedagogical transformation",
+      "libraryTitle": "Resource library",
+      "librarySub": "Pedagogical performance and comprehension rate",
+      "addResource": "Add resource",
+      "importSupport": "Import material",
+      "columns": {
+        "resource": "Resource",
+        "type": "Type",
+        "course": "Course",
+        "views": "Views",
+        "aiQuestions": "AI questions",
+        "comprehension": "Comprehension",
+        "impact": "Impact",
+        "actions": "Actions",
+        "support": "Material",
+        "analysis": "AI analysis",
+        "concepts": "Concepts",
+        "quiz": "Quiz",
+        "flashcards": "Flashcards",
+        "quality": "Quality"
+      },
+      "analytics": "Analytics",
+      "analyze": "Analyse",
+      "generateQuiz": "Generate quiz",
+      "analysisStatus": {
+        "analyzed": "Analysed",
+        "pending": "Pending"
+      }
+    }
   },
   "views": {
     "pilotage": {

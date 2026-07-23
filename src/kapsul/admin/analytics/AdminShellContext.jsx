@@ -8,8 +8,8 @@ const AdminShellContext = createContext(null);
 
 export function AdminShellProvider({ children }) {
   const navigate = useNavigate();
-  const [period, setPeriod] = useState('Cette semaine');
-  const [selectedClass, setSelectedClass] = useState('Toutes les classes');
+  const [period, setPeriod] = useState('week');
+  const [selectedClass, setSelectedClass] = useState('all');
   const [openRuleModal, setOpenRuleModal] = useState(false);
 
   const openRule = useCallback(() => setOpenRuleModal(true), []);

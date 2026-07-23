@@ -2,19 +2,15 @@ import React, { useState } from 'react';
 import { AdminIcon } from '../design/primitives.jsx';
 import { useAuth } from '../../auth/AuthContext.jsx';
 import { AdminLanguageSwitcher } from '../i18n/AdminLanguageSwitcher.jsx';
+import { useAdminTranslation } from '../i18n/useAdminTranslation.js';
 
-const PAGE_META = {
-  overview: { title: 'Vue d\'ensemble', sub: 'Pilotage pédagogique et activité IA' },
-  pedagogie: { title: 'Tableau pédagogique', sub: 'Maîtrise, rétention, transfert — mesure et gouvernance responsable' },
-  audit: { title: 'Audit pédagogique', sub: 'Profils anonymisés, 11 dimensions datées, trajectoire et validations' },
-  referentiel: { title: 'Référentiel de mesure', sub: 'Définitions, formules et règles de qualité des données — fondement de chaque mesure affichée' },
-  'export-center': { title: 'Centre d\'export', sub: 'Génération de paquets d\'audit OpenXML, scellés et horodatés' },
-  docs: { title: 'Documents', sub: 'Gestion des documents de cours' },
-  supports: { title: 'Supports de cours', sub: 'Analyse IA · concepts extraits · transformation pédagogique' },
-  'ai-control': { title: 'Contrôle des modes IA', sub: 'Règles pédagogiques temporaires' },
-  'ai-courses': { title: 'Usage par cours', sub: 'Répartition des agents IA' },
-  'ai-activity': { title: 'Activité IA', sub: 'Interactions et tendances' },
-};
+const PERIOD_OPTIONS = [
+  { value: 'week', labelKey: 'week' },
+  { value: 'month', labelKey: 'month' },
+  { value: 'semester', labelKey: 'semester' },
+];
+
+const CLASS_OPTIONS = ['all', 'L2 Cognitif', 'L3 Neuro', 'M1 Méthodo'];
 
 function userInitials(user) {
   const name = user?.name || user?.email || '';
@@ -24,11 +20,32 @@ function userInitials(user) {
   return 'AD';
 }
 
+function pageMetaKey(activeView) {
+  if (activeView === 'export-center') return 'export-center';
+  if (activeView === 'ai-activity') return 'ai-activity';
+  if (activeView === 'ai-courses') return 'ai-courses';
+  if (activeView === 'ai-control') return 'ai-control';
+  return activeView;
+}
+
 export const AdminHeader = ({ activeView, period, setPeriod, selectedClass, setSelectedClass }) => {
+  const { t } = useAdminTranslation();
   const { user } = useAuth();
   const initials = userInitials(user);
   const [searchFocused, setSearchFocused] = useState(false);
-  const meta = PAGE_META[activeView] || { title: 'Kapsul Admin', sub: 'Centre de pilotage pédagogique' };
+  const metaKey = pageMetaKey(activeView);
+  const meta = t(`header.pageMeta.${metaKey}.title`, { defaultValue: '' })
+    ? {
+      title: t(`header.pageMeta.${metaKey}.title`),
+      sub: t(`header.pageMeta.${metaKey}.sub`),
+    }
+    : {
+      title: t('header.pageMeta.default.title'),
+      sub: t('header.pageMeta.default.sub'),
+    };
+
+  const periodLabel = PERIOD_OPTIONS.find(o => o.value === period);
+  const classLabel = selectedClass === 'all' ? t('header.allClasses') : selectedClass;
 
   return (
     <div style={{
@@ -37,13 +54,11 @@ export const AdminHeader = ({ activeView, period, setPeriod, selectedClass, setS
       display: 'flex', alignItems: 'center',
       padding: '0 28px', gap: 16, flexShrink: 0,
     }}>
-      {/* Title */}
       <div style={{ minWidth: 240 }}>
         <div style={{ fontWeight: 700, fontSize: 18, color: '#111827', letterSpacing: '-0.01em', lineHeight: 1 }}>{meta.title}</div>
         <div style={{ fontSize: 12, color: '#9CA3AF', marginTop: 2 }}>{meta.sub}</div>
       </div>
 
-      {/* Search */}
       <div style={{
         flex: 1, maxWidth: 420,
         display: 'flex', alignItems: 'center', gap: 8,
@@ -55,7 +70,7 @@ export const AdminHeader = ({ activeView, period, setPeriod, selectedClass, setS
         <input
           onFocus={() => setSearchFocused(true)}
           onBlur={() => setSearchFocused(false)}
-          placeholder="Rechercher un étudiant, une classe, un cours…"
+          placeholder={t('header.searchPlaceholder')}
           style={{
             flex: 1, border: 'none', outline: 'none', background: 'transparent',
             fontSize: 13, color: '#111827', fontFamily: 'inherit',
@@ -64,21 +79,26 @@ export const AdminHeader = ({ activeView, period, setPeriod, selectedClass, setS
 
       <div style={{ flex: 1 }} />
 
-      {/* Filters */}
       <FilterSelect
-        value={period}
-        onChange={setPeriod}
-        options={['Cette semaine', 'Ce mois', 'Semestre']}
-        icon="calendar" />
+        value={periodLabel ? t(`header.period.${periodLabel.labelKey}`) : period}
+        onChange={(label) => {
+          const opt = PERIOD_OPTIONS.find(o => t(`header.period.${o.labelKey}`) === label);
+          if (opt) setPeriod(opt.value);
+        }}
+        options={PERIOD_OPTIONS.map(o => t(`header.period.${o.labelKey}`))}
+        icon="calendar"
+      />
       <FilterSelect
-        value={selectedClass}
-        onChange={setSelectedClass}
-        options={['Toutes les classes', 'L2 Cognitif', 'L3 Neuro', 'M1 Méthodo']}
-        icon="graduation-cap" />
+        value={classLabel}
+        onChange={(label) => {
+          setSelectedClass(label === t('header.allClasses') ? 'all' : label);
+        }}
+        options={CLASS_OPTIONS.map(c => (c === 'all' ? t('header.allClasses') : c))}
+        icon="graduation-cap"
+      />
 
       <AdminLanguageSwitcher compact />
 
-      {/* Notif */}
       <button style={{
         position: 'relative', width: 38, height: 38, borderRadius: 10,
         background: '#F8FAFC', border: '1px solid #E5E7EB',
@@ -93,7 +113,6 @@ export const AdminHeader = ({ activeView, period, setPeriod, selectedClass, setS
         }} />
       </button>
 
-      {/* Avatar */}
       <div style={{
         width: 36, height: 36, borderRadius: '50%', cursor: 'pointer',
         background: 'linear-gradient(135deg,#1D4ED8,#7C3AED)',
@@ -140,4 +159,4 @@ function FilterSelect({ value, onChange, options, icon }) {
       )}
     </div>
   );
-};
+}

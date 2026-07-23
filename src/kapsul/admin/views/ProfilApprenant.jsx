@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { AdminIcon, AdminBadge, PrimaryBtn, GhostBtn, PedagoStatusBadge } from '../design/primitives.jsx';
+import { useAdminTranslation, translateValidationStatus } from '../i18n/useAdminTranslation.js';
 
 // Fondé sur le Cahier technique du dashboard pédagogique Kapsul (v1.0, 20/07/2026).
 // Doctrine : décrire un comportement observé, jamais une essence. Toute mesure reste
@@ -161,9 +162,13 @@ const SectionTitle = ({ icon, color, title, hint }) => (
   </div>
 );
 
-const NA = () => <span style={{ color: '#9CA3AF', fontSize: 11 }}>Non établi</span>;
+const NA = () => {
+  const { t } = useAdminTranslation();
+  return <span style={{ color: '#9CA3AF', fontSize: 11 }}>{t('common.notEstablished')}</span>;
+};
 
 export const ProfilApprenantModal = ({ student, onClose }) => {
+  const { t } = useAdminTranslation();
   const [contest, setContest] = useState(false);
   const [contestText, setContestText] = useState('');
   const [contestSent, setContestSent] = useState(false);
@@ -171,6 +176,27 @@ export const ProfilApprenantModal = ({ student, onClose }) => {
 
   if (!student) return null;
   const data = STUDENT_PROFILES[student.name] || genericProfile(student);
+  const nextStepRows = [
+    { label: t('users.profile.nextStepFields.finding'), value: data.prochaineEtape.constat },
+    { label: t('users.profile.nextStepFields.elements'), value: data.prochaineEtape.elements },
+    { label: t('users.profile.nextStepFields.confidence'), value: data.prochaineEtape.confiance },
+    { label: t('users.profile.nextStepFields.alternative'), value: data.prochaineEtape.alternative },
+    { label: t('users.profile.nextStepFields.suggestedAction'), value: data.prochaineEtape.action },
+    { label: t('users.profile.nextStepFields.objective'), value: data.prochaineEtape.objectif },
+  ];
+  const dataQualityRows = [
+    { label: t('users.profile.dataQuality.volume'), value: data.dataQuality.volume, icon: 'layers' },
+    { label: t('users.profile.dataQuality.diversity'), value: data.dataQuality.diversite, icon: 'grid' },
+    { label: t('users.profile.dataQuality.temporality'), value: data.dataQuality.temporalite, icon: 'clock' },
+    { label: t('users.profile.dataQuality.confidence'), value: data.dataQuality.confiance, icon: 'shield' },
+  ];
+  const loadColumns = [
+    t('users.profile.loadColumns.concept'),
+    t('users.profile.loadColumns.avgTime'),
+    t('users.profile.loadColumns.attempts'),
+    t('users.profile.loadColumns.hints'),
+    t('users.profile.loadColumns.effort'),
+  ];
 
   return (
     <div onClick={onClose} style={{
@@ -190,7 +216,7 @@ export const ProfilApprenantModal = ({ student, onClose }) => {
             </div>
             <div>
               <div style={{ fontSize: 16, fontWeight: 800, color: '#111827' }}>{student.name}</div>
-              <div style={{ fontSize: 12, color: '#6B7280', marginTop: 1 }}>{data.class} · dernière activité {data.updated} · Profil</div>
+              <div style={{ fontSize: 12, color: '#6B7280', marginTop: 1 }}>{data.class} · {t('common.lastActivity', { date: data.updated })} · {t('common.profile')}</div>
             </div>
           </div>
           <button onClick={onClose} style={{ width: 30, height: 30, borderRadius: 8, background: '#F8FAFC', border: '1px solid #E5E7EB', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}>
@@ -200,17 +226,17 @@ export const ProfilApprenantModal = ({ student, onClose }) => {
 
         <div style={{ padding: 24, display: 'flex', flexDirection: 'column', gap: 22 }}>
           <div style={{ fontSize: 12, color: '#6B7280', background: '#F8FAFC', border: '1px solid #F1F5F9', borderRadius: 10, padding: '10px 14px', lineHeight: 1.6 }}>
-            Ce dashboard décrit ce que l'étudiant parvient à faire, dans quelles conditions et avec quelles aides — jamais ce qu'il « est ». Aucun score global de capacité n'est calculé. Chaque mesure reste reliée à une preuve, une période et un volume d'observations.
+            {t('users.profile.disclaimer')}
           </div>
 
           {/* Configuration pédagogique dynamique */}
           <div style={{ border: '1px solid #DBEAFE', background: '#EFF6FF', borderRadius: 14, padding: 16 }}>
             <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
               <div>
-                <div style={{ fontSize: 10, fontWeight: 700, color: '#1D4ED8', textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: 4 }}>Configuration observée · non une identité</div>
+                <div style={{ fontSize: 10, fontWeight: 700, color: '#1D4ED8', textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: 4 }}>{t('users.profile.configurationLabel')}</div>
                 <div style={{ fontSize: 15, fontWeight: 800, color: '#111827' }}>{data.configuration.label}</div>
               </div>
-              <AdminBadge color="#1D4ED8" bg="#fff" border="#BFDBFE">Réévaluation le {data.configuration.reeval}</AdminBadge>
+              <AdminBadge color="#1D4ED8" bg="#fff" border="#BFDBFE">{t('auditPage.reevaluationOn', { date: data.configuration.reeval })}</AdminBadge>
             </div>
             <div style={{ fontSize: 12.5, color: '#374151', marginTop: 8, lineHeight: 1.6 }}>{data.configuration.indices}</div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 10, fontSize: 12, color: '#1D4ED8', fontWeight: 600 }}>
@@ -223,24 +249,19 @@ export const ProfilApprenantModal = ({ student, onClose }) => {
 
           {/* Qualité des données */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 10 }}>
-            {[
-              { label: 'Volume', value: data.dataQuality.volume, icon: 'layers' },
-              { label: 'Diversité de contexte', value: data.dataQuality.diversite, icon: 'grid' },
-              { label: 'Temporalité', value: data.dataQuality.temporalite, icon: 'clock' },
-              { label: 'Confiance globale', value: data.dataQuality.confiance, icon: 'shield' },
-            ].map((t, i) => (
+            {dataQualityRows.map((row, i) => (
               <div key={i} style={{ border: '1px solid #F1F5F9', borderRadius: 12, padding: '10px 12px', background: '#FAFBFC' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 10.5, fontWeight: 700, color: '#9CA3AF', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                  <AdminIcon name={t.icon} size={12} color="#9CA3AF" />{t.label}
+                  <AdminIcon name={row.icon} size={12} color="#9CA3AF" />{row.label}
                 </div>
-                <div style={{ fontSize: 12, fontWeight: 600, color: '#374151', marginTop: 4, lineHeight: 1.4 }}>{t.value}</div>
+                <div style={{ fontSize: 12, fontWeight: 600, color: '#374151', marginTop: 4, lineHeight: 1.4 }}>{row.value}</div>
               </div>
             ))}
           </div>
 
           {/* 1. Situation actuelle */}
           <div>
-            <SectionTitle icon="target" color="#2563EB" title="Situation actuelle" hint="Niveau initial, maîtrise, rétention et transfert — par compétence, avec preuve et statut" />
+            <SectionTitle icon="target" color="#2563EB" title={t('users.profile.currentSituation')} hint={t('users.profile.currentSituationHint')} />
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               {data.concepts.map((c, i) => (
                 <div key={i} style={{ border: '1px solid #F1F5F9', borderRadius: 10, padding: '12px 14px' }}>
@@ -253,7 +274,7 @@ export const ProfilApprenantModal = ({ student, onClose }) => {
                   </div>
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12, marginBottom: 8 }}>
                     <div>
-                      <div style={{ fontSize: 10, color: '#9CA3AF', marginBottom: 4 }}>Niveau initial → maîtrise</div>
+                      <div style={{ fontSize: 10, color: '#9CA3AF', marginBottom: 4 }}>{t('referentielPage.dimensions.initialLevel')} → {t('referentielPage.dimensions.mastery')}</div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                         <span style={{ fontSize: 11, fontWeight: 600, color: '#9CA3AF' }}>{c.niveauInitial}%</span>
                         <PBar value={c.maitrise} color="#2563EB" />
@@ -262,7 +283,7 @@ export const ProfilApprenantModal = ({ student, onClose }) => {
                       <div style={{ fontSize: 10, color: '#9CA3AF', marginTop: 3 }}>{c.pente}</div>
                     </div>
                     <div>
-                      <div style={{ fontSize: 10, color: '#9CA3AF', marginBottom: 4 }}>Rétention (immédiat → J+7)</div>
+                      <div style={{ fontSize: 10, color: '#9CA3AF', marginBottom: 4 }}>{t('referentielPage.dimensions.retention')} (immédiat → J+7)</div>
                       {c.retention.j7 != null ? (
                         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                           <span style={{ fontSize: 11, color: '#9CA3AF' }}>{c.retention.immediate}%</span>
@@ -272,7 +293,7 @@ export const ProfilApprenantModal = ({ student, onClose }) => {
                       ) : <NA />}
                     </div>
                     <div>
-                      <div style={{ fontSize: 10, color: '#9CA3AF', marginBottom: 4 }}>Transfert ({c.transfert.contexte || '—'})</div>
+                      <div style={{ fontSize: 10, color: '#9CA3AF', marginBottom: 4 }}>{t('referentielPage.dimensions.transfer')} ({c.transfert.contexte || t('common.dash')})</div>
                       {c.transfert.ratio != null ? (
                         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                           <PBar value={Math.round(c.transfert.ratio * 100)} color={c.transfert.ratio >= 0.6 ? '#16A34A' : '#D97706'} />
@@ -281,7 +302,7 @@ export const ProfilApprenantModal = ({ student, onClose }) => {
                       ) : <NA />}
                     </div>
                     <div>
-                      <div style={{ fontSize: 10, color: '#9CA3AF', marginBottom: 4 }}>Réponse à l'aide (0–5)</div>
+                      <div style={{ fontSize: 10, color: '#9CA3AF', marginBottom: 4 }}>{t('referentielPage.dimensions.aidResponse')} (0–5)</div>
                       {c.reponseAide != null ? (
                         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                           <PBar value={c.reponseAide * 20} color="#7C3AED" />
@@ -290,7 +311,7 @@ export const ProfilApprenantModal = ({ student, onClose }) => {
                       ) : <NA />}
                     </div>
                   </div>
-                  <div style={{ fontSize: 11, color: '#9CA3AF' }}>Preuve : {c.evidence} · n = {c.n} observation(s) · dernière aide : {c.aide.type} (niveau {c.aide.niveau}/7)</div>
+                  <div style={{ fontSize: 11, color: '#9CA3AF' }}>{t('common.evidence')} : {c.evidence} · n = {c.n} observation(s) · dernière aide : {c.aide.type} (niveau {c.aide.niveau}/7)</div>
                 </div>
               ))}
             </div>
@@ -298,13 +319,13 @@ export const ProfilApprenantModal = ({ student, onClose }) => {
 
           {/* Calibration */}
           <div>
-            <SectionTitle icon="scale" color="#0891B2" title="Calibration : confiance déclarée / performance réelle" hint="Confiance déclarée avant l'exercice vs. résultat mesuré après — jamais un état émotionnel" />
+            <SectionTitle icon="scale" color="#0891B2" title={t('users.profile.calibration')} hint={t('users.profile.calibrationHint')} />
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               {data.confidence.map((c, i) => {
                 const gap = c.declared - c.actual;
-                const tag = gap > 15 ? { color: '#D97706', bg: '#FFFBEB', border: '#FDE68A', text: 'Confiance supérieure aux résultats' }
-                  : gap < -10 ? { color: '#2563EB', bg: '#EFF6FF', border: '#BFDBFE', text: 'Maîtrise sous-estimée' }
-                  : { color: '#16A34A', bg: '#F0FDF4', border: '#BBF7D0', text: 'Calibration alignée' };
+                const tag = gap > 15 ? { color: '#D97706', bg: '#FFFBEB', border: '#FDE68A', text: t('users.profile.calibrationTags.confidenceHigher') }
+                  : gap < -10 ? { color: '#2563EB', bg: '#EFF6FF', border: '#BFDBFE', text: t('users.profile.calibrationTags.masteryUnderestimated') }
+                  : { color: '#16A34A', bg: '#F0FDF4', border: '#BBF7D0', text: t('users.profile.calibrationTags.aligned') };
                 return (
                   <div key={i} style={{ border: '1px solid #F1F5F9', borderRadius: 10, padding: '10px 12px' }}>
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8, flexWrap: 'wrap', gap: 6 }}>
@@ -313,15 +334,15 @@ export const ProfilApprenantModal = ({ student, onClose }) => {
                     </div>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                        <span style={{ fontSize: 10, color: '#9CA3AF', width: 100, flexShrink: 0 }}>Confiance déclarée</span>
+                        <span style={{ fontSize: 10, color: '#9CA3AF', width: 100, flexShrink: 0 }}>{t('common.declared')}</span>
                         <PBar value={c.declared} color="#94A3B8" /><span style={{ fontSize: 11, fontWeight: 600, width: 30 }}>{c.declared}%</span>
                       </div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                        <span style={{ fontSize: 10, color: '#9CA3AF', width: 100, flexShrink: 0 }}>Performance réelle</span>
+                        <span style={{ fontSize: 10, color: '#9CA3AF', width: 100, flexShrink: 0 }}>{t('common.actual')}</span>
                         <PBar value={c.actual} color="#2563EB" /><span style={{ fontSize: 11, fontWeight: 600, width: 30 }}>{c.actual}%</span>
                       </div>
                     </div>
-                    <div style={{ fontSize: 10, color: '#9CA3AF', marginTop: 6 }}>Basé sur {c.n} déclaration(s) de confiance suivie(s) d'un exercice noté</div>
+                    <div style={{ fontSize: 10, color: '#9CA3AF', marginTop: 6 }}>{t('users.profile.confidenceBasedOn', { count: c.n })}</div>
                   </div>
                 );
               })}
@@ -330,11 +351,11 @@ export const ProfilApprenantModal = ({ student, onClose }) => {
 
           {/* Charge cognitive */}
           <div>
-            <SectionTitle icon="clock" color="#F97316" title="Charge cognitive (proxy comportemental)" hint="Temps de résolution, tentatives, indices et effort déclaré (1–7) — aucune inférence sur l'état émotionnel" />
+            <SectionTitle icon="clock" color="#F97316" title={t('users.profile.cognitiveLoad')} />
             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
               <thead>
                 <tr style={{ borderBottom: '1px solid #F1F5F9' }}>
-                  {['Concept', 'Temps moyen', 'Tentatives moy.', 'Indices moy.', 'Effort déclaré (1–7)'].map(h => (
+                  {loadColumns.map(h => (
                     <th key={h} style={{ padding: '6px 10px', textAlign: 'left', fontSize: 10.5, fontWeight: 700, color: '#9CA3AF', textTransform: 'uppercase', letterSpacing: '0.06em' }}>{h}</th>
                   ))}
                 </tr>
@@ -355,8 +376,8 @@ export const ProfilApprenantModal = ({ student, onClose }) => {
 
           {/* Trajectoire */}
           <div>
-            <SectionTitle icon="activity" color="#7C3AED" title="Trajectoire" hint="Chronologie des activités, aides mobilisées et résultats obtenus" />
-            {data.trajectoire.length === 0 ? <div style={{ fontSize: 12, color: '#9CA3AF', fontStyle: 'italic' }}>Aucun événement suffisant pour reconstituer une trajectoire.</div> : (
+            <SectionTitle icon="activity" color="#7C3AED" title={t('users.profile.trajectory')} />
+            {data.trajectoire.length === 0 ? <div style={{ fontSize: 12, color: '#9CA3AF', fontStyle: 'italic' }}>{t('users.profile.noTrajectory')}</div> : (
               <div style={{ display: 'flex', flexDirection: 'column' }}>
                 {data.trajectoire.map((t, i) => (
                   <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '8px 0', borderBottom: i < data.trajectoire.length - 1 ? '1px solid #F8FAFC' : 'none' }}>
@@ -373,8 +394,8 @@ export const ProfilApprenantModal = ({ student, onClose }) => {
 
           {/* Stratégies efficaces */}
           <div>
-            <SectionTitle icon="lightbulb" color="#16A34A" title="Stratégies efficaces" hint="Aides et formats associés à un gain réel — base pour le retrait progressif de l'étayage" />
-            {data.strategies.length === 0 ? <div style={{ fontSize: 12, color: '#9CA3AF', fontStyle: 'italic' }}>Pas encore d'aide associée à un gain confirmé.</div> : (
+            <SectionTitle icon="lightbulb" color="#16A34A" title={t('users.profile.effectiveStrategies')} />
+            {data.strategies.length === 0 ? <div style={{ fontSize: 12, color: '#9CA3AF', fontStyle: 'italic' }}>{t('users.profile.noEffectiveStrategies')}</div> : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                 {data.strategies.map((s, i) => (
                   <div key={i} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, border: '1px solid #BBF7D0', background: '#F0FDF4', borderRadius: 10, padding: '9px 12px' }}>
@@ -382,7 +403,7 @@ export const ProfilApprenantModal = ({ student, onClose }) => {
                       <div style={{ fontSize: 12.5, fontWeight: 600, color: '#111827' }}>{s.aide} · {s.concept}</div>
                       <div style={{ fontSize: 11, color: '#6B7280', marginTop: 1 }}>{s.gain}</div>
                     </div>
-                    <AdminBadge color={s.transfert ? '#16A34A' : '#94A3B8'} bg="#fff" border={s.transfert ? '#BBF7D0' : '#E5E7EB'}>{s.transfert ? 'Transfert observé' : 'Transfert non établi'}</AdminBadge>
+                    <AdminBadge color={s.transfert ? '#16A34A' : '#94A3B8'} bg="#fff" border={s.transfert ? '#BBF7D0' : '#E5E7EB'}>{s.transfert ? t('users.profile.transferObserved') : t('users.profile.transferNotEstablished')}</AdminBadge>
                   </div>
                 ))}
               </div>
@@ -391,23 +412,16 @@ export const ProfilApprenantModal = ({ student, onClose }) => {
 
           {/* Explication */}
           <div>
-            <SectionTitle icon="message-square" color="#111827" title="Explication" hint="Synthèse contextualisée, sans jugement de personne" />
+            <SectionTitle icon="message-square" color="#111827" title={t('users.profile.explanation')} />
             <div style={{ fontSize: 13, color: '#374151', lineHeight: 1.7, border: '1px solid #F1F5F9', background: '#FAFBFC', borderRadius: 10, padding: '12px 14px' }}>{data.explication}</div>
           </div>
 
           {/* Prochaine étape — carte de recommandation (§6.5) */}
           <div>
-            <SectionTitle icon="flag" color="#1D4ED8" title="Prochaine étape" hint="Constat → éléments utilisés → confiance → autre explication possible → action → objectif → réévaluation" />
+            <SectionTitle icon="flag" color="#1D4ED8" title={t('users.profile.nextStep')} />
             <div style={{ border: '1px solid #DBEAFE', borderRadius: 12, padding: 16, background: '#F8FAFF' }}>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                {[
-                  { label: 'Constat', value: data.prochaineEtape.constat },
-                  { label: 'Éléments utilisés', value: data.prochaineEtape.elements },
-                  { label: 'Niveau de confiance', value: data.prochaineEtape.confiance },
-                  { label: 'Autre explication possible', value: data.prochaineEtape.alternative },
-                  { label: 'Action suggérée', value: data.prochaineEtape.action },
-                  { label: 'Objectif', value: data.prochaineEtape.objectif },
-                ].map((r, i) => (
+                {nextStepRows.map((r, i) => (
                   <div key={i} style={{ display: 'flex', gap: 12 }}>
                     <div style={{ fontSize: 11, fontWeight: 700, color: '#1D4ED8', width: 168, flexShrink: 0, textTransform: 'uppercase', letterSpacing: '0.04em' }}>{r.label}</div>
                     <div style={{ fontSize: 12.5, color: '#374151', lineHeight: 1.5 }}>{r.value}</div>
@@ -415,32 +429,32 @@ export const ProfilApprenantModal = ({ student, onClose }) => {
                 ))}
               </div>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 14, paddingTop: 14, borderTop: '1px solid #DBEAFE', flexWrap: 'wrap', gap: 10 }}>
-                <div style={{ fontSize: 11.5, color: '#6B7280' }}>Date de réévaluation : <strong style={{ color: '#111827' }}>{data.prochaineEtape.reeval}</strong></div>
+                <div style={{ fontSize: 11.5, color: '#6B7280' }}>{t('pedagogy.actionPlan.fields.reevaluation')} : <strong style={{ color: '#111827' }}>{data.prochaineEtape.reeval}</strong></div>
                 <div style={{ display: 'flex', gap: 8 }}>
-                  <GhostBtn small onClick={() => setDecision('Refusé')}>Refuser</GhostBtn>
-                  <GhostBtn small onClick={() => setDecision('Modifié')}>Modifier</GhostBtn>
-                  <PrimaryBtn icon="check" small onClick={() => setDecision('Accepté')}>Accepter</PrimaryBtn>
+                  <GhostBtn small onClick={() => setDecision('Refusé')}>{t('common.refuse')}</GhostBtn>
+                  <GhostBtn small onClick={() => setDecision('Modifié')}>{t('common.modify')}</GhostBtn>
+                  <PrimaryBtn icon="check" small onClick={() => setDecision('Accepté')}>{t('common.accept')}</PrimaryBtn>
                 </div>
               </div>
-              {decision && <div style={{ marginTop: 10, fontSize: 11.5, color: '#1D4ED8' }}>Décision enseignant enregistrée : {decision}. Effet mesuré à la prochaine observation.</div>}
+              {decision && <div style={{ marginTop: 10, fontSize: 11.5, color: '#1D4ED8' }}>{t('common.teacherDecisionRecorded', { decision: translateValidationStatus(t, decision) })}</div>}
             </div>
           </div>
 
           {/* Contestabilité */}
           <div>
-            <SectionTitle icon="edit" color="#6B7280" title="Contestabilité" hint="L'étudiant et l'enseignant peuvent signaler une donnée ou une interprétation" />
-            {!contest && !contestSent && <GhostBtn icon="flag" small onClick={() => setContest(true)}>Signaler une donnée ou une interprétation</GhostBtn>}
+            <SectionTitle icon="edit" color="#6B7280" title={t('users.profile.contestability')} />
+            {!contest && !contestSent && <GhostBtn icon="flag" small onClick={() => setContest(true)}>{t('users.profile.flagData')}</GhostBtn>}
             {contest && !contestSent && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                <textarea value={contestText} onChange={e => setContestText(e.target.value)} placeholder="Décrire la donnée ou l'interprétation contestée…"
+                <textarea value={contestText} onChange={e => setContestText(e.target.value)} placeholder={t('users.profile.contestPlaceholder')}
                   style={{ width: '100%', minHeight: 70, border: '1px solid #E5E7EB', borderRadius: 10, padding: 10, fontFamily: 'inherit', fontSize: 12.5, resize: 'vertical' }} />
                 <div style={{ display: 'flex', gap: 8 }}>
-                  <PrimaryBtn small onClick={() => setContestSent(true)}>Envoyer au responsable pédagogique</PrimaryBtn>
-                  <GhostBtn small onClick={() => setContest(false)}>Annuler</GhostBtn>
+                  <PrimaryBtn small onClick={() => setContestSent(true)}>{t('common.send')}</PrimaryBtn>
+                  <GhostBtn small onClick={() => setContest(false)}>{t('common.cancel')}</GhostBtn>
                 </div>
               </div>
             )}
-            {contestSent && <div style={{ fontSize: 12, color: '#16A34A' }}>Signalement transmis — une réponse humaine est requise avant toute modification du profil.</div>}
+            {contestSent && <div style={{ fontSize: 12, color: '#16A34A' }}>{t('users.profile.contestSent')}</div>}
           </div>
         </div>
       </div>

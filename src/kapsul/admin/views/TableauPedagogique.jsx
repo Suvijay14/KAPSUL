@@ -1,16 +1,14 @@
 import React, { useState } from 'react';
 import { AdminBadge, AdminCard, SectionHeader, PrimaryBtn, GhostBtn, PedagoStatusBadge } from '../design/primitives.jsx';
-
-// Principe directeur : décrire ce que la classe parvient à faire, dans quelles conditions, jamais un
-// classement nominatif des étudiants. Statuts temporaires, jamais de rouge permanent.
+import { useAdminTranslation, translateValidationStatus } from '../i18n/useAdminTranslation.js';
 
 const PEDA_CLASSES = ['L3 Sciences Cognitives', 'M1 Méthodologie', 'Statistiques L3'];
 
 const COMPETENCES = [
   { name: 'Charge cognitive (Sweller)', maitrise: 66, pente: '+6 pts / occasion', retention: 71, transfert: 54, n: 44, statut: 'En consolidation' },
-  { name: 'Mémoire de travail',         maitrise: 49, pente: '+3 pts / occasion', retention: 38, transfert: 22, n: 44, statut: 'À étayer' },
-  { name: 'Effet de génération',        maitrise: 61, pente: '+5 pts / occasion', retention: 66, transfert: 58, n: 41, statut: 'En consolidation' },
-  { name: 'Courbe de l\'oubli',      maitrise: 73, pente: '+7 pts / occasion', retention: 77, transfert: 69, n: 39, statut: 'Maîtrisé et maintenu' },
+  { name: 'Mémoire de travail', maitrise: 49, pente: '+3 pts / occasion', retention: 38, transfert: 22, n: 44, statut: 'À étayer' },
+  { name: 'Effet de génération', maitrise: 61, pente: '+5 pts / occasion', retention: 66, transfert: 58, n: 41, statut: 'En consolidation' },
+  { name: 'Courbe de l\'oubli', maitrise: 73, pente: '+7 pts / occasion', retention: 77, transfert: 69, n: 39, statut: 'Maîtrisé et maintenu' },
   { name: 'Évaluation dynamique (transfert proche)', maitrise: 44, pente: 'Instable selon les groupes', retention: null, transfert: null, n: 12, statut: 'Données insuffisantes' },
 ];
 
@@ -53,8 +51,15 @@ const RECOS = [
     action: 'Modifier le type d\'aide et demander une verbalisation du principe', objectif: 'Transfert observé chez ≥ 50% des étudiants aidés', reeval: '05/08/2026' },
 ];
 
-const CompetenceCard = ({ c }) => {
+const QUALITY_COLUMN_KEYS = ['competence', 'volume', 'diversity', 'temporality', 'traceability', 'comparability', 'signal'];
+
+const CompetenceCard = ({ c, t }) => {
   const [open, setOpen] = useState(false);
+  const metrics = [
+    { labelKey: 'mastery', value: c.maitrise },
+    { labelKey: 'retentionJ7', value: c.retention },
+    { labelKey: 'transfer', value: c.transfert },
+  ];
   return (
     <AdminCard style={{ cursor: 'pointer' }} hover>
       <div onClick={() => setOpen(!open)}>
@@ -63,13 +68,9 @@ const CompetenceCard = ({ c }) => {
           <PedagoStatusBadge status={c.statut} />
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10 }}>
-          {[
-            { label: 'Maîtrise', value: c.maitrise },
-            { label: 'Rétention J+7', value: c.retention },
-            { label: 'Transfert', value: c.transfert },
-          ].map((m, i) => (
+          {metrics.map((m, i) => (
             <div key={i}>
-              <div style={{ fontSize: 10, color: '#9CA3AF', marginBottom: 3 }}>{m.label}</div>
+              <div style={{ fontSize: 10, color: '#9CA3AF', marginBottom: 3 }}>{t(`pedagogy.competence.${m.labelKey}`)}</div>
               {m.value != null ? (
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                   <div style={{ flex: 1, height: 5, background: '#F1F5F9', borderRadius: 3 }}>
@@ -77,21 +78,21 @@ const CompetenceCard = ({ c }) => {
                   </div>
                   <span style={{ fontSize: 11.5, fontWeight: 700, color: '#111827' }}>{m.value}%</span>
                 </div>
-              ) : <span style={{ fontSize: 11, color: '#9CA3AF' }}>Non établi</span>}
+              ) : <span style={{ fontSize: 11, color: '#9CA3AF' }}>{t('common.notEstablished')}</span>}
             </div>
           ))}
         </div>
       </div>
       {open && (
         <div style={{ marginTop: 12, paddingTop: 12, borderTop: '1px solid #F1F5F9', fontSize: 11.5, color: '#6B7280', lineHeight: 1.6 }}>
-          {c.pente} · n = {c.n} étudiants avec au moins une observation sur cette compétence, période en cours.
+          {t('pedagogy.competence.observationDetail', { slope: c.pente, count: c.n })}
         </div>
       )}
     </AdminCard>
   );
 };
 
-const EvolutionBars = () => (
+const EvolutionBars = ({ t }) => (
   <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
     {EVOLUTION.map((e, i) => (
       <div key={i}>
@@ -106,15 +107,23 @@ const EvolutionBars = () => (
       </div>
     ))}
     <div style={{ display: 'flex', gap: 14, fontSize: 11, color: '#6B7280', marginTop: 2 }}>
-      <span style={{ display: 'flex', alignItems: 'center', gap: 5 }}><span style={{ width: 8, height: 8, borderRadius: 2, background: '#CBD5E1' }} />Avant intervention</span>
-      <span style={{ display: 'flex', alignItems: 'center', gap: 5 }}><span style={{ width: 8, height: 8, borderRadius: 2, background: '#16A34A' }} />Après intervention</span>
+      <span style={{ display: 'flex', alignItems: 'center', gap: 5 }}><span style={{ width: 8, height: 8, borderRadius: 2, background: '#CBD5E1' }} />{t('pedagogy.evolution.beforeIntervention')}</span>
+      <span style={{ display: 'flex', alignItems: 'center', gap: 5 }}><span style={{ width: 8, height: 8, borderRadius: 2, background: '#16A34A' }} />{t('pedagogy.evolution.afterIntervention')}</span>
     </div>
-    <div style={{ fontSize: 11, color: '#9CA3AF' }}>Courbes agrégées par cohorte — aucun classement nominatif des étudiants.</div>
+    <div style={{ fontSize: 11, color: '#9CA3AF' }}>{t('common.cohortDisclaimer')}</div>
   </div>
 );
 
-const RecommendationCard = ({ r }) => {
+const RecommendationCard = ({ r, t }) => {
   const [decision, setDecision] = useState(null);
+  const fields = [
+    { key: 'finding', value: r.interpretation },
+    { key: 'elements', value: r.elements },
+    { key: 'confidenceLevel', value: r.confiance },
+    { key: 'alternative', value: r.alternative },
+    { key: 'proposedAction', value: r.action },
+    { key: 'objective', value: r.objectif },
+  ];
   return (
     <div style={{ border: '1px solid #DBEAFE', borderRadius: 12, padding: 16, background: '#F8FAFF' }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8, flexWrap: 'wrap', gap: 6 }}>
@@ -122,40 +131,34 @@ const RecommendationCard = ({ r }) => {
         <span style={{ fontSize: 11.5, color: '#6B7280' }}>{r.concept}</span>
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-        {[
-          { label: 'Constat', value: r.interpretation },
-          { label: 'Éléments utilisés', value: r.elements },
-          { label: 'Niveau de confiance', value: r.confiance },
-          { label: 'Autre explication possible', value: r.alternative },
-          { label: 'Action proposée', value: r.action },
-          { label: 'Objectif', value: r.objectif },
-        ].map((row, i) => (
+        {fields.map((row, i) => (
           <div key={i} style={{ display: 'flex', gap: 12 }}>
-            <div style={{ fontSize: 10.5, fontWeight: 700, color: '#1D4ED8', width: 160, flexShrink: 0, textTransform: 'uppercase', letterSpacing: '0.04em' }}>{row.label}</div>
+            <div style={{ fontSize: 10.5, fontWeight: 700, color: '#1D4ED8', width: 160, flexShrink: 0, textTransform: 'uppercase', letterSpacing: '0.04em' }}>{t(`pedagogy.actionPlan.fields.${row.key}`)}</div>
             <div style={{ fontSize: 12.5, color: '#374151', lineHeight: 1.5 }}>{row.value}</div>
           </div>
         ))}
       </div>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 12, paddingTop: 12, borderTop: '1px solid #DBEAFE', flexWrap: 'wrap', gap: 8 }}>
-        <div style={{ fontSize: 11, color: '#6B7280' }}>Réévaluation : <strong style={{ color: '#111827' }}>{r.reeval}</strong></div>
+        <div style={{ fontSize: 11, color: '#6B7280' }}>{t('pedagogy.actionPlan.fields.reevaluation')} : <strong style={{ color: '#111827' }}>{r.reeval}</strong></div>
         <div style={{ display: 'flex', gap: 8 }}>
-          <GhostBtn small onClick={() => setDecision('Refusé')}>Refuser</GhostBtn>
-          <GhostBtn small onClick={() => setDecision('Modifié')}>Modifier</GhostBtn>
-          <PrimaryBtn icon="check" small onClick={() => setDecision('Accepté')}>Accepter</PrimaryBtn>
+          <GhostBtn small onClick={() => setDecision('Refusé')}>{t('common.refuse')}</GhostBtn>
+          <GhostBtn small onClick={() => setDecision('Modifié')}>{t('common.modify')}</GhostBtn>
+          <PrimaryBtn icon="check" small onClick={() => setDecision('Accepté')}>{t('common.accept')}</PrimaryBtn>
         </div>
       </div>
-      {decision && <div style={{ marginTop: 8, fontSize: 11.5, color: '#1D4ED8' }}>Décision enregistrée : {decision}.</div>}
+      {decision && <div style={{ marginTop: 8, fontSize: 11.5, color: '#1D4ED8' }}>{t('common.decisionRecorded', { decision: translateValidationStatus(t, decision) })}</div>}
     </div>
   );
 };
 
 export const TableauPedagogique = () => {
+  const { t } = useAdminTranslation();
   const [classe, setClasse] = useState(PEDA_CLASSES[0]);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
       <div style={{ fontSize: 12, color: '#6B7280', background: '#F8FAFC', border: '1px solid #F1F5F9', borderRadius: 10, padding: '10px 14px', lineHeight: 1.6 }}>
-        Le dashboard ne mesure pas ce que la classe « est ». Il décrit ce qu'elle parvient à faire, dans quelles conditions, avec quelles aides, avec quel maintien dans le temps et avec quel degré d'autonomie.
+        {t('pedagogy.disclaimer')}
       </div>
 
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
@@ -170,23 +173,21 @@ export const TableauPedagogique = () => {
             }}>{c}</button>
           ))}
         </div>
-        <GhostBtn icon="download" small>Exporter la synthèse</GhostBtn>
+        <GhostBtn icon="download" small>{t('pedagogy.exportSummary')}</GhostBtn>
       </div>
 
-      {/* Carte compétences */}
       <div>
-        <SectionHeader title="Carte compétences" subtitle="Maîtrise, progression, transfert et rétention — par compétence, sans classement nominatif" />
+        <SectionHeader title={t('pedagogy.competence.mapTitle')} subtitle={t('pedagogy.competence.mapSubtitle')} />
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 14 }}>
-          {COMPETENCES.map((c, i) => <CompetenceCard key={i} c={c} />)}
+          {COMPETENCES.map((c, i) => <CompetenceCard key={i} c={c} t={t} />)}
         </div>
       </div>
 
-      {/* Besoins collectifs */}
       <AdminCard>
-        <SectionHeader title="Besoins collectifs" subtitle="Erreurs dominantes et aides dont l'effet réel a été mesuré" />
+        <SectionHeader title={t('pedagogy.collectiveNeeds.title')} subtitle={t('pedagogy.collectiveNeeds.subtitle')} />
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 20 }}>
           <div>
-            <div style={{ fontSize: 11, fontWeight: 700, color: '#9CA3AF', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 10 }}>Erreurs récurrentes observées</div>
+            <div style={{ fontSize: 11, fontWeight: 700, color: '#9CA3AF', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 10 }}>{t('pedagogy.collectiveNeeds.recurringErrors')}</div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               {BESOINS.erreurs.map((e, i) => (
                 <div key={i} style={{ border: '1px solid #FECACA', background: '#FEF2F2', borderRadius: 10, padding: '9px 12px', display: 'flex', justifyContent: 'space-between', gap: 10 }}>
@@ -194,14 +195,14 @@ export const TableauPedagogique = () => {
                     <div style={{ fontSize: 12.5, fontWeight: 600, color: '#111827' }}>{e.label}</div>
                     <div style={{ fontSize: 11, color: '#9CA3AF', marginTop: 1 }}>{e.concept}</div>
                   </div>
-                  <AdminBadge color="#DC2626" bg="#fff" border="#FECACA">{e.freq}% des étudiants</AdminBadge>
+                  <AdminBadge color="#DC2626" bg="#fff" border="#FECACA">{t('pedagogy.competence.studentsPercent', { percent: e.freq })}</AdminBadge>
                 </div>
               ))}
             </div>
-            <div style={{ marginTop: 10 }}><GhostBtn icon="plus" small>Créer une activité de remédiation</GhostBtn></div>
+            <div style={{ marginTop: 10 }}><GhostBtn icon="plus" small>{t('pedagogy.collectiveNeeds.createRemediation')}</GhostBtn></div>
           </div>
           <div>
-            <div style={{ fontSize: 11, fontWeight: 700, color: '#9CA3AF', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 10 }}>Aides à l'effet confirmé</div>
+            <div style={{ fontSize: 11, fontWeight: 700, color: '#9CA3AF', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 10 }}>{t('pedagogy.collectiveNeeds.confirmedAids')}</div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               {BESOINS.aidesEfficaces.map((a, i) => (
                 <div key={i} style={{ border: '1px solid #BBF7D0', background: '#F0FDF4', borderRadius: 10, padding: '9px 12px' }}>
@@ -214,21 +215,19 @@ export const TableauPedagogique = () => {
         </div>
       </AdminCard>
 
-      {/* Évolution */}
       <AdminCard>
-        <SectionHeader title="Évolution" subtitle="Comparaison avant / après intervention, par cohorte" />
-        <EvolutionBars />
+        <SectionHeader title={t('pedagogy.evolution.title')} subtitle={t('pedagogy.evolution.subtitle')} />
+        <EvolutionBars t={t} />
       </AdminCard>
 
-      {/* Qualité des données */}
       <AdminCard>
-        <SectionHeader title="Qualité des données" subtitle="Couverture, données manquantes et incohérences — condition de toute mesure affichée"
-          action={<GhostBtn icon="calendar" small>Planifier une nouvelle mesure</GhostBtn>} />
+        <SectionHeader title={t('pedagogy.quality.title')} subtitle={t('pedagogy.quality.subtitle')}
+          action={<GhostBtn icon="calendar" small>{t('pedagogy.quality.scheduleMeasure')}</GhostBtn>} />
         <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
           <thead>
             <tr style={{ borderBottom: '1px solid #F1F5F9' }}>
-              {['Compétence', 'Volume', 'Diversité', 'Temporalité', 'Traçabilité', 'Comparabilité', 'Signal'].map(h => (
-                <th key={h} style={{ padding: '8px 10px', textAlign: 'left', fontSize: 10.5, fontWeight: 700, color: '#9CA3AF', textTransform: 'uppercase', letterSpacing: '0.05em' }}>{h}</th>
+              {QUALITY_COLUMN_KEYS.map(h => (
+                <th key={h} style={{ padding: '8px 10px', textAlign: 'left', fontSize: 10.5, fontWeight: 700, color: '#9CA3AF', textTransform: 'uppercase', letterSpacing: '0.05em' }}>{t(`pedagogy.quality.columns.${h}`)}</th>
               ))}
             </tr>
           </thead>
@@ -248,11 +247,10 @@ export const TableauPedagogique = () => {
         </table>
       </AdminCard>
 
-      {/* Plan d'action */}
       <div>
-        <SectionHeader title="Plan d'action" subtitle="Recommandations agrégées, validables par l'enseignant — jamais une décision automatisée" />
+        <SectionHeader title={t('pedagogy.actionPlan.title')} subtitle={t('pedagogy.actionPlan.subtitle')} />
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          {RECOS.map(r => <RecommendationCard key={r.id} r={r} />)}
+          {RECOS.map(r => <RecommendationCard key={r.id} r={r} t={t} />)}
         </div>
       </div>
     </div>

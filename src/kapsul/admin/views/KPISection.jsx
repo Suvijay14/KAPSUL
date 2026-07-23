@@ -1,16 +1,17 @@
 import React, { useState } from 'react';
 import { AdminIcon } from '../design/primitives.jsx';
+import { useAdminTranslation } from '../i18n/useAdminTranslation.js';
 
 const KPI_DATA = [
-  { label: 'Utilisateurs actifs',  value: '284',    delta: '+18%',  deltaLabel: 'vs semaine',  up: true,  icon: 'users',         color: '#2563EB', bg: '#EFF6FF' },
-  { label: 'Taux d\'engagement',   value: '76%',    delta: '+9 pts', deltaLabel: 'vs mois',    up: true,  icon: 'activity',      color: '#0891B2', bg: '#ECFEFF' },
-  { label: 'Progression moyenne',  value: '68%',    delta: '+12 pts',deltaLabel: 'ce semestre', up: true,  icon: 'trending-up',   color: '#16A34A', bg: '#F0FDF4' },
-  { label: 'Étudiants à accompagner', value: '23',  delta: '−5',    deltaLabel: 'cette semaine',up: true, icon: 'user-check',    color: '#F97316', bg: '#FFF7ED' },
-  { label: 'Interactions IA',      value: '12 480', delta: '+24%',  deltaLabel: 'vs semaine',  up: true,  icon: 'zap',           color: '#7C3AED', bg: '#F5F3FF' },
-  { label: 'Documents créés',      value: '846',    delta: '+16%',  deltaLabel: 'ce mois',     up: true,  icon: 'file-text',     color: '#6D28D9', bg: '#F5F3FF' },
+  { labelKey: 'active_users', value: '284', delta: '+18%', deltaKey: 'vsWeek', up: true, icon: 'users', color: '#2563EB', bg: '#EFF6FF' },
+  { labelKey: 'engagement_rate', value: '76%', delta: '+9 pts', deltaKey: 'vsMonth', up: true, icon: 'activity', color: '#0891B2', bg: '#ECFEFF' },
+  { labelKey: 'avg_progression', value: '68%', delta: '+12 pts', deltaKey: 'thisSemester', up: true, icon: 'trending-up', color: '#16A34A', bg: '#F0FDF4' },
+  { labelKey: 'students_needing_support', value: '23', delta: '−5', deltaKey: 'thisWeek', up: true, icon: 'user-check', color: '#F97316', bg: '#FFF7ED' },
+  { labelKey: 'ai_interactions', value: '12 480', delta: '+24%', deltaKey: 'vsWeek', up: true, icon: 'zap', color: '#7C3AED', bg: '#F5F3FF' },
+  { labelKey: 'docs_created', value: '846', delta: '+16%', deltaKey: 'thisMonth', up: true, icon: 'file-text', color: '#6D28D9', bg: '#F5F3FF' },
 ];
 
-const KPICard = ({ data }) => {
+const KPICard = ({ data, t }) => {
   const [hov, setHov] = useState(false);
   return (
     <div
@@ -43,14 +44,17 @@ const KPICard = ({ data }) => {
       <div style={{ fontWeight: 800, fontSize: 28, color: '#111827', letterSpacing: '-0.03em', lineHeight: 1, marginBottom: 4 }}>
         {data.value}
       </div>
-      <div style={{ fontSize: 13, color: '#6B7280', fontWeight: 500 }}>{data.label}</div>
-      <div style={{ fontSize: 11, color: '#9CA3AF', marginTop: 2 }}>{data.deltaLabel}</div>
+      <div style={{ fontSize: 13, color: '#6B7280', fontWeight: 500 }}>{t(`dashboard.kpi.${data.labelKey}`)}</div>
+      <div style={{ fontSize: 11, color: '#9CA3AF', marginTop: 2 }}>{t(`dashboard.delta.${data.deltaKey}`)}</div>
     </div>
   );
 };
 
-export const KPISection = () => (
-  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6,1fr)', gap: 14 }}>
-    {KPI_DATA.map((d, i) => <KPICard key={i} data={d} />)}
-  </div>
-);
+export const KPISection = () => {
+  const { t } = useAdminTranslation();
+  return (
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6,1fr)', gap: 14 }}>
+      {KPI_DATA.map((d, i) => <KPICard key={i} data={d} t={t} />)}
+    </div>
+  );
+};
