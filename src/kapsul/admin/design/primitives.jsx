@@ -126,15 +126,86 @@ const AdminCard = ({ children, style = {}, padding = 20, hover = false }) => {
   );
 };
 
-const SectionHeader = ({ title, subtitle, action }) => (
+const SectionHeader = ({ title, subtitle, action, tooltip }) => (
   <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 16 }}>
-    <div>
-      <div style={{ fontWeight: 700, fontSize: 16, color: '#111827', letterSpacing: '-0.01em' }}>{title}</div>
-      {subtitle && <div style={{ fontSize: 13, color: '#6B7280', marginTop: 2 }}>{subtitle}</div>}
+    <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
+      <div>
+        <div style={{ fontWeight: 700, fontSize: 16, color: '#111827', letterSpacing: '-0.01em' }}>{title}</div>
+        {subtitle && <div style={{ fontSize: 13, color: '#6B7280', marginTop: 2 }}>{subtitle}</div>}
+      </div>
+      {tooltip && <InfoTooltip text={tooltip} />}
     </div>
     {action}
   </div>
 );
+
+const InfoTooltip = ({ text, size = 14 }) => {
+  const [open, setOpen] = useState(false);
+  const ref = useRef(null);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const onDoc = (e) => {
+      if (ref.current && !ref.current.contains(e.target)) setOpen(false);
+    };
+    document.addEventListener('mousedown', onDoc);
+    return () => document.removeEventListener('mousedown', onDoc);
+  }, [open]);
+
+  return (
+    <span ref={ref} style={{ position: 'relative', display: 'inline-flex', flexShrink: 0, marginTop: 2 }}>
+      <button
+        type="button"
+        aria-label="Info"
+        onClick={() => setOpen((v) => !v)}
+        onMouseEnter={() => setOpen(true)}
+        onMouseLeave={() => setOpen(false)}
+        style={{
+          width: size + 6,
+          height: size + 6,
+          borderRadius: '50%',
+          border: '1px solid #E5E7EB',
+          background: '#F9FAFB',
+          color: '#6B7280',
+          fontSize: size - 2,
+          fontWeight: 700,
+          cursor: 'help',
+          display: 'inline-flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          fontFamily: 'inherit',
+          padding: 0,
+          lineHeight: 1,
+        }}
+      >
+        i
+      </button>
+      {open && (
+        <div
+          role="tooltip"
+          style={{
+            position: 'absolute',
+            top: '100%',
+            left: 0,
+            marginTop: 6,
+            zIndex: 50,
+            width: 280,
+            padding: '10px 12px',
+            background: '#111827',
+            color: '#F9FAFB',
+            fontSize: 12,
+            lineHeight: 1.55,
+            borderRadius: 10,
+            boxShadow: '0 8px 24px rgba(15,23,42,0.18)',
+            fontWeight: 400,
+          }}
+        >
+          {text}
+        </div>
+      )}
+    </span>
+  );
+};
 
 const StatusBadge = ({ status }) => {
   const { t } = useAdminTranslation();
@@ -213,5 +284,5 @@ const AGENT_COLORS = {
 export {
   AdminIcon, AdminBadge, AdminCard, SectionHeader, StatusBadge,
   PrimaryBtn, GhostBtn, AGENT_COLORS, PEDAGO_STATUS, PedagoStatusBadge,
-  DemoDataBadge,
+  DemoDataBadge, InfoTooltip,
 };

@@ -182,6 +182,18 @@ export function fetchAdminStudents() {
   return adminFetch('/api/v1/admin/students');
 }
 
+/** GET /api/v1/admin/students/{user_id}/sessions */
+export function fetchStudentSessions(userId) {
+  return adminFetch(`/api/v1/admin/students/${encodeURIComponent(userId)}/sessions`);
+}
+
+/** GET /api/learning-events — recent events for a student (admin may query any user) */
+export function fetchLearningEvents(userId, { limit = 100, courseId } = {}) {
+  const params = new URLSearchParams({ user_id: userId, limit: String(Math.min(limit, 100)) });
+  if (courseId) params.set('course_id', courseId);
+  return adminFetch(`/api/learning-events?${params}`);
+}
+
 /** GET /api/v1/admin/classes */
 export function fetchClasses() {
   return adminFetch('/api/v1/admin/classes');

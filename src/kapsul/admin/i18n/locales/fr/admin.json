@@ -2415,7 +2415,68 @@
       "strength": "{{shows}}. Chez ETU-001, cette mesure ressort à {{score}}/100 : un acquis fiable sur ce point précis.",
       "underDevelopment": "{{shows}}. À {{score}}/100 chez ETU-001, l'indicateur reste sensible au contexte — à consolider.",
       "watch": "{{shows}}. À {{score}}/100 chez ETU-001, ce point mérite une attention particulière."
-    }
+    },
+    "studentSelector": {
+      "label": "Étudiant",
+      "placeholder": "Sélectionner un étudiant…",
+      "demoLabel": "ETU-001 — Exemple de démonstration",
+      "sessions": "{{count}} sessions",
+      "lastActivity": "Dernière activité : {{date}}",
+      "noActivity": "Aucune activité",
+      "noSessionsHint": "Sélectionnez un étudiant avec au moins une session pour voir son profil d'apprentissage."
+    },
+    "demoBanner": "Ceci est un exemple de démonstration avec des données fictives pour illustrer un profil complet.",
+    "noActivity": {
+      "title": "{{name}} n'a pas encore d'activité enregistrée sur Kapsul. Le profil d'apprentissage se construira automatiquement dès les premières interactions.",
+      "checklistTitle": "Ce qui génère des données de profil",
+      "checklistChat": "Compléter une session de chat IA → Progression, Maîtrise",
+      "checklistPractice": "Terminer un exercice de pratique → Maîtrise, Productivité",
+      "checklistRevision": "Compléter une session de révision → Rétention (partielle)",
+      "checklistHints": "Utiliser des indices pendant les exercices → Recherche d'aide"
+    },
+    "tooltips": {
+      "header": "Ce profil montre ce que l'étudiant sait faire, dans quelles conditions, et avec quel niveau d'autonomie. Ce n'est pas un jugement sur la personne. Chaque score est rattaché à des preuves précises et peut être contesté.",
+      "dimensions": "Chaque dimension mesure un aspect différent de l'apprentissage. Les dimensions marquées « Données insuffisantes » nécessitent des interactions spécifiques qui n'ont pas encore eu lieu. Les scores vont de 0 à 100 selon les preuves issues des événements d'apprentissage.",
+      "radar": "Vue d'ensemble du profil sur toutes les dimensions. Les zones remplies correspondent aux dimensions mesurées. Les lacunes indiquent où il manque des données. Ce n'est jamais un score unique — chaque axe est indépendant.",
+      "observations": "Ces observations sont générées automatiquement à partir des données. Elles décrivent des tendances, pas des diagnostics. Un enseignant doit valider toute action recommandée avant qu'elle ne s'applique."
+    },
+    "status": {
+      "insufficient": "Données insuffisantes",
+      "consolidating": "En consolidation",
+      "needsSupport": "À étayer",
+      "monitor": "À surveiller"
+    },
+    "insufficientExplanations": {
+      "requiresPretest": "Nécessite un prétest avant le début de l'enseignement",
+      "requiresSpacedRecall": "Nécessite des sessions de rappel espacé avec scores appariés",
+      "requiresTransfer": "Nécessite des exercices de transfert en contexte inédit",
+      "requiresAidedScoring": "Nécessite un score avant/après sur des exercices aidés",
+      "requiresEffortRating": "Nécessite une auto-évaluation de l'effort (échelle 1-7)",
+      "requiresConfidenceRating": "Nécessite une évaluation de confiance avant les réponses",
+      "requiresProgressData": "Nécessite au moins 3 observations comparables par concept",
+      "requiresMasteryData": "Nécessite des événements de pratique liés aux concepts",
+      "requiresActivityData": "Nécessite des sessions d'apprentissage complétées",
+      "requiresExerciseEvents": "Nécessite des exercices complétés",
+      "requiresHintTracking": "Nécessite l'utilisation d'indices pendant les exercices",
+      "requiresSessionHistory": "Nécessite au moins 3 sessions pour analyser la régularité"
+    },
+    "obsCards": {
+      "strongAcquisitionTitle": "Acquisition solide, rétention non encore mesurée",
+      "strongAcquisitionBody": "Score de maîtrise de {{mastery}}/100 sur {{concepts}} concepts, mais aucune session de rappel espacé n'a encore été complétée.",
+      "strongAcquisitionAction": "Planifier une session de rappel à J+7 pour vérifier la rétention",
+      "positiveTrajectoryTitle": "Trajectoire d'apprentissage positive",
+      "positiveTrajectoryBody": "Amélioration moyenne de {{improvement}} points sur {{sessions}} sessions.",
+      "positiveTrajectoryAction": "Poursuivre l'approche actuelle, envisager d'augmenter la difficulté",
+      "limitedDataTitle": "Données limitées",
+      "limitedDataBody": "Seulement {{sessions}} sessions enregistrées. Au moins 3 observations comparables par concept sont nécessaires pour une évaluation fiable.",
+      "limitedDataAction": "Encourager davantage de sessions de pratique sur les concepts actifs",
+      "needsReinforcementTitle": "Concepts à renforcer",
+      "needsReinforcementBody": "Maîtrise moyenne de {{mastery}}/100. La plupart des concepts sont sous le seuil de consolidation.",
+      "needsReinforcementAction": "Revoir les prérequis, envisager des exercices aidés"
+    },
+    "observationTitleDynamic": "Ce que j'observe chez {{name}}",
+    "loadingProfile": "Chargement du profil d'apprentissage…",
+    "scoreUnavailable": "—"
   },
   "iaViews": {
     "activityKpi": {

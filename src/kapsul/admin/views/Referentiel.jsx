@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
-import { AdminIcon, AdminBadge, AdminCard, SectionHeader } from '../design/primitives.jsx';
+import { AdminIcon, AdminBadge, AdminCard, SectionHeader, InfoTooltip } from '../design/primitives.jsx';
 import { useAdminTranslation, adminLocaleFor } from '../i18n/useAdminTranslation.js';
+import { useLearnerProfileData } from '../hooks/useLearnerProfileData.js';
+import { DEMO_STUDENT_ID, learnerShortId } from '../analytics/computeLearnerProfile.js';
 
 // affichées dans l'Audit pédagogique. Chaque mesure du dashboard doit pouvoir être reliée à cette
 // page — c'est la condition de justification exigée par le Cahier technique (§2, §3, §12.2).
@@ -138,6 +140,30 @@ const scoreTier = (s, t) => s >= 75
   ? { label: t('referentielPage.underDevelopment'), tier: 'underDevelopment', color: '#2563EB', bg: '#EFF6FF', border: '#BFDBFE' }
   : { label: t('referentielPage.watch'), tier: 'watch', color: '#D97706', bg: '#FFFBEB', border: '#FDE68A' };
 
+const dimensionStatusBadge = (dim, t) => {
+  if (!dim || dim.status === 'insufficient' || dim.score == null) {
+    return { label: t('referentielPage.status.insufficient'), color: '#6B7280', bg: '#F9FAFB', border: '#E5E7EB' };
+  }
+  const map = {
+    strength: { label: t('referentielPage.strength'), color: '#059669', bg: '#ECFDF5', border: '#A7F3D0' },
+    consolidating: { label: t('referentielPage.status.consolidating'), color: '#2563EB', bg: '#EFF6FF', border: '#BFDBFE' },
+    underDevelopment: { label: t('referentielPage.underDevelopment'), color: '#2563EB', bg: '#EFF6FF', border: '#BFDBFE' },
+    needsSupport: { label: t('referentielPage.status.needsSupport'), color: '#D97706', bg: '#FFFBEB', border: '#FDE68A' },
+    monitor: { label: t('referentielPage.status.monitor'), color: '#D97706', bg: '#FFFBEB', border: '#FDE68A' },
+    watch: { label: t('referentielPage.watch'), color: '#D97706', bg: '#FFFBEB', border: '#FDE68A' },
+  };
+  return map[dim.statusLabel] || map[dim.status] || scoreTier(dim.score, t);
+};
+
+const formatActivityDate = (iso, locale) => {
+  if (!iso) return null;
+  try {
+    return new Date(iso).toLocaleDateString(locale, { day: '2-digit', month: 'short', year: 'numeric' });
+  } catch {
+    return null;
+  }
+};
+
 const dimLabel = (dm, t) => t(`referentielPage.dimensions.${dm.dimKey}`, dm.label);
 
 const dimReading = (key, t) => t(`referentielPage.dimReading.${key}`);
@@ -168,10 +194,51 @@ const CONFIGS = [
 ];
 const matchConfigs = (scores) => CONFIGS.filter(c => c.test(scores));
 
-const StudentProfileSummary = () => {
+const StudentProfileSummary = ({ profile, studentName, isDemo }) => {
   const { t } = useAdminTranslation();
-  const scores = EXCEL_PROFILE_SCORES;
+  const scores = profile?.scores || EXCEL_PROFILE_SCORES;
   const matched = matchConfigs(scores);
+  const cards = profile?.observationCards || [];
+
+  if (!isDemo && cards.length > 0) {
+    return (
+      <AdminCard style={{ background: 'linear-gradient(135deg,#F5F8FF 0%,#FFFFFF 60%)', border: '1px solid #DBEAFE', padding: 24 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 4 }}>
+          <div style={{ width: 36, height: 36, borderRadius: '50%', background: '#2563EB', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+            <AdminIcon name="user-check" size={18} color="#fff" />
+          </div>
+          <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
+            <div>
+              <div style={{ fontSize: 14, fontWeight: 800, color: '#111827' }}>
+                {t('referentielPage.observationTitleDynamic', { name: studentName })}
+              </div>
+              <div style={{ fontSize: 11.5, color: '#6B7280', marginTop: 1 }}>{t('referentielPage.observationSub')}</div>
+            </div>
+            <InfoTooltip text={t('referentielPage.tooltips.observations')} />
+          </div>
+        </div>
+
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 16 }}>
+          {cards.map((card) => (
+            <div key={card.id} style={{ background: '#fff', border: '1px solid #E8EEFB', borderRadius: 14, padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <div style={{ fontSize: 13.5, fontWeight: 700, color: '#111827' }}>{t(`referentielPage.${card.titleKey}`)}</div>
+              <div style={{ fontSize: 13, color: '#374151', lineHeight: 1.65 }}>{t(`referentielPage.${card.bodyKey}`, card.params || {})}</div>
+              <div style={{ display: 'flex', alignItems: 'flex-start', gap: 7, background: '#EFF6FF', border: '1px solid #DBEAFE', borderRadius: 9, padding: '7px 11px' }}>
+                <AdminIcon name="target" size={13} color="#2563EB" />
+                <div style={{ fontSize: 12, color: '#1D4ED8', fontWeight: 600, lineHeight: 1.5 }}>{t(`referentielPage.${card.actionKey}`)}</div>
+              </div>
+            </div>
+          ))}
+        </div>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 16 }}>
+          <AdminIcon name="shield" size={12} color="#9CA3AF" />
+          <div style={{ fontSize: 10.5, color: '#9CA3AF' }}>{t('referentielPage.disclaimer')}</div>
+        </div>
+      </AdminCard>
+    );
+  }
+
   return (
     <AdminCard style={{ background: 'linear-gradient(135deg,#F5F8FF 0%,#FFFFFF 60%)', border: '1px solid #DBEAFE', padding: 24 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 4 }}>
@@ -211,6 +278,110 @@ const StudentProfileSummary = () => {
   );
 };
 
+const StudentSelector = ({ students, selectedId, onSelect, disabled }) => {
+  const { t, lang } = useAdminTranslation();
+  const locale = adminLocaleFor(lang);
+  const selected = students.find((s) => s.id === selectedId);
+
+  return (
+    <AdminCard style={{ padding: '16px 18px' }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14, alignItems: 'center' }}>
+        <div style={{ fontSize: 12, fontWeight: 700, color: '#374151', minWidth: 72 }}>{t('referentielPage.studentSelector.label')}</div>
+        <select
+          value={selectedId || ''}
+          onChange={(e) => onSelect(e.target.value)}
+          disabled={disabled}
+          style={{
+            flex: '1 1 240px',
+            minWidth: 220,
+            padding: '10px 12px',
+            borderRadius: 10,
+            border: '1px solid #E5E7EB',
+            fontSize: 13,
+            fontWeight: 600,
+            color: '#111827',
+            background: '#fff',
+            fontFamily: 'inherit',
+          }}
+        >
+          <option value={DEMO_STUDENT_ID}>{t('referentielPage.studentSelector.demoLabel')}</option>
+          {students.map((s) => (
+            <option key={s.id} value={s.id}>
+              {(s.full_name || s.email || s.id)}
+              {' · '}
+              {t('referentielPage.studentSelector.sessions', { count: s.session_count || 0 })}
+            </option>
+          ))}
+        </select>
+        {selected && selectedId !== DEMO_STUDENT_ID && (
+          <div style={{ fontSize: 12, color: '#6B7280', lineHeight: 1.5 }}>
+            <div>{selected.email}</div>
+            <div>
+              {formatActivityDate(selected.last_activity_at, locale)
+                ? t('referentielPage.studentSelector.lastActivity', {
+                  date: formatActivityDate(selected.last_activity_at, locale),
+                })
+                : t('referentielPage.studentSelector.noActivity')}
+              {' · '}
+              {t('referentielPage.studentSelector.sessions', { count: selected.session_count || 0 })}
+            </div>
+          </div>
+        )}
+      </div>
+    </AdminCard>
+  );
+};
+
+const NoActivityCard = ({ studentName }) => {
+  const { t } = useAdminTranslation();
+  const items = [
+    t('referentielPage.noActivity.checklistChat'),
+    t('referentielPage.noActivity.checklistPractice'),
+    t('referentielPage.noActivity.checklistRevision'),
+    t('referentielPage.noActivity.checklistHints'),
+  ];
+
+  return (
+    <AdminCard style={{ padding: 28, textAlign: 'left' }}>
+      <div style={{ display: 'flex', alignItems: 'flex-start', gap: 14 }}>
+        <div style={{ width: 44, height: 44, borderRadius: 12, background: '#EFF6FF', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+          <AdminIcon name="compass" size={22} color="#2563EB" />
+        </div>
+        <div style={{ flex: 1 }}>
+          <div style={{ fontSize: 15, fontWeight: 700, color: '#111827', lineHeight: 1.55 }}>
+            {t('referentielPage.noActivity.title', { name: studentName })}
+          </div>
+          <div style={{ fontSize: 12, fontWeight: 700, color: '#6B7280', marginTop: 18, textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+            {t('referentielPage.noActivity.checklistTitle')}
+          </div>
+          <ul style={{ margin: '10px 0 0', padding: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 8 }}>
+            {items.map((item) => (
+              <li key={item} style={{ display: 'flex', alignItems: 'flex-start', gap: 8, fontSize: 13, color: '#374151', lineHeight: 1.5 }}>
+                <span style={{ color: '#059669', fontWeight: 700 }}>✓</span>
+                <span>{item}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </div>
+    </AdminCard>
+  );
+};
+
+const DemoBanner = () => {
+  const { t } = useAdminTranslation();
+  return (
+    <div style={{
+      display: 'flex', alignItems: 'center', gap: 10, padding: '10px 14px',
+      background: '#FFFBEB', border: '1px solid #FDE68A', borderRadius: 12,
+      fontSize: 12.5, color: '#92400E', fontWeight: 600,
+    }}>
+      <AdminIcon name="alert-circle" size={16} color="#D97706" />
+      {t('referentielPage.demoBanner')}
+    </div>
+  );
+};
+
 // Dates synthétiques déterministes pour illustrer la traçabilité (§11 / §12.2) — à raccorder
 // aux dates réelles des observations une fois le pipeline de mesure branché.
 const BASE_DATE = new Date('2026-07-21T00:00:00');
@@ -236,14 +407,22 @@ const SESSION_ACTIVITY_KEYS = ['competenceQuiz', 'guidedExercise', 'caseStudy', 
 
 const RADAR_LABEL_SHORT = { PRD: 'productivityShort' };
 
-const ProfilRadarChart = ({ onSelect }) => {
+const ProfilRadarChart = ({ onSelect, profile }) => {
   const { t } = useAdminTranslation();
   const [hoverKey, setHoverKey] = useState(null);
   const cx = 250, cy = 195, maxR = 132;
   const n = EXCEL_DIMENSIONS.length;
+  const scores = profile?.scores || EXCEL_PROFILE_SCORES;
+  const dimensions = profile?.dimensions || {};
   const pt = (i, r) => { const a = -Math.PI/2 + i * (2*Math.PI/n); return [cx + r*Math.cos(a), cy + r*Math.sin(a)]; };
-  const pts = EXCEL_DIMENSIONS.map((dm, i) => pt(i, maxR * EXCEL_PROFILE_SCORES[dm.key]/100));
+  const radarValue = (key) => {
+    const dim = dimensions[key];
+    if (dim?.score == null) return 0;
+    return dim.score;
+  };
+  const pts = EXCEL_DIMENSIONS.map((dm, i) => pt(i, maxR * radarValue(dm.key)/100));
   const path = pts.map((p,i) => `${i===0?'M':'L'}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ') + 'Z';
+  const hasAnyScore = Object.values(dimensions).some((d) => d?.score != null) || !profile;
   return (
     <svg width="100%" viewBox="0 0 500 420" style={{ maxWidth: 460, display: 'block', margin: '0 auto' }}>
       <defs>
@@ -265,18 +444,26 @@ const ProfilRadarChart = ({ onSelect }) => {
         <polygon key={f} points={EXCEL_DIMENSIONS.map((_,i) => pt(i, maxR*f).join(',')).join(' ')} fill="none" stroke="#E2E8F0" strokeWidth={f===1?1.3:1} />
       ))}
       {EXCEL_DIMENSIONS.map((dm,i) => { const [x,y] = pt(i, maxR); return <line key={dm.key} x1={cx} y1={cy} x2={x} y2={y} stroke="#EEF2F7" strokeWidth={1} />; })}
-      <path d={path} fill="url(#kpRadarFill)" fillOpacity={0.88} stroke="#1E4C85" strokeWidth={2} strokeLinejoin="round" filter="url(#kpRadarGlow)" />
+      {hasAnyScore && (
+        <path d={path} fill="url(#kpRadarFill)" fillOpacity={0.88} stroke="#1E4C85" strokeWidth={2} strokeLinejoin="round" filter="url(#kpRadarGlow)" />
+      )}
       {EXCEL_DIMENSIONS.map((dm,i) => {
         const p = pts[i];
         const [lx, ly] = pt(i, maxR + 40);
         const anchor = Math.abs(lx-cx) < 4 ? 'middle' : (lx > cx ? 'start' : 'end');
         const isHover = hoverKey === dm.key;
+        const dim = dimensions[dm.key];
+        const hasScore = dim?.score != null || (!profile && scores[dm.key] != null);
         return (
           <g key={dm.key} onClick={() => onSelect && onSelect(dm.key)} onMouseEnter={() => setHoverKey(dm.key)} onMouseLeave={() => setHoverKey(null)} style={{ cursor: onSelect ? 'pointer' : 'default' }}>
             <circle cx={p[0]} cy={p[1]} r={19} fill="transparent" />
             {isHover && <circle cx={p[0]} cy={p[1]} r={10} fill={dm.color} fillOpacity={0.18} />}
-            <circle cx={p[0]} cy={p[1]} r={isHover ? 6.5 : 4} fill={isHover ? dm.color : '#fff'} stroke={isHover ? dm.color : '#1E4C85'} strokeWidth={2} />
-            <text x={lx} y={ly} textAnchor={anchor} dominantBaseline="middle" fontSize={10.5} fontWeight={700} fill={isHover ? dm.color : '#374151'}>{RADAR_LABEL_SHORT[dm.key] ? t(`referentielPage.${RADAR_LABEL_SHORT[dm.key]}`) : dimLabel(dm, t)}</text>
+            {hasScore ? (
+              <circle cx={p[0]} cy={p[1]} r={isHover ? 6.5 : 4} fill={isHover ? dm.color : '#fff'} stroke={isHover ? dm.color : '#1E4C85'} strokeWidth={2} />
+            ) : (
+              <circle cx={p[0]} cy={p[1]} r={isHover ? 5 : 3.5} fill="#fff" stroke="#CBD5E1" strokeWidth={1.5} strokeDasharray="2 2" />
+            )}
+            <text x={lx} y={ly} textAnchor={anchor} dominantBaseline="middle" fontSize={10.5} fontWeight={700} fill={hasScore ? (isHover ? dm.color : '#374151') : '#9CA3AF'}>{RADAR_LABEL_SHORT[dm.key] ? t(`referentielPage.${RADAR_LABEL_SHORT[dm.key]}`) : dimLabel(dm, t)}</text>
           </g>
         );
       })}
@@ -284,20 +471,33 @@ const ProfilRadarChart = ({ onSelect }) => {
   );
 };
 
-const DimensionRow = ({ dm, score, onClick }) => {
+const DimensionRow = ({ dm, score, dimension, onClick }) => {
   const { t } = useAdminTranslation();
   const [hover, setHover] = useState(false);
-  const tier = scoreTier(score, t);
+  const hasScore = score != null;
+  const tier = hasScore ? scoreTier(score, t) : dimensionStatusBadge(dimension, t);
+  const explanation = !hasScore && dimension?.explanationKey
+    ? t(`referentielPage.insufficientExplanations.${dimension.explanationKey}`)
+    : null;
+
   return (
     <button onClick={onClick} onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)}
       style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 12, padding: '11px 12px', background: hover ? '#F8FAFC' : 'transparent', border: 'none', borderBottom: '1px solid #F8FAFC', cursor: 'pointer', fontFamily: 'inherit', textAlign: 'left', borderRadius: 10, transition: 'background 150ms ease' }}>
       <span style={{ width: 8, height: 8, borderRadius: '50%', background: dm.color, flexShrink: 0 }} />
       <span style={{ fontSize: 10, fontWeight: 700, color: '#CBD5E1', width: 16, flexShrink: 0 }}>{String(dm.num).padStart(2,'0')}</span>
       <span style={{ fontWeight: 700, fontSize: 13, color: '#111827', width: 160, flexShrink: 0 }}>{dimLabel(dm, t)}</span>
-      <div style={{ flex: 1, height: 6, borderRadius: 4, background: '#F1F5F9', overflow: 'hidden' }}>
-        <div style={{ width: `${score}%`, height: '100%', borderRadius: 4, background: dm.color, transition: 'width 500ms ease' }} />
+      <div style={{ flex: 1, minWidth: 80 }}>
+        {hasScore ? (
+          <div style={{ height: 6, borderRadius: 4, background: '#F1F5F9', overflow: 'hidden' }}>
+            <div style={{ width: `${score}%`, height: '100%', borderRadius: 4, background: dm.color, transition: 'width 500ms ease' }} />
+          </div>
+        ) : (
+          <div style={{ fontSize: 11, color: '#9CA3AF', lineHeight: 1.35 }}>{explanation}</div>
+        )}
       </div>
-      <span style={{ fontSize: 13, fontWeight: 800, color: '#111827', width: 30, textAlign: 'right', flexShrink: 0 }}>{score}</span>
+      <span style={{ fontSize: 13, fontWeight: 800, color: hasScore ? '#111827' : '#9CA3AF', width: 30, textAlign: 'right', flexShrink: 0 }}>
+        {hasScore ? score : t('referentielPage.scoreUnavailable')}
+      </span>
       <span style={{ flexShrink: 0 }}><AdminBadge color={tier.color} bg={tier.bg} border={tier.border}>{tier.label}</AdminBadge></span>
       <span style={{ display: 'inline-flex', flexShrink: 0, color: hover ? '#2563EB' : '#CBD5E1' }}><AdminIcon name="chevron-right" size={15} color={hover ? '#2563EB' : '#CBD5E1'} /></span>
     </button>
@@ -318,19 +518,40 @@ const InsightChip = ({ type, dm, score }) => {
   );
 };
 
-const ReferentielMaster = ({ onSelect }) => {
+const ReferentielMaster = ({ onSelect, profile, studentName, isDemo, profileLoading }) => {
   const { t } = useAdminTranslation();
-  const sorted = [...EXCEL_DIMENSIONS].sort((a,b) => EXCEL_PROFILE_SCORES[b.key] - EXCEL_PROFILE_SCORES[a.key]);
-  const top2 = sorted.slice(0,2);
-  const bottom2 = sorted.slice(-2).reverse();
-  const avg = Math.round(EXCEL_DIMENSIONS.reduce((s,d) => s + EXCEL_PROFILE_SCORES[d.key], 0) / EXCEL_DIMENSIONS.length);
+  const scores = profile?.scores || EXCEL_PROFILE_SCORES;
+  const dimensions = profile?.dimensions || {};
+  const measurable = EXCEL_DIMENSIONS.filter((d) => scores[d.key] != null);
+  const sorted = [...measurable].sort((a, b) => (scores[b.key] || 0) - (scores[a.key] || 0));
+  const top2 = sorted.slice(0, 2);
+  const bottom2 = [...sorted].reverse().slice(0, 2);
+  const avg = profile?.averageScore ?? (
+    measurable.length
+      ? Math.round(measurable.reduce((s, d) => s + scores[d.key], 0) / measurable.length)
+      : null
+  );
+
+  if (profileLoading) {
+    return (
+      <AdminCard style={{ padding: 40, textAlign: 'center' }}>
+        <div style={{ fontSize: 14, color: '#6B7280' }}>{t('referentielPage.loadingProfile')}</div>
+      </AdminCard>
+    );
+  }
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+      {isDemo && <DemoBanner />}
+
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
         <div>
-          <div style={{ fontSize: 11, fontWeight: 700, color: '#2563EB', textTransform: 'uppercase', letterSpacing: '0.08em' }}>{t('referentielPage.title')}</div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <div style={{ fontSize: 11, fontWeight: 700, color: '#2563EB', textTransform: 'uppercase', letterSpacing: '0.08em' }}>{t('referentielPage.title')}</div>
+            <InfoTooltip text={t('referentielPage.tooltips.header')} />
+          </div>
           <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, marginTop: 4 }}>
-            <div style={{ fontSize: 25, fontWeight: 800, color: '#111827', letterSpacing: '-0.01em' }}>ETU-001</div>
+            <div style={{ fontSize: 25, fontWeight: 800, color: '#111827', letterSpacing: '-0.01em' }}>{studentName}</div>
             <AdminBadge color="#475569" bg="#F1F5F9" border="#E2E8F0">{t('referentielPage.anonymisedIdentity')}</AdminBadge>
           </div>
           <div style={{ fontSize: 13, color: '#6B7280', marginTop: 6, maxWidth: 560, lineHeight: 1.5 }}>{t('referentielPage.intro')}</div>
@@ -339,34 +560,54 @@ const ReferentielMaster = ({ onSelect }) => {
           <AdminIcon name="activity" size={18} color="#2563EB" />
           <div>
             <div style={{ fontSize: 9, color: '#9CA3AF', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em' }}>{t('referentielPage.averageScore')}</div>
-            <div style={{ fontSize: 19, fontWeight: 800, color: '#111827', lineHeight: 1.1 }}>{avg}<span style={{ fontSize: 11, color: '#9CA3AF', fontWeight: 600 }}>/100</span></div>
+            <div style={{ fontSize: 19, fontWeight: 800, color: '#111827', lineHeight: 1.1 }}>
+              {avg != null ? avg : t('referentielPage.scoreUnavailable')}
+              {avg != null && <span style={{ fontSize: 11, color: '#9CA3AF', fontWeight: 600 }}>/100</span>}
+            </div>
           </div>
         </div>
       </div>
 
-      <StudentProfileSummary />
+      <StudentProfileSummary profile={profile} studentName={studentName} isDemo={isDemo} />
 
       <div style={{ display: 'grid', gridTemplateColumns: '1.3fr 1fr', gap: 20, alignItems: 'start' }}>
         <AdminCard padding={8}>
-          <div style={{ padding: '8px 10px 2px', fontSize: 10, fontWeight: 700, color: '#9CA3AF', textTransform: 'uppercase', letterSpacing: '0.06em' }}>{t('referentielPage.elevenDimensions')}</div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 10px 2px' }}>
+            <div style={{ fontSize: 10, fontWeight: 700, color: '#9CA3AF', textTransform: 'uppercase', letterSpacing: '0.06em' }}>{t('referentielPage.elevenDimensions')}</div>
+            <InfoTooltip text={t('referentielPage.tooltips.dimensions')} size={12} />
+          </div>
           <div style={{ padding: '6px 6px 2px' }}>
-            {EXCEL_DIMENSIONS.map(dm => <DimensionRow key={dm.key} dm={dm} score={EXCEL_PROFILE_SCORES[dm.key]} onClick={() => onSelect(dm.key)} />)}
+            {EXCEL_DIMENSIONS.map((dm) => (
+              <DimensionRow
+                key={dm.key}
+                dm={dm}
+                score={scores[dm.key]}
+                dimension={dimensions[dm.key]}
+                onClick={() => onSelect(dm.key)}
+              />
+            ))}
           </div>
         </AdminCard>
 
         <AdminCard style={{ position: 'sticky', top: 16 }}>
-          <SectionHeader title={t('referentielPage.radarTitle')} subtitle={t('referentielPage.radarSubtitle')} />
-          <ProfilRadarChart onSelect={onSelect} />
+          <SectionHeader
+            title={t('referentielPage.radarTitle')}
+            subtitle={t('referentielPage.radarSubtitle')}
+            tooltip={t('referentielPage.tooltips.radar')}
+          />
+          <ProfilRadarChart onSelect={onSelect} profile={profile} />
         </AdminCard>
       </div>
 
-      <AdminCard>
-        <SectionHeader title={t('referentielPage.dynamicSummaryTitle')} subtitle={t('referentielPage.dynamicSummarySub')} />
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
-          {top2.map(d => <InsightChip key={d.key} type="force" dm={d} score={EXCEL_PROFILE_SCORES[d.key]} />)}
-          {bottom2.map(d => <InsightChip key={d.key} type="watch" dm={d} score={EXCEL_PROFILE_SCORES[d.key]} />)}
-        </div>
-      </AdminCard>
+      {top2.length > 0 && (
+        <AdminCard>
+          <SectionHeader title={t('referentielPage.dynamicSummaryTitle')} subtitle={t('referentielPage.dynamicSummarySub')} />
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+            {top2.map((d) => <InsightChip key={d.key} type="force" dm={d} score={scores[d.key]} />)}
+            {bottom2.map((d) => <InsightChip key={`w-${d.key}`} type="watch" dm={d} score={scores[d.key]} />)}
+          </div>
+        </AdminCard>
+      )}
     </div>
   );
 };
@@ -470,13 +711,82 @@ const SessionBackend = ({ dimKey, measureIdx, onBack }) => {
   );
 };
 
-const DimensionDetail = ({ dimKey, onBack, onOpenMeasure }) => {
+const DimensionDetail = ({ dimKey, onBack, onOpenMeasure, profile, isDemo }) => {
   const { t } = useAdminTranslation();
   const dm = EXCEL_DIMENSIONS.find(d => d.key === dimKey);
-  const score = EXCEL_PROFILE_SCORES[dimKey];
-  const tier = scoreTier(score, t);
+  const scores = profile?.scores || EXCEL_PROFILE_SCORES;
+  const dimensions = profile?.dimensions || {};
+  const score = scores[dimKey];
+  const dimension = dimensions[dimKey];
+  const hasScore = score != null;
+  const tier = hasScore ? scoreTier(score, t) : dimensionStatusBadge(dimension, t);
   const mesureCount = MEASURE_COUNTS[dimKey];
-  const scores = measureScores(dimKey);
+  const measureScoreList = isDemo ? measureScores(dimKey) : [];
+
+  if (!isDemo && !hasScore) {
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+        <button onClick={onBack} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, alignSelf: 'flex-start', background: 'none', border: 'none', cursor: 'pointer', color: '#6B7280', fontSize: 12.5, fontWeight: 600, fontFamily: 'inherit', padding: 0 }}>
+          <span style={{ display: 'inline-flex', transform: 'rotate(180deg)' }}><AdminIcon name="arrow-right" size={14} color="#6B7280" /></span>
+          {t('referentielPage.backToReferentiel')}
+        </button>
+        <AdminCard>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 18, flexWrap: 'wrap' }}>
+            <div style={{ width: 56, height: 56, borderRadius: 16, background: dm.color + '1A', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+              <span style={{ fontSize: 20, fontWeight: 800, color: dm.color }}>{String(dm.num).padStart(2,'0')}</span>
+            </div>
+            <div style={{ flex: 1, minWidth: 240 }}>
+              <div style={{ fontSize: 18, fontWeight: 800, color: '#111827' }}>{dimLabel(dm, t)}</div>
+              <div style={{ fontSize: 12.5, color: '#6B7280', marginTop: 3, lineHeight: 1.5 }}>{t(`referentielPage.dimInfo.${dimKey}.def`)}</div>
+            </div>
+            <AdminBadge color={tier.color} bg={tier.bg} border={tier.border}>{tier.label}</AdminBadge>
+          </div>
+          <div style={{ marginTop: 16, padding: '12px 14px', background: '#F9FAFB', borderRadius: 10, fontSize: 13, color: '#6B7280', lineHeight: 1.6 }}>
+            {dimension?.explanationKey
+              ? t(`referentielPage.insufficientExplanations.${dimension.explanationKey}`)
+              : t('referentielPage.status.insufficient')}
+          </div>
+        </AdminCard>
+      </div>
+    );
+  }
+
+  if (!isDemo && hasScore) {
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+        <button onClick={onBack} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, alignSelf: 'flex-start', background: 'none', border: 'none', cursor: 'pointer', color: '#6B7280', fontSize: 12.5, fontWeight: 600, fontFamily: 'inherit', padding: 0 }}>
+          <span style={{ display: 'inline-flex', transform: 'rotate(180deg)' }}><AdminIcon name="arrow-right" size={14} color="#6B7280" /></span>
+          {t('referentielPage.backToReferentiel')}
+        </button>
+        <AdminCard>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 18, flexWrap: 'wrap' }}>
+            <div style={{ width: 56, height: 56, borderRadius: 16, background: dm.color + '1A', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+              <span style={{ fontSize: 20, fontWeight: 800, color: dm.color }}>{String(dm.num).padStart(2,'0')}</span>
+            </div>
+            <div style={{ flex: 1, minWidth: 240 }}>
+              <div style={{ fontSize: 18, fontWeight: 800, color: '#111827' }}>{dimLabel(dm, t)}</div>
+              <div style={{ fontSize: 12.5, color: '#6B7280', marginTop: 3, lineHeight: 1.5 }}>{t(`referentielPage.dimInfo.${dimKey}.def`)}</div>
+            </div>
+            <div style={{ textAlign: 'center', flexShrink: 0 }}>
+              <div style={{ fontSize: 26, fontWeight: 800, color: dm.color, lineHeight: 1 }}>{score}</div>
+              <div style={{ marginTop: 6 }}><AdminBadge color={tier.color} bg={tier.bg} border={tier.border}>{tier.label}</AdminBadge></div>
+            </div>
+          </div>
+        </AdminCard>
+        <AdminCard style={{ borderColor: dm.color + '40', background: dm.color + '0D' }}>
+          <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
+            <AdminIcon name="zap" size={18} color={dm.color} />
+            <div>
+              <div style={{ fontSize: 11, fontWeight: 700, color: dm.color, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 4 }}>{t('referentielPage.profileMeaning')}</div>
+              <div style={{ fontSize: 13, color: '#111827', fontWeight: 600, lineHeight: 1.6 }}>{profileSummary(dm, score, t)}</div>
+              <div style={{ fontSize: 11.5, color: '#92400E', marginTop: 8 }}>⚠ {t(`referentielPage.dimInfo.${dimKey}.risk`)}</div>
+            </div>
+          </div>
+        </AdminCard>
+      </div>
+    );
+  }
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
       <button onClick={onBack} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, alignSelf: 'flex-start', background: 'none', border: 'none', cursor: 'pointer', color: '#6B7280', fontSize: 12.5, fontWeight: 600, fontFamily: 'inherit', padding: 0 }}>
@@ -504,7 +814,7 @@ const DimensionDetail = ({ dimKey, onBack, onOpenMeasure }) => {
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
         {Array.from({ length: mesureCount }, (_, i) => {
           const m = getMeasure(dimKey, i, t);
-          return <MeasureCard key={i} m={m} score={scores[i]} color={dm.color} onOpen={() => onOpenMeasure(i)} />;
+          return <MeasureCard key={i} m={m} score={measureScoreList[i]} color={dm.color} onOpen={() => onOpenMeasure(i)} />;
         })}
       </div>
 
@@ -523,9 +833,81 @@ const DimensionDetail = ({ dimKey, onBack, onOpenMeasure }) => {
 };
 
 export const Referentiel = () => {
+  const { t } = useAdminTranslation();
   const [dim, setDim] = useState(null);
   const [measureIdx, setMeasureIdx] = useState(null);
-  if (dim && measureIdx !== null) return <SessionBackend dimKey={dim} measureIdx={measureIdx} onBack={() => setMeasureIdx(null)} />;
-  if (dim) return <DimensionDetail dimKey={dim} onBack={() => setDim(null)} onOpenMeasure={setMeasureIdx} />;
-  return <ReferentielMaster onSelect={setDim} />;
+
+  const {
+    students,
+    rosterLoading,
+    selectedId,
+    setSelectedId,
+    selectedStudent,
+    isDemo,
+    profile,
+    profileLoading,
+    profileError,
+  } = useLearnerProfileData(EXCEL_PROFILE_SCORES);
+
+  const studentName = isDemo
+    ? 'ETU-001'
+    : (selectedStudent?.full_name || selectedStudent?.email || learnerShortId(selectedId));
+
+  const showNoSessionsHint = !rosterLoading
+    && selectedId !== DEMO_STUDENT_ID
+    && selectedStudent
+    && (selectedStudent.session_count || 0) === 0;
+  const showNoActivity = !isDemo && profile && !profile.meta.hasActivity && !profileLoading;
+
+  if (dim && measureIdx !== null && isDemo) {
+    return <SessionBackend dimKey={dim} measureIdx={measureIdx} onBack={() => setMeasureIdx(null)} />;
+  }
+  if (dim) {
+    return (
+      <DimensionDetail
+        dimKey={dim}
+        onBack={() => setDim(null)}
+        onOpenMeasure={setMeasureIdx}
+        profile={profile}
+        isDemo={isDemo}
+      />
+    );
+  }
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      <StudentSelector
+        students={students}
+        selectedId={selectedId}
+        onSelect={setSelectedId}
+        disabled={rosterLoading}
+      />
+
+      {showNoSessionsHint && (
+        <AdminCard style={{ padding: 20, textAlign: 'center' }}>
+          <div style={{ fontSize: 13, color: '#6B7280', lineHeight: 1.6 }}>
+            {t('referentielPage.studentSelector.noSessionsHint')}
+          </div>
+        </AdminCard>
+      )}
+
+      {profileError && !isDemo && (
+        <AdminCard style={{ padding: 16, borderColor: '#FECACA', background: '#FEF2F2' }}>
+          <div style={{ fontSize: 13, color: '#B91C1C' }}>{profileError}</div>
+        </AdminCard>
+      )}
+
+      {showNoActivity ? (
+        <NoActivityCard studentName={studentName} />
+      ) : (
+        <ReferentielMaster
+          onSelect={setDim}
+          profile={profile}
+          studentName={studentName}
+          isDemo={isDemo}
+          profileLoading={!isDemo && profileLoading}
+        />
+      )}
+    </div>
+  );
 };

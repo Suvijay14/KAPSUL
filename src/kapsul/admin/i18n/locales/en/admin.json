@@ -2415,7 +2415,68 @@
       "strength": "{{shows}}. For ETU-001, this measure stands at {{score}}/100: reliable attainment on this specific point.",
       "underDevelopment": "{{shows}}. At {{score}}/100 for ETU-001, the indicator remains context-sensitive — to consolidate.",
       "watch": "{{shows}}. At {{score}}/100 for ETU-001, this point warrants particular attention."
-    }
+    },
+    "studentSelector": {
+      "label": "Student",
+      "placeholder": "Select a student…",
+      "demoLabel": "ETU-001 — Demo example",
+      "sessions": "{{count}} sessions",
+      "lastActivity": "Last activity: {{date}}",
+      "noActivity": "No activity",
+      "noSessionsHint": "Select a student with at least one session to view their learning profile."
+    },
+    "demoBanner": "This is a demonstration example with fictitious data to illustrate a complete profile.",
+    "noActivity": {
+      "title": "{{name}} has no recorded activity on Kapsul yet. The learning profile will build automatically from the first interactions.",
+      "checklistTitle": "What generates profile data",
+      "checklistChat": "Complete an AI chat session → Progress, Mastery",
+      "checklistPractice": "Finish a practice exercise → Mastery, Productivity",
+      "checklistRevision": "Complete a revision session → Retention (partial)",
+      "checklistHints": "Use hints during exercises → Help seeking"
+    },
+    "tooltips": {
+      "header": "This profile shows what the student can do, under what conditions, and with what level of autonomy. It is not a judgment of the student as a person. Each score is tied to specific evidence and can be contested.",
+      "dimensions": "Each dimension measures a different aspect of learning. Dimensions marked 'Insufficient data' require specific student interactions that haven't occurred yet. Scores are 0-100 based on evidence from the student's learning events.",
+      "radar": "Visual overview of the student's profile across all dimensions. Filled areas show measured dimensions. Gaps indicate dimensions where more data is needed. This is never a single score — each axis is independent.",
+      "observations": "These observations are generated automatically from the data. They describe patterns, not diagnoses. A teacher must validate any recommended action before it takes effect."
+    },
+    "status": {
+      "insufficient": "Insufficient data",
+      "consolidating": "Consolidating",
+      "needsSupport": "Needs support",
+      "monitor": "To monitor"
+    },
+    "insufficientExplanations": {
+      "requiresPretest": "Requires a pretest before teaching begins",
+      "requiresSpacedRecall": "Requires spaced recall sessions with paired scoring",
+      "requiresTransfer": "Requires transfer exercises in unfamiliar contexts",
+      "requiresAidedScoring": "Requires before/after scoring on aided exercises",
+      "requiresEffortRating": "Requires self-reported effort rating (1-7 scale)",
+      "requiresConfidenceRating": "Requires confidence rating before answers",
+      "requiresProgressData": "Requires at least 3 scored observations across concepts",
+      "requiresMasteryData": "Requires practice events linked to concepts",
+      "requiresActivityData": "Requires completed learning sessions",
+      "requiresExerciseEvents": "Requires completed exercise events",
+      "requiresHintTracking": "Requires hint usage during exercises",
+      "requiresSessionHistory": "Requires at least 3 sessions for regularity analysis"
+    },
+    "obsCards": {
+      "strongAcquisitionTitle": "Strong acquisition, retention not yet measured",
+      "strongAcquisitionBody": "Mastery score of {{mastery}}/100 across {{concepts}} concepts, but no spaced recall session has been completed yet.",
+      "strongAcquisitionAction": "Schedule a recall session at D+7 to verify retention",
+      "positiveTrajectoryTitle": "Positive learning trajectory",
+      "positiveTrajectoryBody": "Average improvement of {{improvement}} points across {{sessions}} sessions.",
+      "positiveTrajectoryAction": "Continue current approach, consider increasing difficulty",
+      "limitedDataTitle": "Limited data available",
+      "limitedDataBody": "Only {{sessions}} sessions recorded. At least 3 comparable observations per concept are needed for reliable assessment.",
+      "limitedDataAction": "Encourage more practice sessions on active concepts",
+      "needsReinforcementTitle": "Concepts need reinforcement",
+      "needsReinforcementBody": "Average mastery of {{mastery}}/100. Most concepts are below the consolidation threshold.",
+      "needsReinforcementAction": "Review prerequisite understanding, consider aided exercises"
+    },
+    "observationTitleDynamic": "What I observe for {{name}}",
+    "loadingProfile": "Loading learner profile…",
+    "scoreUnavailable": "—"
   },
   "iaViews": {
     "activityKpi": {
