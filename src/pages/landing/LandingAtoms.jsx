@@ -15,10 +15,17 @@ export function useLucide() {
 
 export const Ic = ({ n, style }) => <i data-lucide={n} style={style}></i>;
 
-/** Primary login / app entry — routes to role selection login page. */
-export const AppCta = ({ children, className = 'lp-btn lp-btn-brand', to = '/login' }) => (
-  <Link to={to} className={className}>{children}</Link>
-);
+/** Primary login / app entry — routes to unified login page. */
+export const AppCta = ({ children, className = 'lp-btn lp-btn-brand', to, lang }) => {
+  let href = to || '/login';
+  if (!to) {
+    try {
+      const stored = lang || localStorage.getItem('kapsul-lang');
+      if (stored === 'en' || stored === 'fr') href = `/login?lang=${stored}`;
+    } catch { /* ignore */ }
+  }
+  return <Link to={href} className={className}>{children}</Link>;
+};
 
 export const KMark = ({ size = 38 }) => (
   <div className="lp-kmark" style={{ width: size, height: size, fontSize: size * 0.55, borderRadius: size * 0.29 }}>K</div>
@@ -160,7 +167,7 @@ export const Header = ({ t, lang, setLang, tone = 'light', overlay = false }) =>
       <div className="spacer"></div>
       <div className="lp-header-actions">
         <LangSwitch lang={lang} setLang={setLang} dark={tone === 'dark' && !scrolled} />
-        <AppCta className="lp-btn lp-btn-brand lp-btn-sm">{t.cta.demo}</AppCta>
+        <AppCta lang={lang} className="lp-btn lp-btn-brand lp-btn-sm">{t.cta.demo}</AppCta>
       </div>
     </header>
   );

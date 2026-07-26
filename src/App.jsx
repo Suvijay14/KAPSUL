@@ -2,7 +2,6 @@ import { Component, useEffect, useState } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { KapsulProvider, useKapsul, SidebarV1, SidebarV2, KAPSUL_THEME, StudentDashboardScreen, MobileMenuButton } from './kapsul/shell.jsx';
 import { AppHeader } from './kapsul/AppHeader.jsx';
-import { AuthScreen } from './kapsul/screens-auth.jsx';
 import {
   StudioScreen, PulseScreen, StoreScreen, RagScreen, PlaceholderScreen,
   LicenseScreen, ApiKeysScreen,
@@ -46,7 +45,7 @@ const TWEAK_DEFAULTS = {
   version: 'v1',
   role: 'student',
   lang: 'fr',
-  screen: 'auth',
+  screen: 'dashboard',
 };
 
 function parseHash() {
@@ -202,7 +201,7 @@ class ScreenErrorBoundary extends Component {
 function AppShell() {
   const { version, role, screen, setScreen, lang, t, setRole, mobileNavOpen, setMobileNavOpen } = useKapsul();
   const { demoMode } = useDemoMode();
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const k = KAPSUL_THEME[version];
   const isV2 = version === 'v2';
   const [flash, setFlash] = useState(null);
@@ -215,7 +214,11 @@ function AppShell() {
   }, []);
 
   useEffect(() => {
-    if (!user?.id) return;
+    if (authLoading) return;
+    if (!user?.id) {
+      window.location.replace('/login');
+      return;
+    }
     if (user.role && user.role !== role) setRole(user.role);
 
     const effectiveRole = user.role || role;
@@ -230,14 +233,12 @@ function AppShell() {
     }
 
     if (effectiveRole === 'professor') {
-      if (screen !== 'auth') return;
       window.location.replace(ADMIN_ANALYTICS_HOME);
       return;
     }
 
-    if (screen !== 'auth') return;
-    setScreen('dashboard');
-  }, [user?.id, user?.role, role, screen, setRole, setScreen]);
+    if (screen === 'auth') setScreen('dashboard');
+  }, [user?.id, user?.role, role, screen, setRole, setScreen, authLoading]);
 
   useEffect(() => {
     if (role === 'professor' && screen === 'chat') {
@@ -246,10 +247,16 @@ function AppShell() {
   }, [role, screen, setScreen]);
 
   const activeScreen = role === 'professor' && screen === 'chat' ? 'studio' : screen;
-  if (activeScreen === 'auth') {
+
+  if (authLoading || !user) {
     return (
-      <div className="kapsul-app-shell kapsul-screen" key={`${version}-auth`} style={{ width: '100%', height: '100%' }}>
-        <AuthScreen />
+      <div style={{
+        minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center',
+        background: 'linear-gradient(160deg, #FFF1E0 0%, #FAF7F2 40%, #EEF4FE 100%)',
+        color: '#64748B', fontFamily: 'Inter, system-ui, sans-serif',
+      }}
+      >
+        {lang === 'en' ? 'Loading…' : 'Chargement…'}
       </div>
     );
   }

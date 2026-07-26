@@ -9,17 +9,19 @@ function userInitials(user, fallback = '?') {
 }
 
 export function AuthControls({ variant = 'header', k: kProp, isV2: isV2Prop }) {
-  const { version, setScreen, t } = useKapsul();
+  const { version, t } = useKapsul();
   const { user, logout } = useAuth();
   const k = kProp || KAPSUL_THEME[version];
   const isV2 = isV2Prop ?? version === 'v2';
 
   const handleLogout = async () => {
     await logout();
-    setScreen('auth');
+    window.location.href = '/login';
   };
 
-  const handleLogin = () => setScreen('auth');
+  const handleLogin = () => {
+    window.location.href = '/login';
+  };
   const initials = userInitials(user, 'É');
 
   if (variant === 'sidebar') {

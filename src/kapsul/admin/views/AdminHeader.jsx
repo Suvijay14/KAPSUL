@@ -269,7 +269,7 @@ export const AdminHeader = ({ activeView }) => {
 
   const handleLogout = async () => {
     await logout();
-    navigate('/login', { replace: true });
+    window.location.href = '/login';
   };
 
   const showDropdown = searchFocused && debouncedQuery.length > 0;
