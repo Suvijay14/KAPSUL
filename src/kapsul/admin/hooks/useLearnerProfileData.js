@@ -12,6 +12,7 @@ import {
   filterRealStudents,
   isDemoStudentId,
 } from '../analytics/computeLearnerProfile.js';
+import { getDemoNarrativeProfile } from '../data/demoStudentProfiles.js';
 
 const DEMO_SELECTOR_OPTIONS = [
   { id: DEMO_STUDENT_IDS.ETU001, labelKey: 'referentielPage.studentSelector.demoEtu001' },
@@ -121,7 +122,11 @@ export function useLearnerProfileData() {
 
   const profile = useMemo(() => {
     if (isDemo) {
-      return buildDemoProfile(demoScores, selectedId);
+      const base = buildDemoProfile(demoScores, selectedId);
+      return {
+        ...base,
+        narrativeProfile: getDemoNarrativeProfile(selectedId),
+      };
     }
     if (!rawData) {
       return null;

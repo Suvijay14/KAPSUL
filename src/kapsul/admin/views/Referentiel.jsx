@@ -3,6 +3,7 @@ import { AdminIcon, AdminBadge, AdminCard, SectionHeader, InfoTooltip } from '..
 import { useAdminTranslation, adminLocaleFor } from '../i18n/useAdminTranslation.js';
 import { useLearnerProfileData } from '../hooks/useLearnerProfileData.js';
 import { DEMO_STUDENT_IDS, learnerShortId } from '../analytics/computeLearnerProfile.js';
+import NarrativeCard from './NarrativeCard.jsx';
 
 // affichées dans l'Audit pédagogique. Chaque mesure du dashboard doit pouvoir être reliée à cette
 // page — c'est la condition de justification exigée par le Cahier technique (§2, §3, §12.2).
@@ -195,10 +196,36 @@ const CONFIGS = [
 const matchConfigs = (scores) => CONFIGS.filter(c => c.test(scores));
 
 const StudentProfileSummary = ({ profile, studentName, isDemo }) => {
-  const { t } = useAdminTranslation();
+  const { t, lang } = useAdminTranslation();
   const scores = profile?.scores || EXCEL_PROFILE_SCORES;
   const matched = matchConfigs(scores);
   const cards = profile?.observationCards || [];
+  const narrativeProfile = profile?.narrativeProfile;
+
+  if (narrativeProfile) {
+    return (
+      <AdminCard style={{ background: 'linear-gradient(135deg,#F5F8FF 0%,#FFFFFF 60%)', border: '1px solid #DBEAFE', padding: 24 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 4 }}>
+          <div style={{ width: 36, height: 36, borderRadius: '50%', background: '#2563EB', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+            <AdminIcon name="user-check" size={18} color="#fff" />
+          </div>
+          <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
+            <div>
+              <div style={{ fontSize: 14, fontWeight: 800, color: '#111827' }}>
+                {t('referentielPage.observationTitleDynamic', { name: studentName })}
+              </div>
+              <div style={{ fontSize: 11.5, color: '#6B7280', marginTop: 1 }}>{t('referentielPage.observationSub')}</div>
+            </div>
+            <InfoTooltip text={t('referentielPage.tooltips.observations')} />
+          </div>
+        </div>
+
+        <div style={{ marginTop: 16 }}>
+          <NarrativeCard profile={narrativeProfile} locale={lang} />
+        </div>
+      </AdminCard>
+    );
+  }
 
   if (cards.length > 0) {
     return (
