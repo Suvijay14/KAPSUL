@@ -81,7 +81,19 @@ function LoginPageInner() {
     );
   }
 
-  if (user) return null;
+  if (user) {
+    return (
+      <div style={{
+        minHeight: '100vh', display: 'flex', alignItems: 'center',
+        justifyContent: 'center', background: '#fafafa',
+      }}
+      >
+        <div style={{ textAlign: 'center', color: '#6B7280' }}>
+          {lang === 'en' ? 'Redirecting...' : 'Redirection…'}
+        </div>
+      </div>
+    );
+  }
 
   const t = (en, fr) => (lang === 'en' ? en : fr);
 

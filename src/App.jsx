@@ -83,18 +83,57 @@ function KapsulApp() {
   );
 }
 
+class AppErrorBoundary extends Component {
+  state = { hasError: false };
+
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div style={{
+          minHeight: '100vh', display: 'flex', alignItems: 'center',
+          justifyContent: 'center', background: '#fafafa',
+          flexDirection: 'column', gap: 16,
+        }}
+        >
+          <div style={{ fontSize: 18, fontWeight: 600, color: '#111827' }}>
+            Something went wrong
+          </div>
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            style={{
+              padding: '10px 20px', background: '#2563EB', color: '#fff',
+              border: 'none', borderRadius: 10, cursor: 'pointer',
+              fontWeight: 600, fontSize: 14,
+            }}
+          >
+            Reload
+          </button>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 export default function App() {
   return (
     <BrowserRouter>
-      <Routes>
-        <Route path="/" element={<Landing />} />
-        <Route path="/login" element={<LoginPage />} />
-        <Route path="/campaign" element={<CampaignPage />} />
-        <Route path="/analyticsofcampaign" element={<FounderAnalytics />} />
-        <Route path="/admin/*" element={<AdminAnalyticsApp />} />
-        <Route path="/app/*" element={<KapsulApp />} />
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
+      <AppErrorBoundary>
+        <Routes>
+          <Route path="/" element={<Landing />} />
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/campaign" element={<CampaignPage />} />
+          <Route path="/analyticsofcampaign" element={<FounderAnalytics />} />
+          <Route path="/admin/*" element={<AdminAnalyticsApp />} />
+          <Route path="/app/*" element={<KapsulApp />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </AppErrorBoundary>
     </BrowserRouter>
   );
 }
