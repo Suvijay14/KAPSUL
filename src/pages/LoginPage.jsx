@@ -91,8 +91,8 @@ function LoginPageInner() {
     setError('');
     setSubmitting(true);
     try {
-      await login(email, password);
-      window.location.href = redirectForRole(selectedRole || 'student');
+      const data = await login(email, password);
+      window.location.href = redirectForRole(data?.role || selectedRole || 'student');
     } catch (err) {
       setError(err.message || t('Sign in failed.', 'Connexion échouée.'));
     } finally {
