@@ -1,6 +1,9 @@
-import React, { useState } from 'react';
-import { AdminIcon, AdminBadge, AdminCard, SectionHeader, PrimaryBtn, GhostBtn, PedagoStatusBadge } from '../design/primitives.jsx';
+import React, { useEffect, useState } from 'react';
+import { AdminIcon, AdminBadge, AdminCard, SectionHeader, PrimaryBtn, GhostBtn, PedagoStatusBadge, AdminEmptyCard } from '../design/primitives.jsx';
 import { useAdminTranslation, translateValidationStatus } from '../i18n/useAdminTranslation.js';
+import { useAdminDemoMode } from '../AdminDemoModeContext.jsx';
+import { fetchAdminStudents } from '../analytics-api.js';
+import { filterRealStudents } from '../analytics/computeLearnerProfile.js';
 
 const CLUSTER_KEYS = {
   Acquisition: 'acquisition',
@@ -356,12 +359,48 @@ const LearnerDetail = ({ learner, onBack }) => {
 
 export const AuditPedagogique = () => {
   const { t } = useAdminTranslation();
+  const { demoMode } = useAdminDemoMode();
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState(null);
+  const [liveLearners, setLiveLearners] = useState([]);
+  const [liveLoading, setLiveLoading] = useState(!demoMode);
+
+  useEffect(() => {
+    if (demoMode) {
+      setLiveLearners([]);
+      setLiveLoading(false);
+      return undefined;
+    }
+    let cancelled = false;
+    setLiveLoading(true);
+    fetchAdminStudents()
+      .then((data) => {
+        if (cancelled) return;
+        const students = filterRealStudents(data?.students || []);
+        setLiveLearners(students.map((s, i) => ({
+          id: s.id?.slice(0, 8).toUpperCase() || `STU-${i + 1}`,
+          name: s.full_name || s.email || s.id,
+          class: s.email || t('auditPage.liveClassFallback'),
+          lastEvent: s.last_active_at || '—',
+          statut: s.session_count > 0 ? 'En consolidation' : 'Données insuffisantes',
+          profileKey: null,
+          isLive: true,
+          studentId: s.id,
+        })));
+      })
+      .catch(() => {
+        if (!cancelled) setLiveLearners([]);
+      })
+      .finally(() => {
+        if (!cancelled) setLiveLoading(false);
+      });
+    return () => { cancelled = true; };
+  }, [demoMode, t]);
 
   if (selected) return <LearnerDetail learner={selected} onBack={() => setSelected(null)} />;
 
-  const filtered = AUDIT_LEARNERS.filter(l => l.id.toLowerCase().includes(query.toLowerCase()) || l.class.toLowerCase().includes(query.toLowerCase()));
+  const source = demoMode ? AUDIT_LEARNERS : liveLearners;
+  const filtered = source.filter((l) => l.id.toLowerCase().includes(query.toLowerCase()) || l.class.toLowerCase().includes(query.toLowerCase()));
   const columns = ['code', 'class', 'status', 'lastEvent'];
 
   return (
@@ -374,29 +413,40 @@ export const AuditPedagogique = () => {
         <input value={query} onChange={e => setQuery(e.target.value)} placeholder={t('auditPage.searchPlaceholder')}
           style={{ width: '100%', padding: '9px 12px 9px 34px', border: '1px solid #E5E7EB', borderRadius: 10, fontFamily: 'inherit', fontSize: 13 }} />
       </div>
-      <AdminCard>
-        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
-          <thead>
-            <tr style={{ borderBottom: '1px solid #F1F5F9' }}>
-              {columns.map(h => (
-                <th key={h} style={{ padding: '8px 10px', textAlign: 'left', fontSize: 10.5, fontWeight: 700, color: '#9CA3AF', textTransform: 'uppercase', letterSpacing: '0.05em' }}>{t(`auditPage.columns.${h}`)}</th>
-              ))}
-              <th style={{ padding: '8px 10px', textAlign: 'left', fontSize: 10.5, fontWeight: 700, color: '#9CA3AF', textTransform: 'uppercase', letterSpacing: '0.05em' }} />
-            </tr>
-          </thead>
-          <tbody>
-            {filtered.map(l => (
-              <tr key={l.id} style={{ borderBottom: '1px solid #F8FAFC', cursor: 'pointer' }} onClick={() => setSelected(l)}>
-                <td style={{ padding: '10px', fontWeight: 700, color: '#111827', fontFamily: 'ui-monospace, monospace' }}>{l.id}</td>
-                <td style={{ padding: '10px', color: '#374151' }}>{l.class}</td>
-                <td style={{ padding: '10px' }}><PedagoStatusBadge status={l.statut} /></td>
-                <td style={{ padding: '10px', color: '#6B7280' }}>{l.lastEvent}</td>
-                <td style={{ padding: '10px', textAlign: 'right' }}><AdminIcon name="chevron-right" size={15} color="#9CA3AF" /></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </AdminCard>
+      {!demoMode && !liveLoading && filtered.length === 0 ? (
+        <AdminEmptyCard icon="search" message={t('emptyStates.audit')} />
+      ) : (
+        <AdminCard>
+          {liveLoading && (
+            <div style={{ fontSize: 13, color: '#9CA3AF', padding: '8px 0' }}>{t('common.loadingStudents')}</div>
+          )}
+          {!liveLoading && (
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
+              <thead>
+                <tr style={{ borderBottom: '1px solid #F1F5F9' }}>
+                  {columns.map(h => (
+                    <th key={h} style={{ padding: '8px 10px', textAlign: 'left', fontSize: 10.5, fontWeight: 700, color: '#9CA3AF', textTransform: 'uppercase', letterSpacing: '0.05em' }}>{t(`auditPage.columns.${h}`)}</th>
+                  ))}
+                  <th style={{ padding: '8px 10px', textAlign: 'left', fontSize: 10.5, fontWeight: 700, color: '#9CA3AF', textTransform: 'uppercase', letterSpacing: '0.05em' }} />
+                </tr>
+              </thead>
+              <tbody>
+                {filtered.map(l => (
+                  <tr key={l.id} style={{ borderBottom: '1px solid #F8FAFC', cursor: l.isLive ? 'default' : 'pointer' }} onClick={() => { if (!l.isLive) setSelected(l); }}>
+                    <td style={{ padding: '10px', fontWeight: 700, color: '#111827', fontFamily: 'ui-monospace, monospace' }}>{l.id}</td>
+                    <td style={{ padding: '10px', color: '#374151' }}>{l.class}</td>
+                    <td style={{ padding: '10px' }}><PedagoStatusBadge status={l.statut} /></td>
+                    <td style={{ padding: '10px', color: '#6B7280' }}>{l.lastEvent}</td>
+                    <td style={{ padding: '10px', textAlign: 'right' }}>
+                      {!l.isLive && <AdminIcon name="chevron-right" size={15} color="#9CA3AF" />}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </AdminCard>
+      )}
     </div>
   );
 };

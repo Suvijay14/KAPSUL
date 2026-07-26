@@ -1,8 +1,7 @@
-import { Navigate, Route, Routes, useNavigate, useLocation } from 'react-router-dom';
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { AuthBootstrapGate } from '../auth/AuthBootstrapGate.jsx';
 import { AuthProvider } from '../auth/AuthContext.jsx';
-import { LoginModal } from '../auth/LoginModal.jsx';
 import { AdminLayout } from './analytics/AdminLayout.jsx';
 import { AdminShellProvider, useAdminShell } from './analytics/AdminShellContext.jsx';
 import { DashboardView } from './views/DashboardView.jsx';
@@ -19,6 +18,8 @@ import {
 } from './adminRoutes.js';
 import { AdminLanguageProvider } from './i18n/AdminLanguageProvider.jsx';
 import { useAdminTranslation } from './i18n/useAdminTranslation.js';
+import { AdminDemoModeProvider } from './AdminDemoModeContext.jsx';
+import { AdminTourProvider } from './AdminTourOverlay.jsx';
 
 function AdminViewRouter() {
   const { openRule } = useAdminShell();
@@ -56,10 +57,9 @@ function AdminViewRouter() {
 function AdminAnalyticsShellInner() {
   const { user, loading } = useAuth();
   const { t } = useAdminTranslation();
-  const navigate = useNavigate();
   const location = useLocation();
   const activeView = pathToView(location.pathname);
-  const { ruleModalOpen, closeRuleModal, goToView } = useAdminShell();
+  const { ruleModalOpen, closeRuleModal, goToView, ruleTemplateKey, refreshRules } = useAdminShell();
 
   if (loading) {
     return (
@@ -74,24 +74,7 @@ function AdminAnalyticsShellInner() {
   }
 
   if (!user) {
-    return (
-      <div style={{
-        minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center',
-        background: '#F8FAFC', padding: 24,
-      }}
-      >
-        <LoginModal
-          defaultRole="Professeur"
-          onSuccess={(role) => {
-            if (role === 'admin' || role === 'professor') {
-              navigate(ADMIN_ANALYTICS_HOME, { replace: true });
-            } else {
-              window.location.href = '/app';
-            }
-          }}
-        />
-      </div>
-    );
+    return <Navigate to="/login" replace />;
   }
 
   if (user.role !== 'admin' && user.role !== 'professor') {
@@ -122,7 +105,13 @@ function AdminAnalyticsShellInner() {
         <Route path="users" element={<Navigate to={ADMIN_ANALYTICS_HOME} replace />} />
         <Route path="*" element={<Navigate to={ADMIN_ANALYTICS_HOME} replace />} />
       </Routes>
-      {ruleModalOpen && <RuleModal onClose={closeRuleModal} />}
+      {ruleModalOpen && (
+        <RuleModal
+          onClose={closeRuleModal}
+          onSaved={refreshRules}
+          templateKey={ruleTemplateKey}
+        />
+      )}
     </AdminLayout>
   );
 }
@@ -140,7 +129,11 @@ export function AdminAnalyticsApp() {
     <AuthProvider>
       <AuthBootstrapGate>
         <AdminLanguageProvider>
-          <AdminAnalyticsShell />
+          <AdminDemoModeProvider>
+            <AdminTourProvider>
+              <AdminAnalyticsShell />
+            </AdminTourProvider>
+          </AdminDemoModeProvider>
         </AdminLanguageProvider>
       </AuthBootstrapGate>
     </AuthProvider>

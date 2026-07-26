@@ -83,6 +83,47 @@
     "subtitle": "Control centre",
     "controlCenter": "Pedagogical control centre"
   },
+  "demoMode": {
+    "banner": "Viewing demo data — illustrative examples showing the full potential of Kapsul's analytics. Toggle to LIVE for real student data.",
+    "toggle": {
+      "demo": "DEMO",
+      "live": "LIVE",
+      "ariaLabel": "Demo or live data mode"
+    }
+  },
+  "tour": {
+    "stepLabel": "Step {{current}} of {{total}}",
+    "skip": "Skip tour",
+    "next": "Next →",
+    "finish": "Start exploring →",
+    "replay": "Replay tour",
+    "step1": {
+      "title": "Demo mode vs Live mode",
+      "body": "In DEMO mode, you see example data showing what Kapsul looks like with a full class of active students — 284 users, thousands of interactions, complete learning profiles. Toggle to LIVE to see your real students' actual data. You can switch anytime."
+    },
+    "step2": {
+      "title": "Your dashboard at a glance",
+      "body": "These cards show key metrics: active students, engagement, average progress, AI interactions, and documents created. In LIVE mode, these numbers come directly from your students' activity on Kapsul."
+    },
+    "step3": {
+      "title": "Individual student profiles",
+      "body": "Click any student to see their learning profile across 11 scientific dimensions — mastery, retention, progress, cognitive load, and more. Each score is based on evidence, never a judgment. Dimensions unlock as students interact with Kapsul."
+    },
+    "step4": {
+      "title": "You control the AI",
+      "body": "Set rules for how students use AI modes. Disable Explanation during exams, limit daily usage, or boost Socratic mode to encourage independent thinking. Rules take effect immediately in the student chat."
+    }
+  },
+  "emptyStates": {
+    "kpi": "This section activates when students begin using Kapsul — you'll see active users, engagement, and progress metrics here.",
+    "activityChart": "This section activates when learning events are recorded — weekly activity trends will appear here.",
+    "donutChart": "This section activates when students use AI modes — mode distribution will appear here.",
+    "funnelChart": "This section activates when students progress through the learning journey — funnel metrics will appear here.",
+    "agentsModule": "This section activates when AI interactions are logged per course — usage breakdowns will appear here.",
+    "audit": "This section activates when students generate learning evidence — anonymised audit profiles will appear here.",
+    "iaActivity": "This section activates when students interact with AI tutors — activity metrics will appear here.",
+    "iaByClass": "This section activates when multiple classes use Kapsul — per-class AI usage will appear here."
+  },
   "sidebar": {
     "sections": {
       "pilotage": "OVERVIEW & CONTROL",
@@ -132,6 +173,13 @@
   },
   "header": {
     "searchPlaceholder": "Search for a student, class, or course…",
+    "searchNoResults": "No results",
+    "logout": "Log out",
+    "searchCategories": {
+      "students": "Students",
+      "audits": "Audit profiles",
+      "courses": "Courses"
+    },
     "allClasses": "All classes",
     "period": {
       "week": "This week",
@@ -299,6 +347,7 @@
       "viewCourseDetail": "View course details",
       "activateRecommendedRule": "Activate recommended rule",
       "interactionsCount": "{{count}} interactions",
+      "interactionsDemo": "{{count}} interactions (demo)",
       "limitedMode": "Limited · {{mode}}",
       "insufficientByCourse": "Insufficient data to display distribution by course.",
       "insightBody": "{{course}} — {{explanationPct}}% Explanation, only {{verificationPct}}% Verification. Students seek to understand but rarely test themselves.",
@@ -1034,6 +1083,7 @@
     "title": "Create a pedagogical rule",
     "subtitle": "Temporary AI mode constraints",
     "course": "Affected course",
+    "allCourses": "All courses",
     "modesToFrame": "Modes to constrain",
     "modesHint": "Select agents to temporarily limit",
     "actionType": "Pedagogical action type",
@@ -1106,6 +1156,7 @@
   "auditPage": {
     "intro": "One learning profile per student, structured on the 11 dimensions of the measurement framework. Anonymised list by default; identity is revealed only on explicit request, action logged.",
     "searchPlaceholder": "Search for an audit code or class…",
+    "liveClassFallback": "Registered student",
     "columns": {
       "code": "Audit code",
       "class": "Class",
@@ -1872,6 +1923,16 @@
     "currentScore": "current score",
     "sessionsProduced": "Sessions that produced this score — {{count}} observations",
     "productivityShort": "Productivity",
+    "initialShort": "Initial",
+    "progressShort": "Progress",
+    "masteryShort": "Mastery",
+    "retentionShort": "Retention",
+    "transferShort": "Transfer",
+    "aidShort": "Aid response",
+    "cogLoadShort": "Cog. load",
+    "metacogShort": "Metacog.",
+    "selfRegShort": "Self-reg.",
+    "helpSeekShort": "Help seeking",
     "dimensions": {
       "initialLevel": "Initial level",
       "progression": "Progress",
@@ -2420,6 +2481,10 @@
       "label": "Student",
       "placeholder": "Select a student…",
       "demoLabel": "ETU-001 — Demo example",
+      "demoEtu001": "ETU-001 · L3 Cognitive Sciences · Consolidating",
+      "demoEtu002": "ETU-002 · Statistics L3 · Needs support",
+      "demoEtu003": "ETU-003 · L3 Cognitive Sciences · Mastered and maintained",
+      "demoEtu004": "ETU-004 · M1 Methodology · Mastered and maintained",
       "sessions": "{{count}} sessions",
       "lastActivity": "Last activity: {{date}}",
       "noActivity": "No activity",
@@ -2472,7 +2537,25 @@
       "limitedDataAction": "Encourage more practice sessions on active concepts",
       "needsReinforcementTitle": "Concepts need reinforcement",
       "needsReinforcementBody": "Average mastery of {{mastery}}/100. Most concepts are below the consolidation threshold.",
-      "needsReinforcementAction": "Review prerequisite understanding, consider aided exercises"
+      "needsReinforcementAction": "Review prerequisite understanding, consider aided exercises",
+      "etu001aTitle": "Learns well with support",
+      "etu001aBody": "This student learns well with support — mastery reaches {{mastery}}/100 when aided, and progress is strong at +{{progress}} points. The challenge is independence: transfer to new situations scores only {{transfer}}/100.",
+      "etu001aAction": "Gradually reduce support and test on unfamiliar problems.",
+      "etu001bTitle": "Knowledge acquired but fades",
+      "etu001bBody": "Retention after one week drops from {{mastery}} to {{retention}} — the knowledge is acquired but fades. Scheduling review sessions at day 2, 7, and 21 would help lock it in.",
+      "etu001bAction": "Schedule spaced recall at D+2, D+7, and D+21.",
+      "etu002aTitle": "Working hard, scores remain low",
+      "etu002aBody": "This student is working hard (effort {{effort}}/7) but scores remain low (mastery {{mastery}}/100). The issue isn't motivation — it's likely a missing prerequisite or an ineffective study strategy.",
+      "etu002aAction": "A short conversation with the teacher would help identify the blocker.",
+      "etu002bTitle": "Help rarely requested",
+      "etu002bBody": "Help is rarely requested before giving up. Encouraging the student to ask for a hint after 2 failed attempts (instead of abandoning) could unlock progress.",
+      "etu002bAction": "Prompt the student to request a hint after two failed attempts.",
+      "etu003aTitle": "Solid, maintained mastery",
+      "etu003aBody": "Strong mastery at {{mastery}}/100 with retention holding at {{retention}}/100. This student consolidates well across sessions.",
+      "etu003aAction": "Increase task complexity and test transfer to new contexts.",
+      "etu004aTitle": "Methodical and consistent",
+      "etu004aBody": "Mastery at {{mastery}}/100 with steady progress (+{{progress}} points). Study habits appear effective for methodology tasks.",
+      "etu004aAction": "Maintain current pace and introduce more open-ended tasks."
     },
     "observationTitleDynamic": "What I observe for {{name}}",
     "loadingProfile": "Loading learner profile…",

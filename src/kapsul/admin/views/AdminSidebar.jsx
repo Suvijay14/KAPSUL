@@ -2,18 +2,15 @@ import React from 'react';
 import { AdminIcon } from '../design/primitives.jsx';
 import { useAuth } from '../../auth/AuthContext.jsx';
 import { useAdminTranslation } from '../i18n/useAdminTranslation.js';
+import { useAdminTour } from '../AdminTourOverlay.jsx';
 
 const NAV = [
   { sectionKey: 'pilotage', items: [
     { id: 'overview', navKey: 'overview', icon: 'home' },
   ]},
-  { sectionKey: 'mesure', items: [
-    { id: 'pedagogie', navKey: 'pedagogie', icon: 'target' },
-  ]},
   { sectionKey: 'auditGovernance', items: [
     { id: 'audit', navKey: 'audit', icon: 'search' },
-    { id: 'referentiel', navKey: 'referentiel', icon: 'book-open' },
-    { id: 'export-center', navKey: 'exportCenter', icon: 'package' },
+    { id: 'referentiel', navKey: 'referentiel', icon: 'book-open', tourKey: 'measurement-framework' },
   ]},
   { sectionKey: 'contenus', items: [
     { id: 'docs', navKey: 'docs', icon: 'file-text' },
@@ -22,7 +19,7 @@ const NAV = [
   { sectionKey: 'ia', items: [
     { id: 'ai-activity', navKey: 'aiActivity', icon: 'activity' },
     { id: 'ai-courses', navKey: 'aiCourses', icon: 'pie-chart' },
-    { id: 'ai-control', navKey: 'aiControl', icon: 'sliders' },
+    { id: 'ai-control', navKey: 'aiControl', icon: 'sliders', tourKey: 'mode-control' },
   ]},
 ];
 
@@ -47,6 +44,7 @@ function userRoleLabel(user, t) {
 export const AdminSidebar = ({ activeView, onNavigate }) => {
   const { t } = useAdminTranslation();
   const { user } = useAuth();
+  const { startTour } = useAdminTour();
   const initials = userInitials(user);
   const displayName = userDisplayName(user);
   const roleLabel = userRoleLabel(user, t);
@@ -92,7 +90,12 @@ export const AdminSidebar = ({ activeView, onNavigate }) => {
           {items.map(item => {
             const active = activeView === item.id;
             return (
-              <button key={item.id} onClick={() => onNavigate(item.id)} style={{
+              <button
+                key={item.id}
+                type="button"
+                data-tour={item.tourKey || undefined}
+                onClick={() => onNavigate(item.id)}
+                style={{
                 display: 'flex', alignItems: 'center', gap: 9,
                 width: '100%', padding: '8px 10px', borderRadius: 10,
                 background: active ? '#DBEAFE' : 'transparent',
@@ -117,19 +120,33 @@ export const AdminSidebar = ({ activeView, onNavigate }) => {
 
     <div style={{
       padding: '12px 14px', borderTop: '1px solid #E2E8F0',
-      display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0,
-    }}>
-      <div style={{
-        width: 32, height: 32, borderRadius: '50%',
-        background: 'linear-gradient(135deg,#1D4ED8,#7C3AED)',
-        display: 'flex', alignItems: 'center', justifyContent: 'center',
-        color: '#fff', fontWeight: 700, fontSize: 12, flexShrink: 0,
-      }}>{initials}</div>
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontWeight: 600, fontSize: 12.5, color: '#111827', lineHeight: 1.2 }}>{displayName}</div>
-        <div style={{ fontSize: 11, color: '#6B7280' }}>{roleLabel}</div>
+      flexShrink: 0,
+    }}
+    >
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
+        <div style={{
+          width: 32, height: 32, borderRadius: '50%',
+          background: 'linear-gradient(135deg,#1D4ED8,#7C3AED)',
+          display: 'flex', alignItems: 'center', justifyContent: 'center',
+          color: '#fff', fontWeight: 700, fontSize: 12, flexShrink: 0,
+        }}>{initials}</div>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div style={{ fontWeight: 600, fontSize: 12.5, color: '#111827', lineHeight: 1.2 }}>{displayName}</div>
+          <div style={{ fontSize: 11, color: '#6B7280' }}>{roleLabel}</div>
+        </div>
+        <AdminIcon name="settings" size={15} color="#94A3B8" />
       </div>
-      <AdminIcon name="settings" size={15} color="#94A3B8" />
+      <button
+        type="button"
+        onClick={startTour}
+        style={{
+          background: 'none', border: 'none', padding: 0,
+          fontSize: 11, color: '#9CA3AF', cursor: 'pointer',
+          fontFamily: 'inherit', fontWeight: 500,
+        }}
+      >
+        {t('tour.replay')}
+      </button>
     </div>
   </div>
   );

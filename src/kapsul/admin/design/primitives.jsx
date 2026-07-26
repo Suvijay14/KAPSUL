@@ -271,6 +271,22 @@ const PedagoStatusBadge = ({ status }) => {
   return <AdminBadge color={s.color} bg={s.bg} border={s.border} dot>{translatePedagoStatus(t, status)}</AdminBadge>;
 };
 
+const AdminEmptyCard = ({ icon = 'activity', message }) => (
+  <AdminCard style={{ textAlign: 'center', padding: '36px 24px' }}>
+    <div style={{
+      width: 44, height: 44, borderRadius: 12, background: '#F1F5F9',
+      display: 'flex', alignItems: 'center', justifyContent: 'center',
+      margin: '0 auto 14px',
+    }}
+    >
+      <AdminIcon name={icon} size={20} color="#9CA3AF" />
+    </div>
+    <p style={{ margin: 0, fontSize: 13.5, color: '#6B7280', lineHeight: 1.55, maxWidth: 360, marginInline: 'auto' }}>
+      {message}
+    </p>
+  </AdminCard>
+);
+
 // Agent color map
 const AGENT_COLORS = {
   'Explication': '#2563EB',
@@ -282,7 +298,7 @@ const AGENT_COLORS = {
 
 
 export {
-  AdminIcon, AdminBadge, AdminCard, SectionHeader, StatusBadge,
+  AdminIcon, AdminBadge, AdminCard, AdminEmptyCard, SectionHeader, StatusBadge,
   PrimaryBtn, GhostBtn, AGENT_COLORS, PEDAGO_STATUS, PedagoStatusBadge,
   DemoDataBadge, InfoTooltip,
 };

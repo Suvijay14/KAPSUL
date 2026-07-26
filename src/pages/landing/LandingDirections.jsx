@@ -27,7 +27,7 @@ const HeroB = ({ t }) => (
       <p className="lp-rise" style={{ margin: '0 auto', fontSize: 19, color: 'rgba(255,255,255,.66)', lineHeight: 1.6, maxWidth: 600 }}>{t.hero.sub}</p>
       <div className="lp-rise" style={{ display: 'flex', gap: 12, justifyContent: 'center', flexWrap: 'wrap', marginTop: 32 }}>
         <AppCta className="lp-btn lp-btn-brand">{t.cta.demo}<Ic n="arrow-right" /></AppCta>
-        <a href="#how" className="lp-btn lp-btn-ghost-dark"><Ic n="play" style={{ width: 14, height: 14 }} />{t.cta.how}</a>
+        <AppCta className="lp-btn lp-btn-ghost-dark"><Ic n="play" style={{ width: 14, height: 14 }} />{t.cta.how}</AppCta>
       </div>
       <div style={{ display: 'flex', justifyContent: 'center' }}><HeroChecks t={t} dark /></div>
     </div>

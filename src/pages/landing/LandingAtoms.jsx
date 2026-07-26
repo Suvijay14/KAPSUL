@@ -15,9 +15,9 @@ export function useLucide() {
 
 export const Ic = ({ n, style }) => <i data-lucide={n} style={style}></i>;
 
-/** Primary login / app entry — deep-link to student chat after auth. */
-export const AppCta = ({ children, className = 'lp-btn lp-btn-brand' }) => (
-  <Link to="/app#v1/student/chat/fr" className={className}>{children}</Link>
+/** Primary login / app entry — routes to role selection login page. */
+export const AppCta = ({ children, className = 'lp-btn lp-btn-brand', to = '/login' }) => (
+  <Link to={to} className={className}>{children}</Link>
 );
 
 export const KMark = ({ size = 38 }) => (

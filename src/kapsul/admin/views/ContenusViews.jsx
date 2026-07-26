@@ -189,18 +189,9 @@ const SUPPORTS = [
 
 export function CourseMaterialsView() {
   const { t } = useAdminTranslation();
-  const supportColumns = ['support', 'course', 'analysis', 'concepts', 'quiz', 'flashcards', 'quality', 'actions'];
+  const supportColumns = ['support', 'course', 'analysis', 'concepts', 'quiz', 'flashcards', 'quality'];
   return (
   <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-    <PageKPI items={[
-      { label: t('contenusPage.supports.kpi.imported'), value: '186', icon: 'book-open', iconBg: '#EFF6FF', iconColor: '#2563EB', sub: t('contenusPage.supports.kpi.importedSub') },
-      { label: t('contenusPage.supports.kpi.analyzed'), value: '142', icon: 'cpu', iconBg: '#F5F3FF', iconColor: '#7C3AED', delta: 1, deltaLabel: '+18 ce mois' },
-      { label: t('contenusPage.supports.kpi.concepts'), value: '1 284', icon: 'layers', iconBg: '#ECFEFF', iconColor: '#0891B2', delta: 1, deltaLabel: '+142' },
-      { label: t('contenusPage.supports.kpi.toQuiz'), value: '64', icon: 'clipboard-check', iconBg: '#F0FDF4', iconColor: '#16A34A', sub: t('contenusPage.supports.kpi.toQuizSub') },
-      { label: t('contenusPage.supports.kpi.toFlashcards'), value: '91', icon: 'repeat', iconBg: '#FFF7ED', iconColor: '#F97316', sub: t('contenusPage.supports.kpi.toFlashcardsSub') },
-      { label: t('contenusPage.supports.kpi.toOptimize'), value: '17', icon: 'alert-triangle', iconBg: '#FEF2F2', iconColor: '#DC2626', sub: t('contenusPage.supports.kpi.toOptimizeSub') },
-    ]} />
-
     <AdminCard>
       <SectionHeader title={t('contenusPage.supports.title')} subtitle={t('contenusPage.supports.subtitle')}
         action={<div style={{ display: 'flex', gap: 8 }}><GhostBtn icon="download" small>{t('common.export')}</GhostBtn><PrimaryBtn icon="plus">{t('contenusPage.supports.importSupport')}</PrimaryBtn></div>} />
@@ -239,13 +230,6 @@ export function CourseMaterialsView() {
                     <span style={{ fontSize: 12, fontWeight: 700, color: s.quality >= 75 ? '#16A34A' : s.quality >= 60 ? '#F97316' : '#DC2626' }}>{s.quality}%</span>
                   </div>
                 ) : <span style={{ color: '#D1D5DB', fontSize: 12 }}>—</span>}
-              </td>
-              <td style={{ padding: '12px 10px' }}>
-                <div style={{ display: 'flex', gap: 5 }}>
-                  {!s.analyzed && <PrimaryBtn icon="cpu" small>{t('contenusPage.supports.analyze')}</PrimaryBtn>}
-                  {s.analyzed && <GhostBtn icon="plus" small>{t('contenusPage.supports.generateQuiz')}</GhostBtn>}
-                  <GhostBtn icon="eye" small>{t('common.view')}</GhostBtn>
-                </div>
               </td>
             </tr>
           ))}

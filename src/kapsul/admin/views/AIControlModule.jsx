@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { AdminIcon, AdminCard, SectionHeader, StatusBadge, PrimaryBtn, GhostBtn, DemoDataBadge } from '../design/primitives.jsx';
-import { useAdminTranslation, translateAgent } from '../i18n/useAdminTranslation.js';
+import { useAdminTranslation, translateAgent, translateRuleStatus } from '../i18n/useAdminTranslation.js';
+import { createAiRule, fetchAiRules, deactivateAiRule } from '../analytics-api.js';
 
 const RULES = [
   {
@@ -119,16 +120,78 @@ const ACTION_TYPES = [
 
 const POPULATION_KEYS = ['wholeClass', 'specificGroup', 'selectedStudents'];
 
-export const RuleModal = ({ onClose }) => {
+export const RuleModal = ({ onClose, onSaved, templateKey = null }) => {
   const { t } = useAdminTranslation();
   const [step, setStep] = useState(1);
   const [selected, setSelected] = useState([]);
   const [actionType, setActionType] = useState('redirect');
   const [population, setPopulation] = useState('wholeClass');
-  const [course, setCourse] = useState('Charge cognitive CM3');
+  const [course, setCourse] = useState('');
   const [motif, setMotif] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [courses, setCourses] = useState([]);
+  const [ruleType, setRuleType] = useState(templateKey || 'custom');
 
   const toggleAgent = (a) => setSelected(s => s.includes(a) ? s.filter(x => x !== a) : [...s, a]);
+
+  useEffect(() => {
+    import('../analytics-api.js').then(({ fetchTopDocuments }) => {
+      fetchTopDocuments().then((data) => {
+        const items = data?.items ?? data?.documents ?? [];
+        const names = new Map();
+        (Array.isArray(items) ? items : []).forEach((doc) => {
+          const id = doc.course_id || doc.id;
+          const name = doc.display_name || doc.subject || doc.title;
+          if (id) names.set(id, name || id);
+        });
+        const list = [...names.entries()].map(([id, name]) => ({ id, name }));
+        setCourses(list);
+        if (list.length && !course) setCourse(list[0].id);
+      }).catch(() => {});
+    });
+  }, [course]);
+
+  const TEMPLATE_MODES = {
+    examMode: { rule_type: 'exam', modes: { explanation: 'disabled', socratic: 'disabled' } },
+    autonomyMode: { rule_type: 'autonomy', modes: { explanation: 'limited', quota: 3 } },
+    activePracticeMode: { rule_type: 'active_practice', modes: { revision: 'disabled' } },
+    preExamRevision: { rule_type: 'pre_exam', modes: { socratic: 'boosted', revision: 'boosted' } },
+    socraticBoost: { rule_type: 'socratic_boost', modes: { explanation: 'limited', quota: 2 } },
+    antiExplanationDependency: { rule_type: 'anti_dependency', modes: { explanation: 'limited', quota: 3 } },
+  };
+
+  useEffect(() => {
+    if (templateKey && TEMPLATE_MODES[templateKey]) {
+      setRuleType(TEMPLATE_MODES[templateKey].rule_type);
+    }
+  }, [templateKey]);
+
+  const handleActivate = async () => {
+    setSaving(true);
+    const tpl = TEMPLATE_MODES[templateKey] || null;
+    const constrained_modes = tpl?.modes || {
+      explanation: selected.includes('Explication') ? 'disabled' : undefined,
+      socratic: selected.includes('Socratique') ? 'disabled' : undefined,
+    };
+    Object.keys(constrained_modes).forEach((k) => {
+      if (constrained_modes[k] === undefined) delete constrained_modes[k];
+    });
+    try {
+      await createAiRule({
+        rule_type: ruleType,
+        course_id: course || null,
+        constrained_modes,
+        rationale: motif || undefined,
+        starts_at: new Date().toISOString(),
+      });
+      onSaved?.();
+      onClose();
+    } catch {
+      onClose();
+    } finally {
+      setSaving(false);
+    }
+  };
 
   const TOTAL_STEPS = 4;
   const preview = selected.length > 0
@@ -179,8 +242,9 @@ export const RuleModal = ({ onClose }) => {
             <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
               <ModalField label={t('ruleModal.course')}>
                 <select value={course} onChange={e => setCourse(e.target.value)} style={inputStyle}>
-                  {['Charge cognitive CM3','Neurosciences L3','Méthodologie M1','Statistiques L3'].map(c => (
-                    <option key={c}>{c}</option>
+                  <option value="">{t('ruleModal.allCourses')}</option>
+                  {courses.map(c => (
+                    <option key={c.id} value={c.id}>{c.name}</option>
                   ))}
                 </select>
               </ModalField>
@@ -326,7 +390,9 @@ export const RuleModal = ({ onClose }) => {
               : (
                 <>
                   <GhostBtn icon="file-text" small>{t('ruleModal.saveDraft')}</GhostBtn>
-                  <PrimaryBtn icon="check" onClick={onClose}>{t('ruleModal.activateRule')}</PrimaryBtn>
+                  <PrimaryBtn icon="check" onClick={handleActivate} disabled={saving}>
+                    {saving ? t('common.loading') : t('ruleModal.activateRule')}
+                  </PrimaryBtn>
                 </>
               )
             }

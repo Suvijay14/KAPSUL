@@ -83,6 +83,47 @@
     "subtitle": "Centre de pilotage",
     "controlCenter": "Centre de pilotage pédagogique"
   },
+  "demoMode": {
+    "banner": "Données de démonstration — exemples illustratifs montrant le plein potentiel des analyses Kapsul. Basculez en LIVE pour les données réelles.",
+    "toggle": {
+      "demo": "DEMO",
+      "live": "LIVE",
+      "ariaLabel": "Mode démonstration ou données réelles"
+    }
+  },
+  "tour": {
+    "stepLabel": "Étape {{current}} sur {{total}}",
+    "skip": "Passer la visite",
+    "next": "Suivant →",
+    "finish": "Commencer →",
+    "replay": "Revoir la visite",
+    "step1": {
+      "title": "Mode démo vs mode live",
+      "body": "En mode DEMO, vous voyez des exemples montrant ce à quoi ressemble Kapsul avec une promotion active — 284 utilisateurs, des milliers d'interactions, des profils complets. Basculez en LIVE pour les données réelles de vos étudiants. Vous pouvez changer à tout moment."
+    },
+    "step2": {
+      "title": "Votre tableau de bord en un coup d'œil",
+      "body": "Ces cartes affichent les métriques clés : étudiants actifs, engagement, progression moyenne, interactions IA et documents créés. En mode LIVE, ces chiffres proviennent directement de l'activité de vos étudiants sur Kapsul."
+    },
+    "step3": {
+      "title": "Profils individuels",
+      "body": "Cliquez sur un étudiant pour voir son profil d'apprentissage sur 11 dimensions scientifiques — maîtrise, rétention, progression, charge cognitive, etc. Chaque score repose sur des preuves, jamais sur un jugement. Les dimensions se débloquent au fil des interactions."
+    },
+    "step4": {
+      "title": "Vous pilotez l'IA",
+      "body": "Définissez des règles d'usage des modes IA. Désactivez l'Explication pendant les examens, limitez l'usage quotidien ou favorisez le mode Socratique pour encourager l'autonomie. Les règles s'appliquent immédiatement dans le chat étudiant."
+    }
+  },
+  "emptyStates": {
+    "kpi": "Cette section s'active lorsque les étudiants commencent à utiliser Kapsul — utilisateurs actifs, engagement et progression apparaîtront ici.",
+    "activityChart": "Cette section s'active lorsque des événements d'apprentissage sont enregistrés — les tendances hebdomadaires apparaîtront ici.",
+    "donutChart": "Cette section s'active lorsque les étudiants utilisent les modes IA — la répartition par mode apparaîtra ici.",
+    "funnelChart": "Cette section s'active lorsque les étudiants avancent dans le parcours — les métriques d'entonnoir apparaîtront ici.",
+    "agentsModule": "Cette section s'active lorsque des interactions IA sont enregistrées par cours — les répartitions d'usage apparaîtront ici.",
+    "audit": "Cette section s'active lorsque les étudiants génèrent des preuves d'apprentissage — les profils d'audit anonymisés apparaîtront ici.",
+    "iaActivity": "Cette section s'active lorsque les étudiants interagissent avec les tuteurs IA — les métriques d'activité apparaîtront ici.",
+    "iaByClass": "Cette section s'active lorsque plusieurs classes utilisent Kapsul — l'usage IA par classe apparaîtra ici."
+  },
   "sidebar": {
     "sections": {
       "pilotage": "PILOTAGE",
@@ -132,6 +173,13 @@
   },
   "header": {
     "searchPlaceholder": "Rechercher un étudiant, une classe, un cours…",
+    "searchNoResults": "Aucun résultat",
+    "logout": "Se déconnecter",
+    "searchCategories": {
+      "students": "Étudiants",
+      "audits": "Profils d'audit",
+      "courses": "Cours"
+    },
     "allClasses": "Toutes les classes",
     "period": {
       "week": "Cette semaine",
@@ -299,6 +347,7 @@
       "viewCourseDetail": "Voir le détail du cours",
       "activateRecommendedRule": "Activer une règle recommandée",
       "interactionsCount": "{{count}} interactions",
+      "interactionsDemo": "{{count}} interactions (démo)",
       "limitedMode": "Limité · {{mode}}",
       "insufficientByCourse": "Données insuffisantes pour afficher la répartition par cours.",
       "insightBody": "{{course}} — {{explanationPct}}% Explication, {{verificationPct}}% Vérification seulement. Les étudiants cherchent à comprendre mais se testent très peu.",
@@ -1034,6 +1083,7 @@
     "title": "Créer une règle pédagogique",
     "subtitle": "Encadrement temporaire des modes IA",
     "course": "Cours concerné",
+    "allCourses": "Tous les cours",
     "modesToFrame": "Modes à encadrer",
     "modesHint": "Sélectionne les agents à limiter temporairement",
     "actionType": "Type d'action pédagogique",
@@ -1106,6 +1156,7 @@
   "auditPage": {
     "intro": "Un profil d'apprentissage par étudiant, structuré sur les 11 dimensions du référentiel de mesure. Liste anonymisée par défaut ; l'identité n'est levée qu'à la demande explicite, action journalisée.",
     "searchPlaceholder": "Rechercher un code d'audit ou une classe…",
+    "liveClassFallback": "Étudiant inscrit",
     "columns": {
       "code": "Code d'audit",
       "class": "Classe",
@@ -1872,6 +1923,16 @@
     "currentScore": "note actuelle",
     "sessionsProduced": "Sessions ayant produit cette note — {{count}} observations",
     "productivityShort": "Productivité",
+    "initialShort": "Initial",
+    "progressShort": "Progression",
+    "masteryShort": "Maîtrise",
+    "retentionShort": "Rétention",
+    "transferShort": "Transfert",
+    "aidShort": "Réponse aide",
+    "cogLoadShort": "Charge cog.",
+    "metacogShort": "Métacog.",
+    "selfRegShort": "Autorég.",
+    "helpSeekShort": "Rech. aide",
     "dimensions": {
       "initialLevel": "Niveau initial",
       "progression": "Progression",
@@ -2420,6 +2481,10 @@
       "label": "Étudiant",
       "placeholder": "Sélectionner un étudiant…",
       "demoLabel": "ETU-001 — Exemple de démonstration",
+      "demoEtu001": "ETU-001 · L3 Sciences Cognitives · En consolidation",
+      "demoEtu002": "ETU-002 · Statistiques L3 · À étayer",
+      "demoEtu003": "ETU-003 · L3 Sciences Cognitives · Maîtrisé et maintenu",
+      "demoEtu004": "ETU-004 · M1 Méthodologie · Maîtrisé et maintenu",
       "sessions": "{{count}} sessions",
       "lastActivity": "Dernière activité : {{date}}",
       "noActivity": "Aucune activité",
@@ -2472,7 +2537,25 @@
       "limitedDataAction": "Encourager davantage de sessions de pratique sur les concepts actifs",
       "needsReinforcementTitle": "Concepts à renforcer",
       "needsReinforcementBody": "Maîtrise moyenne de {{mastery}}/100. La plupart des concepts sont sous le seuil de consolidation.",
-      "needsReinforcementAction": "Revoir les prérequis, envisager des exercices aidés"
+      "needsReinforcementAction": "Revoir les prérequis, envisager des exercices aidés",
+      "etu001aTitle": "Apprend bien avec accompagnement",
+      "etu001aBody": "Cet étudiant apprend bien avec accompagnement — la maîtrise atteint {{mastery}}/100 lorsqu'il est aidé, et la progression est forte (+{{progress}} points). Le défi : l'autonomie — le transfert vers de nouvelles situations n'atteint que {{transfer}}/100.",
+      "etu001aAction": "Réduire progressivement l'accompagnement et tester sur des problèmes inconnus.",
+      "etu001bTitle": "Connaissance acquise mais fragile",
+      "etu001bBody": "La rétention après une semaine passe de {{mastery}} à {{retention}} — la connaissance est acquise mais s'estompe. Des sessions de révision aux jours 2, 7 et 21 aideraient à l'ancrer.",
+      "etu001bAction": "Planifier un rappel espacé à J+2, J+7 et J+21.",
+      "etu002aTitle": "Effort élevé, scores faibles",
+      "etu002aBody": "Cet étudiant travaille dur (effort {{effort}}/7) mais les scores restent bas (maîtrise {{mastery}}/100). Le problème n'est pas la motivation — c'est probablement un prérequis manquant ou une stratégie d'étude inefficace.",
+      "etu002aAction": "Un bref échange avec l'enseignant aiderait à identifier le blocage.",
+      "etu002bTitle": "Demande d'aide rare",
+      "etu002bBody": "L'aide est rarement demandée avant l'abandon. Encourager l'étudiant à demander un indice après 2 tentatives infructueuses pourrait débloquer la progression.",
+      "etu002bAction": "Inviter à demander un indice après deux échecs.",
+      "etu003aTitle": "Maîtrise solide et maintenue",
+      "etu003aBody": "Maîtrise forte à {{mastery}}/100 avec rétention maintenue à {{retention}}/100. Cet étudiant consolide bien ses acquis.",
+      "etu003aAction": "Augmenter la complexité des tâches et tester le transfert.",
+      "etu004aTitle": "Profil méthodique et régulier",
+      "etu004aBody": "Maîtrise à {{mastery}}/100 avec progression régulière (+{{progress}} points). Les habitudes de travail semblent efficaces pour la méthodologie.",
+      "etu004aAction": "Maintenir le rythme actuel et introduire des tâches plus ouvertes."
     },
     "observationTitleDynamic": "Ce que j'observe chez {{name}}",
     "loadingProfile": "Chargement du profil d'apprentissage…",

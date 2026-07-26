@@ -5,6 +5,32 @@
 
 export const DEMO_STUDENT_ID = '__demo_etu001__';
 
+export const DEMO_STUDENT_IDS = {
+  ETU001: '__demo_etu001__',
+  ETU002: '__demo_etu002__',
+  ETU003: '__demo_etu003__',
+  ETU004: '__demo_etu004__',
+};
+
+export const DEMO_STUDENT_SCORES = {
+  __demo_etu001__: {
+    INI: 42, PRO: 81, MAI: 78, RET: 67, TRA: 49, AID: 86, COG: 56, MET: 64, AUT: 61, PRD: 72, REC: 58,
+  },
+  __demo_etu002__: {
+    INI: 38, PRO: 29, MAI: 34, RET: 28, TRA: 22, AID: 45, COG: 62, MET: 41, AUT: 48, PRD: 35, REC: 32,
+  },
+  __demo_etu003__: {
+    INI: 72, PRO: 85, MAI: 88, RET: 82, TRA: 76, AID: 70, COG: 45, MET: 78, AUT: 80, PRD: 84, REC: 75,
+  },
+  __demo_etu004__: {
+    INI: 68, PRO: 79, MAI: 86, RET: 84, TRA: 72, AID: 65, COG: 50, MET: 76, AUT: 82, PRD: 80, REC: 78,
+  },
+};
+
+export function isDemoStudentId(userId) {
+  return Boolean(userId && String(userId).startsWith('__demo_etu'));
+}
+
 export const INSUFFICIENT_EXPLANATIONS = {
   INI: 'requiresPretest',
   RET: 'requiresSpacedRecall',
@@ -375,7 +401,7 @@ export function computeLearnerProfile({ concepts = [], events = [], sessions = [
   };
 }
 
-export function buildDemoProfile(demoScores) {
+export function buildDemoProfile(demoScores, studentId = DEMO_STUDENT_ID) {
   const dimensions = {};
   const scores = { ...demoScores };
   Object.entries(demoScores).forEach(([key, score]) => {
@@ -387,6 +413,8 @@ export function buildDemoProfile(demoScores) {
     Object.values(demoScores).reduce((s, v) => s + v, 0) / Object.keys(demoScores).length,
   );
 
+  const observationCards = getDemoObservationCards(studentId, scores);
+
   return {
     dimensions,
     scores,
@@ -394,11 +422,73 @@ export function buildDemoProfile(demoScores) {
     meta: {
       conceptCount: 11,
       eventCount: 64,
-      sessionCount: 12,
+      sessionCount: studentId === DEMO_STUDENT_IDS.ETU002 ? 8 : 12,
       retentionExists: true,
       hasActivity: true,
     },
-    observationCards: [],
+    observationCards,
     isDemo: true,
   };
+}
+
+function getDemoObservationCards(studentId, scores) {
+  if (studentId === DEMO_STUDENT_IDS.ETU001) {
+    return [
+      {
+        id: 'etu001-a',
+        titleKey: 'obsCards.etu001aTitle',
+        bodyKey: 'obsCards.etu001aBody',
+        actionKey: 'obsCards.etu001aAction',
+        params: { mastery: scores.MAI, progress: scores.PRO, transfer: scores.TRA },
+      },
+      {
+        id: 'etu001-b',
+        titleKey: 'obsCards.etu001bTitle',
+        bodyKey: 'obsCards.etu001bBody',
+        actionKey: 'obsCards.etu001bAction',
+        params: { mastery: scores.MAI, retention: scores.RET },
+      },
+    ];
+  }
+  if (studentId === DEMO_STUDENT_IDS.ETU002) {
+    return [
+      {
+        id: 'etu002-a',
+        titleKey: 'obsCards.etu002aTitle',
+        bodyKey: 'obsCards.etu002aBody',
+        actionKey: 'obsCards.etu002aAction',
+        params: { mastery: scores.MAI, effort: 6.2 },
+      },
+      {
+        id: 'etu002-b',
+        titleKey: 'obsCards.etu002bTitle',
+        bodyKey: 'obsCards.etu002bBody',
+        actionKey: 'obsCards.etu002bAction',
+        params: {},
+      },
+    ];
+  }
+  if (studentId === DEMO_STUDENT_IDS.ETU003) {
+    return [
+      {
+        id: 'etu003-a',
+        titleKey: 'obsCards.etu003aTitle',
+        bodyKey: 'obsCards.etu003aBody',
+        actionKey: 'obsCards.etu003aAction',
+        params: { mastery: scores.MAI, retention: scores.RET },
+      },
+    ];
+  }
+  if (studentId === DEMO_STUDENT_IDS.ETU004) {
+    return [
+      {
+        id: 'etu004-a',
+        titleKey: 'obsCards.etu004aTitle',
+        bodyKey: 'obsCards.etu004aBody',
+        actionKey: 'obsCards.etu004aAction',
+        params: { mastery: scores.MAI, progress: scores.PRO },
+      },
+    ];
+  }
+  return [];
 }

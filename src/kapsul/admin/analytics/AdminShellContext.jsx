@@ -11,9 +11,18 @@ export function AdminShellProvider({ children }) {
   const [period, setPeriod] = useState('week');
   const [selectedClass, setSelectedClass] = useState('all');
   const [openRuleModal, setOpenRuleModal] = useState(false);
+  const [ruleTemplateKey, setRuleTemplateKey] = useState(null);
+  const [rulesRefreshKey, setRulesRefreshKey] = useState(0);
 
-  const openRule = useCallback(() => setOpenRuleModal(true), []);
-  const closeRule = useCallback(() => setOpenRuleModal(false), []);
+  const openRule = useCallback((templateKey = null) => {
+    setRuleTemplateKey(templateKey);
+    setOpenRuleModal(true);
+  }, []);
+  const closeRule = useCallback(() => {
+    setOpenRuleModal(false);
+    setRuleTemplateKey(null);
+  }, []);
+  const refreshRules = useCallback(() => setRulesRefreshKey((k) => k + 1), []);
 
   const goToView = useCallback((viewId) => {
     navigate(viewToPath(viewId));
@@ -25,6 +34,9 @@ export function AdminShellProvider({ children }) {
     selectedClass,
     setSelectedClass,
     ruleModalOpen: openRuleModal,
+    ruleTemplateKey,
+    rulesRefreshKey,
+    refreshRules,
     setOpenRuleModal,
     openRule,
     closeRule,
@@ -36,6 +48,9 @@ export function AdminShellProvider({ children }) {
     period,
     selectedClass,
     openRuleModal,
+    ruleTemplateKey,
+    rulesRefreshKey,
+    refreshRules,
     openRule,
     closeRule,
     goToView,

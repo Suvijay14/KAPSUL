@@ -30,6 +30,7 @@ import {
   sourceDisplayTitle,
 } from './citationUtils.js';
 import { useHelperTips } from '../onboarding/HelperTipsContext.jsx';
+import { useActiveModeRules } from './useActiveModeRules.js';
 
 const DATA_SOURCES = [
   { id: 'entreprises', label: 'Entreprises FR', emoji: '🏢', group: 'french', color: '#003F7D' },
@@ -451,6 +452,13 @@ export function StudentChatPanel({
 }) {
   const { t } = useKapsul();
   const { showTip } = useHelperTips();
+  const {
+    hasActiveRules,
+    primaryRule,
+    blockedModeIds,
+    boostedModeIds,
+    limitedBadges,
+  } = useActiveModeRules(courseId);
   const keyboardInset = useVisualViewportInset();
   const [val, setVal] = useState('');
   const [showSlash, setShowSlash] = useState(false);
@@ -469,6 +477,27 @@ export function StudentChatPanel({
       showTip('tip_practice_mode');
     }
   }, [mode, showTip]);
+
+  useEffect(() => {
+    if (blockedModeIds.includes(mode)) {
+      const fallback = visibleModeIds.find((id) => !blockedModeIds.includes(id));
+      if (fallback) onModeChange(fallback);
+    }
+  }, [blockedModeIds, mode, onModeChange, visibleModeIds]);
+
+  const ruleBanner = hasActiveRules ? (
+    <div style={{
+      fontSize: 12, color: '#1D4ED8', background: '#EFF6FF', border: '1px solid #BFDBFE',
+      borderRadius: 8, padding: '8px 12px', lineHeight: 1.5,
+    }}>
+      📋 {fr ? 'Mode pédagogique actif' : 'Teaching mode active'}
+      {primaryRule?.rule_type ? ` — ${primaryRule.rule_type}` : ''}
+      {primaryRule?.ends_at
+        ? ` · ${fr ? 'jusqu\'à' : 'until'} ${new Date(primaryRule.ends_at).toLocaleString(fr ? 'fr-FR' : 'en-GB')}`
+        : ''}
+      {primaryRule?.rationale ? ` · ${primaryRule.rationale}` : ''}
+    </div>
+  ) : null;
 
   const handleSourceToggle = useCallback((sourceId) => {
     const wasEnabled = enabledSources.includes(sourceId);
@@ -672,6 +701,10 @@ export function StudentChatPanel({
             fr={fr}
             showDescription
             hideDescriptionWhenConversation={hasConversation}
+            blockedModeIds={blockedModeIds}
+            boostedModeIds={boostedModeIds}
+            limitedBadges={limitedBadges}
+            ruleBanner={ruleBanner}
           />
         </div>
       </div>

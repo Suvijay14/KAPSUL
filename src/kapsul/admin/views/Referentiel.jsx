@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { AdminIcon, AdminBadge, AdminCard, SectionHeader, InfoTooltip } from '../design/primitives.jsx';
 import { useAdminTranslation, adminLocaleFor } from '../i18n/useAdminTranslation.js';
 import { useLearnerProfileData } from '../hooks/useLearnerProfileData.js';
-import { DEMO_STUDENT_ID, learnerShortId } from '../analytics/computeLearnerProfile.js';
+import { DEMO_STUDENT_IDS, learnerShortId } from '../analytics/computeLearnerProfile.js';
 
 // affichées dans l'Audit pédagogique. Chaque mesure du dashboard doit pouvoir être reliée à cette
 // page — c'est la condition de justification exigée par le Cahier technique (§2, §3, §12.2).
@@ -200,7 +200,7 @@ const StudentProfileSummary = ({ profile, studentName, isDemo }) => {
   const matched = matchConfigs(scores);
   const cards = profile?.observationCards || [];
 
-  if (!isDemo && cards.length > 0) {
+  if (cards.length > 0) {
     return (
       <AdminCard style={{ background: 'linear-gradient(135deg,#F5F8FF 0%,#FFFFFF 60%)', border: '1px solid #DBEAFE', padding: 24 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 4 }}>
@@ -278,10 +278,10 @@ const StudentProfileSummary = ({ profile, studentName, isDemo }) => {
   );
 };
 
-const StudentSelector = ({ students, selectedId, onSelect, disabled }) => {
+const StudentSelector = ({ options, selectedId, onSelect, disabled }) => {
   const { t, lang } = useAdminTranslation();
   const locale = adminLocaleFor(lang);
-  const selected = students.find((s) => s.id === selectedId);
+  const selected = options.find((s) => s.id === selectedId);
 
   return (
     <AdminCard style={{ padding: '16px 18px' }}>
@@ -304,26 +304,23 @@ const StudentSelector = ({ students, selectedId, onSelect, disabled }) => {
             fontFamily: 'inherit',
           }}
         >
-          <option value={DEMO_STUDENT_ID}>{t('referentielPage.studentSelector.demoLabel')}</option>
-          {students.map((s) => (
-            <option key={s.id} value={s.id}>
-              {(s.full_name || s.email || s.id)}
-              {' · '}
-              {t('referentielPage.studentSelector.sessions', { count: s.session_count || 0 })}
+          {options.map((opt) => (
+            <option key={opt.id} value={opt.id}>
+              {opt.labelKey ? t(opt.labelKey) : opt.label}
             </option>
           ))}
         </select>
-        {selected && selectedId !== DEMO_STUDENT_ID && (
+        {selected && !selected.isDemo && selected.student && (
           <div style={{ fontSize: 12, color: '#6B7280', lineHeight: 1.5 }}>
-            <div>{selected.email}</div>
+            <div>{selected.student.email}</div>
             <div>
-              {formatActivityDate(selected.last_activity_at, locale)
+              {formatActivityDate(selected.student.last_activity_at, locale)
                 ? t('referentielPage.studentSelector.lastActivity', {
-                  date: formatActivityDate(selected.last_activity_at, locale),
+                  date: formatActivityDate(selected.student.last_activity_at, locale),
                 })
                 : t('referentielPage.studentSelector.noActivity')}
               {' · '}
-              {t('referentielPage.studentSelector.sessions', { count: selected.session_count || 0 })}
+              {t('referentielPage.studentSelector.sessions', { count: selected.student.session_count || 0 })}
             </div>
           </div>
         )}
@@ -405,24 +402,37 @@ const MEASURE_COUNTS = Object.fromEntries(
 
 const SESSION_ACTIVITY_KEYS = ['competenceQuiz', 'guidedExercise', 'caseStudy', 'helperSession', 'selfAssessment', 'gradedAssignment'];
 
-const RADAR_LABEL_SHORT = { PRD: 'productivityShort' };
+const RADAR_LABEL_SHORT = {
+  INI: 'initialShort',
+  PRO: 'progressShort',
+  MAI: 'masteryShort',
+  RET: 'retentionShort',
+  TRA: 'transferShort',
+  AID: 'aidShort',
+  COG: 'cogLoadShort',
+  MET: 'metacogShort',
+  AUT: 'selfRegShort',
+  PRD: 'productivityShort',
+  REC: 'helpSeekShort',
+};
 
 const ProfilRadarChart = ({ onSelect, profile }) => {
   const { t } = useAdminTranslation();
   const [hoverKey, setHoverKey] = useState(null);
-  const cx = 250, cy = 195, maxR = 132;
+  const cx = 250; const cy = 195; const maxR = 132;
   const n = EXCEL_DIMENSIONS.length;
   const scores = profile?.scores || EXCEL_PROFILE_SCORES;
   const dimensions = profile?.dimensions || {};
-  const pt = (i, r) => { const a = -Math.PI/2 + i * (2*Math.PI/n); return [cx + r*Math.cos(a), cy + r*Math.sin(a)]; };
+  const pt = (i, r) => { const a = -Math.PI / 2 + i * (2 * Math.PI / n); return [cx + r * Math.cos(a), cy + r * Math.sin(a)]; };
   const radarValue = (key) => {
     const dim = dimensions[key];
-    if (dim?.score == null) return 0;
-    return dim.score;
+    if (dim?.score != null) return dim.score;
+    if (scores[key] != null) return scores[key];
+    return 0;
   };
-  const pts = EXCEL_DIMENSIONS.map((dm, i) => pt(i, maxR * radarValue(dm.key)/100));
-  const path = pts.map((p,i) => `${i===0?'M':'L'}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ') + 'Z';
-  const hasAnyScore = Object.values(dimensions).some((d) => d?.score != null) || !profile;
+  const radarPts = EXCEL_DIMENSIONS.map((dm, i) => pt(i, maxR * radarValue(dm.key) / 100));
+  const path = radarPts.map((p, i) => `${i === 0 ? 'M' : 'L'}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ') + 'Z';
+  const hasAnyScore = EXCEL_DIMENSIONS.some((dm) => radarValue(dm.key) > 0);
   return (
     <svg width="100%" viewBox="0 0 500 420" style={{ maxWidth: 460, display: 'block', margin: '0 auto' }}>
       <defs>
@@ -448,12 +458,12 @@ const ProfilRadarChart = ({ onSelect, profile }) => {
         <path d={path} fill="url(#kpRadarFill)" fillOpacity={0.88} stroke="#1E4C85" strokeWidth={2} strokeLinejoin="round" filter="url(#kpRadarGlow)" />
       )}
       {EXCEL_DIMENSIONS.map((dm,i) => {
-        const p = pts[i];
+        const p = radarPts[i];
         const [lx, ly] = pt(i, maxR + 40);
         const anchor = Math.abs(lx-cx) < 4 ? 'middle' : (lx > cx ? 'start' : 'end');
         const isHover = hoverKey === dm.key;
         const dim = dimensions[dm.key];
-        const hasScore = dim?.score != null || (!profile && scores[dm.key] != null);
+        const hasScore = radarValue(dm.key) > 0;
         return (
           <g key={dm.key} onClick={() => onSelect && onSelect(dm.key)} onMouseEnter={() => setHoverKey(dm.key)} onMouseLeave={() => setHoverKey(null)} style={{ cursor: onSelect ? 'pointer' : 'default' }}>
             <circle cx={p[0]} cy={p[1]} r={19} fill="transparent" />
@@ -463,7 +473,9 @@ const ProfilRadarChart = ({ onSelect, profile }) => {
             ) : (
               <circle cx={p[0]} cy={p[1]} r={isHover ? 5 : 3.5} fill="#fff" stroke="#CBD5E1" strokeWidth={1.5} strokeDasharray="2 2" />
             )}
-            <text x={lx} y={ly} textAnchor={anchor} dominantBaseline="middle" fontSize={10.5} fontWeight={700} fill={hasScore ? (isHover ? dm.color : '#374151') : '#9CA3AF'}>{RADAR_LABEL_SHORT[dm.key] ? t(`referentielPage.${RADAR_LABEL_SHORT[dm.key]}`) : dimLabel(dm, t)}</text>
+            <text x={lx} y={ly} textAnchor={anchor} dominantBaseline="middle" fontSize={10} fontWeight={700} fill={hasScore ? (isHover ? dm.color : '#374151') : '#9CA3AF'}>
+              {t(`referentielPage.${RADAR_LABEL_SHORT[dm.key]}`)}
+            </text>
           </g>
         );
       })}
@@ -838,7 +850,6 @@ export const Referentiel = () => {
   const [measureIdx, setMeasureIdx] = useState(null);
 
   const {
-    students,
     rosterLoading,
     selectedId,
     setSelectedId,
@@ -846,15 +857,18 @@ export const Referentiel = () => {
     isDemo,
     profile,
     profileLoading,
-    profileError,
-  } = useLearnerProfileData(EXCEL_PROFILE_SCORES);
+    selectorOptions,
+  } = useLearnerProfileData();
 
   const studentName = isDemo
-    ? 'ETU-001'
+    ? (selectedId === DEMO_STUDENT_IDS.ETU001 ? 'ETU-001'
+      : selectedId === DEMO_STUDENT_IDS.ETU002 ? 'ETU-002'
+        : selectedId === DEMO_STUDENT_IDS.ETU003 ? 'ETU-003'
+          : selectedId === DEMO_STUDENT_IDS.ETU004 ? 'ETU-004' : 'ETU-001')
     : (selectedStudent?.full_name || selectedStudent?.email || learnerShortId(selectedId));
 
   const showNoSessionsHint = !rosterLoading
-    && selectedId !== DEMO_STUDENT_ID
+    && !isDemo
     && selectedStudent
     && (selectedStudent.session_count || 0) === 0;
   const showNoActivity = !isDemo && profile && !profile.meta.hasActivity && !profileLoading;
@@ -877,7 +891,7 @@ export const Referentiel = () => {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       <StudentSelector
-        students={students}
+        options={selectorOptions}
         selectedId={selectedId}
         onSelect={setSelectedId}
         disabled={rosterLoading}
@@ -888,12 +902,6 @@ export const Referentiel = () => {
           <div style={{ fontSize: 13, color: '#6B7280', lineHeight: 1.6 }}>
             {t('referentielPage.studentSelector.noSessionsHint')}
           </div>
-        </AdminCard>
-      )}
-
-      {profileError && !isDemo && (
-        <AdminCard style={{ padding: 16, borderColor: '#FECACA', background: '#FEF2F2' }}>
-          <div style={{ fontSize: 13, color: '#B91C1C' }}>{profileError}</div>
         </AdminCard>
       )}
 

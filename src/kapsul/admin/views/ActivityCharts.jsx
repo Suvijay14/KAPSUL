@@ -1,8 +1,9 @@
 import React, { useMemo } from 'react';
-import { DemoDataBadge } from '../design/primitives.jsx';
+import { DemoDataBadge, AdminEmptyCard } from '../design/primitives.jsx';
 import { useAdminTranslation, translateAgent } from '../i18n/useAdminTranslation.js';
 import { useAdminShell } from '../analytics/AdminShellContext.jsx';
-import { useAdminWeeklyActivity, useAdminModeDistribution } from '../hooks/useAdminData.js';
+import { useAdminDemoMode } from '../AdminDemoModeContext.jsx';
+import { useAdminWeeklyActivity, useAdminModeDistribution, useAdminFunnel } from '../hooks/useAdminData.js';
 
 const Y_BOTTOM = 185;
 const CHART_HEIGHT = 162;
@@ -45,7 +46,12 @@ const buildConic = (segs) => {
 export const ActivityLineChart = () => {
   const { t } = useAdminTranslation();
   const { period } = useAdminShell();
-  const { data, isDemo } = useAdminWeeklyActivity(period);
+  const { demoMode } = useAdminDemoMode();
+  const { data, isDemo, isEmpty } = useAdminWeeklyActivity(period);
+
+  if (!demoMode && isEmpty) {
+    return <AdminEmptyCard icon="activity" message={t('emptyStates.activityChart')} />;
+  }
 
   const dayKeys = data.dayKeys;
   const series = data.series;
@@ -118,7 +124,13 @@ export const ActivityLineChart = () => {
 export const DonutChart = () => {
   const { t } = useAdminTranslation();
   const { period } = useAdminShell();
-  const { data, isDemo } = useAdminModeDistribution(period);
+  const { demoMode } = useAdminDemoMode();
+  const { data, isDemo, isEmpty } = useAdminModeDistribution(period);
+
+  if (!demoMode && isEmpty) {
+    return <AdminEmptyCard icon="pie-chart" message={t('emptyStates.donutChart')} />;
+  }
+
   const segments = data.segments;
 
   return (
@@ -169,13 +181,22 @@ const FUNNEL_DATA = [
 
 export const FunnelChart = () => {
   const { t } = useAdminTranslation();
+  const { period } = useAdminShell();
+  const { demoMode } = useAdminDemoMode();
+  const { data, isDemo, isEmpty } = useAdminFunnel(period);
+  const funnelData = demoMode ? FUNNEL_DATA : (data || []);
+
+  if (!demoMode && isEmpty) {
+    return <AdminEmptyCard icon="layers" message={t('emptyStates.funnelChart')} />;
+  }
+
   return (
     <div style={{ position: 'relative' }}>
-      <DemoDataBadge />
+      {isDemo && <DemoDataBadge />}
       <div style={{ fontWeight: 700, fontSize: 15, color: '#111827', marginBottom: 4 }}>{t('dashboard.charts.funnel.title')}</div>
       <div style={{ fontSize: 12, color: '#9CA3AF', marginBottom: 16 }}>{t('dashboard.charts.funnel.subtitleDropoff')}</div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-        {FUNNEL_DATA.map((s, i) => (
+        {funnelData.map((s, i) => (
           <div key={s.stepKey}>
             <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 3 }}>
               <span style={{ fontSize: 12, color: '#374151' }}>{t(`dashboard.funnelSteps.${s.stepKey}`)}</span>
@@ -187,9 +208,9 @@ export const FunnelChart = () => {
                 background: s.color, transition: 'width 600ms ease',
               }} />
             </div>
-            {i < FUNNEL_DATA.length - 1 && (
+            {i < funnelData.length - 1 && funnelData[i + 1] && (
               <div style={{ fontSize: 10, color: '#DC2626', marginTop: 1, textAlign: 'right' }}>
-                {FUNNEL_DATA[i + 1] ? `−${s.pct - FUNNEL_DATA[i + 1].pct}%` : ''}
+                {`−${s.pct - funnelData[i + 1].pct}%`}
               </div>
             )}
           </div>

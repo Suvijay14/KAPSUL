@@ -34,6 +34,7 @@ import { useDemoMode } from './demo/demoMode.jsx';
 import { isStudentScreenAllowed } from './kapsul/student/sidebarFeatureFlags.js';
 import { StudentHiddenScreen } from './kapsul/student/StudentHiddenScreen.jsx';
 import Landing from './pages/landing/Landing.jsx';
+import LoginPage from './pages/LoginPage.jsx';
 import {
   ADMIN_ANALYTICS_HOME,
   LEGACY_ADMIN_DOCUMENTS_ROUTE,
@@ -87,6 +88,7 @@ export default function App() {
     <BrowserRouter>
       <Routes>
         <Route path="/" element={<Landing />} />
+        <Route path="/login" element={<LoginPage />} />
         <Route path="/campaign" element={<CampaignPage />} />
         <Route path="/analyticsofcampaign" element={<FounderAnalytics />} />
         <Route path="/admin/*" element={<AdminAnalyticsApp />} />

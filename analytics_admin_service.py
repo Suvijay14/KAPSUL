@@ -584,7 +584,12 @@ def agent_usage_per_course(db, period: Optional[str]) -> dict[str, Any]:
             count = mode_counts[mode]
             pct = round(count / total * 100.0, 1) if total else 0.0
             segments.append({"mode": mode, "pct": pct})
-        courses.append({"course_id": cid, "name": names.get(cid, cid), "segments": segments})
+        courses.append({
+            "course_id": cid,
+            "name": names.get(cid, cid),
+            "segments": segments,
+            "total": total,
+        })
 
     return {"period": period_key, "courses": courses}
 
@@ -768,11 +773,13 @@ def ai_activity(db, class_id: Optional[str]) -> dict[str, Any]:
 
 
 def mode_rules_list(_db) -> dict[str, Any]:
-    return {"items": []}
+    from mode_rules_service import mode_rules_list as _list
+    return _list(_db)
 
 
-def mode_rules_create(body: dict) -> dict[str, Any]:
-    return {"ok": True, "item": body}
+def mode_rules_create(body: dict, db=None, created_by=None) -> dict[str, Any]:
+    from mode_rules_service import mode_rules_create as _create
+    return _create(db, body, created_by=created_by)
 
 
 def supports_list(_db) -> dict[str, Any]:

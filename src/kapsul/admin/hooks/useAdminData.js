@@ -13,11 +13,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import { getApiAuthToken } from '../../chat-mvp/api.js';
 import { getCached } from '../../requestCache.js';
+import { useAdminDemoMode } from '../AdminDemoModeContext.jsx';
 import {
   fetchKPIs,
   fetchActivitySeries,
   fetchAgentDistribution,
   fetchTopDocuments,
+  fetchFunnel,
 } from '../analytics-api.js';
 
 const SESSION_TTL_MS = 30 * 60 * 1000;
@@ -244,100 +246,159 @@ export function formatCompactTotal(total) {
   return formatCount(n) || '0';
 }
 
-function useAdminQuery(cacheId, fetcher, mapFn, seedData, period = 'week') {
+function useAdminQuery(cacheId, fetcher, mapFn, seedData, period = 'week', demoMode = false) {
   const [state, setState] = useState({
-    data: seedData,
-    loading: true,
-    isDemo: true,
+    data: demoMode ? seedData : null,
+    loading: !demoMode,
+    isDemo: demoMode,
+    isEmpty: !demoMode,
   });
 
   useEffect(() => {
+    if (demoMode) {
+      setState({ data: seedData, loading: false, isDemo: true, isEmpty: false });
+      return undefined;
+    }
+
     let cancelled = false;
     const key = cacheKey(cacheId, period);
 
-    setState((prev) => ({ ...prev, loading: true }));
+    setState((prev) => ({ ...prev, loading: true, isEmpty: false }));
 
     getCached(key, () => fetcher(period), { ttlMs: SESSION_TTL_MS })
       .then((raw) => {
         if (cancelled) return;
         const mapped = mapFn(raw);
         if (mapped) {
-          setState({ data: mapped, loading: false, isDemo: false });
+          setState({ data: mapped, loading: false, isDemo: false, isEmpty: false });
         } else {
-          setState({ data: seedData, loading: false, isDemo: true });
+          setState({ data: null, loading: false, isDemo: false, isEmpty: true });
         }
       })
       .catch(() => {
         if (cancelled) return;
-        setState({ data: seedData, loading: false, isDemo: true });
+        setState({ data: null, loading: false, isDemo: false, isEmpty: true });
       });
 
     return () => {
       cancelled = true;
     };
-  }, [cacheId, period, seedData, fetcher, mapFn]);
+  }, [cacheId, period, seedData, fetcher, mapFn, demoMode]);
 
   return state;
 }
 
 /** GET /api/v1/admin/kpis */
 export function useAdminKPIs(period = 'week') {
+  const { demoMode } = useAdminDemoMode();
   const seedTiles = useMemo(() => KPI_SEED_TILES, []);
   const [state, setState] = useState({
-    tiles: seedTiles,
-    loading: true,
-    isDemo: true,
+    tiles: demoMode ? seedTiles : [],
+    loading: !demoMode,
+    isDemo: demoMode,
+    isEmpty: !demoMode,
   });
 
   useEffect(() => {
+    if (demoMode) {
+      setState({
+        tiles: mapKpiTiles(null, seedTiles, true),
+        loading: false,
+        isDemo: true,
+        isEmpty: false,
+      });
+      return undefined;
+    }
+
     let cancelled = false;
     const key = cacheKey('kpis', period);
 
-    setState((prev) => ({ ...prev, loading: true }));
+    setState((prev) => ({ ...prev, loading: true, isEmpty: false }));
 
     getCached(key, () => fetchKPIs(period), { ttlMs: SESSION_TTL_MS })
       .then((raw) => {
         if (cancelled) return;
         const tiles = mapKpiTiles(raw, seedTiles, false);
         const isDemo = tiles.every((tile) => tile.isDemo);
-        setState({ tiles, loading: false, isDemo });
+        const isEmpty = tiles.length === 0;
+        setState({ tiles, loading: false, isDemo, isEmpty });
       })
       .catch(() => {
         if (cancelled) return;
         setState({
-          tiles: mapKpiTiles(null, seedTiles, true),
+          tiles: [],
           loading: false,
-          isDemo: true,
+          isDemo: false,
+          isEmpty: true,
         });
       });
 
     return () => {
       cancelled = true;
     };
-  }, [period, seedTiles]);
+  }, [period, seedTiles, demoMode]);
 
   return state;
 }
 
 /** GET /api/v1/admin/activity */
 export function useAdminWeeklyActivity(period = 'week') {
+  const { demoMode } = useAdminDemoMode();
   return useAdminQuery(
     'activity',
     fetchActivitySeries,
     mapActivityResponse,
     ACTIVITY_SEED,
     period,
+    demoMode,
   );
 }
 
 /** GET /api/v1/admin/agent-distribution */
 export function useAdminModeDistribution(period = 'week') {
+  const { demoMode } = useAdminDemoMode();
   return useAdminQuery(
     'agent-distribution',
     fetchAgentDistribution,
     mapAgentDistributionResponse,
     DONUT_SEED,
     period,
+    demoMode,
+  );
+}
+
+export const FUNNEL_SEED = [
+  { stepKey: 'courseImported', n: 284, pct: 100, color: '#1D4ED8' },
+  { stepKey: 'reading', n: 261, pct: 92, color: '#2563EB' },
+  { stepKey: 'aiInteraction', n: 218, pct: 77, color: '#0891B2' },
+  { stepKey: 'documentCreated', n: 156, pct: 55, color: '#16A34A' },
+  { stepKey: 'revision', n: 98, pct: 35, color: '#F97316' },
+  { stepKey: 'evalSuccess', n: 61, pct: 21, color: '#6D28D9' },
+];
+
+export function mapFunnelResponse(api) {
+  const steps = api?.steps;
+  if (!Array.isArray(steps) || steps.length === 0) return null;
+  const colors = ['#1D4ED8', '#2563EB', '#0891B2', '#16A34A', '#F97316', '#6D28D9'];
+  const stepKeys = ['courseImported', 'reading', 'aiInteraction', 'documentCreated', 'revision', 'evalSuccess'];
+  return steps.map((step, i) => ({
+    stepKey: stepKeys[i] || step.key || `step${i}`,
+    n: step.count ?? step.n ?? 0,
+    pct: step.pct ?? 0,
+    color: colors[i] || '#6B7280',
+  }));
+}
+
+/** GET /api/v1/admin/funnel */
+export function useAdminFunnel(period = 'week') {
+  const { demoMode } = useAdminDemoMode();
+  return useAdminQuery(
+    'funnel',
+    fetchFunnel,
+    mapFunnelResponse,
+    FUNNEL_SEED,
+    period,
+    demoMode,
   );
 }
 

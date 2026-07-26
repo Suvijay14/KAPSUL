@@ -198,7 +198,36 @@ def register_admin_analytics_routes(app):
         db = get_db()
         if not db:
             raise HTTPException(status_code=503, detail="Database unavailable")
-        return mode_rules_create(body)
+        return mode_rules_create(body, db=db, created_by=str(user.get("id")))
+
+    @app.patch("/api/v1/admin/mode-rules/{rule_id}")
+    def admin_analytics_mode_rules_update(
+        rule_id: str,
+        body: dict = Body(...),
+        user: dict = Depends(require_teacher_or_admin),
+    ):
+        db = get_db()
+        if not db:
+            raise HTTPException(status_code=503, detail="Database unavailable")
+        from mode_rules_service import mode_rules_update
+        result = mode_rules_update(db, rule_id, body)
+        if not result.get("ok"):
+            raise HTTPException(status_code=400, detail=result.get("error", "update_failed"))
+        return result
+
+    @app.post("/api/v1/admin/mode-rules/{rule_id}/deactivate")
+    def admin_analytics_mode_rules_deactivate(
+        rule_id: str,
+        user: dict = Depends(require_teacher_or_admin),
+    ):
+        db = get_db()
+        if not db:
+            raise HTTPException(status_code=503, detail="Database unavailable")
+        from mode_rules_service import mode_rules_deactivate
+        result = mode_rules_deactivate(db, rule_id)
+        if not result.get("ok"):
+            raise HTTPException(status_code=400, detail=result.get("error", "deactivate_failed"))
+        return result
 
     @app.get("/api/v1/admin/supports")
     def admin_analytics_supports(user: dict = Depends(require_teacher_or_admin)):

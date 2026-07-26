@@ -28,24 +28,40 @@ export function Toast({ message, icon, tone, onDone }) {
 }
 
 // ── Mode picker ──────────────────────────────────────────────────────────────
-function ModeTab({ m, active, onSelect, size = 'lg' }) {
+function ModeTab({ m, active, onSelect, size = 'lg', disabled = false, badge, boosted = false, disabledTitle }) {
   const large = size === 'lg';
   const kitTab = !large;
   return (
-    <button type="button" className="kapsul-touch-target" onClick={() => onSelect(m.id)} title={m.sub} style={{
+    <button
+      type="button"
+      className="kapsul-touch-target"
+      disabled={disabled}
+      onClick={() => !disabled && onSelect(m.id)}
+      title={disabled ? (disabledTitle || m.sub) : m.sub}
+      style={{
       display: 'inline-flex', alignItems: 'center', gap: kitTab ? 6 : (large ? 8 : 6),
       padding: kitTab ? '6px 11px' : (large ? '11px 16px' : '10px 11px'),
       minHeight: kitTab ? undefined : (large ? undefined : 44),
       borderRadius: kitTab ? 8 : (large ? 10 : 8),
       background: active ? '#fff' : (kitTab ? 'transparent' : '#fff'),
-      color: active ? m.color : (kitTab ? '#6B7280' : '#64748B'),
+      color: disabled ? '#CBD5E1' : (active ? m.color : (kitTab ? '#6B7280' : '#64748B')),
       border: active ? (kitTab ? `1px solid ${m.bd}` : `1.5px solid ${m.bd}`) : (kitTab ? '1px solid transparent' : '1.5px solid #E2E8F0'),
       boxShadow: active ? (kitTab ? '0 1px 2px rgba(15,23,42,.05)' : '0 2px 8px rgba(15,23,42,.06)') : 'none',
-      fontWeight: kitTab ? 600 : 700, fontSize: kitTab ? 12 : (large ? 14 : 12), fontFamily: 'inherit', cursor: 'pointer',
+      fontWeight: kitTab ? 600 : 700, fontSize: kitTab ? 12 : (large ? 14 : 12), fontFamily: 'inherit',
+      cursor: disabled ? 'not-allowed' : 'pointer',
+      opacity: disabled ? 0.55 : 1,
       transition: 'all 180ms', whiteSpace: 'nowrap', flexShrink: 0,
     }}>
-      <StudentChatIcon name={m.icon} size={kitTab ? 13 : (large ? 16 : 13)} color={active ? m.color : '#9CA3AF'} />
+      <StudentChatIcon name={disabled ? 'lock' : m.icon} size={kitTab ? 13 : (large ? 16 : 13)} color={disabled ? '#CBD5E1' : (active ? m.color : '#9CA3AF')} />
       {m.label}
+      {badge && (
+        <span style={{ fontSize: 9, fontWeight: 800, background: '#EFF6FF', color: '#2563EB', borderRadius: 999, padding: '1px 5px' }}>
+          {badge}
+        </span>
+      )}
+      {boosted && !disabled && (
+        <span style={{ fontSize: 10 }} title="Recommended">★</span>
+      )}
     </button>
   );
 }
@@ -123,6 +139,7 @@ export function ModeDescription({ modeObj, fr = true, compact = false, hideWhenC
 
 export function ModePicker({
   mode, setMode, fr = true, showDescription = false, compact = false, hideDescriptionWhenConversation = false,
+  blockedModeIds = [], boostedModeIds = [], limitedBadges = {}, ruleBanner = null,
 }) {
   const { t } = useKapsul();
   const [moreOpen, setMoreOpen] = useState(false);
@@ -167,6 +184,7 @@ export function ModePicker({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: compact ? 6 : 8, minWidth: 0, flex: 1 }}>
+      {ruleBanner}
       <div style={{ display: 'flex', alignItems: 'center', gap: 4, minWidth: 0 }}>
         <div
           data-tour="chat-mode-toggle"
@@ -187,6 +205,9 @@ export function ModePicker({
                 active={mode === m.id}
                 onSelect={setMode}
                 size={tabSize}
+                disabled={blockedModeIds.includes(m.id)}
+                badge={limitedBadges[m.id]}
+                boosted={boostedModeIds.includes(m.id)}
               />
             </span>
           ))}

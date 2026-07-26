@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { AdminIcon, DemoDataBadge } from '../design/primitives.jsx';
+import { AdminIcon, DemoDataBadge, AdminEmptyCard } from '../design/primitives.jsx';
 import { useAdminTranslation } from '../i18n/useAdminTranslation.js';
 import { useAdminKPIs } from '../hooks/useAdminData.js';
 import { useAdminShell } from '../analytics/AdminShellContext.jsx';
+import { useAdminDemoMode } from '../AdminDemoModeContext.jsx';
 
 const KPICard = ({ data, t }) => {
   const [hov, setHov] = useState(false);
@@ -54,10 +55,19 @@ const KPICard = ({ data, t }) => {
 export const KPISection = () => {
   const { t } = useAdminTranslation();
   const { period } = useAdminShell();
-  const { tiles } = useAdminKPIs(period);
+  const { demoMode } = useAdminDemoMode();
+  const { tiles, isEmpty } = useAdminKPIs(period);
+
+  if (!demoMode && isEmpty) {
+    return (
+      <div data-tour="kpi-section">
+        <AdminEmptyCard icon="bar-chart-2" message={t('emptyStates.kpi')} />
+      </div>
+    );
+  }
 
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6,1fr)', gap: 14 }}>
+    <div data-tour="kpi-section" style={{ display: 'grid', gridTemplateColumns: 'repeat(6,1fr)', gap: 14 }}>
       {tiles.map((d) => <KPICard key={d.labelKey} data={d} t={t} />)}
     </div>
   );

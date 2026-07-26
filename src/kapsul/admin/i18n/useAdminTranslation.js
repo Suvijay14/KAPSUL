@@ -1,11 +1,45 @@
+import { useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAdminLanguage } from './AdminLanguageProvider.jsx';
 import { ADMIN_I18N_NS } from './constants.js';
 
+/** i18next-icu leaves {{var}} literals — manual pass for admin JSON placeholders. */
+export function interpolateAdmin(str, params = {}) {
+  if (!str || typeof str !== 'string' || !params || typeof params !== 'object') return str;
+  return str.replace(/\{\{(\w+)\}\}/g, (_, key) => (
+    params[key] != null ? String(params[key]) : `{{${key}}}`
+  ));
+}
+
 /** Admin-scoped t() — does not mutate global student i18n language. */
 export function useAdminTranslation() {
   const { lang, setLang } = useAdminLanguage();
-  const { t, i18n } = useTranslation(ADMIN_I18N_NS, { lng: lang });
+  const { t: i18nT, i18n } = useTranslation(ADMIN_I18N_NS, { lng: lang });
+
+  const t = useCallback((key, paramsOrOptions, maybeOptions) => {
+    let params = null;
+    let options = maybeOptions;
+    if (paramsOrOptions != null && typeof paramsOrOptions === 'object' && !Array.isArray(paramsOrOptions)) {
+      const looksLikeOptions = (
+        'defaultValue' in paramsOrOptions
+        || 'count' in paramsOrOptions
+        || 'context' in paramsOrOptions
+        || 'lng' in paramsOrOptions
+        || 'ns' in paramsOrOptions
+        || 'replace' in paramsOrOptions
+        || 'postProcess' in paramsOrOptions
+      );
+      if (looksLikeOptions && maybeOptions === undefined) {
+        options = paramsOrOptions;
+      } else {
+        params = paramsOrOptions;
+      }
+    }
+    const raw = i18nT(key, options);
+    if (params) return interpolateAdmin(raw, params);
+    return raw;
+  }, [i18nT]);
+
   return { t, lang, setLang, i18n };
 }
 

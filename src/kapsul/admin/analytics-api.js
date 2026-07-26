@@ -162,6 +162,22 @@ export function createAiRule(body) {
   });
 }
 
+/** PATCH /api/v1/admin/mode-rules/{id} */
+export function updateAiRule(ruleId, body) {
+  return adminFetch(`/api/v1/admin/mode-rules/${encodeURIComponent(ruleId)}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+}
+
+/** POST /api/v1/admin/mode-rules/{id}/deactivate */
+export function deactivateAiRule(ruleId) {
+  return adminFetch(`/api/v1/admin/mode-rules/${encodeURIComponent(ruleId)}/deactivate`, {
+    method: 'POST',
+  });
+}
+
 /** GET /api/v1/admin/supports */
 export function fetchSupports() {
   return adminFetch('/api/v1/admin/supports');

@@ -2213,6 +2213,17 @@ async def socratic_chat(
         context = f"\n\nCONTEXTE DU COURS :\n{sessions[session_id]['master_md'][:2000]}"
     context += _source_lang_disclaimer(lang)
 
+    db_conn = get_db()
+    auth_user = _user_from_auth_header(authorization)
+    course_id = None
+    if session_id in sessions:
+        course_id = sessions[session_id].get("course_id")
+    if db_conn and auth_user:
+        from mode_rules_service import check_mode_allowed
+        block = check_mode_allowed(db_conn, str(auth_user["id"]), "socratique", course_id)
+        if block:
+            return JSONResponse(block)
+
     socratic_system = _wrap_system_with_content_lang(
         _wrap_french_prompt(SOCRATIC_SYSTEM, lang) + context, lang,
     )
@@ -3142,7 +3153,7 @@ def complete_library_revision_deck(
 
 
 @app.post("/api/practice/{session_id}")
-async def practice_chat(session_id: str, body: dict = Body(...)):
+async def practice_chat(session_id: str, body: dict = Body(...), request: Request = None):
     message = body.get("message", "")
     difficulty = body.get("difficulty", "facile")
     concept_id = (body.get("concept_id") or body.get("conceptId") or "").strip() or None
@@ -3157,6 +3168,15 @@ async def practice_chat(session_id: str, body: dict = Body(...)):
     session, _ = _resolve_chat_session(session_id)
     if not session:
         raise HTTPException(status_code=404, detail="Session not found")
+
+    db_conn = get_db()
+    auth_hdr = (request.headers.get("authorization") if request else "") or ""
+    auth_user = _user_from_auth_header(auth_hdr)
+    if db_conn and auth_user:
+        from mode_rules_service import check_mode_allowed
+        block = check_mode_allowed(db_conn, str(auth_user["id"]), "entrainement", course_id)
+        if block:
+            return JSONResponse(block)
 
     external_data_text, _ = await _resolve_external_enrichment(
         enabled_sources,
@@ -4198,6 +4218,13 @@ async def library_chat(session_id: str, body: LibraryChatRequest, request: Reque
     current_concept = guided_concept_id or "general"
 
     selected_mode = body.mode if body.mode in STUDENT_MODE_PROMPTS else "explication"
+
+    if student_id and db_conn:
+        from mode_rules_service import check_mode_allowed
+        block = check_mode_allowed(db_conn, student_id, selected_mode, course_id)
+        if block:
+            return JSONResponse(block)
+
     session_scores, current_mastery = _fetch_cognitive_context(
         db_conn,
         session_id,
@@ -5878,6 +5905,21 @@ def v1_schedule_intent(body: ScheduleIntentRequest, authorization: str = Header(
         "confirmation": confirmation,
         "course_id": course_id,
     }
+
+
+@app.get("/api/v1/student/active-rules")
+def v1_student_active_rules(
+    course_id: str = Query(default=""),
+    authorization: str = Header(default=""),
+):
+    token = authorization.replace("Bearer ", "").strip()
+    user = verify_token(token)
+    if not user:
+        raise HTTPException(status_code=401, detail="Unauthorized")
+    db = get_db()
+    from mode_rules_service import build_student_rules_payload
+    cid = course_id.strip() or None
+    return build_student_rules_payload(db, str(user["id"]), cid)
 
 
 @app.get("/api/v1/student/search")
