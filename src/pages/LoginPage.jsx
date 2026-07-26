@@ -50,7 +50,6 @@ function redirectForRole(role) {
 
 function LoginPageInner() {
   const { user, loading, login } = useAuth();
-  const navigate = useNavigate();
   const [lang] = useState(() => {
     try {
       return localStorage.getItem('kapsul_admin_lang') === 'en' ? 'en' : 'fr';
